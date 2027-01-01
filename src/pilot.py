@@ -25,6 +25,7 @@ from pathlib import Path
 import queue
 import re
 import threading
+import unicodedata
 import urllib.parse
 import weakref
 from urllib.parse import parse_qsl, quote, unquote
@@ -1960,6 +1961,20 @@ AGAIN = 30000       # characters of changes and talk after which a brain gets th
 PARTS = 8                      # after this many changes a quick brain gets the whole window again
 
 
+UNSEEN = re.compile(r"[\u202a-\u202e\u2066-\u2069]")         # marks nobody reads aloud: Firefox puts \u2068\u2069 round every name it fills into its own buttons, a chat carries \u202a and \u202c
+
+
+def turned_ask(label):
+    """Only the two signs that force a direction always ask: what the name shows is the reverse of what it says. The others are ordinary, and simply come out before the label is judged."""
+    return f'"{whole(str(label), 100)}": a name written with signs that turn text round or shut it in is never pressed without asking' if re.search(r"[\u202d\u202e]", str(label)) else None
+
+
+def plainly(label):
+    """A label without the marks nobody reads, in two ways: as it is written, and without its accents. 'Konto löschen' is judged as it stands, for the words of danger are written with their accents; only where that says nothing, 'Páy' is also 'Pay'."""
+    label = UNSEEN.sub("", str(label))
+    return label, "".join(c for c in unicodedata.normalize("NFKD", label) if unicodedata.category(c) != "Mn")
+
+
 def opened_app(result, window, still):
     """A single successful local open. Never match a title, a browser or a planner's guess."""
     steps = result.get("steps") or ()
@@ -2470,13 +2485,29 @@ class TerpPilot:
         # A generic guest/native-dialog question must not turn a person-only
         # control into something the assistant can press after a yes.
         row = window.rows.get(step.get("id"))
+        for label in (str((row or {}).get("label") or ""), str(step.get("target") or ""), str(step["path"][-1] if do == "menu" and step.get("path") and not isinstance(step.get("path"), str) else "")):
+            if what := turned_ask(label):
+                return what
+
+        def sensitive_as(r, **k):
+            """The label as it is written first; only where that says nothing, the one without accents as well."""
+            if not r:
+                return None
+            label, plain = plainly(r.get("label") or "")
+            if label != str(r.get("label") or ""):
+                r = dict(r, label=label)
+            if what := self.sensitive(r, window, **k):
+                return what
+            return self.sensitive(dict(r, label=plain), window, **k) if plain != label else None
         if do == "click" or do == "set" and row and row["role"] in ("CheckBox", "RadioButton", "Slider"):
-            if row and (what := self.sensitive(row, window, click=do == "click")):
+            if row and (what := sensitive_as(row, click=do == "click")):
                 return what
         if do == "key" and key_name(step["keys"], page) in ("enter", "space"):
             focused = window.read().cursor() if page else None
             if focused and focused["role"] not in ("Edit", "ComboBox"):
-                if what := self.sensitive(focused, window):
+                if what := turned_ask(str(focused.get("label") or "")):
+                    return what
+                if what := sensitive_as(focused):
                     return what
             elif effects.UNSAFE_PAGE.search(getattr(window, "text", "")):
                 raise His("other", effects.SENSITIVE_WHY["unsafe"])
@@ -2488,14 +2519,19 @@ class TerpPilot:
             raise His("other", effects.SENSITIVE_WHY["shield"])
         if do == "point":
             seen = (getattr(window, "painted", None) or {}).get(step.get("id")) or {}
-            if what := self.sensitive(dict(role="Button", label=read_as(seen) or str(step["target"]), id=step.get("id")), window):
+            label = read_as(seen) or str(step["target"])
+            if what := turned_ask(label):
+                return what
+            if what := sensitive_as(dict(role="Button", label=label, id=step.get("id"))):
                 return what
         if do == "menu" and step["path"] and not isinstance(step["path"], str) and step.get("id") is None and knobs.flat(step["path"][0]) == "format" and native.kind(window.at["window_id"]) == "SALFRAME":
             return self.risk(dict(step, path=step["path"][1:]), window) if step["path"][1:] else None        # the menu for bold and italic, not a disk
         if do == "menu" and step["path"]:
             path = step["path"]
             label = path if isinstance(path, str) else str(path[-1])
-            if what := self.sensitive(dict(role="MenuItem", label=label, id=step.get("id")), window):
+            if what := turned_ask(label):
+                return what
+            if what := sensitive_as(dict(role="MenuItem", label=label, id=step.get("id"))):
                 return what
         if not page and (what := self.gives_away(step, window)):
             return what

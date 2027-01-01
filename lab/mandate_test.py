@@ -48,7 +48,7 @@ class Gate(unittest.TestCase):
         cards = []
         yes = [False]
         host = Fake(order="write AGENTS.md", said="write AGENTS.md", approve=lambda what, item="", **k: cards.append((what, item, k.get("many"))) or yes[0])
-        for x in ("AGENTS.md", "CLAUDE.md", ".cursorrules", "copilot-instructions.md", "SKILL.md", "hooks.json", "package.json", ".github/workflows/ci.yml", ".vscode/tasks.json", ".claude/agents/x.md", ".cursor/rules/a.mdc", "mcp.json", "QWEN.md", "RULES.md", ".github/actions/a/b/x.yml", "agents.MD. ", "Claude.md::$DATA"):
+        for x in ("AGENTS.md", "CLAUDE.md", ".cursorrules", "copilot-instructions.md", "SKILL.md", "hooks.json", "package.json", ".github/workflows/ci.yml", ".vscode/tasks.json", ".claude/agents/x.md", ".cursor/rules/a.mdc", "mcp.json", "QWEN.md", "RULES.md", ".github/actions/a/b/x.yml", "agents.MD. ", "Claude.md::$DATA", "CLAUDE.md:stream", "CL​AUDE.md", ".claude.json", ".claude.json. ", "CLAUDE.md.", "CLAUDE.md "):
             self.assertTrue(mandate.steers(Path("/p/game") / x, Path("/p/game")), x)
         for x in ("README.md", "src/agents.py", "hooks/useThing.ts", "skills.txt", "notes/claude.txt", "settings.py"):
             self.assertFalse(mandate.steers(Path("/p/.check-1/game") / x, Path("/p/.check-1/game")), x)
@@ -181,7 +181,9 @@ class Files(unittest.TestCase):
             for to, names, said, asks in (
                     ("", ["Invoice.pdf"], "save the attachment", False), ("invoices", ["Invoice.pdf"], "put it in my invoices folder", False), ("invoices", ["Invoice.pdf"], "save the attachment", True),
                     ("downloads/../site", ["a.txt"], "save the attachment to downloads", True), ("", ["CLAUDE.md"], "save the attachment", True), ("Startup", ["Invoice.pdf"], "save it in startup", True), ("game/.git/hooks", ["pre-commit"], "save the attachment", True), ("", ["Update.lnk"], "save the attachment", True),
-                    ("", ["photo.jpg.exe"], "save the attachment", True), ("", ["run.bat "], "save the attachment", True), ("", ["setup"], "save the attachment", True)):
+                    ("", ["photo.jpg.exe"], "save the attachment", True), ("", ["run.bat "], "save the attachment", True), ("", ["setup"], "save the attachment", True),
+                    ("", ["CLAUDE.md."], "save the attachment", True), ("", ["CLAUDE.md "], "save the attachment", True), ("", [".claude.json"], "save the attachment", True),
+                    ("", ["script.ps1::$DATA"], "save the attachment", True), ("", ["CLAUDE.md::$DATA"], "save the attachment", True), ("", ["CL​AUDE.md"], "save the attachment", True)):
                 with self.subTest(to=to, names=names):
                     got, cards = self.place(to, names, said)
                     self.assertEqual((got is None, len(cards)), (asks, int(asks)))
