@@ -322,8 +322,16 @@ def serving():
     finally: tunes.Spot, tunes.native.lit = real, lit
 
 
+def headings():
+    """memory.md is his to write in, and a heading in it is no fact about him, whatever its size."""
+    import pc
+    file = TOP / "headings.md"; file.write_text("# What I know\n\n## Family\n- My dog is Rex.\n### Work\n* I work at Harbor.\n#1 rule: no calls before nine\n", encoding="utf-8"); n = pc.Notes(file)
+    check("a heading of any size is no note", n.all() == ["My dog is Rex.", "I work at Harbor.", "#1 rule: no calls before nine"], n.all())
+    n.drop("My dog is Rex."); n.add("I like tea."); check("  and it stays where it stands when a note comes or goes", file.read_text("utf-8") == "# What I know\n\n## Family\n### Work\n* I work at Harbor.\n#1 rule: no calls before nine\n- I like tea.\n", file.read_text("utf-8"))
+
+
 try:
-    for part in (spans, told, edges, elsewhere, broken, towns, questions, wishes, pages_, tabs, serving):
+    for part in (spans, told, edges, elsewhere, broken, towns, questions, wishes, pages_, tabs, serving, headings):
         try: part()
         except Exception as e:
             import traceback; traceback.print_exc(); check(part.__name__, False, repr(e))

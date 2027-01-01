@@ -517,7 +517,7 @@ class Notes:
     @staticmethod
     def note(line):
         """What stands on a line, or "" for a heading and an empty one."""
-        x = "" if line.startswith("# ") else re.sub(r"^\s*[-*]\s+", "", line).strip()
+        x = "" if re.match("#{1,6} ", line) else re.sub(r"^\s*[-*]\s+", "", line).strip()
         return "" if x == "-" else x
 
     def all(self, sure=False):
