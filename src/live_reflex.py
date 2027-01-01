@@ -2578,15 +2578,16 @@ Respond with ONLY a single valid JSON object (no markdown outside the JSON objec
 
 _PLAN_IN_WORDS = (
     "- Also return `\"input_mode\"` (`\"click\"`|`\"keys\"`|`\"both\"`|`\"drag\"`) and `\"wait_first\": true/false` (true if watching/memorizing before acting).\n"
-    "- Leave `prelude_code: \"\"` for web/DOM apps or static wall mazes. For timed canvas tasks write `def solve(api, cfg):` now (no `calibrate`).\n"
-    "- Canvas eyes (mix as needed):\n"
-    "  A) DISCRETE / MATCHING / READING / COUNTING / TRACKING:\n"
-    "     * `api.things(img)` (~20 ms): `[{'id','x','y','cx','cy','w','h','vx','vy','area'}]`; `api.follow(target, img=img)` keeps tracking ONE object across crossings/shuffles (`seen=False` while overlapped).\n"
+    "- Leave `prelude_code: \"\"` ONLY for multi-screen web workflows (forms/tabs/tables) or static wall mazes. For ANY timed task (clicking, reading, matching, sorting, routing, timing, memory, or steering), write `def solve(api, cfg):` now (never helpers without `solve`; no `calibrate`).\n"
+    "- Eyes (mix as needed):\n"
+    "  A) DISCRETE / MATCHING / READING / ROUTING / MEMORY:\n"
+    "     * `api.things(img)` (~20 ms): `[{'id','x','y','cx','cy','w','h','vx','vy','area'}]`; `api.follow(target, img=img)` tracks ONE object across crossings/shuffles (`seen=False` while overlapped).\n"
     "     * `api.which(q, things=None, img=img)` -> `(thing|None, p)` via number tags (best for clicking); `api.each(q, things=None, img=img)` -> `[(thing, p)]` batched yes/no.\n"
     "     * `api.tell(q, options=None, at=None, img=img)` -> `{'answer','p','probs','ok'}` on screen or zoomed crop `at`; `api.glance(what=None, img=img)` for unsegmented zones; `api.wait_change(img, 0.6)` after clicks.\n"
     "     * `api.same(a, b, img=img)` (~2 ms, `>=0.5` exact match across size/bg); `api.match(sample, things=None, img=img)` -> `(thing|None, p)` (skips self); `api.crop(thing, img=img)` saves a crop.\n"
-    "     Rules: Before the first action read every still readable state (arrows, lamps, switches, labels, samples) with `tell`/`each` — never learn by a mistake what the eye can tell. "
-    "Never invent names for unseen items: compare pictures with `api.same`/`api.match`. Re-read painted instructions as rules change; act promptly; save positions/crops of brief previews.\n"
+    "     Rules: (1) Before the first action read every still readable state (arrows, lamps, switches, labels, samples) with `tell`/`each` once — never learn by a mistake what the eye can tell, and separate moving (`hypot(vx,vy)>8`) from static things via `api.things()` in 0 ms instead of calling `api.each()` on every new moving item. "
+    "(2) Never invent names for unseen items: compare pictures directly with `api.same`/`api.match`. "
+    "(3) Detect when a temporary preview/card disappears via pixel diff in its box (not repeated `api.tell` loops); save its crops while visible; re-read painted rules when they change.\n"
     "  B) CONTINUOUS STEERING / DODGING / CATCHING / AIMING: return `\"look_for\": {\"name\": \"description\"}` (2-6 distinct kinds, player first; never 'left'/'nearest'). "
     "Loop: `img, meta = api.frame()`, `api.spot(img, name)` -> {spot}"
     "- Act from frame 0 with whatever is visible (never escalate on missing kinds); assume arrow keys unless stated and verify motion in 0.5 s; use built-ins (`api.world.*`, `api.shadow`, `api.dream`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
@@ -3162,13 +3163,18 @@ class LiveAgent:
                 if self.word_sight and not self.rehearse:
                     cal_hint = _PLAN_IN_WORDS.replace("{spot}", _SPOT_THINGS if self.object_permanence else _SPOT_COLOURS)
                     cal_hint += _PLAN_WITH_COUNTS if self.painted_counts else ""
+                esc_guideline = (
+                    "- Finish the whole timed task inside `solve(api, cfg)` (<8 KB): NEVER write a look-only scout that immediately escalates (escalating pauses control 10-15 s while the clock runs!), "
+                    "and NEVER escalate after 1-2 actions just to verify a move or because DOM lacks a painted counter. Only escalate if actions produce zero visible screen change for >8 s.\n"
+                    if (self.word_sight and not self.rehearse)
+                    else "- Verify early action effects empirically (`probe_action` / `dream_surprise`), keep your code concise (<8 KB) using built-in `api.cv`/`api.world`/`api.shadow` helpers instead of hand-rolling 150-line Python flood-fill loops, and call `api.debug_frame(...)` + `api.escalate(...)` within 5-6s if zero progress or reality diverges (NEVER spin blind until timeout).\n"
+                )
                 pf_raw = pf_session.ask(
                     "PRE-FLIGHT (clock has not started yet). Read the task carefully and return ONE JSON object:\n"
                     '{"plan": "3-6 concise bullets covering requirements and constraints", '
                     '"prelude_code": "optional pure-Python helper functions using only np/math/re/time/collections/heapq/VisionKit/api (no dunders/getattr/setattr/globals/locals/vars)"}.\n'
                     "Guidelines:\n"
-                    + cal_hint +
-                    "- Verify early action effects empirically (`probe_action` / `dream_surprise`), keep your code concise (<8 KB) using built-in `api.cv`/`api.world`/`api.shadow` helpers instead of hand-rolling 150-line Python flood-fill loops, and call `api.debug_frame(...)` + `api.escalate(...)` within 5-6s if zero progress or reality diverges (NEVER spin blind until timeout).\n"
+                    + cal_hint + esc_guideline +
                     "- For exploratory multi-screen web workflows where controls must be seen first, leave `prelude_code` as `\"\"`.\n\n"
                     f"TASK:\n{task_prompt}",
                     timeout=pf_to,

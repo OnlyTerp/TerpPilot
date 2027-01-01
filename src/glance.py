@@ -728,6 +728,7 @@ class GlanceGuard:
         *,
         min_p: float = 0.52,
         wait_change_s: float = 0.6,
+        min_interval_s: float = 0.45,
         max_seconds: float = 45.0,
     ) -> None:
         self._b = browser
@@ -735,6 +736,7 @@ class GlanceGuard:
         self._task = task_prompt
         self._min_p = float(min_p)
         self._wait_change_s = float(wait_change_s)
+        self._min_interval_s = float(min_interval_s)
         self._max_seconds = float(max_seconds)
         self._stop = threading.Event()
         self._click_lock = threading.Lock()
@@ -774,7 +776,10 @@ class GlanceGuard:
                 self._stop.wait(0.08)
                 continue
             now = time.monotonic()
-            if last_thumb is not None and (now - last_click_t) < self._wait_change_s and not canvas_changed(last_thumb, img):
+            if last_thumb is not None and (
+                (now - last_click_t) < self._min_interval_s
+                or ((now - last_click_t) < self._wait_change_s and not canvas_changed(last_thumb, img))
+            ):
                 self._stop.wait(0.04)
                 continue
             self.looks += 1
