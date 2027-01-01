@@ -217,12 +217,14 @@ class Take:
             self.heard(side, *got, read)
 
     def over(self, read):
-        """What is being said right now counts as it is."""
+        """Finish both sides. A factory marked by_side supplies a reader per track.
+        A plain read(sound) still handles both tracks without being called with a side name."""
         for side, track in self.sides.items():
             track.close()
             done, track.out = track.out, []
+            reader = read(side) if getattr(read, "by_side", False) is True else read
             for got in done:
-                self.heard(side, *got, read)
+                self.heard(side, *got, reader)
 
     def heard(self, side, since, until, sound, bits, read):
         """One line for each piece between two pauses: two people can talk without a longer one between them."""
@@ -608,8 +610,10 @@ class Callnotes:
                         t.feed(side, np.zeros(ears.FRAME, np.float32), stamp, self.reader(side))
                 if self.flush.is_set():
                     self.flush.clear()
-                    t.over(self.reader("pc"))
-                    self.flushed.set()
+                    try:
+                        t.over(self.reader)
+                    finally:
+                        self.flushed.set()
                 if now - saved > KEEPS:
                     saved = now
                     self.save(t)
@@ -667,6 +671,7 @@ class Callnotes:
                 return []
             return said
         return read
+    reader.by_side = True
 
     def known_names(self):
         """Whom the ears may expect: those the call shows, those he named and those who were called by name."""
