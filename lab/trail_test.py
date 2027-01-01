@@ -4,7 +4,9 @@
     python lab/aside.py lab/trail_test.py page                   the same pages in the separate test browser, on an invisible desktop
 """
 from here import LAB, ROOT
-import sys, time, types
+import json, sys, time, types
+from itertools import zip_longest
+from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import pilot, reflex, sent, surf, trail
 from pc import Trouble
@@ -264,9 +266,67 @@ class Web:
 MOVED = {}
 
 
+def story(k):
+    return [("L", f"A long story about lamp {k}{n} and its owner", 300, 100 + 90 * n, 700, 130 + 90 * n, f"https://b{k}{n}.example/story") for n in range(5)]
+
+
+def replays():
+    """Only fixture names and events cross the JSON boundary. Time starts at the press."""
+    first = row_of("1", ("2",), ("3",), ("Next",))
+    second = row_of(("1",), "2", ("3",), ("Next",))
+    fixtures = dict(start=story(1) + first, tick=story(1) + first + row_of("It is 12:31 now", y=700),
+                    results=story(2) + first, ready=story(2) + second)
+
+    class Replay(Web):
+        def __init__(self, record):
+            super().__init__({}, HOME)
+            self.frames, self.polls, self.ms = json.loads(record), [], 0
+
+        def perf_counter(self): return self.ms / 1000
+        def sleep(self, seconds): self.ms += round(seconds * 1000)
+        def coming(self): return self.polls[-1][2]
+
+        def here(self):
+            if not self.did: return rows(fixtures["start"])
+            _, name, loading, event = next(f for f in reversed(self.frames) if f[0] <= self.ms)
+            self.polls.append((self.ms, name, loading, event))
+            if event == "private": raise pilot.Private("hidden")
+            return rows(fixtures[name])
+
+    def run(record):
+        w = Replay(record)
+        controls = types.SimpleNamespace(window=w, risk=lambda step, page: None, touch=lambda row: None, check=lambda: None)
+        t = trail.Trail(types.SimpleNamespace(terppilot=controls, desktop=None))
+        t.whole = lambda page: page.body
+        try:
+            with patch.object(trail, "time", w), patch.object(surf, "seen", lambda page, row: row["at"]):
+                t.serve(dict(do="trail", act="next"), w)
+            outcome = (None, t.outcome)
+        except (Trouble, pilot.Private) as e:
+            outcome = (type(e), str(e))
+        return w.did, outcome, w.ms, w.polls
+
+    def twice(label, frames, expected, earliest, latest):
+        record = json.dumps(frames)
+        a, b = run(record), run(record)
+        clicks, outcome, ms, polls = a
+        diff = next((i for i, (x, y) in enumerate(zip_longest(polls, b[3])) if x != y), None)
+        check(label, a == b and clicks == ["Next"] and outcome == expected and earliest <= ms <= latest and trail.time is time,
+              f"clicks {len(clicks)}/{len(b[0])}, outcome {outcome}, {ms} ms, first differing frame {diff}")
+
+    # The list arrives after the normal five seconds, then its page number catches up.
+    twice("replay: late results, then page 2", [(0, "start", True, "read"), (5400, "results", False, "read"), (6000, "ready", False, "read")],
+          (None, "Page 2."), 6000, 6120)
+    twice("replay: only the clock changes", [(0, "start", False, "read"), (240, "tick", False, "read")],
+          (Trouble, "I pressed it, but I cannot see that the page changed"), 5000, 5120)
+    twice("replay: the pager stays on page 1", [(0, "start", False, "read"), (240, "results", False, "read")],
+          (Trouble, "it shows page 1 now, not page 2"), 2740, 2860)
+    twice("replay: a private page stops polling immediately", [(0, "start", False, "read"), (240, "start", False, "private"), (360, "ready", False, "read")],
+          (pilot.Private, "hidden"), 240, 240)
+
+
 def doing():
     A = "https://a.example/s?q=x"
-    story = lambda k: [("L", f"A long story about lamp {k}{n} and its owner", 300, 100 + 90 * n, 700, 130 + 90 * n, f"https://b{k}{n}.example/story") for n in range(5)]
     sites = {A: story(1) + row_of("1", ("2", A + "&page=2"), ("3", A + "&page=3"), ("Next", A + "&page=2")), A + "&page=2": story(2) + row_of(("1", A), "2", ("3", A + "&page=3"), ("Next", A + "&page=3")), A + "&page=3": story(3) + row_of(("1", A), ("2", A + "&page=2"), "3"),
              "https://dead.example/s": story(4) + row_of("1", ("2", "https://dead.example/s?page=2#dead"), ("3", "https://dead.example/s?page=3#dead"))}
     asked, opened, halt, risky, veil, broken = [], [], [False], [None], [False], [""]
@@ -380,5 +440,5 @@ def in_chrome(only):
 if __import__("os").environ.get("TERPPILOT_LAB") == "hidden" and "page" not in sys.argv: sys.argv.append("page")         # lab/hidden.py wants the part with a browser
 if "page" in sys.argv: in_chrome(sys.argv[sys.argv.index("page") + 1:])
 else:
-    for part in (spoken, addresses, pagers, lists, loading, hostile, doing): part()
+    for part in (spoken, addresses, pagers, lists, loading, hostile, doing, replays): part()
 print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.exit(bool(bad))
