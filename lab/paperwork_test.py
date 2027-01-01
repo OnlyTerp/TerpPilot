@@ -12,7 +12,7 @@ from zipfile import ZipFile
 
 os.environ.setdefault('TERPPILOT_LAB', 'paperwork')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-import chores, habits, host, pc, pdfform, pdf_pages, pypdf, reflex, rest, system, undo
+import chores, habits, host, paperwork, pc, pdfform, pdf_pages, pypdf, reflex, rest, system, undo
 
 
 class Desk(host.Host):
@@ -192,16 +192,30 @@ with tempfile.TemporaryDirectory() as tmp:
     d.run('combine these into one pdf')
     assert len(pypdf.PdfReader(merged).pages) == 3 and len(d.cards) == 1
     d.back()
+    before = snapshot(d)
+    for skip in ([2.8], [True], [1, 2.5], [float('nan')], [float('inf')], [float('-inf')]):
+        try:
+            planned('stitch these together but drop a page', act='paperwork', job='merge', skip=skip)
+        except pc.Trouble as e:
+            assert '"skip"' in str(e), e
+            assert not d.cards and snapshot(d) == before, skip
+        else:
+            raise AssertionError(skip)
+    assert paperwork.written(dict(job='merge', skip='2')) == ('merge', [2])
+    assert paperwork.written(dict(job='merge', skip=2.0)) == ('merge', [2])
+    assert paperwork.written(dict(job='merge', skip=[-1, 1])) == ('merge', [-1, 1])
     planned('stitch these together but drop the last page and page one', act='paperwork', job='merge', skip=[-1, 1])
-    assert [p.extract_text().splitlines()[0] for p in pypdf.PdfReader(merged).pages] == ['Invoice number: 006'] and 'Leave out pages 1, 3' in d.cards[0][1]
+    assert len(d.cards) == 1 and 'Leave out pages 1, 3 of the combined PDF' in d.cards[0][1]
+    assert [p.extract_text().splitlines()[0] for p in pypdf.PdfReader(merged).pages] == ['Invoice number: 006']
     d.back()
     assert not merged.exists()
-    for step, reason in ((dict(act='pdf'), 'leaves something out'), (dict(act='paperwork', job='merge', skip=[9]), 'outside'), (dict(act='paperwork'), '"job"'),
+    for step, reason in ((dict(act='pdf'), 'leaves something out'), (dict(act='paperwork', job='merge', skip=[4]), 'outside'), (dict(act='paperwork'), '"job"'),
                          (dict(act='paperwork', job='names', by=['total', 'date']), '"by"')):
         try:
             planned('stitch these together but drop the last one', **step)
         except pc.Trouble as e:
             assert reason in str(e) and not d.cards, e
+            assert snapshot(d) == before, step
         else:
             raise AssertionError(step)
     before = snapshot(d)
