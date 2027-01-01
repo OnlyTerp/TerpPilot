@@ -318,13 +318,34 @@ class Desktop:
             out += [t["label"] for t in page.tabs(hwnd)[:40]]
         return out + list(self.seen)[-30:] + [a["name"] for a in (self.apps or {}).values()]
 
+    def _front_missing(self, now, listed):
+        front = native.u.GetForegroundWindow()
+        front = getattr(front, "value", front)
+        if not front or any(x["window_id"] == front for x in listed):
+            return None
+        row = next((x for x in now if x[0] == front), None)
+        if not row:
+            return None
+        hwnd, pid, title, left, top, right, bottom, small, hidden = row
+        if not title or not title.strip() or title == "Program Manager" or not self.allowed(pid):
+            return None
+        app = privacy.program(pid)
+        if not app or app.casefold() in HIDDEN or privacy.names.hides(app, title) or privacy.names.shut(hwnd) or sent.BOOK.veiled.get(hwnd):
+            return None
+        if small or hidden or right - left <= 60:
+            return None
+        z = max((x.get("z_index") or 0 for x in listed), default=0) + 1
+        return dict(window_id=hwnd, pid=pid, title=title, app_name=app, minimized=False, is_on_screen=True, z_index=z,
+                    bounds=dict(x=left, y=top, width=right - left, height=bottom - top))
+
     def windows(self, age=2):
         """Windows itself says within a few milliseconds which windows there are, in which order, where and with which titles. The driver's list takes 40 to 180, so it is only asked for again when that changed.
         age: seconds after which it is asked for in any case. Whoever waits for a new window wants less, in case the driver notices something that Windows did not tell."""
         if os.environ.get("TERPPILOT_VOICE_COMPANION") == "1":
             return []
         now, (names, listed, when) = [(*x, *native.shape(x[0])) for x in native.titles()], self.listed
-        if now != names or not listed or time.perf_counter() - when > age or not {x["window_id"] for x in listed} <= {x[0] for x in now}:        # a driver that is only just starting knows of none
+        extra = self._front_missing(now, listed)
+        if now != names or not (listed or extra) or time.perf_counter() - when > age or not {x["window_id"] for x in listed} <= {x[0] for x in now}:        # a driver that is only just starting knows of none
             when = time.perf_counter()
             try:
                 r = self.hands.call("list_windows")
@@ -336,10 +357,15 @@ class Desktop:
                 raise Stop("cannot list the windows: " + r["text"][:200])
             listed = [x for x in r["data"]["windows"] if x.get("title")]
             self.listed = now, listed, when
+            extra = self._front_missing(now, listed)
         found = [x for x in listed
                  if x["title"] != "Program Manager" and x["app_name"].casefold() not in HIDDEN
                  and (x["is_on_screen"] or x["minimized"]) and x["bounds"]["width"] > 60 and self.allowed(x["pid"])]
-        found.sort(key=lambda x: (x["window_id"] != self.front, x["minimized"], native.elsewhere(x["window_id"]), -self.used.get(x["window_id"], 0) if x["minimized"] else 0, -(x["z_index"] or 0)))         # of two windows of a program the one on this desktop
+        front_id = None
+        if extra:
+            found.insert(0, extra)
+            front_id = extra["window_id"]
+        found.sort(key=lambda x: (x["window_id"] != front_id, x["window_id"] != self.front, x["minimized"], native.elsewhere(x["window_id"]), -self.used.get(x["window_id"], 0) if x["minimized"] else 0, -(x["z_index"] or 0)))         # of two windows of a program the one on this desktop
         with self.counting:             # a layout opens several apps at once, and no two windows may get the same number
             for x in found:
                 self.numbers.setdefault(x["window_id"], len(self.numbers) + 1)

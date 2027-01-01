@@ -453,15 +453,28 @@ def kind(window_id):
 
 def titles():
     """Every window with a title that can be seen, in front first, as (window, process, title)."""
-    out = []
+    out, seen = [], set()
+
+    def entry(h):
+        hwnd = getattr(h, "value", h)
+        if not hwnd:
+            return None
+        name, pid = c.create_unicode_buffer(300), w.DWORD()
+        if u.IsWindowVisible(w.HWND(hwnd)) and u.GetWindowTextW(w.HWND(hwnd), name, 300) and name.value.strip():
+            u.GetWindowThreadProcessId(w.HWND(hwnd), c.byref(pid))
+            return hwnd, pid.value, name.value
+        return None
 
     def visit(h, _):
-        name, pid = c.create_unicode_buffer(300), w.DWORD()
-        if u.IsWindowVisible(w.HWND(h)) and u.GetWindowTextW(w.HWND(h), name, 300):
-            u.GetWindowThreadProcessId(h, c.byref(pid))
-            out.append((h, pid.value, name.value))
+        if item := entry(h):
+            seen.add(item[0])
+            out.append(item)
         return True
     u.EnumWindows(PROC(visit), 0)
+    front = u.GetForegroundWindow()
+    front = getattr(front, "value", front)
+    if front and front not in seen and (item := entry(front)):
+        out.insert(0, item)
     return out
 
 
