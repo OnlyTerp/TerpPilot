@@ -35,6 +35,12 @@ def rules():
     check("phrases that are too short, too long or mean something already", [bool(wake.usable(p)) for p in ("Hey", "Hi", "Oh no", "Yes do it", "Stop it", "", "one two three four five six seven", "Hey Terp", "Pilot, wake up", "Oye piloto")], [True] * 7 + [False] * 3)
     for text, want in (("Hey Terp, open YouTube.", "Open YouTube."), ("Hey, Turb. Open YouTube", "Open YouTube"), ("Hey Terp.", ""), ("Hey Terp! Hey Terp, what time is it?", "What time is it?"), ("Open YouTube.", "Open YouTube."), ("", ""), ("Hey Terp, stop.", "Stop."), ("Hey Terp, \u00f6ffne die Karte", "\u00d6ffne die Karte")):
         check(f"behind the phrase in {text!r}", wake.behind(text, "Hey Terp"), want)
+    for rest in ("-5 degrees in Fahrenheit", "−5 plus 3", "$20 in euros", "€15.50 in dollars", "-$5 plus $7", ".5 times 8", "@anna on Slack", "#general in Discord", ".NET docs"):
+        check(f"the sign before {rest!r} is his", wake.behind("Hey Terp, " + rest, "Hey Terp"), rest)
+    for text, want in (("Hey Terp - 5 minute timer", "5 minute timer"), ("Hey Terp — open Chrome.", "Open Chrome."), ("Hey Terp... open Chrome.", "Open Chrome."), ("Hey Terp, ...open Chrome.", "Open Chrome."), ("Hey Terp, ...5 minute timer", "5 minute timer"), ("Hey Terp, 5 minute timer", "5 minute timer")):
+        check(f"and what only stands between goes: {text!r}", wake.behind(text, "Hey Terp"), want)
+    import sums
+    check("so the answer is the right one", sums.answer(wake.behind("Hey Terp, -5 degrees in Fahrenheit", "Hey Terp"), land="us"), sums.answer("-5 degrees in Fahrenheit", land="us"))
     check("a pause after turn keeps the volume command", wake.behind("Hey, turn, it up.", "Hey Terp"), "Turn it up.")
     check("a pause before stop still lets stop through", wake.behind("Hey, turn, stop.", "Hey Terp"), "Stop.")
     check("a fresh request is not part of turn", wake.behind("Hey, turn, open it up.", "Hey Terp"), "Open it up.")
