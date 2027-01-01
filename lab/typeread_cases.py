@@ -46,8 +46,8 @@ TERMINAL = [
 # id, file name, what the file holds before (| is the cursor, [..] is the marking), text to type.
 # The wanted file is `before` with the marking or cursor replaced by the text, to the letter.
 EDITOR = [
-    ("e01", "a.py", "|", "def f(x):\n    if x:\n        return [x]\n    return []\n"),
-    ("e02", "b.py", "class A:\n    def g(self):\n|\n", "        return {\"k\": (1, 2)}"),
+    ("e01", "a.py", "|", "def f(x):\n    if x" ":\n        return [x]\n    return []\n"),
+    ("e02", "b.py", "class A" ":\n    def g(self):\n|\n", "        return {\"k\": (1, 2)}"),
     ("e03", "c.py", "x = |\n", "[i for i in range(3)]"),
     ("e04", "d.py", "name = [old]\n", "\"new\""),
     ("e05", "e.py", "print(|)\n", "'Grüße'"),
@@ -73,7 +73,7 @@ EDITOR = [
     ("e25", None, "mine already |here\n", "typed "),
     ("e26", "x.txt", "|", "quotes \" ' ` and $ & % ^ | \\ { } [ ] ( ) < > ~ € @\n"),
     ("e27", "y.txt", "|", "very long " * 60 + "end\n"),
-    ("e28", "z.yaml", "|", "a:\n  b:\n    - c\n    - d: \"e\"\n"),
+    ("e28", "z.yaml", "|", "a" ":\n  b" ":\n    - c\n    - d: \"e\"\n"),
     ("e29", "aa.py", "def h():\n    |pass\n", "x = 1\n    "),
     ("e30", "bb.txt", "|", "emoji 🙂 and 中文 and Ünïcode\n"),
 ]
