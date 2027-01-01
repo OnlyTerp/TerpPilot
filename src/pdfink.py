@@ -86,7 +86,7 @@ def laid(text, wide, high, size, many=False, comb=False):
     if not writable(text):
         raise Tight("I cannot write these letters into a PDF")
     size = size or (10 if many else 12)
-    size = size if many else max(5.5, min(size, high * .8))
+    size = max(5.5, size) if many else max(5.5, min(size, high * .8))
     while size >= 5.5:
         lines = wrapped(text, wide, size) if many else [re.sub(r"\s+", " ", text)]
         fits = all(width(ch, size) <= wide for ch in lines[0]) if comb else all(width(x, size) <= wide + .5 for x in lines)

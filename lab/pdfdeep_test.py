@@ -84,6 +84,16 @@ def letters():
     check("if even one letter cannot fit, he hears which blank", getattr(tight(code(16).write, {1: "W12W"}), "blank", 0) == 1)
     check("an empty line stays where he put it", L("One\n\nTwo", 200, 80, 10, True)[0] == ["One", "", "Two"])
     check("too many lines get smaller, and then are refused", L("a\nb\nc", 100, 27.7, 10, True)[1] == 8 and tight(L, "\n".join("abcdefgh"), 100, 30, 10, True), L("a\nb\nc", 100, 27.7, 10, True))
+    check("a small multi-line form font size is clamped up to 5.5", [L("Ada", 200, 60, s, True) for s in (5, 5.4, 1)] == [(["Ada"], 5.5)] * 3, [L("Ada", 200, 60, s, True) for s in (5, 5.4, 1)])
+    check("a small multi-line font size still refuses text that does not fit", "fit" in str(tight(L, " ".join(["word"] * 200), 60, 20, 5, True)))
+    check("larger or automatic multi-line font sizes stay unchanged", [L("Ada", 200, 60, s, True)[1] for s in (7, 10, 0)] == [7, 10, 10], [L("Ada", 200, 60, s, True)[1] for s in (7, 10, 0)])
+    small = pdfpage.Form(made.pdf([(made.text((50, 540, "Notes")), [made.box(100, 500, 300, 560, "Notes", "/Ff 4096").replace("0 Tf 0 g", "5 Tf 0 g")])]))
+    filled = small.write({1: "Ada\nLovelace"})
+    after = pdfpage.Form(filled)
+    ap = pypdf.PdfReader(io.BytesIO(filled)).pages[0]["/Annots"][0].get_object()["/AP"]["/N"].get_object().get_data()
+    check("a multi-line PDF form field at 5 pt fills cleanly and reads back",
+          after.reads(1, small) == "Ada Lovelace" and after.blanks[0].has == "Ada Lovelace" and b"5.50 Tf" in ap,
+          (after.reads(1, small), after.blanks[0].has, ap))
     wrong, fits = [], 0
     for _ in range(400):
         text = "\n".join(" ".join("".join(dice.choice("ailmWŻж., ") for _ in range(dice.randint(1, 9))) for _ in range(dice.randint(0, 9))) for _ in range(dice.randint(1, 3))); wide, high, size, many = dice.uniform(15, 300), dice.uniform(8, 90), dice.choice((0, 7, 10, 14)), dice.random() < .7
