@@ -97,7 +97,11 @@ class Held:
                     self.why = "that is no longer showing"
                     return
             if not self.down_now:
-                if self.gone() or not self.same() or self.end.is_set():
+                why = self.gone() or not self.same()
+                if self.end.is_set():           # he said stop while that was looked at, so he knows
+                    return
+                if why:                         # gone meanwhile: the key stays up, and he hears why
+                    self.why = why if isinstance(why, str) else "that is no longer showing"
                     return
                 self.down_now = True
                 self.send(self.down)
