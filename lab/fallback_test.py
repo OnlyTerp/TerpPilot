@@ -64,6 +64,16 @@ def words():
     for text, want in ((LIMIT, at(2026, 12, 25, 15, 0)), ("resets 9:30am", at(2026, 12, 26, 9, 30)), ("resets 11:55am", at(2026, 12, 25, 11, 55)), ("resets Jan 2 at 3pm", at(2027, 1, 2, 15, 0)), ("Try again at Dec 28th, 2026 3:05 PM.", at(2026, 12, 28, 15, 5)), ("no time", 0), ("resets Feb 31 at 3pm", 0), ("reached|1798300000", 1798300000)):
         check(f"when it starts again: {text}", fallback.until(RuntimeError(text), "claude", noon) == want, fallback.until(RuntimeError(text), "claude", noon))
     meter.book.claude(dict(status="rejected", rateLimitType="five_hour", resetsAt=noon + 99)); check("what the service itself says counts first", fallback.until(RuntimeError(LIMIT), "claude", noon) == noon + 99); meter.book.ends.clear()
+    dec2027, dec2026 = dt.datetime(2027, 12, 20, 12, 0).timestamp(), dt.datetime(2026, 12, 20, 12, 0).timestamp()
+    check("explicit leap-day year across year boundary", fallback.until("resets Feb 29, 2028 3:00pm", "claude", now=dec2027) == dt.datetime(2028, 2, 29, 15, 0).timestamp())
+    check("explicit future year more than one year ahead", fallback.until("resets Jan 15, 2028 3:00pm", "claude", now=dec2026) == dt.datetime(2028, 1, 15, 15, 0).timestamp())
+    check("out-of-range 12-hour clocks rejected", fallback.until("resets at 25:00pm", "claude", now=dec2026) == 0 and fallback.until("resets at 0pm", "claude", now=dec2026) == 0)
+    check("non-plan provider returns 0 without KeyError", fallback.until("resets 3pm", "local", now=dec2026) == 0)
+    check("yearless date past by more than 30 days rolls to next year", fallback.until("resets Jan 5, 3:00pm", "claude", now=dec2026) == dt.datetime(2027, 1, 5, 15, 0).timestamp())
+    check("same-day and next-day 12-hour times preserved",
+          fallback.until("resets 3:45pm", "claude", now=dec2026) == dt.datetime(2026, 12, 20, 15, 45).timestamp()
+          and fallback.until("resets 12am", "claude", now=dec2026) == dt.datetime(2026, 12, 21, 0, 0).timestamp()
+          and fallback.until("resets 12pm", "claude", now=dec2026) == dt.datetime(2026, 12, 20, 12, 0).timestamp())
 
 
 def places():

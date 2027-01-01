@@ -22,7 +22,7 @@ CLAUDE = re.compile(r"(?i)(?:claude exited:)?\s*(?:claude (?:ai )?usage limit re
                     r"you['\u2019]re out of (?:extra )?usage\b|(?:5-hour|weekly|session|usage|opus|sonnet|fable) limit reached)")
 CHATGPT = re.compile(r"(?i)\busage_?limit_?(?:exceeded|reached)\b|you['\u2019]ve hit your usage limit")
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
-BACK = re.compile(rf"(?i)(?:resets|try again)(?: at| on)? (?:({'|'.join(MONTHS)})[a-z]* (\d{{1,2}})(?:st|nd|rd|th)?(?:,? \d{{4}})?,?(?: at)? )?(\d{{1,2}})(?::(\d\d))? ?([ap])m\b")
+BACK = re.compile(rf"(?i)(?:resets|try again)(?: at| on)? (?:({'|'.join(MONTHS)})[a-z]* (\d{{1,2}})(?:st|nd|rd|th)?(?:,? (\d{{4}}))?,?(?: at)? )?(\d{{1,2}})(?::(\d\d))? ?([ap])m\b")
 UNKNOWN, AGAIN, QUIET = 3600, 600, 600         # seconds: until it looks whether the plan is back when nobody said when; between two looks; until it may ask again when nobody answered
 
 
@@ -35,6 +35,8 @@ def used_up(e, use):
 
 def until(e, use, now=None):
     """When the plan starts again, or 0 if nobody says it."""
+    if use not in accounts.NAMES:
+        return 0
     now, who = now or time.time(), accounts.NAMES[use]
     if (at := meter.book.ends.get(who, 0)) > now:
         return at
@@ -42,14 +44,25 @@ def until(e, use, now=None):
         return int(m[1])
     if m := BACK.search(str(e)):
         try:
-            t = dt.datetime.fromtimestamp(now)
-            at = t.replace(hour=int(m[3]) % 12 + 12 * (m[5].lower() == "p"), minute=int(m[4] or 0), second=0, microsecond=0)
-            if m[1]:
-                at = at.replace(month=MONTHS.index(m[1].lower()) + 1, day=int(m[2]))
-                at = at.replace(year=at.year + (at < t - dt.timedelta(days=30)))
-            elif at < t - dt.timedelta(minutes=10):
-                at += dt.timedelta(days=1)
-            return at.timestamp()
+            hour = int(m[4])
+            if 1 <= hour <= 12:
+                t, hour24, minute = dt.datetime.fromtimestamp(now), hour % 12 + 12 * (m[6].lower() == "p"), int(m[5] or 0)
+                if m[1]:
+                    year, month, day = int(m[3]) if m[3] else t.year, MONTHS.index(m[1].lower()) + 1, int(m[2])
+                    if not m[3] and (month, day) == (2, 29):
+                        try:
+                            at = dt.datetime(year, month, day, hour24, minute)
+                        except ValueError:
+                            at = dt.datetime(year + 1, month, day, hour24, minute)
+                    else:
+                        at = dt.datetime(year, month, day, hour24, minute)
+                    if not m[3] and at < t - dt.timedelta(days=30):
+                        at = at.replace(year=at.year + 1)
+                else:
+                    at = t.replace(hour=hour24, minute=minute, second=0, microsecond=0)
+                    if at < t - dt.timedelta(minutes=10):
+                        at += dt.timedelta(days=1)
+                return at.timestamp()
         except ValueError:
             pass
     return max([p["again"] for p in meter.book.current() if p["who"] == who and p["used"] >= 100], default=0)
