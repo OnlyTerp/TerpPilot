@@ -32,13 +32,8 @@ def _clean_task(task_prompt: str) -> str:
 
 
 def may_click_canvas(task_prompt: str) -> bool:
-    """True when the task allows clicking targets on the canvas (never fires on key-only steering/mazes)."""
-    txt = task_prompt or ""
-    has_click = bool(_CLICK_RE.search(txt))
-    has_key = bool(_KEY_RE.search(txt))
-    if has_key and not has_click:
-        return False
-    return has_click or not has_key
+    """True only when the task explicitly involves clicking/serving/choosing discrete targets on the canvas."""
+    return bool(_CLICK_RE.search(_clean_task(task_prompt)))
 
 
 def is_watch_phase_task(task_prompt: str) -> bool:
