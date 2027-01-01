@@ -15,6 +15,7 @@ BODY = re.compile(r"\b(?:liver|lungs?|breast|prostate|rectum|rectal|bowels?|stom
 SPOT = re.compile(rf"\b{ONE} (?:{SORT} |{SPARE} |{NTH} )*(?:{SORT}|{SPARE}) $", re.I)
 GAP = re.compile(rf"\b{ONE} {SPARE} $|\b(?:oxford|serial) $", re.I)
 COUNTED = re.compile(rf"\b{ONE} (?:{NTH}) $", re.I)
+ASIDE = r" (?:be (?:honest|fair|frank|clear|exact|precise|sure|safe)|put it \w+|say the least|tell (?:you )?the truth),"
 SMALL_TO = r"(?:want|wants|wanted|need|needs|needed|have|has|had|going|try|trying|tried|like|able|got|ready|time|ways?|how)"
 # What stands before "to", "for", "of" or "with" when that word belongs to it: "who do I talk to to cancel it"
 OWN = dict(to=r"(?:talk|speak|spoke|listen|refer|reply|write|wrote|belong|forward|used|go|next|look|turn|relate|respond|object|return|move|moved|send|sent|give|gave|show)(?:s|ed|ing|en)?",
@@ -44,6 +45,8 @@ def twice(m):
         stay = start and bool(re.match(r",? (?:what|how|look|you|aren|isn|that|this|it)", after))
     elif word == "if":
         stay = said in ("big", "an", "the", "what", "no")
+    elif word == "to" and comma and re.match(ASIDE, m.string[m.end():], re.I):          # "I need to, to be honest, sleep"
+        stay = True
     elif word == "for" and re.match(r" (?:example|instance)\b", after) or word == "to" and re.search(r"\b(?:give|gave|given|sen[dt]|show|showed|told|took|hand|handed|lent|sold) (?:it|them|this|that) $|\blook(?:s|ed|ing)? (?:up|forward) $", before):
         stay = True                                                 # "the thing it's for for example", "the man I gave it to to keep safe"
     elif word in OWN:

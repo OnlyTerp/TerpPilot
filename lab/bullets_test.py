@@ -40,6 +40,10 @@ for what, sign, end, yes in (("nothing for the dash, and another end", "", "X", 
     at = time.perf_counter(); got = bool(page.same(want, "\n".join(f"{sign}thing number {i}" for i in range(79)) + f"\n{sign}thing number {end}")); took = time.perf_counter() - at; check(f"a list of 80, the box shows {what}: known at once", got == yes and took < .5, (got, took))
 check("what stands behind a word that is written longer in small letters", page.beyond("Straße", "Straße und Haus") == " und Haus" == page.beyond("Haus", "haus und Haus") and page.beyond("Haus", "Maus") == "Maus", page.beyond("Straße", "Straße und Haus"))
 
+import meant, dictate
+for said, want in (("I need to, to be honest, sleep more.", None), ("We have to, to be fair, wait.", None), ("I want to, to put it mildly, leave.", None), ("I need to, to sleep more.", "I need to sleep more."), ("I want to, to be honest with him.", "I want to be honest with him."), ("I need to to be honest.", "I need to be honest.")):
+    got = dictate.TWICE.sub(meant.twice, said); check(f"said twice, or an aside: {said}", got == (want or said), got)
+
 
 def boxes():
     import lab_chrome as lc; from hands import Hands
