@@ -25,9 +25,11 @@ SOME = 10               # so many names are read out at once
 ROWS = {"ListItem", "DataItem", "TreeItem"}
 OPENERS = {"Button", "SplitButton", "Hyperlink", "MenuItem"}
 ORD = {x: i for i, x in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth".split(), 1)}
+TENS, UNITS = "twenty thirty forty fifty sixty seventy eighty ninety".split(), "one two three four five six seven eight nine".split()
+ORD |= {x[:-1] + "ieth": 10 * i for i, x in enumerate(TENS, 2)} | {f"{x} {y}": 10 * i + j for i, x in enumerate(TENS, 2) for j, y in enumerate(list(ORD)[:9], 1)}         # "the twenty first one"
 ORD |= {f"{i}{'th' if 10 < i < 14 else {1: 'st', 2: 'nd', 3: 'rd'}.get(i % 10, 'th')}": i for i in range(1, 100)} | {"last": -1, "bottom": -1, "top": 1}
 NTH = "(?:" + "|".join(sorted(ORD, key=len, reverse=True)) + ")"
-COUNT = r"(?:\d{1,2}|" + "|".join(x for x, n in words.DIGITS.items() if n != "0") + ")"
+COUNT = rf"(?:\d{{1,2}}|(?:{'|'.join(TENS)}) (?:{'|'.join(UNITS)})|" + "|".join(x for x, n in words.DIGITS.items() if n != "0") + ")"
 THING = r"(?:one|item|entry|option|choice|command|row|line in the list|file|folder|message|mail|email|picture|photo|song)"
 THINGS = r"(?:items|entries|options|rows|ones|files|folders|messages|mails|emails|pictures|photos|songs)"
 NUMBERED = r"(?:item|entry|option|row|number)"
