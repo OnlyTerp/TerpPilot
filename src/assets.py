@@ -165,7 +165,15 @@ def names(root, paths):
     prefix, tail = choices[0]
     nums = groups[choices[0]]
     last, width = max(map(int, nums)), min(map(len, nums))
-    return [root / f'{prefix}{last+i:0{width}d}{tail}{p.suffix}' for i, p in enumerate(paths, 1)]
+    taken = {p.name.casefold() for p in root.iterdir()}
+    out = []
+    for p in paths:
+        last += 1
+        while (candidate := f'{prefix}{last:0{width}d}{tail}{p.suffix}').casefold() in taken:
+            last += 1
+        taken.add(candidate.casefold())
+        out.append(root / candidate)
+    return out
 
 
 def picture(path):
