@@ -28,6 +28,8 @@ ABOUT = re.compile(rf"(?i)\b(?:each|every|all)\b(?: (?:of|the|these|those|our))*
                    r"lines?|spac(?:e|es|ing)|indent\w*|borders?|colou?rs?|frame|divider|separator|dates?|due|deadlines?|times?|links?|notes?|labels?|tags?|thank|thanks|greeting|signature)\b(?! (?:the|my|our|his|her|their)\b)")
 HIS = re.compile(r"(?i)\b(?:my (?:[\w'-]+ ){0,3}|(?:shopping|grocery|to-?do|to do|wish) )list\b")            # one that TerpPilot keeps for him, see lists.py
 END = re.compile(r"(?i)\b(?:end|bottom|last|finally|final)\b")
+BEFORE_END = re.compile(r"(?i)\b(?:before|above) (?:the )?(?:very )?(?:last|final|end|bottom)\b")
+EARLIER = re.compile(r"(?i)\b(?:top|start|beginning|as (?:the )?first|before|above|between)\b")
 ELSEWHERE = re.compile(r"(?i)\b(?:first|top|start|beginning|before|above|between|after|behind|below|under|underneath|second|third|fourth|fifth|sub-?\w*|nested|indented)\b")
 
 
@@ -36,6 +38,8 @@ def wanted(goal):
     goal = goal or ""
     if not WANTED.search(goal) or not ADDS.search(goal) or INSIDE.search(goal) or HIS.search(goal) or OTHER.search(goal) or ABOUT.search(goal):
         return ""
+    if BEFORE_END.search(goal):
+        return "there"
     return "there" if ELSEWHERE.search(goal) and not END.search(goal) else "end"
 
 
@@ -158,7 +162,8 @@ def amiss(before, now, goal):
     """before, now: the whole text. Why the change is just the one that he did not mean, or nothing. All other lines have to be as they were: whoever changes more of the text knows what he does.
     Only where the list is made of letters: of one that is drawn the text says nothing."""
     old, new = ([x.rstrip() for x in str(t or "").replace("\r\n", "\n").replace("\r", "\n").rstrip().split("\n")] for t in (before, now))
-    if not wanted(goal) or not any(map(sign, old)):
+    place = wanted(goal)
+    if not place or not any(map(sign, old)):
         return ""
     last = [x for x in old if sign(x)][-1].strip()[:60]
     if len(new) == len(old):
@@ -172,7 +177,9 @@ def amiss(before, now, goal):
     in_list = lambda i: 0 <= i < len(full) and bool(sign(full[i]) or full[i][:1] in " \t")
     if not sign(full[at]):
         return f"the new words would not be a point of their own. The new line has to begin like the others, as in {last!r}" if close and sign(full[at - 1]) and not in_list(at + 1) and full[at][:1] not in " \t" else ""
-    if sure(goal) and wanted(goal) == "end" and not in_list(at - 1) and not in_list(at + 1):
+    if place == "there" and EARLIER.search(goal) and not any(map(sign, full[at + 1:])):
+        return "the new point would stand after the last point. Set the whole text instead, with the new line in the requested position"
+    if place == "end" and sure(goal) and not in_list(at - 1) and not in_list(at + 1):
         return f"the new line would not stand in the list, but behind other words. The last point is {last!r}, and the new one belongs right behind it"
     return ""
 
@@ -180,8 +187,11 @@ def amiss(before, now, goal):
 def added(had, value, goal):
     """What to write behind had. Nothing is changed where he wants no point, or where the text has no list."""
     old = lines(had)
-    if not wanted(goal) or not lines(value) or not any(map(sign, old)):
+    place = wanted(goal)
+    if not place or not lines(value) or not any(map(sign, old)):
         return value
+    if place == "there":
+        raise ValueError("adding words at the end cannot choose a position in the list. Set the whole text instead, with the new line in the requested position")
     if not sign(old[-1]):
         if not sure(goal):
             return value

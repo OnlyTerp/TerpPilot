@@ -30,6 +30,16 @@ except ValueError as e: check("words behind a text that ends in no list are refu
 for had, now, why in (("- a\n- b\n\nBye", "- a\n- b\n- c\n\nBye", ""), ("- a\n- b\n\nBye", "- a\n- b c\n\nBye", "of their own"), ("- a\n- b\n\nBye", "- a\n- b\nc\n\nBye", "of their own"), ("- a\n- b", "- c\n- a\n- b", ""), ("- a\n- b\n\nBye", "- a\n- b\n\nBye\n\n- c", "behind other words"), ("- a\n- b\n\nBye", "- a\n- b c\n\nBye now", ""), ("- a\n  more", "- a\n  more\n- c\n- d", ""), ("- a\n\n- b\n\nBye", "- a\n\n- b\n\n- c\n\nBye", ""), ("milk\neggs", "milk\neggs\njam", ""), ("- a\n- b\n\nBye", "- a\n- b\n\nBye\nc", "")):
     got = points.amiss(had, now, GOAL); check(f"{now!r} after {had!r}: {why or 'a new point'}", why in got if why else not got, got)
 
+TOP, BEFORE_LAST = "Add a bullet at the top of the list", "Add a bullet before the last one"
+AB = "- A\n- B"
+try: points.added(AB, "X", TOP); check("a point at the top cannot be appended", False)
+except ValueError as e: check("a point at the top cannot be appended", "whole text" in str(e), str(e))
+check("a new first point belongs at the top", not points.amiss(AB, "- X\n" + AB, TOP))
+check("a new last point is not at the top", points.amiss(AB, AB + "\n- X", TOP))
+check("before the last one is not the end", points.wanted(BEFORE_LAST) == "there")
+check("the new point stands before the last one", not points.amiss(AB, "- A\n- X\n- B", BEFORE_LAST))
+check("a point at the end keeps the numbering", points.added("1. A\n2. B", "X", GOAL) == "\n3. X")
+
 
 # Orders about a list that are no wish for a new point. 0.5.3 does them, so nothing may stand in their way, not on the way to the box and not afterwards.
 MILK, CALL = "- milk\n- eggs\n- bread", "- milk\n- call Ben\n- bread"
