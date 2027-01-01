@@ -375,8 +375,10 @@ class Dwell:
         if not isinstance(step, Sure) or getattr(self.host.terppilot, "guest", None):
             raise Trouble("only the user himself switches on that a resting mouse clicks")
         self.mine = getattr(self.host.s, "active", None)
-        if step.get("for"):
-            self.rest.hold = min(MOST, max(LEAST, step["for"]))
+        if (hold := step.get("for")) is not None:       # 0 counts too: it becomes the shortest rest
+            if isinstance(hold, bool) or not isinstance(hold, (int, float)) or not math.isfinite(hold):
+                raise Trouble("rest time has to be a number of seconds")
+            self.rest.hold = min(MOST, max(LEAST, hold))
             self.rest.over()
         if act == "on":
             return self.begin()
@@ -385,7 +387,10 @@ class Dwell:
             self.end()
             return "The resting mouse does not click any more." if was else "It is off already."
         if act == "next":
-            self.kind = step["kind"]
+            kind = step.get("kind")
+            if kind not in KINDS:
+                raise Trouble("next click can be left, right, double or drag")
+            self.kind = kind
             self.rest.over()
             return f"The next one is a {KINDS[self.kind]}." + (" Rest where it begins, then rest where it ends." if self.kind == "drag" else "")
         if act == "back":
