@@ -187,6 +187,7 @@ TESTS.append("doctor_test.py")
 TESTS.append("practice_test.py")
 STRICT.add("practice"); ELSEWHERE["practice_window"] = "the speech model, a Windows voice and a hidden desktop"
 
+TESTS.append("glide_test.py"); STRICT.add("glide")
 TESTS.append("pointer_test.py")
 TESTS.append("windowing_test.py"); STRICT.add("windowing")
 TESTS.append("held_test.py plain")
