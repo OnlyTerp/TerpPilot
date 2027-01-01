@@ -20,6 +20,8 @@ def check(name, got, want=True):
 
 
 SLIPS = {
+    # a time of day with minutes in it
+    "Let's meet at 4:30, no, at 5:15.": "Let's meet at 5:15.", "Let's meet at 4:30, I mean at 5:15.": "Let's meet at 5:15.", "The call starts at 9:00, sorry, at 9:30.": "The call starts at 9:30.",
     # said again from the start
     "I want to, I want to go.": "I want to go.", "I want to I want to go home.": "I want to go home.", "So I want to, I want to say thanks.": "So I want to say thanks.", "We should we should call them.": "We should call them.",
     "Send me the, uh, the report.": "Send me the report.", "Send me the, the report.": "Send me the report.", "I think that, I think we need more time.": "I think we need more time.", "If you, if you could send it today.": "If you could send it today.",
