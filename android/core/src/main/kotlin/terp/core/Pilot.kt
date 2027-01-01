@@ -1344,6 +1344,7 @@ class Pilot(
             val facts = services.facts()
             known.add(facts)
             if (facts.isNotBlank()) append("\nFacts ").append(facts.json)
+            append(EvTrip.prompt(goal, more, recent, facts))
             if (performed.isNotEmpty()) append("\nAlready performed, do not repeat ").append(performed.joinToString { it.json })
             if (toldFindings.isNotEmpty()) append("\nFindings already emitted, playback unconfirmed ").append(toldFindings.joinToString { it.json })
             if (englishResults.isNotEmpty()) append("\nResults ").append(englishResults.joinToString { it.json })
