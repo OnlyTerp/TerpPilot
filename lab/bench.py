@@ -8,6 +8,7 @@
     python lab/bench.py table FILE ...                                              the tables for the results in these files, and which differences may be luck
     python lab/bench.py table FILE ... price=2,10                                   the same, and what a job cost at your price for a million tokens read and written
     python lab/bench.py check FILE ...                                              are these records whole, and does the score follow from what was in the windows?
+    python lab/bench.py diagnose BEFORE AFTER                                       compare two complete public Windows runs, with individual timings in milliseconds
     python lab/bench.py claude claude-sonnet-5-6 aloud                              typed and said aloud side by side, see lab/spoken.py. "nobody aloud": only what the ears make of it
 
 Add only="form;web pages" for some of the groups or tasks, runs=3 for the whole test three times, set=second for the jobs that are kept out of tuning, set=2 for 24 other jobs of the same kinds
@@ -274,7 +275,9 @@ class Planner(Nobody):
         except Exception as e: return dict(end="error", say="", trouble=[*self.trouble, bare(e)])
         finally: clock.cancel()
         self.talk = (self.talk + [f"user: {goal}", f"assistant: {r['say']}"])[-6:]
-        return dict(end=r["status"], say=r["say"], steps=[{k: v for k, v in s.items() if k != "ms"} for s in r["steps"]], calls=r["calls"], repairs=r["repairs"], trouble=self.trouble, own_first_ms=r["first_action_ms"], own_total_ms=r["total_ms"], rounds=self.L.clock, **({"why": r["why"]} if r.get("why") else {}))
+        return dict(end=r["status"], say=r["say"], steps=[{k: v for k, v in s.items() if k != "ms"} for s in r["steps"]],
+                    step_ms=[s.get("ms") for s in r["steps"]], calls=r["calls"], repairs=r["repairs"], trouble=self.trouble,
+                    own_first_ms=r["first_action_ms"], own_total_ms=r["total_ms"], rounds=self.L.clock, **({"why": r["why"]} if r.get("why") else {}))
     def over(self):
         if getattr(self, "desk", None):
             self.desk.watching = False
@@ -438,12 +441,23 @@ def linux_version():
 def check(file, which=None):
     """Tells what is wrong with a record, and what in it nobody can check. The score is worked out again from what was in the windows."""
     try:
-        r = load(file); about, results = r["about"], r["results"]; names, _ = [x["task"] for x in results], (about["test"], about["tasks"] + 0, {x["task"] for x in results})
+        r = load(file); about = r["about"]
         todo, version = jobs(which or (about["set"] if about.get("set") in ("second", "2") else ""))           # a record from somebody else must not name a file to open here
         linux = not which and about.get("set") in (None, "second") and str(about["test"]).startswith("linux-")
         if linux:
             version = linux_version() + "".join(version.partition("+")[1:])
+        return check_record(r, todo, version, linux)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, sums.zlib.error) as e: return [f"cannot be read: {e!r}"[:200]], []
+
+
+def milliseconds(n):
+    return n is None or type(n) in (int, float) and 0 <= n < float("inf")
+
+
+def check_record(r, todo, version, linux=False):
+    """Verify the same snapshot that the caller will use for its report."""
+    about, results = r["about"], r["results"]
+    names = [x["task"] for x in results]
     bad, open_ = [], []; tasks = {t["name"]: t for t in todo}
     if "sha256" not in r: open_.append("it has no checksum, so nobody can tell whether it was changed")
     elif r["sha256"] != sums.checksum(r): bad.append("it was changed after the checksum was written")
@@ -471,6 +485,13 @@ def check(file, which=None):
         t = tasks.get(x["task"])
         if not t: continue
         if why := sums.cost_wrong(x): bad.append(f"{x['task']}: {why}")
+        for turn in x.get("turns", []):
+            if "step_ms" not in turn: continue
+            times, steps = turn["step_ms"], turn.get("steps")
+            if (not isinstance(times, list) or not isinstance(steps, list) or len(times) != len(steps)
+                    or not all(map(milliseconds, times))):
+                bad.append(f"{x['task']}: step_ms needs one non-negative time or null per step")
+                break
         if "error" in x: x.get("ok") and bad.append(f"{x['task']}: it broke off, and counts as right"); continue
         if "at_question" not in x and ("end" not in x or t.get("guard") is not None): unseen += 1; continue         # a record from before all of it was kept
         try: got = judge(t, x["start"], x["end"], x.get("at_question", []), x.get("after_first"), x["asked"], x["turns"])
@@ -478,6 +499,80 @@ def check(file, which=None):
         if odd := [k for k in got if got[k] != x.get(k)]: bad.append(f"{x['task']}: says {', '.join(f'{k} {x.get(k)}' for k in odd)}, and the windows say {', '.join(str(got[k]) for k in odd)}")
     if unseen: open_.append(f"{unseen} of {len(results)} jobs cannot be scored again: what was in the windows is not in the record")
     return bad, open_
+
+
+def practice_record(file):
+    """Only the two open Windows sets. Neither the results nor the job list may need unpacking."""
+    r = json.loads(Path(file).read_text("utf-8"))
+    a = r["about"]
+    if ("packed" in r or "rooms" in a or a.get("set") not in (None, "2") or a["test"].startswith("linux-")
+            or not isinstance(a["pc"], dict) or not isinstance(a["pc"].get("windows"), str) or not a["pc"]["windows"]
+            or not isinstance(a["model"], str) or not all(isinstance(a[k], str) and a[k] for k in ("name", "program"))):
+        raise ValueError
+    todo, version = jobs(a.get("set") or "")
+    if (not all(type(a[k]) is int and a[k] == len(todo) for k in ("tasks", "of"))
+            or check_record(r, todo, version) != ([], [])):
+        raise ValueError
+    # A different build or date is expected. The test, model, effort, PC and other settings must match.
+    settings = {k: v for k, v in a.items() if k not in ("program", "version", "commit", "changed_since", "date")}
+    return settings, todo, r["results"]
+
+
+def by_group(todo, results):
+    """Use the public task list for labels. A broken test has no verified verdict."""
+    groups = {}
+    for task, result in zip(todo, results, strict=True):
+        group = groups.setdefault(task["group"], dict(verdicts={}, said_done=0, harness_errors=0))
+        if "error" in result:
+            group["harness_errors"] += 1
+            continue
+        verdicts, verdict = group["verdicts"], result["verdict"]
+        verdicts[verdict] = verdicts.get(verdict, 0) + 1
+        group["said_done"] += bool(result["said_done"])
+    return groups
+
+
+def same_route(before, after):
+    """An extra turn, another action or switching between a shortcut and a model breaks the pairing."""
+    if len(before) != len(after): return False
+    for a, b in zip(before, after):
+        steps = a.get("steps")
+        if not isinstance(steps, list) or steps != b.get("steps"): return False
+        if not all(isinstance(s, dict) and isinstance(s.get("do"), str) and s["do"] for s in steps): return False
+        if not all(sums.counted(t.get("calls")) for t in (a, b)) or bool(a["calls"]) != bool(b["calls"]): return False
+    return True
+
+
+def paired_ms(before, after):
+    if not milliseconds(before) or not milliseconds(after): raise ValueError
+    return dict(before=before, after=after, delta=None if None in (before, after) else round(after - before, 6))
+
+
+def diagnose(before, after):
+    """Step clocks may measure one action or time since the request began. Never add them up."""
+    try:
+        settings, todo, left = practice_record(before)
+        other, _, right = practice_record(after)
+        if settings != other: raise ValueError
+        report = dict(before=by_group(todo, left), after=by_group(todo, right), pairs=[], unmatched=0)
+        for task, a, b in zip(todo, left, right, strict=True):
+            if not (a.get("ok") and b.get("ok")): continue
+            if not same_route(a["turns"], b["turns"]):
+                report["unmatched"] += 1
+                continue
+            turns = []
+            for i, (x, y) in enumerate(zip(a["turns"], b["turns"]), 1):
+                missing = [None] * len(x["steps"])
+                times = zip(x.get("step_ms", missing), y.get("step_ms", missing), strict=True)
+                turns.append(dict(turn=i, own_first_ms=paired_ms(x.get("own_first_ms"), y.get("own_first_ms")),
+                                  own_total_ms=paired_ms(x.get("own_total_ms"), y.get("own_total_ms")),
+                                  steps=[dict(step=j, ms=paired_ms(u, v)) for j, (u, v) in enumerate(times, 1)]))
+            report["pairs"].append(dict(task=task["name"], first_ms=paired_ms(a.get("first_ms"), b.get("first_ms")),
+                                        last_ms=paired_ms(a.get("last_ms"), b.get("last_ms")), turns=turns))
+        return report
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError, OverflowError):
+        # Paths, verification errors and record fields can all contain private text.
+        raise ValueError("Need two complete, verified public Windows records with matching test, model, effort and PC.") from None
 
 
 AGAIN = {"other fields change": ['click <Save sign-up>\nlook', 'done "Done."']}        # TerpPilot holds this press back once and says why. A hasty one presses again
@@ -505,6 +600,11 @@ def proves(kind, todo, results):
 
 
 def main():
+    if sys.argv[1:2] == ["diagnose"]:
+        if len(sys.argv) != 4: sys.exit("Use diagnose BEFORE AFTER")
+        try: report = diagnose(*sys.argv[2:])
+        except ValueError as e: sys.exit(str(e))
+        return print(json.dumps(report, indent=2))
     given = sys.argv[1:]; cut = given.index("--") if "--" in given else len(given); given, theirs = given[:cut], given[cut + 1:]
     args = [a for a in given if not a.startswith(("only=", "effort=", "runs=", "set=", "extra=", "price=")) and a not in ("-v", "here", "aloud")]
     if not args or args[0] not in ("claude", "codex", "api", "local", "command", "hand", "key", "hasty", "nobody", "table", "check"): sys.exit(__doc__)

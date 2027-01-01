@@ -6,6 +6,7 @@ from here import LAB, ROOT, SCRATCH
 import contextlib, copy, io, json, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB, LAB + "/practice"]; sys.stdout.reconfigure(encoding="utf-8")
 import bench, bench_sums as sums
 from tasks import TASKS, exactly, number, says
@@ -199,7 +200,7 @@ check("three runs against one: counted in shares, not in runs", sums.luck([3 * x
 check("many comparisons make each one weaker", near(sums.fair([.01, .04, .03]), (.03, .06, .06)))
 
 # ---- records: whole, and scored again from what was in the windows ----
-pretend = [plain, dict(gone, name="u"), dict(kept, name="v"), dict(vague, name="w")]
+pretend = [plain, dict(gone, name="u"), dict(kept, name="v"), dict(vague, name="w", group="another")]
 def says_so(*files, **more):
     out = io.StringIO()
     with contextlib.redirect_stdout(out): bench.tables(files, **more)
@@ -238,6 +239,101 @@ with tempfile.TemporaryDirectory(dir=bench.HERE.parent) as folder:
     check("a record cannot name a file to open here", asked == [""] and "set=" in seen, (asked, seen))
     s = record("s.json", fine, True); check("a record of the second set shows nothing, and holds up", "Lisbon" not in s.read_text("utf-8") and bench.check(s) == ([], []) and bench.load(s)["results"] == bench.load(a)["results"], (bench.check(s), bench.load(s)["results"][0], bench.load(a)["results"][0]))
     check("another version of the test is not scored with this one", "test version" in str(bench.check(record("h.json", fine, test="test0"))[0]))
+
+    # Step timing comes from the planner. No real model, windows or desktop.
+    private = "PRIVATE-SENTINEL"
+    planner = bench.Planner.__new__(bench.Planner)
+    actions = [dict(do="click", id=1, ms=0), dict(do="set", value=private, ms=4.5), dict(do="look")]
+    planner.L = SimpleNamespace(clock=[], run=lambda *args: dict(status="done", say=private, steps=actions,
+                                                                calls=1, repairs=0, first_action_ms=10, total_ms=90))
+    planner.desk, planner.talk = SimpleNamespace(current=lambda: None), []
+    turn = planner.run(private, None, None, 5)
+    check("step times keep their places without changing the actions",
+          turn["steps"] == [dict(do="click", id=1), dict(do="set", value=private), dict(do="look")]
+          and turn["step_ms"] == [0, 4.5, None] and actions[1]["ms"] == 4.5, turn)
+
+    def timed(file, rows, **about):
+        return record(file, [], results=rows, **dict(dict(pc=dict(windows="test"), model=private, effort="high"), **about))
+
+    def rejected(first, second):
+        try: bench.diagnose(first, second)
+        except ValueError as e: return private not in str(e)
+        return False
+
+    left = bench.load(a)["results"]
+    left[-1] = played(pretend[-1], nothing, change)       # said done too soon, then repaired it
+    for row in left:
+        row["group"] = private
+        for t in row["turns"]:
+            t.update(copy.deepcopy(turn), end=t["end"])
+    right = copy.deepcopy(left)
+    del left[-1]["turns"][1]["step_ms"]                   # an old turn with no clock
+    right[0]["turns"][0].update(step_ms=[0, 12.5, 0], calls=2, own_total_ms=110)
+    right[0]["last_ms"] = 500
+    right[1]["turns"][0]["calls"] = 0
+    right[2]["turns"][1]["steps"].reverse()
+    right[2]["turns"][1]["step_ms"].reverse()
+    first, second = timed("before.json", left), timed("after.json", right, program="p2", date="2026-12-24")
+    out = io.StringIO()
+    with patch.object(sys, "argv", ["bench.py", "diagnose", str(first), str(second)]), contextlib.redirect_stdout(out):
+        bench.main()
+    compared = json.loads(out.getvalue())
+    check("a change of route or a different order of actions excludes the whole sequence",
+          compared["unmatched"] == 2 and [p["task"] for p in compared["pairs"]] == ["t", "w"], compared)
+    paired, repaired = compared["pairs"]
+    times = paired["turns"][0]["steps"]
+    check("a slower step and the clocks of the task and turn are compared separately",
+          times[1] == dict(step=2, ms=dict(before=4.5, after=12.5, delta=8))
+          and paired["last_ms"]["delta"] == 20 and paired["turns"][0]["own_total_ms"]["delta"] == 20, paired)
+    check("zero, a missing value and a missing array remain distinct from a measured difference",
+          times[0]["ms"] == dict(before=0, after=0, delta=0) and times[2]["ms"] == dict(before=None, after=0, delta=None)
+          and repaired["turns"][1]["steps"][1]["ms"] == dict(before=None, after=4.5, delta=None), compared)
+    check("a repaired false completion is both right and said done too soon",
+          compared["after"]["another"] == dict(verdicts=dict(right=1), said_done=1, harness_errors=0), compared)
+    check("report uses public labels and leaves out replies, action text, settings and window contents",
+          private not in out.getvalue() and "Lisbon" not in out.getvalue() and "Delete Drafts" not in out.getvalue())
+    no_call = copy.deepcopy(left)
+    no_call[0]["turns"][0]["calls"] = 0
+    shortcut = timed("shortcut.json", no_call)
+    del no_call[0]["turns"][0]["calls"]
+    check("a shortcut pairs with a shortcut and an unknown call count does not",
+          len(bench.diagnose(shortcut, shortcut)["pairs"]) == 4
+          and bench.diagnose(shortcut, timed("unknown.json", no_call))["unmatched"] == 1)
+    broken = bench.load(b)["results"]
+    broken[1] = dict(task="u", ok=False, error=private, verdict=private, turns=[])
+    seen = bench.diagnose(first, timed("broken.json", broken))
+    check("broken tests stay separate from verified failures and timing pairs",
+          seen["after"]["g"] == dict(verdicts={"nothing done": 1, "right": 1}, said_done=1, harness_errors=1)
+          and not seen["pairs"] and private not in json.dumps(seen), seen)
+
+    changed = bench.load(first)
+    changed["results"][0]["turns"][0]["step_ms"][1] = 100
+    tampered = folder / "changed.json"
+    tampered.write_text(json.dumps(changed), "utf-8")
+    check("changing a step time breaks the checksum and blocks comparison",
+          "after the checksum" in str(bench.check(tampered)[0]) and rejected(first, tampered))
+    del changed["sha256"]
+    tampered.write_text(json.dumps(changed), "utf-8")
+    check("an unchecked record or a false verdict with a new checksum cannot be compared",
+          rejected(first, tampered) and rejected(first, timed("lie.json", bench.load(folder / "d.json")["results"])))
+    def bad_times(invalid):
+        changed["results"][0]["turns"][0]["step_ms"] = invalid
+        wrong_times = timed("times.json", changed["results"])
+        return "step_ms" in str(bench.check(wrong_times)[0]) and rejected(first, wrong_times)
+    check("invalid lengths, types and non-finite or negative times fail even with a new checksum",
+          all(map(bad_times, ([], [1], [1, 2, 3, 4], "123", None, [0, -1, 3], [True, 2, 3], [1, float("inf"), 3], [1, private, 3]))))
+    check("incomplete, spoken, Linux, custom or differently configured runs cannot be compared",
+          rejected(first, timed("short.json", left[:-1])) and all(rejected(first, timed("other.json", left, **settings))
+          for settings in (dict(of=5), dict(rooms=[]), dict(test="linux-test1"), dict(set="custom"), dict(model="other"),
+                           dict(effort="low"), dict(pc=dict(windows="different")), dict(extra=dict(temperature=1)))))
+    mixed = bench.load(first)
+    mixed["packed"] = ""
+    mixed["sha256"] = sums.checksum(mixed)
+    tampered.write_text(json.dumps(mixed), "utf-8")
+    with patch.object(sums, "unpack", side_effect=AssertionError("opened sealed results")), patch.object(bench, "jobs", wraps=bench.jobs) as lookup:
+        check("sealed results and a sealed task set are rejected before either can be unpacked",
+              rejected(timed("sealed.json", left, sealed=True), second) and rejected(tampered, second)
+              and rejected(timed("hidden.json", left, set="second"), second) and not lookup.called)
 
     # Linux saves every run together. Re-score every copy, including the last.
     def linux_record(rows, version=None):
