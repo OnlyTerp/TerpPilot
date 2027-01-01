@@ -202,9 +202,12 @@ class Addon:
         return " ".join(said + [f"Its page: {x.link}" if x.link else "It came without an address on their own site."])
 
     def quick(self, text, window):
-        if len(text) > 90 or not ("news" in text or "headline" in text):
+        if len(text) > 90:
             return None
-        text = LEAD.sub("", re.sub(r"[?.!]+$", "", " ".join(text.casefold().replace("’", "'").split())))
+        low = text.casefold()
+        if "news" not in low and "headline" not in low:
+            return None
+        text = LEAD.sub("", re.sub(r"[?.!]+$", "", " ".join(low.replace("’", "'").split())))
         text = re.sub(r",? (?:please|thanks|thank you)$", "", text)
         go = dict(do="headlines", more=True)      # more: "what is in the news" may go on with "about France"
         if m := MORE.fullmatch(text):
