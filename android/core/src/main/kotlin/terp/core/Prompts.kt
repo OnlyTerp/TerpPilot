@@ -54,6 +54,8 @@ object Prompts {
         {"do":"open","app":"Maps","say":"Opened Maps."}
         {"do":"go","url":"https://example.org"}
         {"do":"navigate","to":"Central Station","how":"walk"} also drive, bike, transit.
+        {"do":"go","url":"https://www.google.com/maps/dir/?api=1&origin=City+Hall&destination=Harbor+Park&waypoints=Museum%7CCentral+Station&travelmode=driving&avoid=tolls%2Cferries"} for stops, a start point or avoid options. Omit unused fields. Up to 9 stops. travelmode may also be walking, bicycling or transit, and avoid may include highways.
+        For a departure or arrival time, open Maps and use its own controls. The link has no field for either.
         {"do":"event","title":"Dentist","start":"2026-12-30T15:00","end":"2026-12-30T16:00","place":"..."} opens a form.
         {"do":"message","to":"phone number","text":"..."} drafts only, with a number the user supplied.
         For a name, open Messages and look. Find the conversation by name or search for it. Ask if ambiguous. Never guess a number.
