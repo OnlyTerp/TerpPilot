@@ -31,7 +31,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     else {
       $s = $all[$q.at]
       if (-not $s -or $s.SourceAppUserModelId -ne $q.id) { throw 'the players just changed; ask me again' }
-      $was = Get-State $s $q.at
+      $nameless = $q.act -notin 'next', 'previous'
+      $was = Get-State $s $q.at $nameless
       $op = switch ($q.act) {
         'play' { $s.TryPlayAsync() } 'pause' { $s.TryPauseAsync() } 'next' { $s.TrySkipNextAsync() } 'previous' { $s.TrySkipPreviousAsync() }
         'jump' { $s.TryChangePlaybackPositionAsync([long]($q.to * 1e7)) } 'shuffle' { $s.TryChangeShuffleActiveAsync([bool]$q.on) } 'repeat' { $s.TryChangeAutoRepeatModeAsync([Enum]::ToObject($Repeat, [int]$q.to)) }
@@ -40,7 +41,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       $good = $false
       for ($n = 0; $n -lt 30 -and -not $good; $n++) {         # taken is not done: look until it is so
         Start-Sleep -Milliseconds 60
-        $is = Get-State $s $q.at
+        $is = Get-State $s $q.at $nameless
         $good = switch ($q.act) {
           'play' { $is.playing } 'pause' { -not $is.playing } 'next' { $is.title -ne $was.title } 'previous' { $is.title -ne $was.title -or ($was.now -ge 4 -and $is.now -lt 4) }
           'jump' { [Math]::Abs($is.now - $q.to) -lt 4 } 'shuffle' { $is.shuffle -eq [bool]$q.on } 'repeat' { $is.repeat -eq $q.to }
