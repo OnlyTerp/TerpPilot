@@ -245,7 +245,9 @@ object Reflexes {
     }
 
     private fun shortcut(said: String, screen: Screen?, apps: List<AppInfo>): Move? {
-        if (said.length > 320 || ".." in said || '…' in said) return null
+        // A saved note can outgrow a short command. Match the whole request before stripping punctuation.
+        if (said.length > 320) return ReflexApps.exactForget(said)?.let { Move.Do(listOf(it)) }
+        if (".." in said || '…' in said) return null
         val text = plain(said)
         val s = text.lowercase()
         if (s.isEmpty()) return null
@@ -261,7 +263,10 @@ object Reflexes {
         val quote = search.indexOfAny(charArrayOf('"', '“', '‘', '\''))
         val request = if (quote > 0) search.take(quote).replace(Regex(" {2,}"), " ") + search.drop(quote) else search
         if (SpotifyRequest.needsSelection(request)) return null
-        ReflexApps.read(literal, request)?.let { return Move.Do(listOf(it)) }
+        ReflexApps.read(literal, request)?.let {
+            if (it.act == "forget" && said.trimEnd().trimEnd('.', '!').endsWith('?')) return null
+            return Move.Do(listOf(it))
+        }
         if (ReflexApps.unknownPlayer(literal)) return Move.Tell(Line(Line.Key.UNKNOWN_MUSIC_APP))
         if (time.matches(s)) return Move.Tell(Line(Line.Key.TIME_IS, Line.Time(LocalTime.now())))
         ReflexWorldTime.read(s)?.let { return it }
