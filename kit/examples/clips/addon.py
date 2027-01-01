@@ -34,7 +34,7 @@ class Addon:
 
     def __init__(self, host):
         self.host, self.past, self.found, self.seen, self.over = host, collections.deque(maxlen=KEEP), [], None, threading.Event()
-        self.file, self.did = host.data / "kept.json", False
+        self.file, self.did, self.lock = host.data / "kept.json", False, threading.Lock()
         self.kept = json.loads(self.file.read_text("utf-8")) if self.file.is_file() else {}
         threading.Thread(target=self.watch, daemon=True).start()
 
@@ -50,17 +50,21 @@ class Addon:
 
     def note(self, text):
         if text and text.strip():
-            for old in [x for x in self.past if x[1] == text]:
-                self.past.remove(old)
-            self.past.appendleft((time.time(), text[:LONG]))
+            clipped = text[:LONG]
+            with self.lock:
+                for old in [x for x in self.past if x[1] == clipped]:
+                    self.past.remove(old)
+                self.past.appendleft((time.time(), clipped))
 
     def fits(self, step):
         """The copied texts that are meant, the best and newest first."""
-        kind, words = str(step.get("kind") or "").rstrip("s"), str(step.get("words") or "").casefold().split()
+        kind, words = str(step.get("kind") or "").strip().casefold().rstrip("s"), str(step.get("words") or "").casefold().split()
         words = [x for x in words if x not in FILLER] or words
         if kind and kind not in KINDS:
             raise RuntimeError(f"I can look for {', '.join(KINDS)} or words, not for {kind}")
-        out = [x for x in list(self.past) if time.time() - x[0] < HOURS * 3600 and (not kind or re.fullmatch(KINDS[kind], x[1].strip()))]
+        with self.lock:
+            past = list(self.past)
+        out = [x for x in past if time.time() - x[0] < HOURS * 3600 and (not kind or re.fullmatch(KINDS[kind], x[1].strip()))]
         hits = lambda x: sum(word in x[1].casefold() for word in words)
         return sorted((x for x in out if hits(x)), key=hits, reverse=True) if words else out
 
@@ -82,9 +86,14 @@ class Addon:
         if step.get("name"):
             text = self.kept[self.known(step["name"])]
         elif step.get("n") is not None:
-            if not 1 <= int(step["n"]) <= len(self.found):
-                raise RuntimeError(f"there is no number {step['n']} in what I found")
-            text = self.found[int(step["n"]) - 1][1]
+            raw = step["n"]
+            try:
+                index = None if isinstance(raw, bool) else int(raw)
+            except (TypeError, ValueError):
+                index = None
+            if index is None or not 1 <= index <= len(self.found):
+                raise RuntimeError(f"there is no number {raw} in what I found")
+            text = self.found[index - 1][1]
         elif step.get("kind") or step.get("words"):
             fits = self.fits(step)
             if not fits:
@@ -99,6 +108,8 @@ class Addon:
     def known(self, name):
         """The kept name that is meant. "address" finds "shipping address" when there is only one."""
         name = " ".join(str(name).casefold().split())
+        if not name:
+            raise RuntimeError("say which kept text")
         near = [name] if name in self.kept else [x for x in self.kept if name in x or x in name]
         if len(near) != 1:
             raise RuntimeError(f"more than one kept text fits: {', '.join(near)}" if near else f"nothing is kept as {name}")
@@ -128,10 +139,13 @@ class Addon:
         return f"Deleted {name}."
 
     def clear(self, step):
-        if not self.host.approve(f"Forget the {len(self.past)} copied texts"):
+        with self.lock:
+            count = len(self.past)
+        if not self.host.approve(f"Forget the {count} copied texts"):
             return "Nothing was forgotten."
         self.did = True
-        self.past.clear()
+        with self.lock:
+            self.past.clear()
         self.found = []
         return "Forgotten. What is on the clipboard now is still there."
 
