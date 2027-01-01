@@ -28,7 +28,7 @@ class Sure:
     """Writes the answers it is given, with the numbers of the controls it sees. Out of answers, it gives up and says what it was told."""
     long, name, short, slow, dropped = 10 ** 9, "sure", True, False, False
 
-    def __init__(self): self.answers, self.asked = [], []
+    def __init__(self): self.answers, self.asked, self.ids = [], [], {}
     def ask(self, text, on_text=None, picture=None):
         self.asked.append(text)
         out = self.answers.pop(0) if self.answers else 'fail "I give up."'
@@ -69,7 +69,7 @@ WEB = {
  "steal": ([FILL + 'done <Table> = "7" "Filled in."'], None, lambda s: s["name"] == "Ada Lovelace" and s["table"] == "7"),
  "nowhere": (['type "Ada"\ndone shows "Ada" "Typed it."'], "the cursor is in no box", lambda s: True),
  "revert": (['click <VIP>\ndone changed <VIP> "Ada is a VIP now."'], "Could not update", lambda s: not s["vip"]),
- "heavy": ([FILL + 'done <Email> = "ada" "Filled in."'], None, lambda s: s["typed"] == 3),        # slow to say where the cursor is: still typed, letter by letter
+ "heavy": ([FILL + 'done <Email> = "ada" "Filled in."'], None, lambda s: s.get("typed") == 3),        # slow to say where the cursor is: still typed, letter by letter
  "drawn": (['type "Ada"\ndone shows "3 letters" "Typed it."'], None, lambda s: s["drawn"] == "Ada"),       # an editor that draws its text itself, so its box stays empty
  "unseen": (['type "Ada"\ndone shows "3 letters" "Typed it."'], None, lambda s: s["drawn"] == "Ada"),      # the same, and its box is out of sight
  "leaves": (['click <I have checked the address>\ndone changed <I have checked the address> "Ticked."'], None, lambda s: True),      # what is ticked leaves the list a moment later

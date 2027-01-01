@@ -69,7 +69,9 @@ class Sure:
         self.asked.append(text)
         out = self.answers.pop(0) if self.answers else 'fail "I give up."'
         if "as described before" not in text and re.search(r'\[\d+\] \w+ "|"id": ?\d+', text): self.ids.clear()          # told once in full, the same window is not told again: a brain remembers it
-        for k, n in re.findall(r'\[(\d+)\] \w+ "([^"]+)"', text) + re.findall(r'"id": ?(\d+), ?"role": ?"\w+", ?"name": ?"([^"]+)"', text): self.ids.setdefault(n, k)
+        seen = {}
+        for k, n in re.findall(r'\[(\d+)\] \w+ "([^"]+)"', text) + re.findall(r'"id": ?(\d+), ?"role": ?"\w+", ?"name": ?"([^"]+)"', text): seen.setdefault(n, k)
+        self.ids.update(seen)           # of two with one name the first; what it is told later counts
         TALK and print("      told", text[:900].replace("\n", " / "), "\n      says", out, flush=True)
         on_text(re.sub(r"<([^>]+)>", lambda m: self.ids.get(m[1], "0"), out))
         return dict(text=out, final=out, first=0, total=0)
