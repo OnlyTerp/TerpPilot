@@ -56,9 +56,9 @@ CALLED = re.compile(r"(?i)^\W*(?:(?:hey|hi|ok|okay)\W+)?(?:terp ?pilot|terp)\b[\
 WRITE = re.compile(r"(?is)^\W*(?:(?:please|can you|could you|and|now|okay|ok|just|say|then)\W+)*(?:write|type|say)(?: down)?\W+(.+)$")
 NO = r"(?:(?:no|nope|nah|oh|wait|sorry|actually|well|um|uh|and|please|okay|ok|yes|instead)\W+)*"
 CHANGE = re.compile(rf"(?is)^\W*{NO}(?:(?:make|change|turn|switch) (?:that|it|this)(?:\W+(?:to|into|say))?|i meant?|(?:write|type|say)(?: instead)?|replace (?:it|that) with|rather)\W+(.+)$")
-RATHER = re.compile(r"(?is)^\W*(?:(?:no|nope|sorry|wait|actually)\W+)+(?!(?:don't|do not|not|never|leave|keep|stop|cancel|thanks|thank|send|write|wait)\b)(.+)$")
+RATHER = re.compile(r"(?is)^\W*(?:(?:no|nope|sorry|wait|actually)\W+)+(?!\W*(?:(?:no|nope|sorry|wait|actually)\W+)*(?:don['\u2019]t|do not|not|never|leave|keep|stop|cancel|thanks|thank|send|write|wait)\b)(.+)$")
 HOW = re.compile(r"(?:(?:a (?:bit|little)|much) )?(?:(?:more|less) \w+|shorter|longer|nicer|kinder|friendlier|warmer|politer|funnier|simpler|better|sound .+)")
-SEND = re.compile(r"(?:(?:please|ok|okay|now|yes|yeah|and|then|good|great|perfect|just|you can) )*(?:send|submit)(?: (?:it|that|this|(?:the|that|this|my) message|message))?(?: (?:off|now|please|to (?:sam|him|her)|terp))*")
+SEND = re.compile(r"(?:(?:please|ok|okay|now|no|wait|actually|yes|yeah|and|then|good|great|perfect|just|you can) )*(?:send|submit)(?: (?:it|that|this|(?:the|that|this|my) message|message))?(?: (?:off|now|please|to (?:sam|him|her)|terp))*")
 AND_SEND = re.compile(r"(?is)^(.+?)\W+(?:and )?(?:then )?send (?:it|that)\W*$")
 ONCE = re.compile(r"(?:please )?(?:scroll|go|move)(?: (?:up|down|back|a bit|a little|further|more))*")
 # He takes a breath behind these: what comes next belongs to them
