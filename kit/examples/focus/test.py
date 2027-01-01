@@ -55,7 +55,14 @@ real.up(real.end)                               # only a look at the clock, whic
 assert len(host.aloud) == 1 and "Notifications are back on" in do(act="end") and q.value is None
 fails("no focus time", dict(act="left"))
 fails("between one minute", dict(act="start", minutes=0.2))
+fails("between one minute", dict(act="start", minutes=0))
+fails("between one minute", dict(act="start", minutes="twenty"))
+fails("between one minute", dict(act="start", minutes=True))
 do(act="start", quiet=False)
+fails("one minute to eight hours", dict(act="more", minutes=0))
+fails("one minute to eight hours", dict(act="more", minutes="ten"))
+fails("one minute to eight hours", dict(act="more", minutes=False))
+assert a.told(dict(do="focus", act="end", minutes="bad")) == "Focus ended"
 fails("cannot dance", dict(act="dance"))
 assert q.value is None, "notifications were touched although the user wanted them on"
 do(act="end")
