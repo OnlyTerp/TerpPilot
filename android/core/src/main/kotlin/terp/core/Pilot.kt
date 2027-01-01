@@ -1209,13 +1209,15 @@ class Pilot(
 
         fun openedDialog(old: Seen, page: Seen): Boolean {
             val words = page.dialog ?: return false
-            if (old.dialog != null || page.partial || page.pack != old.pack || page.app != old.app ||
+            if (old.dialog != null && (page.key == old.key || words == old.dialog) ||
+                page.partial || page.pack != old.pack || page.app != old.app ||
                 words.none { it.isNotBlank() } || page.rows.any { it.secret }) return false
             if (page.rows.none { row -> row.enabled && (row.kind.pressable || row.kind.holdsText) &&
                     old.rows.none { it.wording == row.wording } }) return false
-            // Check the dialog's words for errors without treating the new window itself as an error.
+            // Check the dialog's own lines unconditionally, and check page rows only for new errors.
             val labels = words.mapIndexed { i, line -> Row(i, Kind.TEXT, line) }
-            return Describe.complaint(page.copy(rows = emptyList(), dialog = null), page.copy(rows = page.rows + labels, dialog = null)) == null
+            return Describe.complaint(page.copy(rows = emptyList(), dialog = null), page.copy(rows = labels, dialog = null)) == null &&
+                Describe.complaint(page.copy(rows = old.rows, dialog = null), page.copy(rows = page.rows, dialog = null)) == null
         }
 
         fun wanted(step: Step, old: Row) = (if (step.bool("add")) old.value else "") + step.need("value", true)
