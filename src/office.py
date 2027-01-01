@@ -196,21 +196,26 @@ def cooked(v):
     return only_text(v), None
 
 
-TOKENS = re.compile(r'"(?:[^"]|"")*"|\{[^}]*\}|(?P<sheet>\'(?:[^\']|\'\')+\'|[^\W\d][\w.]*)!|\$?(?P<own>\'(?:[^\']|\'\')+\'|[^\W\d]\w*)\.(?=\$?[A-Z]{1,3}\$?\d)|[,;]')
+TOKENS = re.compile(r'"(?:[^"]|"")*"|\{(?:"[^"]*"|[^"}])*\}|(?P<sheet>\'(?:[^\']|\'\')+\'|[^\W\d][\w.]*)!|\$?(?P<own>\'(?:[^\']|\'\')+\'|[^\W\d]\w*)\.(?=\$?[A-Z]{1,3}\$?\d)|[,;]')
+
+
+def listed(t, other):
+    """A list such as {1,2;3,4} with other separators. What is in quotes stays as it is; a doubled quote in there reads as two texts side by side."""
+    return re.sub(r'"[^"]*"|[,;|]', lambda m: other.get(m[0], m[0]), t)
 
 
 def to_calc(f):
     """A formula the way Excel writes it, for Calc: other separators, other sheet names."""
     def one(m):
         t = m[0]
-        return t if t[0] == '"' else t.replace(";", "|").replace(",", ";") if t[0] == "{" else f"${m['sheet']}." if m["sheet"] else ";" if t == "," else t
+        return t if t[0] == '"' else listed(t, {",": ";", ";": "|"}) if t[0] == "{" else f"${m['sheet']}." if m["sheet"] else ";" if t == "," else t
     return TOKENS.sub(one, f) if f[:1] == "=" else f
 
 
 def from_calc(f):
     def one(m):
         t = m[0]
-        return t if t[0] == '"' else t.replace(";", ",").replace("|", ";") if t[0] == "{" else f"{m['own']}!" if m["own"] else "," if t == ";" else t
+        return t if t[0] == '"' else listed(t, {";": ",", "|": ";"}) if t[0] == "{" else f"{m['own']}!" if m["own"] else "," if t == ";" else t
     return TOKENS.sub(one, f) if f[:1] == "=" else f
 
 

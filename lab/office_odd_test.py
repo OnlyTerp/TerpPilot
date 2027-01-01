@@ -438,6 +438,20 @@ def total_bounds():
     x.close()
 
 
+def arrays():
+    """The separators of a list in a formula are changed, the text in it is not."""
+    def same(name, got, want): check(name, got == want, got)
+    excel, calc = '={"A,B","C;D";"E|F","G"}', '={"A,B";"C;D"|"E|F";"G"}'
+    same("text in a list keeps its commas, semicolons and bars", office.to_calc(excel), calc)
+    same("  and on the way back", office.from_calc(calc), excel)
+    excel, calc = '={"a""b,c",1}', '={"a""b,c";1}'
+    same("doubled quotes in a list", (office.to_calc(excel), office.from_calc(calc)), (calc, excel))
+    excel, calc = '=SUM({"a},b",1;"c",2},A1)', '=SUM({"a},b";1|"c";2};A1)'
+    same("a bracket in the text does not end the list", (office.to_calc(excel), office.from_calc(calc)), (calc, excel))
+    same("a list of numbers", (office.to_calc("={1,2;3,4}"), office.from_calc("={1;2|3;4}")), ("={1;2|3;4}", "={1,2;3,4}"))
+    same("arguments without a list", (office.to_calc("=SUM(A1,B1)"), office.from_calc("=SUM(A1;B1)")), ("=SUM(A1;B1)", "=SUM(A1,B1)"))
+
+
 def times():
     x = Excel([[dt.datetime(1899, 12, 30, 8, 30), dt.datetime(2026, 3, 2, 8, 30), dt.datetime(2026, 3, 2)]])
     got = office.Excel(x.book).values((0, 0, 0, 2)); check("a time of day is told as a time, not as a day in 1899", got == [["08:30", "2026-03-02 08:30", "2026-03-02"]], got); x.close()
@@ -616,7 +630,7 @@ def invoices():
         x.close()
 
 
-for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
+for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, arrays, times, total_bounds, sort_dates):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))
