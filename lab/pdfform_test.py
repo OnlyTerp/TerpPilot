@@ -85,6 +85,14 @@ def facts():
         check(f"kept: {value} from {source}", pdfform.proved(value, source, source))
     check("the minus is missing from the model's quote too", not pdfform.proved("1250", "1250", "Cost: -1250"))
     check("a grouped amount keeps its decimal mark", all(not pdfform.proved("125050", s, s) for s in ("1 250.50", "1,250.50", "1.250,50")))
+    wide = Fake(blanks=[pdfpage.Blank("text", [], name="Amount")])
+    sort_ = lambda value, source, known=None: pdfform.Pdfform(None).sorted(wide, pdfform.Copy(b"", "", "x"), [{"n": 1, "value": value, "from": source}], [("HE SAYS NOW", source if known is None else known)])
+    check("reject -1250 from 1250 in sorted", sort_("-1250", "1250") == ({}, []) and not pdfform.proved("-1250", "-1250", "1250"), sort_("-1250", "1250"))
+    check("reject 1250% from 1250", sort_("1250%", "1250") == ({}, []) and not pdfform.proved("1250%", "1250%", "1250"), sort_("1250%", "1250"))
+    check("reject 1250 from -1250 when quote omits minus", sort_("1250", "Cost: 1250", "Cost: -1250") == ({}, []) and not pdfform.proved("1250", "1250", "Cost: -1250"), sort_("1250", "Cost: 1250", "Cost: -1250"))
+    check("keep -125 from -125 in sorted", sort_("-125", "-125") == ({1: "-125"}, []), sort_("-125", "-125"))
+    check("keep 1.25 from $1.25 in sorted", sort_("1.25", "$1.25") == ({1: "1.25"}, []), sort_("1.25", "$1.25"))
+    check("keep 4155550199 from (415) 555-0199 in sorted", sort_("4155550199", "(415) 555-0199") == ({1: "4155550199"}, []), sort_("4155550199", "(415) 555-0199"))
 
 
 # ---- blanks, and what is written into them -------------------------------------------------------------------

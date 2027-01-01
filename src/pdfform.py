@@ -75,16 +75,21 @@ def proved(value, source, known):
     """Was that said or read, and not made up? Word for word, or written another way: "March 4th, 1990" as 03/04/1990, California as CA."""
     # A model may have squeezed the number into the box already. Below, joining the
     # digits is right for a phone number, but would also prove 1250 from 12.50.
-    if given := amount(value):
-        # When it gives only bare digits as its evidence, check the original
-        # too: the same minus can have disappeared from both.
-        evidence = known if value.isdigit() and flat(source) in ("", value) else source
-        figures = [amount(m[0].strip()) for m in FIGURE.finditer(flat(evidence))]
+    mismatch = False
+    if given := amount(flat(value)):
+        quoted = flat(source)
+        figures = lambda text: [amount(m[0].strip()) for m in FIGURE.finditer(text)]
+        in_known, in_source = figures(flat(known)), figures(quoted)
+        # A sign or percentage must appear in the original numeric evidence, not be added here.
+        if (given[0] or "%" in given[1]) and (given not in in_known or quoted and given not in in_source):
+            return False
         # "(415) 555-0199" has an area code, not a negative amount.
         digits = re.sub(r"\D", "", given[1])
-        if given not in figures and any((neg or not n.isdigit()) and digits in re.sub(r"\D", "", n) for neg, n in figures):
+        conflict = lambda figs: given not in figs and any((neg or not n.isdigit()) and digits in re.sub(r"\D", "", n) for neg, n in figs)
+        mismatch = conflict(in_known)
+        if conflict(in_source) or (not quoted or any(digits in re.sub(r"\D", "", n) for _, n in in_source)) and mismatch:
             return False
-    if len(re.sub(r"\W", "", value)) > 3 and has(known, value):
+    if not mismatch and len(re.sub(r"\W", "", value)) > 3 and has(known, value):
         return True
     if not has(known, source):
         return False
