@@ -88,6 +88,7 @@ class AnswerAfterNavigationTest {
             ),
             app = "Messages",
             pack = "example.messages",
+            title = "Mia",
         ).apply {
             onPress = { r -> if (r.id == 3) rows = rows + Row(4, Kind.TEXT, "Sent") }
         }
@@ -103,6 +104,7 @@ class AnswerAfterNavigationTest {
             .run("Send it and tell me if it worked")
 
         assertEquals(1, holds.size)
+        assertEquals(listOf("press Send"), phone.did)
         assertEquals(Status.FAIL, result.status)
         assertEquals(1, events.count { it is Event.Repair })
         assertTrue(Line.Key.CHECK_WITH_DONE.english in brain.asked.last())
