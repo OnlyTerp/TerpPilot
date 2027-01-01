@@ -282,9 +282,14 @@ def layout(hwnd):
     return u.GetKeyboardLayout(u.GetWindowThreadProcessId(hwnd, None) if hwnd else 0) or u.GetKeyboardLayout(0)          # some windows do not say
 
 
+def mark(hwnd, ch):
+    """The same for a shortcut: a keyboard that writes no c has its signs where programs look for them."""
+    return ch in MARKS and scan(hwnd, "c") == -1 and MARKS[ch] or scan(hwnd, ch)
+
+
 def number(held, last, hwnd=None):
     """The key's own number, and what is held for it on the keyboard of that window."""
-    code = CODES.get(last) or (ord(last.upper()) if last.isascii() and last.isalnum() else last in MARKS and u.VkKeyScanExW("c", layout(hwnd)) == -1 and MARKS[last] or scan(hwnd, last))
+    code = CODES.get(last) or (ord(last.upper()) if last.isascii() and last.isalnum() else mark(hwnd, last))
     if last == "=" and "ctrl" in held and code & 0x700:         # "ctrl+=" makes things larger, and that is the plus key. On a German keyboard = is on the 0
         code = CODES["plus"]
     if code & 0xFF == 0xFF or code & 0x600:         # none, or one that takes AltGr here: ctrl+@ would be ctrl+q on a German keyboard
@@ -313,7 +318,7 @@ def driven(keys, hwnd):
             held, code = number(held, sign, hwnd)
         else:
             code = 0xBB
-        sign = chr(code).lower() if 0x30 <= code <= 0x39 or 0x41 <= code <= 0x5A else next((x for x in sign + "=+-,./;'[]\\`#<^" if u.VkKeyScanW(x) & 0xFF == code), None)
+        sign = chr(code).lower() if 0x30 <= code <= 0x39 or 0x41 <= code <= 0x5A else next((x for x in sign + "=+-,./;'[]\\`#<^" if mark(hwnd, x) & 0xFF == code), None)          # by the keyboard of that window, as deaf.py reads it again
         if not sign:
             raise ValueError(f"{keys} cannot be pressed on this keyboard")
     return "hotkey", dict(keys=[*sorted(held), sign])

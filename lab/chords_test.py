@@ -58,12 +58,33 @@ def pads(text):
 US = pads("+=1BB ==BB -=BD /=BF ?=1BF #=133 1=31 *=138")
 DE = pads("+=BB ==130 -=BD /=137 ?=1DB #=BF @=651 1=31 *=1BB")
 FR = pads("+=1BB ==BB -=36 /=1BF ?=1BC #=633 1=131 *=DC")
+RU = {**pads("+=1BB ==BB -=BD /=1DC ?=137 .=BF ,=1BF *=138"), "c": -1}
 
 
 def keyboard(there, here=US, **more):
     """there: the one of the window, here: the one this program and the driver see."""
     look = lambda all_: lambda ch, *_: all_.get(ch, ord(ch.upper()) if ch.isascii() and ch.isalnum() else -1)
     return Fake(VkKeyScanExW=look(there), VkKeyScanW=look(here), GetKeyboardLayout=lambda t: 1, GetWindowThreadProcessId=lambda *a: 1, MapVirtualKeyW=lambda *a: 0, AttachThreadInput=lambda *a: 1, GetGUIThreadInfo=lambda *a: 0, **more)
+
+
+def signs():
+    """The sign that the driver's tool gets is the one on the keyboard of that window, not on the one here."""
+    def sent(keys, there, here, **more):
+        chords.u = keyboard(there, here); vars(chords.u).update(more)
+        try: tool, args = chords.driven(keys, 5)
+        except ValueError as e: return str(e)
+        return args["keys"] if tool == "hotkey" else (tool, args)
+    def asked(*a): raise AssertionError(f"the keyboard was asked about {a[0]!r}")
+    was = chords.u
+    try:
+        got = [sent("ctrl+=", x, x) for x in (US, DE)]; check("ctrl+= with one keyboard for both is as before", got == [["ctrl", "="], ["ctrl", "+"]], got)
+        got = [sent(k, DE, US) for k in ("ctrl+/", "ctrl+#")]; check("a German window, an American keyboard here: / is shift and 7, and # stays #", got == [["ctrl", "shift", "7"], ["ctrl", "#"]], got)
+        got = [sent(k, US, DE) for k in ("ctrl+/", "ctrl+=")]; check("an American window, a German keyboard here: / stays / and is no #", got == [["ctrl", "/"], ["ctrl", "="]], got)
+        got = [sent("ctrl+plus", *x) for x in ((US, US), (DE, US), (US, DE))]; check("ctrl+plus is still the +", got == [["ctrl", "+"]] * 3, got)
+        got = [sent(k, DE, US, VkKeyScanExW=asked, VkKeyScanW=asked) for k in ("ctrl+1", "ctrl+s")]; check("digits and letters are not looked up", got == [["ctrl", "1"], ["ctrl", "s"]], got)
+        got = sent("ctrl+=", pads("==130 +=131"), US); check("a key with none of these signs on it in that window is not pressed", got == "ctrl+= cannot be pressed on this keyboard", got)
+        got = [sent("ctrl+/", RU, x) for x in (US, RU)]; check("a Russian window: ctrl+/ stays that and is no ctrl+.", got == [["ctrl", "/"]] * 2, got)
+    finally: chords.u = was
 
 
 def names():
@@ -131,7 +152,7 @@ def names():
 
 
 def words():
-    names()
+    names(); signs()
     r = chords.read
     for repeated in ("Ctrl+Control+S", "Shift+Shift+Tab", "Strg+Ctrl+X"):
         check("no repeated modifier in " + repeated, r(repeated) is None)
