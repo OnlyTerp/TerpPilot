@@ -244,7 +244,8 @@ def ask(said):
     if not (m := ASK_THIS.fullmatch(text)):
         return None
     if m["x"] or m["free"]:
-        return dict(kind="ask", text=said.quote(m["x"] or m["free"]) or said.whole(m["free"]))
+        q = said.quote(m["x"] or m["free"]) or (said.whole(m["free"]) if m["free"] else "")
+        return dict(kind="ask", text=q) if q else None
     x = re.sub(r"(?i)^i'm ", "I am ", re.sub(r"(?i)^i've ", "I have ", said.whole(m["if"])).rstrip("?"))
     if JOINED.search(x):
         return None
@@ -374,7 +375,7 @@ def within(want, text):
     if not want:
         return False
     edge = lambda c: "" if not re.match(r"\w", c) or re.match(f"[{JOINS}]", c) else "digit" if c.isdigit() else "word"
-    front = dict(word=r"(?<!\w)", digit=r"(?<!\w)(?<!\d[.,:])(?<!\s[-])(?<!^[-])").get(edge(want[0]), "")
+    front = dict(word=r"(?<!\w)", digit=r"(?<!\w)(?<!\d[.,:])(?<![^\w]-)(?<!^-)").get(edge(want[0]), "")
     back = dict(word=r"(?![\w\u0300-\u036f])", digit=r"(?!\w|[.,:]\d)").get(edge(want[-1]), "")
     return bool(re.search(front + re.escape(want) + back, flat(text)))
 
