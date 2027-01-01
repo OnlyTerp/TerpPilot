@@ -46,9 +46,20 @@ def restart(goal):
         return int(count[1]) if count[1].isdigit() else SENTENCES.index(count[1])
 
 
+def abbreviated(before, after):
+    '''Whether the full stop that ends before belongs to a short form.'''
+    if re.search(r'(?i)\b(?:mr|mrs|ms|dr|prof|e\.g|i\.e|vs)\.$', before):
+        return True
+    if re.search(r'(?i)\bno\.$', before):
+        return bool(re.match(r'\s+\d', after))
+    # These can also be the last word of a draft: "We leave at 9 a.m."
+    # The s of "Bob's." is not an initial.
+    return bool(after.strip() and re.search(r"(?i)(?<!['’])\b(?:st|inc|ltd|co|etc|fig|(?:[a-z]\.)*[a-z])\.$", before))
+
+
 def extract(text, n):
     ends = [m.end() for m in re.finditer(r'''[.!?]+["'”’)]*(?=\s|$)''', text)
-            if not re.search(r'(?i)\b(?:mr|mrs|ms|dr|prof|e\.g|i\.e|vs)\.$', text[:m.end()])]
+            if not re.match(r'\s+[a-z]', text[m.end():]) and not abbreviated(text[:m.end()], text[m.end():])]
     return text[:ends[n - 1]].strip() if len(ends) >= n else ''
 
 

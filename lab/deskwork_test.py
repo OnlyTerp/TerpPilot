@@ -116,6 +116,25 @@ class Desk(unittest.TestCase):
         self.assertEqual(deskwork.extract('The build is 1.2. It works! Next up, testing.', 2), 'The build is 1.2. It works!')
         self.assertFalse(deskwork.extract('Only a fragment', 2))
 
+    def test_sentence_ends(self):
+        def first(sentence, rest=' Bring snacks. Be early.'):
+            self.assertEqual(deskwork.extract(sentence + rest, 1), sentence)
+        first('Meet me in St. Louis next week.')
+        first('The flight leaves at 9 a.m. from Gate 4.', ' It lands at noon.')
+        first('J. K. Rowling wrote it.')
+        first('The U.S. economy grew.')
+        first('See Fig. 3 now.')
+        first('Acme Inc. hired Bo.')
+        first('Wait... what is this?')
+        self.assertEqual(deskwork.extract('Is it ready? No. Ask Sam.', 2), 'Is it ready? No.')
+        first('Take bus No. 7 home.')
+        # An apostrophe does not make an initial, and a short form can be
+        # the last word of a whole draft.
+        for s in ("The car is Bob's.", "I can't.", 'The car is Bob’s.'):
+            first(s)
+        for s in ('We leave at 9 a.m.', 'She works for Acme Inc.'):
+            first(s, '')
+
 
 if __name__ == '__main__':
     unittest.main()
