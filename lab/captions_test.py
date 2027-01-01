@@ -99,6 +99,12 @@ def says():
     for text, want in {"Put captions on this video.": on(True), "Translate this stream into English while it plays.": on(to="en"), "can you put subtitles on this please": on(True), "turn on live captions": on(True), "captions on": on(True), "show me captions in English": on(to="en"),
                        "caption this video": on(True), "translate this video": on(True, to="en"), "translate this video from Spanish to English": on(to="en", **{"from": "es"}), "live captions for this call": on(True), "translate this Spanish stream into English": on(to="en", **{"from": "es"}), "put captions on this French video": on(True, **{"from": "fr"}), "translate this new video into English": on(to="en"), "no captions": None, "captions": None, "translate what they're saying": None, "put captions on this video on my left screen": on(True, screen="my left screen")}.items():
         check(f"{text!r}", q(text) == want, q(text))
+    for text, want in {"turn on live captions in Norwegian": on(to="no"), "live captions in Danish": on(to="da"), "translate this video from Greek to English": on(to="en", **{"from": "el"}), "translate this Czech stream into English": on(to="en", **{"from": "cs"}), "translate this video from Finnish": on(True, to="en", **{"from": "fi"})}.items():
+        check(f"one more language: {text!r}", q(text) == want, q(text))
+    from unittest.mock import patch
+    for named, code in {"Greek": "el", "Czech": "cs", "Spanish": "es", "es": "es", "pt-BR": "pt", "Estonian": None, "Bulgarian": None, "": None}.items():       # what the planner writes
+        with patch.object(c, "run", lambda turn: None): c.serve({"act": "on", "from": named, "to": "en"}, film)
+        check(f"from {named!r} is {code}", c.of == code, c.of); c.on = False
     for text in ("put captions on this video", "translate this", "translate this page into English", "translate this into German", "make a video with subtitles", "put captions on the last recording", "bigger", "stop", "higher", "make it bigger", "save this", "show me the original"):
         check(f"not ours without a video: {text!r}", q(text, plain) is None, q(text, plain))
     check("nor is a page, with a video beside it", not q("translate this") and not q("translate this page into English"))
