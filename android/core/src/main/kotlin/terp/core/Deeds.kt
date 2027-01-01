@@ -22,8 +22,10 @@ internal object Deeds {
 
     // "Send feedback" and "Submit" say themselves what they do, so they stay the app's own word.
     private val english = listOf(
-        CALL to """(?:(?:video|voice|phone|audio|direct|whatsapp) )?(?:call|dial)(?: (?:back|now|again))?|redial|start (?:an? )?(?:video |voice |audio )?call|""" +
-            """(?:(?:video |voice )?call|dial) (?!log|history|forwarding|settings|recording|barring|waiting).+""",
+        CALL to """(?:(?:video|voice|phone|audio|direct|whatsapp|group) )?(?:call|dial)(?: (?:back|now|again))?|redial|""" +
+            """(?:start|make) (?:an? )?(?:video |voice |audio |group )?(?:call|video chat|voice chat)(?: (?:to|with) .+)?|""" +
+            """join (?:(?:voice|video|audio|group) )?(?:call|voice|video|huddle|voice channel)|""" +
+            """(?:(?:video |voice |audio )?call|dial) (?!log|history|forwarding|settings|recording|barring|waiting).+""",
         PAY to """(?:pay|donate|transfer)(?: now| securely)?|(?:pay|donate|transfer|send) (?:us|au|nz|ca|hk)?[$€£¥₹₩₽] ?\d.*|pay (?:with|by|using|from) .+|(?:confirm|complete|make|submit|authori[sz]e) (?:my |your |the |a )?(?:payment|transfer)|""" +
             """confirm and pay|send (?:money|payment)|(?:pay|donate|transfer) \d.*|""" +
             """(?:withdraw|cash out|stake|unstake|restake|swap|repay|borrow|tip)(?: (?:now|all|funds|money|cash|tokens|coins|max))?|""" +

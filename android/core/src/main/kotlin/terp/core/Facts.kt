@@ -127,6 +127,7 @@ internal object Facts {
             if (!calm) Deeds.ofCode(code)?.let { return it }
             return when {
                 target.kind == Kind.BUTTON && Gate.priced(word) -> Deed.BUY
+                target.kind == Kind.BUTTON && Gate.chats(pack) && Gate.rings(word) -> Deed.CALL
                 !content && Gate.numbers(word).isNotEmpty() -> Deed.CALL
                 else -> Deed.PRESS
             }

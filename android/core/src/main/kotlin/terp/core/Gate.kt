@@ -870,6 +870,7 @@ object Gate {
     private val launcher = Regex("""launcher|trebuchet|quickstep|\.home$""")
     private val shortcut = Regex("""\b(?:widget|shortcut)\b""")
     private val rings = Regex("""(?:video|audio|voice|voice chat|video chat)\W*""")
+    internal fun rings(name: String) = rings.matches(plain(name))
 
     // In these address books a tap on somebody's name opens the card with the numbers. Elsewhere it can call.
     private val book = Regex("""com\.google\.android\.contacts|com\.samsung\.android\.app\.contacts""")
