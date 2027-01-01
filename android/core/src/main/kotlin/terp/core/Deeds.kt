@@ -39,7 +39,7 @@ internal object Deeds {
         DELETE to """(?:(?:yes|ok|okay)$NONE+)?(?:permanently )?(?:delete|erase)(?: .+)?|(?:move )?to (?:the )?(?:trash|bin)|empty (?:the )?(?:trash|bin)|waste ?basket|🗑$NONE*""",
         INSTALL to """install(?: now| app| anyway)?""",
         ALLOW to """(?:yes$NONE+)?(?:always )?allow(?: .+)?|while using the app|only this time|grant(?: .+)?""",
-        SEND to """(?:re)?send(?: now| it| anyway| to .+)?|paper ?(?:air)?plane""",
+        SEND to """(?:re)?send(?: now| it| anyway| to .+)?|forward(?: now| it| message| to .+)?|paper ?(?:air)?plane""",
     ).map { (deed, names) -> deed to Regex("""$NONE*(?:$names)$NONE*""") }
 
     // These need a box to write in. Without one "Post" and "Send message" only open the page for it.
@@ -101,7 +101,7 @@ internal object Deeds {
         return if (idle.matches(rest)) "" else rest
     }
     private val calls = Regex("""$NONE*(?:(?:make |start )?(?:an? )?(?:video |voice |phone |audio |direct )?call|dial)(?: to| with)?[ ,:]+(.+)""", RegexOption.IGNORE_CASE)
-    private val sends = Regex("""$NONE*(?:re)?send(?: \S+){0,2} to[ :]+(.+)""", RegexOption.IGNORE_CASE)
+    private val sends = Regex("""$NONE*(?:(?:re)?send|forward)(?: \S+){0,2} to[ :]+(.+)""", RegexOption.IGNORE_CASE)
     private val deletes = Regex("""$NONE*(?:(?:yes|ok|okay)$NONE+)?(?:permanently )?(?:delete|erase|empty)[ ,:]+(.+)""", RegexOption.IGNORE_CASE)
     private val idle = Regex("""(?:back|now|again|it|this|that|these|them|button|forever|permanently|anyway|for good)?""", RegexOption.IGNORE_CASE)
 }
