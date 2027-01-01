@@ -236,7 +236,11 @@ object Shade {
             Describe.hideCodes(probe) != probe) return Line(Line.Key.SHADE_CODE)
         val title = n.title.cut(48).trimEnd('.', '!', '?')
         val name = app.name.flat.cut(36)
-        if (n.text.isEmpty()) return Line(Line.Key.SHADE_TITLE, title, name)
+        val text = n.text.trim()
+        val wrapped = (text.startsWith('{') && text.endsWith('}')) || (text.startsWith('[') && text.endsWith(']'))
+        if (text.isEmpty() || wrapped && (':' in text || text.startsWith("{\"") || text.startsWith("[{"))) {
+            return Line(Line.Key.SHADE_TITLE, title, name)
+        }
         val first = sentence.split(n.text, limit = 2).first().cut(95)
         val end = if (first.last() in ".!?。！？…") "" else "."
         return Line(Line.Key.SHADE_PREVIEW, title, name, first + end)
@@ -297,6 +301,8 @@ object Shade {
     }
 
     private fun summary(rows: List<Row>, apps: List<AppInfo>, closed: Closed, from: String?, all: Boolean): List<Line>? {
+        data class NoticeKey(val pack: String, val title: String, val text: String, val kind: Line.Template)
+        val seen = mutableSetOf<NoticeKey>()
         val sources = apps.groupBy { Words.joined(it.name) }
         val notices = rows.indices.mapNotNull { notice(rows, it) }
         if (notices.isEmpty() && rows.none { it.code == "no_notifications" }) return null
@@ -309,12 +315,17 @@ object Shade {
             if (app.pack == SYSTEM || app.pack == "android" || Gate.own(app.pack)) continue
             if (!all && from == null && !mail.containsMatchIn(name) && !mail.containsMatchIn(app.pack)) continue
             val reason = closed.coverApp(app, n.title) ?: if (n.app == app.name) null else closed.coverLine(n.app, app.pack, n.title)
-            if (reason != null) {
-                if (reason == Closed.PRIVATE_LINE && from == null) privateCount++
-                continue
+            if (reason != null && (reason != Closed.PRIVATE_LINE || from != null)) continue
+            val title = Words.joined(n.title)
+            if (from != null && title != Words.joined(from)) continue
+            val line = reason ?: preview(n, app)
+            // Newest first. Titles that normalize alike may have different privacy or code cues.
+            if (!seen.add(NoticeKey(app.pack, title, n.text.flat, line.key))) continue
+            when {
+                reason != null -> privateCount++
+                lines.size < 5 -> lines.add(line)
+                else -> more++
             }
-            if (from != null && Words.joined(n.title) != Words.joined(from)) continue
-            if (lines.size < 5) lines.add(preview(n, app)) else more++
         }
         if (more > 0) lines.add(Line(Line.Key.SHADE_MORE, more))
         if (privateCount > 0) lines.add(Line(Line.Key.SHADE_PRIVATE, privateCount))
