@@ -1,7 +1,9 @@
 """Files in the folder in front, by the names people say: nobody says a hyphen, and "the oldest one" is no name. python lab/spoken_files_test.py"""
+import ctypes
 import os
 import sys
 import tempfile
+from ctypes import wintypes
 from pathlib import Path
 from types import SimpleNamespace as Fake
 
@@ -43,5 +45,29 @@ with tempfile.TemporaryDirectory() as d:
                        ("Delete all the pictures.", ["Boat.PNG", "lamp.jpg"]), ("Delete all the screenshots.", None)):
         got = goes(text)
         check(text, got == want, got)
+
+# ---- an ending that stands in the box already is not typed again, in a real box of Windows that nobody sees
+user = ctypes.WinDLL("user32")
+user.CreateWindowExW.restype, user.CreateWindowExW.argtypes = wintypes.HWND, [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, *[ctypes.c_int] * 4, wintypes.HWND, wintypes.HANDLE, wintypes.HANDLE, ctypes.c_void_p]
+user.SendMessageW.argtypes, user.DestroyWindow.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t], [wintypes.HWND]
+
+
+class Focused:
+    """user32, where this box has the keyboard."""
+    def __init__(self, box): self.box = box
+    def __getattr__(self, name): return getattr(was, name)
+    def GetGUIThreadInfo(self, thread, info): info._obj.focus = self.box; return 1
+
+
+was, carry.folders = carry.u, lambda quick=False: []
+for old, text, want in (("letter.txt", "notes.txt", "notes"), ("\U0001f389 party.txt", "notes.txt", "notes"), ("\U0001f389\U0001f382 party.txt", "\U0001f388 cake.txt", "\U0001f388 cake"), ("\U0001f389 party.txt", "notes", "notes"), ("\U0001f389 party.txt", "notes.md", "notes.md")):
+    box = user.CreateWindowExW(0, "EDIT", old, 0x80000000, 0, 0, 200, 20, None, None, None, None)
+    user.SendMessageW(box, 0xB1, 0, len(old[:-4].encode("utf-16-le")) // 2)          # marked as File Explorer does it: all but the ending
+    carry.u, carry.renaming = Focused(box), lambda h: (old, old)
+    try:
+        got = carry.new_name(7, text, False)[0]
+    finally:
+        carry.u = was; user.DestroyWindow(box)
+    check(f"rename {ascii(old)} to {ascii(text)}", got == want, ascii(got))
 print("spoken files:", "all good" if not bad else f"{bad} wrong")
 sys.exit(bool(bad))
