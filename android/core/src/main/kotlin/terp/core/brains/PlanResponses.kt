@@ -68,7 +68,7 @@ internal fun planReply(input: BufferedReader, check: () -> Unit, emit: (String) 
         if (data == "[DONE]") interrupted()
         val item = try { Json.parseToJsonElement(data).jsonObject } catch (_: IllegalArgumentException) { interrupted() }
         when (item.field("type")) {
-            "response.output_text.delta" -> give(visible.add(item.field("delta")))
+            "response.output_text.delta" -> give(visible.add(item["delta"].requireTextDelta()))
             "response.refusal.delta", "response.refusal.done" -> throw Down(Line(Line.Key.BRAIN_REFUSED))
             "response.failed", "error" -> throw planProblem(0, data)
             "response.incomplete" -> throw Down(Line(Line.Key.BRAIN_STOPPED_EARLY))

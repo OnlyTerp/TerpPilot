@@ -8,6 +8,11 @@ import java.io.IOException
 
 private val interrupted = Line(Line.Key.BRAIN_INTERRUPTED)
 
+internal fun JsonElement?.requireTextDelta(): String {
+    if (this !is JsonPrimitive || !isString) throw Down(interrupted)
+    return content
+}
+
 // Formatting can belong to real text. A stream containing only formatting has not answered yet.
 internal fun CharSequence.hasAnswerText(): Boolean = any {
     !it.isWhitespace() && !it.isISOControl() && it.category != CharCategory.FORMAT
@@ -53,13 +58,14 @@ internal fun reply(
         if (anthropic) {
             if (item.string("type") == "message_stop") break
             val delta = item["delta"] as? JsonObject
-            if (delta?.string("type") == "text_delta") give(visible.add(delta.string("text").orEmpty()))
+            if (delta?.string("type") == "text_delta") give(visible.add(delta["text"].requireTextDelta()))
             stop = delta?.string("stop_reason")
         } else {
             val choice = (item["choices"] as? JsonArray)?.firstOrNull() as? JsonObject ?: continue
             val delta = choice["delta"] as? JsonObject ?: choice["message"] as? JsonObject
             if (!delta?.string("refusal").isNullOrBlank()) throw refused()
-            give(visible.add(delta?.string("content").orEmpty()))
+            val content = delta?.get("content")
+            if (content != null && content !is JsonNull) give(visible.add(content.requireTextDelta()))
             stop = choice.string("finish_reason")
         }
         when (stop) {
