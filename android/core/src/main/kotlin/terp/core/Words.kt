@@ -134,6 +134,13 @@ object Words {
     // "Booking.com" is what an app calls itself. A package starts with the short part: "com.booking".
     private fun siteName(name: String, apps: List<AppInfo>) = name.indexOf('.').let { it > 3 && it == name.lastIndexOf('.') } && apps.any { it.name.equals(name, true) }
 
+    private val dialerPackages = setOf(
+        "com.android.dialer", "com.google.android.dialer", "com.samsung.android.dialer", "com.samsung.android.app.dialer"
+    )
+    private val messagingPackages = setOf(
+        "com.google.android.apps.messaging", "com.android.messaging", "com.samsung.android.messaging", "com.android.mms"
+    )
+
     /** All installed apps matching [name], preferring the phone's default when names tie. */
     fun apps(name: String, apps: List<AppInfo>): List<AppInfo> {
         val want = joined(name)
@@ -145,10 +152,13 @@ object Words {
         // What stands on the phone counts first.
         return named(name, apps) { it.name }.ifEmpty { named(name, apps.filter { it.other.isNotEmpty() }) { it.other } }
             .ifEmpty {
-                // A name change can leave either label on an installed phone. Never override a local label.
-                if (name.trim().lowercase() in setOf("x", "twitter", "x/twitter", "twitter/x"))
-                    resolve(apps.filter { it.pack == "com.twitter.android" })
-                else emptyList()
+                // Only fall back to known packages when neither local label matched.
+                when (pack.lowercase()) {
+                    "x", "twitter", "x/twitter", "twitter/x" -> resolve(apps.filter { it.pack == "com.twitter.android" })
+                    "phone", "dialer", "dialler" -> resolve(apps.filter { it.pack in dialerPackages })
+                    "messages", "sms", "texts" -> resolve(apps.filter { it.pack in messagingPackages })
+                    else -> emptyList()
+                }
             }
     }
 
