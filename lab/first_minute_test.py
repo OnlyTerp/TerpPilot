@@ -63,6 +63,8 @@ def key():
     made = "sk-pr" + "oj-" + "a1B2c3D4" * 5; registry, asked, says = {}, [], [(["gpt-6.2-sol", "other"], "")]
     for text, who in ((made, "OPENAI"), ("sk-ant-api03-xyz", "ANTHROPIC"), ("sk-or-v1-0", "OPENROUTER"), ("xai-1", "XAI"), ("gsk_1", "GROQ"), ("AIzaSy", "GEMINI"), ("sk" + "-0123456789abcdef", ""), ("", "")): check(f"whose key begins with {text[:7]!r}", welcome.belongs(text) == who, welcome.belongs(text))
     check("a line that was copied whole", welcome.pasted(f'OPENAI_API_KEY="{made}"\n') == welcome.pasted(f"Bearer {made}") == made)
+    for line in (f"OPENAI_API_KEY={made}  # work", f'setx OPENAI_API_KEY "{made}" /M', f'$env:OPENAI_API_KEY = "{made}"; python run.py', f"{made} (personal)"): check(f"and what stands behind the key is not the key: {line.replace(made, '...')}", welcome.pasted(line) == made, welcome.pasted(line).replace(made, "..."))
+    check("a key that begins like no other is still the last word", welcome.pasted("MY_API_KEY=abc123") == "abc123" and welcome.pasted("") == "")
     def tried(m, *, token=None): asked.append((configure.asked_at(m), token)); return says[0]
     with patch.dict(os.environ), patch.object(parts, "looked_up", side_effect=lambda n="": registry.get(n, "")), patch.object(parts, "keep_key", side_effect=lambda n, v: (registry.__setitem__(n, v), os.environ.__setitem__(n, v))) as keep, patch.object(configure, "tried", tried), patch.object(welcome, "override", return_value=""):
         for k in [k for k in os.environ if k.endswith(("_API_KEY", "_BASE_URL"))]: del os.environ[k]

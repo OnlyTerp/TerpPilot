@@ -57,9 +57,9 @@ def belongs(key):
 
 
 def pasted(text):
-    """The key alone. Many copy the whole line: NAME=key, "key", or Bearer and the key."""
+    """The key alone. Many copy the whole line: NAME=key, "key", or Bearer and the key. With a remark or a switch behind it, as in "setx NAME key /M", it is the word that begins like one."""
     words = [w.strip("\"'") for w in re.split(r"[\s=,;]+", text.strip("\"'; ")) if w]
-    return words[-1] if words else ""
+    return next(filter(belongs, words), words[-1]) if words else ""
 
 
 def usual(provider, have):
