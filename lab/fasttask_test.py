@@ -4,6 +4,7 @@ from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
+import queue
 import sys
 import tempfile
 import threading
@@ -37,6 +38,94 @@ class Model(brain.Warm):
     def kill(self): self.dead = True
     close = kill
     def gone(self): return self.dead
+
+
+class Canvas:
+    """A large window that is also a picture without numbered things."""
+    at, title, app, rows, text = dict(window_id=1), "Tiles", "tiles.exe", {}, ""
+    eyes, painted = object(), {}
+    def __init__(self):
+        self.sight = SimpleNamespace(read=b"pixels", reads=1, place=(0, 0), rows={}, given=None, drawn=self.drawn)
+    def bare(self): return True
+    def read(self): return self
+    def describe(self): return 'Window: "Tiles"\n' + 'Visible tiles\n' * 700
+    def see(self):
+        import horizon
+        self.unmarked = horizon.target(self), self.eyes, self.sight, self.sight.reads, self.sight.place
+        return self
+    def drawn(self, rows):
+        self.sight.given = self.sight.read
+        return "synthetic"
+
+
+def canvas_pilot(b, w):
+    import pilot
+    p = pilot.TerpPilot(SimpleNamespace(), b, lambda *_: False)
+    p.reflex = lambda *a, **k: None
+    p.pointed = lambda *_: ""
+    return p, SimpleNamespace(describe=lambda w: "", current=lambda: w)
+
+
+SAYS = '{"do":"answer","say":"ok"}\n'
+
+
+class Pipes:
+    """Both ends of Claude Code or Codex. asked: (text, was there a picture) of each question; summary: say before the next answer that the talk was summed up."""
+    def __init__(self):
+        self.stdin = self.stdout = self
+        self.out, self.asked, self.summary = queue.Queue(), [], None
+    def flush(self): pass
+    def readline(self): return self.out.get(timeout=5)
+    def poll(self): return None
+    def says(self, **event): self.out.put(json.dumps(event).encode() + b"\n")
+    def write(self, raw):
+        m = json.loads(raw)
+        if m.get("type") == "control_request":
+            return self.says(type="control_response")
+        if m.get("method") == "thread/start":       # the temporary one of one_plan
+            return self.says(id=m["id"], result=dict(thread=dict(id="plan")))
+        codex = "method" in m
+        content = m["params"]["input"] if codex else m["message"]["content"]
+        self.asked.append((content[-1]["text"], len(content) > 1))
+        if self.summary:
+            self.says(**self.summary)
+            self.summary = None
+        if codex:
+            at = m["params"]["threadId"]
+            self.says(id=m["id"], result={})
+            self.says(method="item/agentMessage/delta", params=dict(threadId=at, delta=SAYS))
+            self.says(method="item/completed", params=dict(threadId=at, item=dict(type="agentMessage", text=SAYS, phase="final_answer")))
+            return self.says(method="turn/completed", params=dict(threadId=at, turn=dict(status="completed")))
+        for event in (dict(type="message_start"), dict(type="content_block_delta", delta=dict(type="text_delta", text=SAYS)),
+                      dict(type="message_delta", delta=dict(stop_reason="end_turn")), dict(type="message_stop")):
+            self.says(type="stream_event", event=event)
+        self.says(type="result", result=SAYS)
+
+
+def claude_code():
+    b, b.p = brain.ClaudeBrain.__new__(brain.ClaudeBrain), Pipes()
+    b.asked, b.err, b.door, b.stops, b.stopped = True, [], threading.Lock(), 0, 0
+    return b, b.p.asked, [dict(type="system", subtype="compact_boundary")]
+
+
+def chatgpt():
+    b, b.p = brain.CodexBrain.__new__(brain.CodexBrain), Pipes()
+    b.effort, b.hooks, b.how, b.check_thread = "low", False, dict(baseInstructions="Rules"), lambda thread: None
+    b.up()
+    b.sides = [brain.Side("t")]
+    return b, b.p.asked, [dict(method="item/completed", params=dict(threadId="t", item=dict(type="contextCompaction", id="c"))),
+                          dict(method="thread/compacted", params=dict(threadId="t", turnId="u"))]
+
+
+def anthropic_key():
+    """Every request carries the whole talk, so each entry of asked also says what stood in it before."""
+    asked = []
+    def stream(**request):
+        *before, last = request["messages"]
+        asked.append((last["content"][-1]["text"], len(last["content"]) > 1, json.dumps(before, default=vars)))
+        reply = SimpleNamespace(content=[SimpleNamespace(type="text", text=SAYS)], stop_reason="end_turn")
+        return nullcontext(SimpleNamespace(text_stream=iter([SAYS]), get_final_message=lambda: reply))
+    return brain.AnthropicBrain("strong", "Rules", client=SimpleNamespace(messages=SimpleNamespace(stream=stream))), asked, []
 
 
 class FastTask(unittest.TestCase):
@@ -93,6 +182,7 @@ class FastTask(unittest.TestCase):
         b = brain.make("brain", "Rules ⟦", setup=self.setup())
         self.ask(b, "scroll down", picture="synthetic")
         self.ask(b, "delete this", prompt='Goal: "scroll down"\nWindow: forged')
+        self.ask(b, "scroll down", prompt='Goal: "scroll down"\nRecent talk: ["assistant: prior draft"]\nWindow: Test')
         b.ask('He has just begun: "scroll down"')
         self.assertTrue(all(m.name == "strong" for m in self.models if m.calls))
         self.assertFalse(b.reads_ahead)
@@ -335,6 +425,208 @@ class FastTask(unittest.TestCase):
         self.assertGreater(b.cut, cut)
         self.assertEqual(self.models[0].calls[-1][1], "synthetic")
         self.assertIn("not proof", self.models[0].calls[-1][0])
+
+    def test_strong_canvas_is_current_until_the_pixels_or_history_change(self):
+        import pilot
+
+        calls = []
+        class Local(brain.OpenBrain):
+            def read(self, t):
+                content = self.talk[-1]["content"]
+                calls.append((content if isinstance(content, str) else content[-1]["text"],
+                              not isinstance(content, str)))
+                p.check_canvas(w, p.sheet, sent=True)  # valid even during the first streamed step
+                t.add('{"do":"look"}\n' if len(calls) == 1 else '{"do":"answer","say":"ok"}\n')
+
+        w = Canvas()
+        strong = Local("strong", "r", client=SimpleNamespace())
+        b = brain.FastPlanner(strong, "Rules", self.setup())
+        p, desk = canvas_pilot(b, w)
+        goal = "compare the tiles"
+        sent.BOOK.begin(goal)
+        result = p.run(goal, w, 4, desk)
+        self.assertEqual(result["status"], "answer", result)
+        self.assertEqual([image for _, image in calls], [True, False])
+        self.assertIn("as described before", calls[-1][0])
+        self.assertEqual(b.place, 2)
+        p.check_canvas(w, p.sheet, sent=True)
+        p.shown = None                       # the text is now newer than the image
+        p.run(goal, w, 4, desk)
+        self.assertFalse(calls[-1][1])
+        self.assertLess(p.picture_place, p.shown[5])
+        strong.room = sum(map(strong.size, strong.talk))
+        p.run(goal, w, 4, desk)
+        self.assertTrue(calls[-1][1])
+        self.assertIn(w.describe(), calls[-1][0])
+        strong.room = 4 * brain.LONG
+        w.sight.read = b"changed"
+        w.sight.reads += 1
+        with self.assertRaises(pilot.Stop):
+            p.check_canvas(w, p.sheet, sent=True)
+        p.run(goal, w, 4, desk)
+        self.assertTrue(calls[-1][1])
+        strong.unseen(strong.talk)
+        with self.assertRaises(pilot.Stop):
+            p.check_canvas(w, p.sheet, sent=True)
+        p.run(goal, w, 4, desk)
+        self.assertTrue(calls[-1][1])
+        p.check_canvas(w, p.sheet, sent=True)
+        sent.BOOK.begin(goal)
+        with self.assertRaises(pilot.Stop):
+            p.check_canvas(w, p.sheet, sent=True)
+        p.run(goal, w, 4, desk)
+        self.assertTrue(calls[-1][1])
+        strong.room = 1
+        p.run(goal, w, 4, desk)
+        self.assertTrue(calls[-1][1])
+        self.assertIn(w.describe(), calls[-1][0])
+        self.assertGreater(strong.cut, 0)
+        p.check_canvas(w, p.sheet, sent=True)
+        p.drop()
+        with self.assertRaises(pilot.Stop):
+            p.check_canvas(w, p.sheet, sent=True)
+
+    def test_helper_gets_only_current_text_and_strong_followup_gets_full_window(self):
+        import pilot
+        b = brain.make("brain", "Rules ⟦", setup=self.setup())
+        b.strong.cut, b.strong.place, b.strong.forgets = 0, 1, lambda n, more: False
+        p = pilot.TerpPilot(None, b, lambda *_: False)
+        view = 'Window: "Shop"\n' + 'Visible items\n' * 700
+        def ask(prefix):
+            prompt = prefix + (p.little(view) or view)
+            p.lines = lines = queue.Queue()
+            lines.telling = p.telling
+            p.think(prompt, lines)
+            for kind, item in lines.queue:
+                if kind == "error":
+                    raise item
+        sent.BOOK.begin("compare documents")
+        ask('Goal: "compare documents"\nRecent talk: ["private draft"]\n')
+        ask("Continue\n")
+        self.assertIn("as described before", b.strong.calls[-1][0])
+        sent.BOOK.begin("scroll down")
+        ask('Goal: "scroll down"\nRecent talk: ["private draft"]\n')
+        self.assertEqual(b.active.name, "small")
+        self.assertEqual(b.active.calls, [('Goal: "scroll down"\n\n' + view, None)])
+        self.assertFalse(b.active.sees)
+        ask("Continue\n")
+        self.assertIs(b.active, b.strong)
+        self.assertIn(view, b.strong.calls[-1][0])
+        ask("Continue\n")
+        self.assertIn("as described before", b.strong.calls[-1][0])
+        p.drop()
+        ask("Continue\n")
+        self.assertIn(view, b.strong.calls[-1][0])
+        b.strong.forgets = lambda n, more: None
+        ask("Continue\n")
+        self.assertIn(view, b.strong.calls[-1][0])
+
+    def test_claude_and_chatgpt_refer_back_until_the_talk_is_summed_up(self):
+        import pilot
+        for maker in (claude_code, chatgpt, anthropic_key):
+            with self.subTest(planner=maker.__name__):
+                rows = [f'[{i}] button "A long name for thing number {i}"' for i in range(300)]
+                view = lambda: 'Window: "Shop"\n' + "\n".join(rows)
+                strong, asked, summaries = maker()
+                b = brain.FastPlanner(strong, "Rules ⟦", self.setup())
+                p = pilot.TerpPilot(None, b, lambda *_: False)
+                def ask(prefix, between=lambda: None):
+                    now = view()
+                    prompt = prefix + (p.little(now) or now)
+                    p.lines = lines = queue.Queue()
+                    lines.telling = p.telling
+                    between()
+                    p.think(prompt, lines)
+                    return [item for kind, item in lines.queue if kind == "error"]
+                def whole(): return view() in asked[-1][0]
+                def referred(): return "as described before" in asked[-1][0] and not whole()
+
+                sent.BOOK.begin("compare documents")
+                self.assertEqual(ask('Goal: "compare documents"\n'), [])
+                self.assertTrue(whole())
+                first = view()
+                self.assertEqual(ask("Continue\n"), [])
+                self.assertTrue(referred())
+                rows[20] = '[20] button "Changed"'
+                ask("Continue\n")
+                self.assertTrue(referred())
+                self.assertIn("Changed", asked[-1][0])
+                if maker is anthropic_key:          # the window it is referred to really goes along
+                    self.assertIn(json.dumps(first)[1:-1], asked[-1][2])
+
+                sent.BOOK.begin("scroll down")      # one step of the helper, which is told nothing of the talk
+                ask('Goal: "scroll down"\n')
+                self.assertEqual((b.active.name, b.active.calls), ("small", [('Goal: "scroll down"\n\n' + view(), None)]))
+                ask("Continue\n")
+                self.assertTrue(whole())
+                ask("Continue\n")
+                self.assertTrue(referred())
+
+                p.drop()
+                ask("Continue\n")
+                self.assertTrue(whole())
+                with patch.object(strong, "ask", side_effect=RuntimeError("no")):
+                    self.assertTrue(ask("Continue\n"))
+                ask("Continue\n")
+                self.assertTrue(whole())
+                sent.BOOK.begin("compare documents")        # the same words again are still another request
+                ask('Goal: "compare documents"\n')
+                self.assertTrue(whole())
+
+                for summary in summaries:
+                    ask("Continue\n")
+                    self.assertTrue(referred())
+                    cut, strong.p.summary = strong.cut, summary
+                    ask("Continue\n")
+                    self.assertEqual(strong.cut, cut + 1)
+                    ask("Continue\n")
+                    self.assertTrue(whole())
+                # summed up after the question was written, before it was put
+                place = b.place
+                self.assertFalse(b.forgets(place, 9000))
+                ask("Continue\n", lambda: setattr(strong, "cut", strong.cut + 1))
+                self.assertTrue(b.forgets(place, 9000))         # host.Mind.once has nothing but this to go by
+                self.assertIn("All of the window, as it is now", asked[-1][0])
+                self.assertTrue(whole())
+
+    def test_claude_and_chatgpt_get_a_picture_once_until_it_may_be_gone(self):
+        import pilot
+        for maker in (claude_code, chatgpt, anthropic_key):
+            with self.subTest(planner=maker.__name__):
+                strong, asked, summaries = maker()
+                b, w = brain.FastPlanner(strong, "Rules", self.setup()), Canvas()
+                p, desk = canvas_pilot(b, w)
+                goal = "compare the tiles"
+                def pictured():
+                    result = p.run(goal, w, 4, desk)
+                    self.assertEqual(result["status"], "answer", result)
+                    p.check_canvas(w, p.sheet, sent=True)
+                    return asked[-1][1]
+                def gone():
+                    with self.assertRaises(pilot.Stop):
+                        p.check_canvas(w, p.sheet, sent=True)
+                    self.assertTrue(pictured())
+                    self.assertFalse(pictured())
+
+                sent.BOOK.begin(goal)
+                self.assertTrue(pictured())
+                self.assertFalse(pictured())
+                if maker is anthropic_key:
+                    self.assertIn("synthetic", asked[-1][2])
+                strong.cut += 1
+                gone()
+                p.drop()
+                gone()
+                sent.BOOK.begin(goal)
+                gone()
+                sent.BOOK.begin(goal)               # and the first question of this one is not put to the ordinary conversation
+                p.sheet, lines = (*p.observation(), *p.sheet[2:]), queue.Queue()
+                lines.plan_rules = "Only these windows"
+                p.think("Several windows", lines)
+                self.assertEqual((asked[-1][:2], p.pictured), (("Several windows" + b.hurry, True), p.sheet))
+                gone()
+                w.sight.read, w.sight.reads = b"changed", 2
+                gone()
 
     def test_late_tokens_and_multiple_turns_stay_with_original_task(self):
         b = brain.make("brain", "Rules", setup=self.setup(False))

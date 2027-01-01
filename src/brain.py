@@ -509,6 +509,7 @@ class CodexBrain(Numbered):
     PAST = "(Nobody read that answer to its end, because he went on or changed his mind. No more of it was carried out than %s.)"
     BLOCKED = "Codex tried to use a tool outside TerpPilot. I stopped without retrying. Check what changed before repeating the request."
     blocked = False
+    cut = 0                                     # how often Codex put a summary in place of the talk so far, in any of its threads
 
     def __init__(self, model, system, effort="low", tier=None, web=False):
         system = wording(system, self.short)
@@ -573,6 +574,8 @@ class CodexBrain(Numbered):
                     self.kill()
                     return
                 with self.news:
+                    if what == "thread/compacted" or what == "item/completed" and items[0]["type"] == "contextCompaction":      # an older Codex says the first
+                        self.cut += 1
                     if "id" in m:
                         self.back[m["id"]] = m
                     elif side:
@@ -963,6 +966,7 @@ class AnthropicBrain(Web):
     """Claude with an API key, through Anthropic's own library."""
     sees = True
     long, hurry, keeps = LONG, HURRY, False # half an answer cannot stay in its conversation, so the question goes as well
+    cut = 0                                 # all of the talk goes along each time, and nothing is ever left out of it
 
     def __init__(self, model, system, key="ANTHROPIC_API_KEY", effort="low", web=False, client=None):
         system = wording(system, self.short)
@@ -1294,6 +1298,11 @@ class OpenBrain(Web):
             number -= 1
         return number < self.cut
 
+    def has_picture(self, number):
+        """A routed request can lose its picture without losing the question."""
+        i = 1 + 2 * (number - self.cut)
+        return 0 < i < len(self.talk) and not isinstance(self.talk[i]["content"], str)
+
     def ask(self, text, on_text=None, picture=None):
         if picture and not self.sees:
             text, picture = text + sent.NO_PICTURE, None
@@ -1611,12 +1620,16 @@ class HelperFailed(line.NoReplay):
 class FastPlanner:
     """Opt-in first steps on the configured helper; no hedging or failure fallback.
 
-    Each helper request is fresh. Increasing cut forces the planner to describe
-    the whole window next time, rather than sharing another model's deltas.
-    The strong conversation never goes to the helper.
+    Only a continuation of the same task on the strong planner can refer to
+    an earlier observation. Each helper gets a new conversation and a full view.
+    OpenBrain numbers its questions and knows which ones it forgets. Claude and
+    ChatGPT only count how often all of the talk was summed up (cut), so there
+    that count is the place. A brain that tells neither always gets a full view.
     """
     short, slow, careful, reads_ahead = False, False, True, False
-    place, hurry = None, ""
+    hurry = ""
+    cut = property(lambda self: (self.turn, getattr(self.strong, "cut", None), self.task))
+    place = property(lambda self: getattr(self.strong, "place", getattr(self.strong, "cut", None)))
     sees = property(lambda self: self.strong.sees)
     home = property(lambda self: self.strong.home)
     dropped = property(lambda self: self.cancel.is_set() or getattr(self.active, "dropped", False))
@@ -1624,12 +1637,22 @@ class FastPlanner:
     def __init__(self, strong, system, setup):
         self.strong = self.active = strong
         self.system, self.setup = system, setup
-        self.cut, self.previous, self.task = 0, "", None
+        self.turn, self.previous, self.task = 0, "", None
         self._lock = threading.Lock()
         self.cancel = threading.Event()
 
     def __getattr__(self, name):
         return getattr(self.active, name)
+
+    @staticmethod
+    def _active_task():
+        """Assumes sent.BOOK.lock is already held."""
+        return sent.BOOK.list[-1] if sent.BOOK.list and not sent.BOOK.list[-1].over else None
+
+    @staticmethod
+    def current():
+        with sent.BOOK.lock:
+            return FastPlanner._active_task()
 
     @staticmethod
     def _current(task, cancel):
@@ -1638,9 +1661,35 @@ class FastPlanner:
             cancel.set()
         return not cancel.is_set()
 
-    def ask(self, text, on_text=None, picture=None):
+    def _next_cut(self, task, dropped=False):
+        """The strong conversation a picture or a delta would go to. A fresh
+        helper can get neither, and the turn after a helper starts afresh."""
+        turn, cut, last = self.cut
+        if (task is None or task is not last or self.active is not self.strong or dropped
+                or self.dropped or cut is None):
+            turn += 1
+        return turn, cut, task
+
+    def next_cut(self, dropped=False):
+        return self._next_cut(self.current(), dropped)
+
+    def forgets(self, number, more):
+        forgets = getattr(self.strong, "forgets", None)
+        return forgets(number, more) is not False if callable(forgets) else number != getattr(self.strong, "cut", None)
+
+    def has_picture(self, cut, number):
+        if (self.active is not self.strong or self.dropped or self.task is not self.current()
+                or cut[0] != self.turn or cut[2] is not self.task):
+            return False
+        if isinstance(self.strong, OpenBrain):
+            # Older questions may have gone while this one was appended.
+            return number is not None and self.strong.has_picture(number)
+        return cut == self.cut
+
+    def ask(self, text, on_text=None, picture=None, *, observation=None):
         # Reserve the token before waiting for the receipt. Stop never waits for that lock.
         with self._lock:
+            dropped = self.dropped
             self.cancel.set()                   # a late answer keeps its own cancelled token
             self.cancel = cancel = threading.Event()
             previous, self.previous = self.previous, ""
@@ -1648,13 +1697,14 @@ class FastPlanner:
         with sent.BOOK.lock, self._lock:
             if cancel.is_set():
                 return Timed(None).done()
-            task = sent.BOOK.list[-1] if sent.BOOK.list and not sent.BOOK.list[-1].over else None
+            task = self._active_task()
+            self.turn, _, task = self._next_cut(task, dropped)
             goal = task.goal if task else ""
             origin, old = self.task, self.active
             self.task, self.active = task, self.strong
-            self.cut += 1
         simple = (task is not origin and not picture and EASY.fullmatch(goal.strip().rstrip("."))
                   and text.startswith("Goal: " + json.dumps(goal, ensure_ascii=False))
+                  and (observation is not None or "\nRecent talk:" not in text)
                   and not any(mark in text for mark in ("as described before", "Steps that already ran", "\nProblem:", "\n+ ", "\n- ")))
         if old is not self.strong:
             old.close()
@@ -1671,6 +1721,10 @@ class FastPlanner:
             return self.strong.ask(text, on_text, picture)
 
         try:
+            if observation is not None:
+                # The ordinary prompt can also contain recent talk and an earlier
+                # reply. Only the current goal and window belong to this helper.
+                text = "Goal: " + json.dumps(goal, ensure_ascii=False) + "\n\n" + observation
             m = dict(self.setup["helper"], effort="none", sees=False)
             # extra_body can override reasoning_effort in OpenAI-compatible SDKs.
             m["extra"] = {**m.get("extra", {}), "reasoning_effort": "none",
@@ -1734,7 +1788,8 @@ class FastPlanner:
             return self.active
 
     def drop(self):
-        return self._discard().drop()
+        self._discard().drop()
+        return False        # even a client that keeps the text can discard its image
 
     def warm(self, ask=None):
         self.strong.warm(ask) if ask else self.strong.warm()
@@ -1758,7 +1813,12 @@ def one_plan(brain, rules):
     """One bounded question under the planner lock. Do not teach the ordinary planner new step types."""
     if isinstance(brain, FastPlanner):
         brain._discard()       # do not append a proposal from an unrelated helper task
-        brain = brain.strong
+        try:
+            with one_plan(brain.strong, rules):
+                yield
+        finally:
+            brain.turn += 1     # the ordinary conversation never saw this window or its picture
+        return
     if isinstance(brain, CodexBrain):
         brain.plan_rules = rules
         try:

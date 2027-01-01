@@ -2023,6 +2023,7 @@ class TerpPilot:
         self.shown = self.telling = None    # the window as the brain knows it: which brain, how much it had forgotten, how much it had been told by then, the text, how often only changes since, and in which question all of it stood; the same for the question that is being written
         self.near = {}                      # when the goal reaches into other windows: those that were read along with this one, by number
         self.sheet = self.pictured = None   # the picture that goes with the next question, and the last one the brain got
+        self.picture_place = None           # it can be older than the latest full description of the window
         self.chess_question = False        # a bare yes or “play it” is not a named move
         self.open = False                   # the last job ended with a question of ours, so a bare name can be his answer
         self.field_question = ""            # only the state, never the field name or its value
@@ -4049,11 +4050,18 @@ class TerpPilot:
         since = lambda s: holds if s.alone else [x for x in holds if any(len(t) > 2 and proof.flat(t) in proof.flat(x) for _, t in s.filled)]       # something else was pressed after it: then only what names something that was filled in
         return next((s for s in self.saves.values() if s.state != "yes" and not (s.state != "no" and s.shown(since(s)))), None)
 
+    def observation(self):
+        """The conversation and history available for the next window."""
+        b = self.brain
+        return b, b.next_cut() if isinstance(b, brains.FastPlanner) else getattr(b, "cut", 0)
+
     def check_canvas(self, window, sheet, *, sent=False):
         """A cached image, a queued prompt or an old planner can't authorize a coordinate."""
         frame = getattr(window, "unmarked", None)
         if not (frame and sheet and len(sheet) == 5 and sheet == self.sheet
-                and sheet[0] is self.brain and sheet[1] == getattr(self.brain, "cut", 0)
+                and sheet[0] is self.brain
+                and (self.brain.has_picture(sheet[1], self.picture_place) if sent and isinstance(self.brain, brains.FastPlanner)
+                     else sheet[:2] == self.observation())
                 and sheet[4] is frame and getattr(self.brain, "sees", False)
                 and window is self.window and window.sees and window.eyes and window.eyes is frame[1]
                 and window.bare() and not window.painted and not window.sight.rows
@@ -5376,7 +5384,7 @@ class TerpPilot:
             w.shown, self.sheet = False, None
             bare = getattr(w, "unmarked", None) if eyes and not w.painted and getattr(self.brain, "sees", False) else None
             if eyes and (w.painted or bare) and w.sees and (peek or w.bare()):
-                key = self.brain, getattr(self.brain, "cut", 0), w.sight, w.sight.reads
+                key = *self.observation(), w.sight, w.sight.reads
                 if bare:
                     key += (bare,)
                 w.shown, self.sheet = "before" if key == self.pictured else "now", key
@@ -8794,7 +8802,7 @@ class TerpPilot:
         """The full instructions of these abilities, each only once in a conversation. Only for a brain that was told them in short."""
         if not getattr(self.brain, "home", False):
             return ""
-        now, manual = (self.brain, getattr(self.brain, "cut", 0)), getattr(self.host, "manual", lambda *a: None)
+        now, manual = self.observation(), getattr(self.host, "manual", lambda *a: None)
         if self.read_up[:2] != now:
             self.read_up = *now, set()
         new = {k: v for k, v in filter(None, (manual(n, bool(self.guest)) for n in names)) if k not in self.read_up[2]}
@@ -8804,7 +8812,7 @@ class TerpPilot:
     def little(self, now, may=None, doubt=False):
         """The window as it is now, told as what changed since this brain saw it last. Nothing if it has to be told in full.
         A quick brain reads a small window sooner than anybody could notice, so it gets that whole, and a large one as well when something went wrong after it was told changes."""
-        last, cut, slow = self.shown, getattr(self.brain, "cut", 0), getattr(self.brain, "slow", False)
+        last, cut, slow = self.shown, self.observation()[1], getattr(self.brain, "slow", False)
         may = (not (doubt and len(now) < 5000) if slow else len(now) >= LARGE) if may is None else may        # what went wrong is found sooner in the whole of it than in what changed
         may = may and last and last[0] is self.brain and self.sent - last[2] < AGAIN
         may = may and (last[1] == cut or slow and last[5] is not None and last[1] < cut <= last[5])      # only older questions went, not the one with the whole window
@@ -8821,6 +8829,8 @@ class TerpPilot:
         kept = posed and getattr(self.brain, "drop", lambda: True)()        # one that only hands over given steps has nothing to end
         if not kept:
             self.shown = None
+            if isinstance(self.brain, brains.FastPlanner):
+                self.pictured = None
         return kept
 
     def think(self, prompt, lines):
@@ -8884,8 +8894,27 @@ class TerpPilot:
                 told, extra = getattr(lines, "telling", None), "" if prompt.startswith("Problem") else getattr(self.brain, "hurry", "")
                 if told and self.shown and told[:5] == self.shown[:5]:
                     told = self.shown           # "as described before"
-                if told and told[5] is not None and self.brain.forgets(told[5], getattr(self.brain, "weigh", len)(prompt + extra) + 6000 * bool(more)):       # to make room for this question it would forget the window that the changes belong to
+                fast = isinstance(self.brain, brains.FastPlanner)
+                first = told[5] if told else None
+                refresh = False
+                if fast:
+                    current = self.observation()
+                    refresh = bool(told and told[:2] != current)
+                    if sheet and not more:
+                        # The last picture and the last full text can be in
+                        # different questions. Both must survive this request.
+                        refresh = (refresh or sheet[:2] != current or self.picture_place is None
+                                   or not self.brain.has_picture(sheet[1], self.picture_place))
+                        if not refresh:
+                            first = self.picture_place if first is None else min(first, self.picture_place)
+                if first is not None and not refresh:
+                    refresh = self.brain.forgets(first, getattr(self.brain, "weigh", len)(prompt + extra) + 6000 * bool(more))
+                if refresh and told and told[5] is not None:
                     prompt, told = f"{prompt}\nAll of the window, as it is now:\n{told[3]}\n", told[:4] + (0, None)
+                if fast and refresh and sheet and not more:
+                    if len(sheet) == 5:
+                        self.check_canvas(self.window, sheet)
+                    more = dict(picture=sheet[2].drawn(self.window.painted))
                 if (changed := getattr(lines, "forms_changed", None)) and changed():
                     return lines.put(("forms_changed", None))
                 for page in getattr(lines, "skill_pages", ()):
@@ -8898,8 +8927,13 @@ class TerpPilot:
                         self.check_canvas(self.window, sheet)
                     self.sent += len(prompt) + 6000 * bool(more)        # how much the brain has been told so far; long memories are slow. Only now: a question that is never put makes none longer
                     self.posed, self.pictured = lines, sheet if more else self.pictured
-                    self.shown = told and told[:5] + (getattr(self.brain, "place", None) if told[5] is None else told[5],)       # only now: one that is never put tells the brain nothing
+                    place = getattr(self.brain, "place", None)
+                    if more:
+                        self.picture_place = place
+                    self.shown = told and told[:5] + (place if told[5] is None else told[5],)       # only now: one that is never put tells the brain nothing
                 rules = getattr(lines, "plan_rules", "")
+                if fast and told and not (rules or records):
+                    more["observation"] = told[3]
                 if rules:
                     with brains.one_plan(self.brain, rules):
                         self.thought = self.brain.ask(prompt + extra, feed, **more)
