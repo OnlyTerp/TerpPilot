@@ -120,5 +120,47 @@ class Changing(unittest.TestCase):
         self.assertIn("most of May", text[2])
 
 
+class Spans(unittest.TestCase):
+    def check_spans(self, text, hard, want):
+        got = whichpara.spans(text, hard)
+        self.assertEqual([text[a:b] for a, b in got], want)
+        prev = -1
+        for a, b in got:
+            self.assertTrue(0 <= a <= b <= len(text), (a, b, len(text)))
+            self.assertGreater(a, prev)
+            self.assertEqual(text[a:b], text[a:b].strip())
+            self.assertFalse(text[a:b].endswith("\r"))
+            prev = b
+        return got
+
+    def test_crlf_wrapped_paragraphs(self):
+        text = "line one\r\nline two\r\n\r\npara two"
+        self.check_spans(text, False, ["line one\r\nline two", "para two"])
+
+    def test_bare_cr_paragraphs(self):
+        text = "line one\rline two\r\rpara two"
+        self.check_spans(text, False, ["line one\rline two", "para two"])
+
+    def test_vertical_tab_paragraphs(self):
+        text = "line one\x0bline two\n\npara two"
+        self.check_spans(text, False, ["line one\x0bline two", "para two"])
+
+    def test_hard_breaks_strip_cr(self):
+        text = "first para\r\nsecond para"
+        self.check_spans(text, True, ["first para", "second para"])
+
+    def test_repeated_identical_crlf_paragraphs(self):
+        para = "The river path was closed for most\r\nof March because of the flood."
+        text = f"{para}\r\n\r\n{para}\r\n\r\n{para}"
+        got = self.check_spans(text, False, [para, para, para])
+        self.assertEqual(len(got), 3)
+        self.assertTrue(all(got[i][0] < got[i][1] < got[i + 1][0] for i in range(len(got) - 1)))
+
+    def test_crlf_letter_counts_only_body(self):
+        wrapped = "Two of the benches had to be taken out,\r\nand the small bridge got new boards."
+        text = f"River path, spring letter\r\n\r\nDear members,\r\n\r\n## Repairs\r\n\r\n{ONE}\r\n\r\n{wrapped}\r\n\r\n{THREE}\r\n\r\nBest wishes,\r\nRobin"
+        self.check_spans(text, False, [ONE, wrapped, THREE])
+
+
 if __name__ == "__main__":
     unittest.main()

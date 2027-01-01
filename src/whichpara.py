@@ -13,25 +13,53 @@ MARK = re.compile(r"\s{0,3}(?:#{1,6}\s|={3,}\s*$|-{3,}\s*$|\*{3,}\s*$)")
 POINT = re.compile(r"\s*(?:[-*\u2022\u2013\u25cf]|\d{1,3}[.)])\s+\S")
 HELLO = re.compile(r"(?i)\s*(?:hi|hello|hey|dear|good (?:morning|afternoon|evening)|to whom it may concern|hallo|liebe[rs]?|sehr geehrte\w*|bonjour|ch(?:er|ère)|hola|querid[oa]|estimad[oa]|ciao|gentile|car[oa])\b[^.?]{0,60}[,!:]?\s*$")
 STYLED = re.compile(r"(?i)title|subtitle|heading|\u00fcberschrift|titre|t\u00edtulo|titolo|titel")
+BREAK = re.compile(r"\r\n|\r|\x0b|\n")
+GAP = re.compile(r"(?:\r\n|\r(?!\n)|\x0b|\n)[ \t\u00a0]*(?:(?:\r\n|\r(?!\n)|\x0b|\n)[ \t\u00a0]*)+")
+
+
+def _lines(text, a=0, b=None):
+    out, pos, end = [], a, len(text) if b is None else b
+    for m in BREAK.finditer(text, a, end):
+        out.append((text[pos:m.start()], pos, m.start()))
+        pos = m.end()
+    out.append((text[pos:end], pos, end))
+    return out
+
+
+def _pieces(text):
+    text = str(text or "")
+    lo, hi = 0, len(text)
+    while lo < hi and text[lo] in "\r\n\x0b":
+        lo += 1
+    while hi > lo and text[hi - 1] in "\r\n\x0b":
+        hi -= 1
+    if lo >= hi:
+        return []
+    blocks, pos = [], lo
+    for m in GAP.finditer(text, lo, hi):
+        blocks.append((pos, m.start()))
+        pos = m.end()
+    blocks.append((pos, hi))
+    if len(blocks) == 1:                        # no empty line anywhere: every line is one
+        return [(s, a, b) for s, a, b in _lines(text, *blocks[0]) if s.strip()]
+    out = []
+    for ba, bb in blocks:
+        lines = [(s, a, b) for s, a, b in _lines(text, ba, bb) if s.strip()]
+        if not lines:
+            continue
+        if len(lines) > 1 and not all(POINT.match(s) for s, _, _ in lines):
+            if short(lines[0][0]) and (MARK.match(lines[0][0]) or MARK.match(lines[1][0]) or len(lines[1][0]) > 1.5 * len(lines[0][0])):          # a heading right above its text
+                out.append(lines.pop(0))
+            whole = max(len(s) for s, _, _ in lines) > 110 or all(ENDS.search(s) for s, _, _ in lines) and (len(lines) > 2 or min(len(s) for s, _, _ in lines) > 40)
+            out += lines if whole else [("\n".join(s for s, _, _ in lines), lines[0][1], lines[-1][2])]
+        else:
+            out.append(("\n".join(s for s, _, _ in lines), lines[0][1], lines[-1][2]))
+    return out
 
 
 def split(text):
     """The pieces between empty lines. Lines that follow each other are one paragraph when somebody broke them by hand, and several when each is a whole one."""
-    out, blocks = [], re.split(r"\n[ \t\u00a0]*(?:\n[ \t\u00a0]*)+", str(text or "").replace("\r\n", "\n").replace("\r", "\n").replace("\x0b", "\n").strip("\n"))
-    if len(blocks) == 1:                        # no empty line anywhere: every line is one
-        return [x for x in blocks[0].split("\n") if x.strip()]
-    for block in blocks:
-        lines = [x for x in block.split("\n") if x.strip()]
-        if not lines:
-            continue
-        if len(lines) > 1 and not all(POINT.match(x) for x in lines):
-            if short(lines[0]) and (MARK.match(lines[0]) or MARK.match(lines[1]) or len(lines[1]) > 1.5 * len(lines[0])):          # a heading right above its text
-                out.append(lines.pop(0))
-            whole = max(map(len, lines)) > 110 or all(ENDS.search(x) for x in lines) and (len(lines) > 2 or min(map(len, lines)) > 40)
-            out += lines if whole else ["\n".join(lines)]
-        else:
-            out.append("\n".join(lines))
-    return out
+    return [p for p, _, _ in _pieces(text)]
 
 
 def short(x):
@@ -54,14 +82,14 @@ def counted(pieces, styles=None):
 
 def spans(text, hard=False):
     """Where the paragraphs of a text stand. hard: each line is one, as in Word."""
-    pieces, out, i = [x for x in text.split("\n") if x.strip()] if hard else split(text), [], 0
-    real = counted(pieces)
-    for x in pieces:
-        i = text.index(x, i)
-        if real and x is real[0]:
-            real.pop(0)
-            out.append((i + len(x) - len(x.lstrip()), i + len(x.rstrip())))
-        i += len(x)
+    text = str(text or "")
+    items = [(s, a, b) for s, a, b in _lines(text) if s.strip()] if hard else _pieces(text)
+    real, out, k = counted([p for p, _, _ in items]), [], 0
+    for p, a, b in items:
+        if k < len(real) and p is real[k]:
+            k += 1
+            raw = text[a:b]
+            out.append((a + len(raw) - len(raw.lstrip()), a + len(raw.rstrip())))
     return out
 
 
