@@ -4,6 +4,7 @@ system.py talks and asks. This part only reads, plans, and does what was already
 """
 import collections
 import contextlib
+import copy
 import ctypes as c
 import datetime as dt
 import errno
@@ -518,8 +519,57 @@ def rename(pairs):
 
 
 # ---- zips ---------------------------------------------------------------------
-def unzip(path, stopped=lambda: False):
-    """Into a new folder of the same name beside it. Everything has to land inside that folder, and has to fit on the disk."""
+def zip_names(every, to):
+    """Reserve folders first, including those only named by their contents. Keep already numbered names free for their owners."""
+    top = os.path.basename(to) + "/"
+    own = all(x.filename.startswith(top) for x in every)
+    inside = os.path.realpath(to) + os.sep
+    outside = "a file in it wants to go somewhere else on your PC, so I left it packed"
+    entries, folders, taken = [], set(), set()
+    for x in every:
+        raw = (x.filename[len(top):] if own else x.filename).replace("\\", "/")
+        if raw.startswith("/") or os.path.splitdrive(raw)[0] or ".." in raw.split("/"):
+            raise Trouble(outside)
+        if not (os.path.realpath(os.path.join(to, raw)) + os.sep).startswith(inside):
+            raise Trouble(outside)
+        # zipfile drops empty parts and trailing dots. Windows also drops trailing spaces.
+        clean = zipfile.ZipFile._sanitize_windows_name(raw, "/")
+        name = "/".join(part for p in clean.split("/") if (part := p.rstrip(" .")))
+        if not name:
+            if x.filename.endswith("/"):
+                continue
+            raise Trouble(outside)
+        key = name.casefold()
+        folder = key if x.is_dir() else key.rpartition("/")[0]
+        while folder and folder not in folders:
+            folders.add(folder)
+            folder = folder.rpartition("/")[0]
+        taken.add(key)
+        entries.append((x, name))
+
+    taken.update(folders)
+    numbers = {}
+    for x, name in entries:
+        target = name
+        if not x.is_dir():
+            key = name.casefold()
+            n = numbers.get(key, 1)
+            if key in numbers or key in folders or os.path.lexists(os.path.join(to, name)):
+                stem, ext = os.path.splitext(name)
+                while True:
+                    n += 1
+                    target = f"{stem} ({n}){ext}"
+                    if target.casefold() not in taken and not os.path.lexists(os.path.join(to, target)):
+                        break
+                taken.add(target.casefold())
+            numbers[key] = n
+        if not (os.path.realpath(os.path.join(to, target)) + os.sep).startswith(inside):
+            raise Trouble(outside)
+        yield x, target, target != name
+
+
+def unzip(path, stopped=lambda: False, *, renamed=None):
+    """Unpack beside the zip. On success, report any collisions as (archive name, new relative name) in renamed."""
     if not zipfile.is_zipfile(path):
         raise Trouble("I can only unpack zip files")
     broken = "the zip is damaged, or packed in a way I cannot read"
@@ -533,36 +583,42 @@ def unzip(path, stopped=lambda: False):
             raise Trouble("it needs a password, and that is for you to type")
         if len(every) > 200_000 or shutil.disk_usage(os.path.dirname(path)).free < sum(x.file_size for x in every) + 1e9:
             raise Trouble("there is not enough room for what is in it")
-        tops = {x.filename.split("/")[0] for x in every}
-        if tops == {os.path.basename(to)} and all("/" in x.filename for x in every):
-            into = os.path.dirname(path)        # it brings its folder along
-        else:
-            into = to
-        inside_ = os.path.realpath(to) + os.sep
-        for x in every:
-            if not (os.path.realpath(os.path.join(into, x.filename)) + os.sep).startswith(inside_):
-                raise Trouble("a file in it wants to go somewhere else on your PC, so I left it packed")
         mark = b""                              # Windows' mark that it came from the internet: what was in it did as well, and a program in there still has to get the usual warning
         with contextlib.suppress(OSError), open(path + ":Zone.Identifier", "rb") as f:
             mark = f.read(1 << 16)
+        rollback, count, changes, target = False, 0, [], ""
         try:
-            for x in every:
+            os.mkdir(to)
+            rollback = True
+            for x, target, changed in zip_names(every, to):
                 if stopped():
                     raise Trouble("stopped")
-                out = z.extract(x, into)
-                if mark and not x.is_dir():
+                member = copy.copy(x)            # keep orig_filename and header_offset so even identical names read their own data
+                member.filename = target + ("/" if x.is_dir() else "")
+                out = z.extract(member, to)
+                if x.is_dir():
+                    continue
+                if mark:
                     with open(copies.long(os.path.abspath(out)) + ":Zone.Identifier", "wb") as f:         # the mark makes the path longer, and for a file that just fits it would be too long
                         f.write(mark)
-        except (OSError, RuntimeError, NotImplementedError, EOFError, zipfile.BadZipFile, zipfile.zlib.error, Trouble) as e:
-            shutil.rmtree(to, True)             # only what this very call has made
+                count += 1
+                if changed:
+                    changes.append((x.filename, target))
+            rollback = False
+        except (OSError, RuntimeError, ValueError, NotImplementedError, EOFError, zipfile.BadZipFile, zipfile.zlib.error, Trouble) as e:
             if isinstance(e, OSError):          # the zip itself may be fine
                 if why := barred(e, to):
                     raise Trouble(why)
-                if getattr(e, "winerror", 0) == 206 or len(str(e.filename or "")) >= 248 or isinstance(e, FileNotFoundError) and len(os.path.join(into, x.filename)) > 247:         # Windows ends at 260 characters unless that is switched off, and a company's OneDrive is long already
+                if getattr(e, "winerror", 0) == 206 or len(str(e.filename or "")) >= 248 or isinstance(e, FileNotFoundError) and len(os.path.join(to, target)) > 247:         # Windows ends at 260 characters unless that is switched off, and a company's OneDrive is long already
                     raise Trouble("a name in it is too long for Windows in this folder. Move the zip to a folder with a short path and say it again")
                 raise Trouble("there is not enough room for what is in it" if e.errno == errno.ENOSPC else f"Windows did not let me write what is in it: {e.strerror or e}")
             raise e if isinstance(e, Trouble) else Trouble(broken)
-    return to, sum(not x.is_dir() for x in every)
+        finally:
+            if rollback:
+                shutil.rmtree(to, True)         # only what this very call has made
+    if renamed is not None:
+        renamed.extend(changes)
+    return to, count
 
 
 # ---- open with ----------------------------------------------------------------
