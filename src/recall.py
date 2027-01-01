@@ -89,6 +89,9 @@ _CLAIMS = re.compile(r"(?i)\b(?:for|was|want(?:ed)?|für|war|wollte|quería|era|
 _STATES = re.compile(rf"(?i){_ANY}\s+(?:is|isn't|was|ist|war|es|est|è|é)\b")        # "Hermes is not OMP"
 _PREP = r"(?:(?:to|for|with|in|the|an|für|a|al|el|à|le|pour|per|il|para|o|ao)\s+){0,2}"
 _AWAY = re.compile(rf"(?i)(?:\b(?:not|nicht|pas)\W+|\b(?:instead of|rather than|statt|anstatt|en vez de|en lugar de|au lieu de|plut[oô]t que|invece di|em vez de|ao inv[eé]s de)\s+){_PREP}$")
+_SEND = r"\s+(?:send|give|ask|tell|use)\s+(?:(?:it|that|this)\s+)?" + _PREP
+_DO_NOT = re.compile(rf"(?i)\bdo not{_SEND}$")
+_DONT = re.compile(rf"(?i)\b(?:do not|don['’]?t)({_SEND}{_ANY}(?!\w))(?:\s+yet\b)?")          # "Don't send it to Hermes". "Don't do it" and "I don't want it in Hermes" are about the task
 _NO = re.compile(rf"(?i)\b(?:no|non|não|nao)\s+(?P<to>{_PREP})$")
 _BACK = re.compile(r"(?i)\s+(?:no|nicht|pas|non|não|nao|not)\s*(?:[,.;!]|$)")
 _I_MEANT = re.compile(r"(?i)\W*(?:(?:no|nope|nah|wait|sorry|actually|oh|if|nein|non|não|nao)\W+)*(?:i (?:meant?|said)|ich (?:meinte|sagte)|quise decir|dije|he dicho|je voulais dire|j['’]ai dit|intendevo|volevo dire|ho detto|quis dizer|eu disse)\W+(?P<rest>.+)")
@@ -111,24 +114,29 @@ _BEGINS = set("i i'm it's that's to for ich das es für an je j'ai c'est pour à
 def correction(text, origin=""):
     """Of words that are nothing but a correction: the app that should get it or "", those he rules out, and whether he names any. None for all else.
     origin: who had the request. That one is never the answer: he is taking it away from there."""
+    text = _DONT.sub(r"do not\1", text)
     names = [(m.start(), m.end(), _app(m[0])) for m in _ASKED.finditer(text)]
     rest = re.sub(r"[^\w'’]+", " ", _ASKED.sub(" ", text)).lower().replace("’", "'").split()
     if text.strip().endswith("?") or _STATES.search(text) or not (names or rest) or any(w not in _FILL for w in rest):
         return None
-    out, others = set(), {app for *_, app in names} - {origin}
+    out, others, kept = set(), {app for *_, app in names} - {origin}, False
     for i, (a, b, app) in enumerate(names):
         before, next_ = text[:a], names[i + 1][2] if i + 1 < len(names) else ""
         away, no = _AWAY.search(before), _NO.search(before)
         if away and i and names[i - 1][2] == origin and not before[names[i - 1][1]:away.start()].strip() and re.search(r"[,.;]", away[0]):
             away = None                         # "Hermes not. T3 Code"
-        if away or no and (app == origin or no["to"].strip() or others - {app}) or next_ != origin and _BACK.match(text, b):
+        dont = _DO_NOT.search(before)
+        kept = kept or bool(dont)
+        if away or dont or no and (app == origin or no["to"].strip() or others - {app}) or next_ != origin and _BACK.match(text, b):
             out.add(app)
     to = next((app for *_, app in reversed(names) if app != origin and app not in out), "")
+    if kept and origin and not to and origin not in out:
+        return None                             # "Don't send it to OMP", and Hermes has it: that is about the task
     return to, out, bool(names)
 
 
 def marked(text):
-    return bool(_MARKS.intersection(re.sub(r"[^\w'’]+", " ", text.lower()).replace("’", "'").split()))
+    return bool(_MARKS.intersection(re.sub(r"[^\w'’]+", " ", _DONT.sub(r"do not\1", text).lower()).replace("’", "'").split()))
 
 
 def garbled(text):

@@ -131,6 +131,14 @@ def meaning():
         for text in texts:
             check(recall.meant(text) == "t3", f"{text!r} means T3 Code", recall.meant(text))
     tongue.code = "en"
+    for text, what in [("Don't send it to Hermes.", "who"), ("Don\u2019t send that to Hermes.", "who"), ("Dont give it to Hermes.", "who"), ("Don't ask Hermes.", "who"), ("Don't send it to Hermes yet.", "who"), ("Please don't send this to Hermes.", "who"),
+                       ("Don't send that to Hermes, send it to OMP.", "omp"), ("Don't use Hermes, use T3 Code.", "t3"), ("Don't send it to OMP, send it to T3 Code.", "t3")]:
+        check(recall.meant(text, True, "hermes") == what, f"{text!r}, and Hermes has it: {what}", recall.meant(text, True, "hermes"))
+    for text in ("Don't send it to OMP.", "Do not send it to OMP.", "Don't ask Hermes to push.", "Don't send it to Hermes' old address."):
+        check(not recall.meant(text, True, "hermes"), f"{text!r} is about the task, and nobody else gets it", recall.meant(text, True, "hermes"))
+    for text in ("I don't want it in Hermes.", "I don't want Hermes.", "Don't do it in Hermes.", "Don't wait for Hermes.", "Don't send it to Hermes."):
+        check(not recall.meant(text, True, "omp"), f"{text!r}, and OMP has it: Hermes does not get it", recall.meant(text, True, "omp"))
+    check((recall.within("Hey Hermes, draft a test plan. Don't send it to Hermes.") or "   ")[2] == "who", "the same in one breath", recall.within("Hey Hermes, draft a test plan. Don't send it to Hermes."))
     for text in ("A T3 Code.", "T3 Code.", "And T3 Code.", "Okay, Hermes.", "Use OMP."):
         check(not recall.meant(text, True, "hermes"), f"{text!r} alone takes nothing back", recall.meant(text, True, "hermes"))
     for text in ("No, I meant on P.", "No, I meant to MP.", "No, I meant O and P.", "I meant her mess.", "No, I said on P."):
@@ -202,6 +210,8 @@ def session():
               ("the name was misheard: he is asked who, and says it", lambda t: t.sink == [("omp", "new", "check the build.")] and any("Who should get it" in x for x in t.said), "Hey Hermes, check the build. No wait, ask OMT instead.", "OMP.", dict(gap=4)),
               ("ruled out, and another named", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "No, not Hermes T3 Code.", dict(wait=3)),
               ("ruled out in two phrases", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "Not Hermes.", "T3 Code.", dict(wait=3)),
+              ("don't send it to the one who has it", lambda t: not t.sink and t.said == ["I have not sent it. Who should get it?"], "Hey Hermes, draft a test plan.", "Don't send it to Hermes.", dict(wait=3)),
+              ("don't send it there, send it to another", lambda t: t.sink == [("omp", "new", "draft a test plan.")], "Hey Hermes, draft a test plan.", "Don't send it to Hermes, send it to OMP.", dict(wait=3)),
               ("I said another one", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "I said T3 Code.", dict(wait=3)),
               ("nothing sent yet: the other one is asked what to do, and gets it", lambda t: t.sink == [("t3", "a", "check the build.")] and "What should T3 Code do?" in t.said, "Hey Hermes.", "No, not Hermes, T3 Code.", "check the build.", dict(gap=4, idle=True)),
               ("Hermes has it: T3 Code is offered", lambda t: t.apps_got() == ["hermes"] and t.said[-1] == "Hermes already has it. Should T3 Code get it as well?", "Hey Hermes, draft a test plan.", "T3 Code, not Hermes.", dict(left=True, gap=1)),
