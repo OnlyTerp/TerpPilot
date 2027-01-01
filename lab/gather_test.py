@@ -215,6 +215,20 @@ def halves():
     check("halves are one thing, one without a price stays, and an advert is one by its address", [(i.name, i.price, i.ad) for i in got] == [("Desk lamp", 20, False), ("Wall lamp", None, False), ("Studio lamp", 9, True)] and got[0].key == "a.example/lamp/1", got)
 
 
+def counted():
+    """How many pages a step may ask for: a whole number above zero, and anything else is said, not guessed."""
+    def asked(n):
+        try: return gather.Gather.asked(dict(do="gather", pages=n))
+        except Exception as e: return e                     # also what should never come out, so that it shows as a FAIL
+    no = lambda r, why="has to be a number": type(r) is Trouble and str(r) == f'"pages" {why}'
+    got = asked(float("inf")); check("pages without end is not a number of pages", no(got), repr(got))
+    got = [asked(float(n)) for n in ("-inf", "nan")]; check("nor is minus infinity, or not a number at all", all(map(no, got)), got)
+    got = [asked(n) for n in (True, False)]; check("yes and no are not a number of pages", all(map(no, got)), got)
+    got = asked(2.7); check("part of a page is not rounded", no(got), repr(got))
+    got = [asked(n) for n in (3, "3", 3.0)]; check("three pages, however it is written", all(type(r) is tuple and r[1:3] == ("first", 3) for r in got), got)
+    got = [asked(n) for n in (0, -2)]; check("no pages, or fewer, is said", all(no(r, "has to be a number above zero") for r in got), got)
+
+
 def in_chrome():
     """The real thing: the practice shop, by its addresses and by its buttons, and with a wall."""
     from hands import Hands
@@ -235,6 +249,6 @@ else:
     was = surf.seen, trail.undo.went, results.every, pages.box_of
     surf.seen, trail.undo.went, results.every, pages.box_of = (lambda page, row: row["at"]), (lambda *a: None), (lambda page: (page.here(), False)), (lambda el: (0, 0, 1280, 3000))
     try:
-        for part in (spoken, halves, walking): part()
+        for part in (spoken, halves, counted, walking): part()
     finally: surf.seen, trail.undo.went, results.every, pages.box_of = was
 print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.exit(bool(bad))

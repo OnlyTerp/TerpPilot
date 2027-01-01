@@ -338,9 +338,12 @@ class Gather:
         scope = str(step.get("scope") or ("first" if step.get("pages") else "all"))
         if scope not in ("all", "others", "first", "next"):
             raise Trouble('"scope" is all, others, first or next')
+        raw = step.get("pages")
+        if isinstance(raw, bool) or isinstance(raw, float) and not raw.is_integer():      # nor nan or infinity
+            raise Trouble('"pages" has to be a number')
         try:
-            n = int(step["pages"]) if step.get("pages") is not None else None
-        except (TypeError, ValueError):
+            n = int(raw) if raw is not None else None
+        except (TypeError, ValueError, OverflowError):
             raise Trouble('"pages" has to be a number') from None
         if n is not None and n < 1:
             raise Trouble('"pages" has to be a number above zero')
