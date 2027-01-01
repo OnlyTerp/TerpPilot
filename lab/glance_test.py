@@ -73,6 +73,7 @@ def test_may_click_canvas_guards_key_only_games() -> None:
     assert not _glance.may_click_canvas("Use the arrow keys to steer the board through the gates.")
     assert not _glance.may_click_canvas("Navigate the maze with WASD to reach the exit.")
     assert not _glance.may_click_canvas("Sort each parcel with Z for left or X for right while it is in the gate. Press Z or X.")
+    assert not _glance.may_click_canvas("Click Start task, then complete:\n\nGuide your spark along the glowing tunnel to the exit gate.")
     assert _glance.is_watch_phase_task("Memorize the arrangement while the shapes are visible.")
     assert not _glance.is_watch_phase_task("Click the one tile that does not match the others.")
     print("PASS may_click_canvas_guards_key_only_games")
