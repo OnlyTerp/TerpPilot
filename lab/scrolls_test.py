@@ -27,6 +27,8 @@ WANT = {
     "scroll the sidebar down": dict(way="down", part="sidebar"), "scroll down in the side bar": dict(way="down", part="sidebar"), "scroll the list up": dict(way="up", part="list"), "scroll the list on the left down": dict(way="down", part="list", side="left"),
     "scroll the left side": dict(way="down", side="left"), "scroll the right side up": dict(way="up", side="right"), "scroll down on the left": dict(way="down", side="left"), "scroll the right hand side down two pages": dict(way="down", side="right", pages=2),
     "scroll the reading list down": dict(way="down", part="list", name="reading"), "scroll the sidebar to the bottom": dict(way="down", part="sidebar", far=True), "scroll to the top of the list": dict(way="up", part="list", far=True), "scroll the table right": dict(way="right", part="table"),
+    "scroll up until you reach the top of the page": dict(way="up", far=True), "scroll down until you get to the end of the document": dict(way="down", far=True), "scroll down until you see the bottom of the page": dict(way="down", far=True), "scroll up until you reach the beginning": dict(way="up", far=True),
+    "scroll down until you reach the end of the list": dict(way="down", part="list", far=True), "scroll down until you see the end of the story": dict(way="down", until="end of the story"),
     "scroll the list down until you see Kim Osei": dict(way="down", part="list", until="kim osei"), "scroll down until it says pricing": dict(way="down", until="pricing"), "scroll the chat up until you see the word invoice": dict(way="up", part="chat", until="invoice")}
 # somebody else's, half a sentence, or only talk
 ALIKE = ["scroll", "scroll down", "scroll up", "scroll down a page", "scroll to the top", "scroll all the way down", "scroll to the bottom of the page", "keep scrolling", "scroll until I say stop", "scroll down slowly", "scroll down until I tell you to stop", "stop scrolling",
@@ -109,6 +111,12 @@ def moves():
     p = page(); run([p], dict(way="down", pages=.5)); check("half a page is half of it", near(p.ask.down, .5), p.ask.down); run([p], dict(way="down", bit=True)); check("a bit", near(p.ask.down, .8), p.ask.down); run([p], dict(way="up", bit=True)); check("and back", near(p.ask.down, .5), p.ask.down)
     p = page(); run([p], dict(way="down", lines=10)); check("ten lines", near(p.ask.down, .25), p.ask.down)
     p = page(high=2); back, *_ = run([p], dict(way="down", pages=5)); check("it ends before that, and says so", p.ask.v == 100 and back == "That is the bottom, after 2 pages.", back); back, *_ = run([p], dict(way="down")); check("at the end it says so", back == "This is already the bottom.", back)
+    for v, way, left in ((99.7, "down", 3), (.3, "up", 3), (99.96, "down", .4)):
+        p = page(high=1000); p.ask.v = v; back, *_ = run([p], dict(way=way)); gone = abs(p.ask.v - v) / 100 * 999; check(f"on a long page {v} percent is not the end when going {way}: {left} screens are left", back is None and near(gone, min(.85, left)), (back, gone))
+    for high, v, way in ((1000, 100.0, "down"), (1000, 0.0, "up"), (1000, 99.999, "down"), (3, 99.9, "down"), (3, .1, "up")):
+        p = page(high=high); p.ask.v = v; back, *_ = run([p], dict(way=way)); check(f"and {v} percent of {high} screens is, when going {way}", str(back).startswith("This is already the"), back)
+    class Untold(Ask): CurrentVerticalViewSize = 0
+    p = page(); p.ask.__class__ = Untold; p.ask.v = 99.9; check("one that does not tell how much shows: the percent alone counts", p.ended("down") and not p.ended("up"))
     p = page(high=2, loads=2); back, *_ = run([p], dict(way="down", pages=4)); check("a page that loads more goes on", p.ask.down > 2.5 and back is None, (p.ask.down, back))
     p = page(wide=3); back, said, _ = run([p], dict(way="right")); check("sideways, and not down", near(p.ask.right, .85) and p.ask.v == 0 and said == "Scrolled right.", (p.ask.right, back)); run([p], dict(way="right", far=True)); check("all the way right", p.ask.h == 100); back, *_ = run([p], dict(way="right", far=True)); check("already there", back == "This is already the right edge.", back)
     class Chrome(Ask):             # it takes "leave that way alone" for "to its beginning"

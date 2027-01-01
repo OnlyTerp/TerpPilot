@@ -52,6 +52,8 @@ PIECES = [(name, re.compile(rf"(?:{rule})(?= |$)")) for name, rule in (
     ("him", r"(?:it|this|that|me|us)"),
     ("until", r"(?:until|till|til) (?:(?:you|we|i) (?:can )?(?:see|find|get to|reach|come to|spot)|it (?:says|shows|reads)) (?P<until>.+)"))]
 VERB = re.compile(r"(?:keep scrolling|scroll|page|go) ")
+# "until you reach the top of the page" is a place to go to, and no words to look for
+UNTIL = re.compile(rf"\b(until|till|til) (?:you|we|i) (?:can )?(?:(?:get to|reach|come to) (?=the (?:very )?(?:start|beginning)$)|(?:see|find|get to|reach|come to|spot) (?=the (?:very )?(?:top|bottom|end|start|beginning) of (?:the|this|that|my) (?:whole |entire )?(?:{WHOLE}|{NOUN})$))")
 # only right after a scroll, and only of that window
 MORE = re.compile(rf"(?:go |keep going )?(?:(?P<bit>{BIT})|(?P<lot>a lot|much|way)|some)? ?(?:more|further|farther)|(?P<same>again|once more|1 more time|same again|do that again)")
 BACK = re.compile(rf"(?:go |scroll |move )?back(?: (?P<way>up|down|left|right))?(?: (?:{BIT}))|(?:go |scroll |move )?back (?P<way2>up|down)")
@@ -71,7 +73,7 @@ def core(text):
 
 def asked(text):
     """What a whole command wants, or nothing if one word of it is not understood, or if a plain scroll is all of it."""
-    t = core(text)
+    t = UNTIL.sub(r"\1 ", core(text))
     if not (m := VERB.match(t)) or len(t) > 110:
         return None
     verb, at, got = m[0].strip(), m.end(), {}
@@ -223,8 +225,11 @@ class Part:
         across = way in ("left", "right")
         if self.goes(across) is None:
             return False
-        at = self.at(across)[0]
-        return not self.goes(across) or (at > 99.5 if way in ("down", "right") else 0 <= at < .5)
+        if not self.goes(across):
+            return True
+        at, shows = self.at(across)
+        left = 100 - at if way in ("down", "right") else at
+        return at >= 0 and left < .5 and (shows <= 0 or left * (100 - shows) < 5 * shows)        # and less than a twentieth of what shows: half a percent of a long page is still many screens
 
 
 def calls(a, el, box):
