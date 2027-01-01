@@ -1681,9 +1681,11 @@ class Pilot(
             }
             "open" -> need("app")
             "go" -> {
-                val uri = try { URI(need("url")) } catch (_: java.net.URISyntaxException) { invalid() }
+                val url = need("url")
+                val uri = try { URI(url) } catch (_: java.net.URISyntaxException) { invalid() }
                 if (uri.scheme?.lowercase() !in setOf("http", "https") || uri.host.isNullOrBlank() ||
                     uri.rawUserInfo != null || uri.port !in -1..65535) invalid()
+                MapsRoute.problem(url)?.let { throw Trouble(it) }
             }
             "message" -> { need("to"); need("text") }
             "event" -> { need("title"); need("start") }
