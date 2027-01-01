@@ -70,7 +70,7 @@ class Addon:
             flies = sorted(((v, k) for k, (v, _) in most.items() if v >= .5), reverse=True)
             if not flies:
                 return f"Next to no pollen in {name} {day}" + self.gaps(most, keys) + BY
-            return f"Pollen in {name} {day}, in grains per cubic metre: " + ", ".join(f"{k.split('_')[0]} {'' if when == 'now' else 'up to '}{v:.0f}" for v, k in flies) + self.gaps(most, keys) + BY
+            return f"Pollen in {name} {day}, in grains per cubic metre: " + ", ".join(f"{k.split('_')[0]} {'' if when == 'now' else 'up to '}{math.floor(v + .5)}" for v, k in flies) + self.gaps(most, keys) + BY
         value, hour = most[keys[0]]
         value = math.floor(value + .5)
         much = f"{value} right now" if when == "now" else f"at most {value} {day}, at {hour}"

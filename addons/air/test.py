@@ -70,6 +70,8 @@ said = a.serve(dict(do="air", what="pollen"), None)
 assert "grass up to 80, birch up to 12, " in said and "No number for ragweed. Forecast by CAMS" in said, said
 host.web[air(POLLEN)] = answer({f"{p}_pollen": 0 for p in ("alder", "birch", "grass", "mugwort", "olive", "ragweed")})
 assert "Next to no pollen" in a.serve(dict(do="air", what="pollen", when="now"), None)
+host.web[air(POLLEN)] = answer(dict(birch_pollen=.5, grass_pollen=0, alder_pollen=0, mugwort_pollen=0, olive_pollen=0, ragweed_pollen=0))
+assert "birch 1." in a.serve(dict(do="air", what="pollen", when="now"), None)
 host.web[air(POLLEN)] = answer({"grass_pollen": None}, grass_pollen=[None] * 48)
 assert "has no pollen forecast" in a.serve(dict(do="air", what="pollen", when="now"), None)
 
