@@ -378,7 +378,7 @@ class Reader:
                 return [list(line) for line in self._last[1]]
         chinese = any(code in ("chi_tra", "chi_sim") for code in self.lang.split("+"))
         boxes = lines_of(gray, chinese=chinese)
-        if max(gray.shape) > 300:                               # large letters: in a third of the picture they are as others are
+        if max(gray.shape) > 300 and min(gray.shape) >= 3:                               # large letters: in a third of the picture they are as others are
             h, w = (v // 3 * 3 for v in gray.shape)
             less = gray[:h, :w].reshape(h // 3, 3, w // 3, 3).mean((1, 3), dtype=np.float32).astype(np.uint8)
             large = [tuple(3 * v for v in b) for b in lines_of(less, 60, chinese=chinese) if b[3] - b[1] >= 14]
