@@ -113,7 +113,7 @@ def box(value, label, said):
     value, label = " ".join(str(value).split()), str(label or "")
     if not value or effects.searchy(label):
         return []
-    got = [(k, x) for k, x in found(value) if (k != "link" or "//" in x or WEB.search(label)) and (k not in ("number", "account") or COUNTED.search(label))]
+    got = [(k, x) for k, x in found(value) if (k != "link" or "//" in x or WEB.search(label)) and (k not in ("number", "account") or COUNTED.search(label) or PEOPLE.fullmatch(label) and (k == "account" or x.startswith("+")))]          # who gets it can be an account or a phone; a plain number in "To" is a date or a flight
     if got and 2 * sum(len(x) for _, x in got) >= len(value):
         return [x for k, x in got if not his(k, x, said)]
     return [value] if not got and len(value) <= 60 and not re.search(r"\d", value) and re.search(r"\w", value) and PEOPLE.fullmatch(label) and not names(value, said) else []
