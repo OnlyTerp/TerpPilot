@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-import chores, host, pc, pilot, system, undo, carry, door, words as speech
+import assets, chores, host, pc, pilot, system, undo, carry, door, words as speech
 
 
 # Four ways of asking for each result. The folder and the selection come only from Explorer.
@@ -284,6 +284,52 @@ def safeguards():
     print("ok scope, refusal, stop, changed or empty selection, guarded undo, animated source")
 
 
+def names_regression():
+    with tempfile.TemporaryDirectory() as base:
+        d = Path(base)
+        for name in ("Rock_01.png", "Rock_02.png", "Rock_03.png", "extra.png"):
+            (d / name).write_bytes(b"x")
+        got = assets.names(d, [d / "Rock_03.png", d / "extra.png"])
+        assert [p.name for p in got] == ["Rock_04.png", "Rock_05.png"], got
+
+    with tempfile.TemporaryDirectory() as base:
+        d = Path(base)
+        for name in ("Rock_01.png", "Rock_02.png", "rock_03.png", "extra.png"):
+            (d / name).write_bytes(b"x")
+        got = assets.names(d, [d / "extra.png"])
+        assert [p.name for p in got] == ["Rock_04.png"], got
+
+    with tempfile.TemporaryDirectory() as base:
+        d = Path(base)
+        for name in ("Rock_009.obj", "Rock_010.obj", "import2.obj", "import1.obj"):
+            (d / name).write_text("v 0 0 0\n")
+        got = assets.names(d, [d / "import2.obj", d / "import1.obj"])
+        assert [p.name for p in got] == ["Rock_011.obj", "Rock_012.obj"], got
+
+    with tempfile.TemporaryDirectory() as base:
+        d = Path(base)
+        for name in ("Rock_01.png", "Rock_02.png", "extra.png", "other.obj"):
+            (d / name).write_bytes(b"x")
+        try:
+            assets.names(d, [d / "extra.png", d / "other.obj"])
+        except pc.Trouble as e:
+            assert str(e) == "Select files of just one kind to match their names.", str(e)
+        else:
+            raise AssertionError("mixed suffixes did not raise Trouble")
+
+    with tempfile.TemporaryDirectory() as base:
+        d = Path(base)
+        for name in ("Rock_01.png", "Rock_02.png", "Tree_01.png", "Tree_02.png", "extra.png"):
+            (d / name).write_bytes(b"x")
+        try:
+            assets.names(d, [d / "extra.png"])
+        except pc.Trouble:
+            pass
+        else:
+            raise AssertionError("ambiguous sibling patterns did not raise Trouble")
+    print("ok names collision and pattern checks")
+
+
 system.bin_takes = lambda paths: None
 system.recycle = lambda *paths: [Path(p).unlink() for p in paths]
 failed = []
@@ -301,4 +347,5 @@ for action, words in checks:
     else:
         print("ok", words, flush=True)
 safeguards()
+names_regression()
 assert not failed, len(failed)
