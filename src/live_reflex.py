@@ -1600,13 +1600,21 @@ class ReflexAPI:
 
     def spot(self, img: np.ndarray, name: str) -> list[dict[str, Any]]:
         """Every thing of the kind `name` in this frame, biggest first; empty while none has been seen yet."""
-        kind = self.seen.get(name)
-        if not kind:
+        first, sight = self.seen.get(name), self._sight
+        if not first:
             return []
-        least = max(6, int(kind["area"] * _word_sight.MIN_SHARE))
-        blobs = self.cv.color_blobs(img, tuple(kind["rgb"]), tol=_word_sight.TOL, min_area=least)
-        if self._sight is not None and self._sight.things is not None:
-            return self._sight.things.spot(name, blobs, there_at_start=name in self._sight.at_start)
+        looks = sight.looks_of.get(name, [first]) if sight is not None and sight.things is not None else [first]
+        blobs: list[dict[str, Any]] = []
+        for e in looks:
+            least = max(6, int(e["area"] * _word_sight.MIN_SHARE))
+            for b in self.cv.color_blobs(img, tuple(e["rgb"]), tol=_word_sight.TOL, min_area=least):
+                if len(looks) == 1 or not any(abs(b["cx"] - o["cx"]) < (b["w"] + o["w"]) / 2 and abs(b["cy"] - o["cy"]) < (b["h"] + o["h"]) / 2 for o in blobs):
+                    blobs.append(b)
+        if sight is not None and sight.things is not None:
+            at_start = name in sight.at_start
+            if at_start:
+                blobs = [b for b in blobs if not sight.belongs_elsewhere(img, name, b["cx"], b["cy"])]
+            return sight.things.spot(name, blobs, there_at_start=at_start, later=sight.things.known - sight.at_start)
         return sorted(blobs, key=lambda b: -b["area"])
 
     def others(self, img: np.ndarray) -> list[dict[str, Any]]:
@@ -3157,7 +3165,8 @@ class LiveAgent:
                 self._camera = _camera.Camera(lambda: self.browser.sense_frame(canvas_direct=True)[0])
                 self._camera.offer(first_canvas_frame[0])
             if sight is not None:
-                sight.at_start = set(found)
+                if sight.things is not None:
+                    sight.begin(first_canvas_frame[0], found)
                 self._trace("first_look", {"ms": round((time.monotonic() - t_look) * 1000), "found": found, "missing": sight.missing(), "seen": sight.seen})
             if found:
                 tier0_mode = "sight_solve"

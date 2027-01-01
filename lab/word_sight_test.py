@@ -130,6 +130,37 @@ def test_a_start_screen_is_not_the_game() -> None:
     print("PASS a_start_screen_is_not_the_game")
 
 
+def test_all_of_a_kind_are_found_whatever_their_colour() -> None:
+    lanes = ((100, 250, BLUE), (200, 250, ORANGE), (300, 250, BROWN))
+    img = _scene(*lanes, (100, 290, BLUE))  # under the first ring a label in the ring's colour
+
+    class _One:
+        """Sees one ring at a time, as long as it has not been painted over, and the label."""
+
+        def locate(self, pic: np.ndarray, targets: dict[str, str], **_kw: Any) -> dict[str, Any]:
+            out: dict[str, Any] = {"_ok": True}
+            for n in targets:
+                spots = lanes if n == "ring" else ((100, 290, BLUE),)
+                x, y, _ = next((s for s in spots if tuple(pic[s[1], s[0]]) == s[2]), (0, 0, GROUND))
+                out[n] = {"present": x > 0, "p_present": 0.9 * (x > 0), "cx": x, "cy": y, "x0": x - 12, "y0": y - 12, "x1": x + 12, "y1": y + 12, "w": 24, "h": 24}
+            return out
+
+    names = {"ring": "the ring of a lane", "label": "the key under a lane"}
+    s = ws.WordSight(_One(), names, "task", ws.Things(None, names, "task"))
+    s.begin(img, s.look(img))
+    end = time.monotonic() + 2
+    while len(s.looks_of["ring"]) < 3 and time.monotonic() < end:
+        time.sleep(0.005)
+    api = live_reflex.ReflexAPI(None, None, "none", deadline=time.monotonic() + 9, stop_event=__import__("threading").Event(), judge_cache={}, sight=s)  # type: ignore[arg-type]
+    s.things.step(img, 0.0)  # type: ignore[union-attr]
+    assert sorted(round(b["cx"] / 10) for b in api.spot(img, "ring")) == [10, 20, 30], api.spot(img, "ring")
+    assert [round(b["cy"] / 10) for b in api.spot(img, "ring")] == [25, 25, 25], "the label in the same colour was taken for a ring"
+    assert [(round(b["cx"] / 10), round(b["cy"] / 10)) for b in api.spot(img, "label")] == [(10, 29)], api.spot(img, "label")
+    moved = _scene(*lanes, (160, 290, BLUE))
+    assert any(round(b["cy"] / 10) == 29 for b in api.spot(moved, "label")), "a thing that left its first place was lost"
+    print("PASS all_of_a_kind_are_found_whatever_their_colour")
+
+
 def test_bad_answers_are_harmless() -> None:
     assert ws.clean_names(["a"]) == {} and ws.clean_names(None) == {}
     assert ws.clean_names({"ok": "x", "not ok!": "y", "empty": " "}) == {"ok": "x"}
@@ -150,5 +181,6 @@ if __name__ == "__main__":
     test_one_thing_is_never_two_kinds()
     test_things_nobody_named_are_told_apart()
     test_a_start_screen_is_not_the_game()
+    test_all_of_a_kind_are_found_whatever_their_colour()
     test_bad_answers_are_harmless()
     print("ALL WORD SIGHT TESTS PASSED")

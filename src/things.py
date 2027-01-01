@@ -243,15 +243,19 @@ class Things:
             self.known = {k.name for k in self._kinds if k.name is not None} - {NOTHING}
             self._busy -= 1
 
-    def spot(self, name: str, colour_blobs: list[dict[str, Any]], *, there_at_start: bool) -> list[dict[str, Any]]:
+    def spot(self, name: str, colour_blobs: list[dict[str, Any]], *, there_at_start: bool, later: set[str] | frozenset[str] = frozenset()) -> list[dict[str, Any]]:
         """Every thing of one kind now, biggest first.
 
         `colour_blobs` are patches in the colour of the first example. What was there at the start has been seen in
-        peace, so its colour is right, and unlike a thing it cannot melt into what it touches: colour alone decides.
+        peace, so its colour is right, and unlike a thing it cannot melt into what it touches: colour alone decides,
+        except where a whole thing of a kind that came `later` passes in the same colour.
         For kinds that turn up later the things decide; a patch adds to them where nothing has a name yet, unless it
         is part of the scenery (a legend shows the same colours).
         """
         named: list[Thing] = []
+        if there_at_start and later and not self.view_moves:
+            passing = [t for t in self._all.live.values() if t.seen == self._now and t.name in later and t.kind is not None and t.area <= 1.4 * t.kind.w * t.kind.h * t.kind.fill]
+            colour_blobs = [b for b in colour_blobs if not any(t.covers(b["cx"], b["cy"]) and b["area"] <= t.area for t in passing)]
         if not (there_at_start or self.view_moves or name not in self.known):
             live = [t for t in self._all.live.values() if t.seen == self._now]
             named = [t for t in live if t.name == name]
