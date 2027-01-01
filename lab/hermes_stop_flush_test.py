@@ -121,6 +121,37 @@ class StopFlush(unittest.TestCase):
         with self.assertRaises(ConnectError):
             ad.answer(c.row(), receipt)
 
+    def test_number_of_a_kept_chat_is_not_given_again(self):
+        class Wire:
+            number = 0
+
+            def rpc(self, method, params, **kwargs):
+                if method == "session/prompt":
+                    return dict(stopReason="end_turn")
+                Wire.number += 1
+                return dict(sessionId=f"fixture-{Wire.number}")
+
+            def close(self):
+                pass
+
+        here = Path(__file__).resolve().parent
+        ad = HermesAdapter(home=here, argv=["fixture"], factory=lambda *args, **kwargs: Wire())
+        self.addCleanup(ad.close)
+
+        def new(title=None):
+            return ad.new("check fixture", title=title, cwd=here)
+
+        first, second = new(), new()
+        self.assertEqual([first["title"], second["title"]], ["Chat 1", "Chat 2"])
+        ad._chats[second["id"]].updated = 10
+        ad.forget(20)                       # only the chat used since then goes
+        self.assertEqual([r["title"] for r in ad.list()], ["Chat 2"])
+        self.assertEqual(new()["title"], "Chat 3")
+        self.assertEqual(new("chat 4")["title"], "chat 4")
+        self.assertEqual(new()["title"], "Chat 5")
+        titles = [r["title"].casefold() for r in ad.list()]
+        self.assertEqual(len(titles), len(set(titles)), titles)
+
 
 if __name__ == "__main__":
     unittest.main()
