@@ -131,9 +131,10 @@ def stars(label):
 def band(label):
     """The price that a choice stands for: (None, 25) for "Under $25", (25, 50) for "$25 to $50"."""
     raw = COUNTED.sub("", str(label or ""))
-    text = re.sub(r"[$\u00a3\u20ac]|\b(?:eur|usd|gbp|euros?|dollars?|pounds?)\b", " ", flat(re.sub(r"\s*[-\u2013\u2014]\s*", " to ", raw)))
+    coin = r"[$\u00a3\u20ac]|\b(?:eur|usd|gbp|euros?|dollars?|pounds?)\b"
+    text = re.sub(coin, " ", flat(re.sub(r"\s*[-\u2013\u2014]\s*", " to ", raw)))
     text = " ".join(text.split())
-    if not re.search(r"[$\u00a3\u20ac]|\b(?:eur|usd|gbp)\b", raw, re.I):
+    if not re.search(coin, raw, re.I):
         return None
     n = r"(\d+(?:\.\d+)?)"
     if m := re.fullmatch(rf"(?:under|below|less than|up to|bis(?: zu)?|unter|moins de|jusqu'à|menos de|hasta|meno di|fino a|tot|onder|minder dan|to) {n}", text):
@@ -224,10 +225,17 @@ def runs(numbers):
     return False if up >= .75 else True if up <= .25 else None
 
 
+def _split(url):
+    try:
+        return urlsplit(str(url or ""))
+    except ValueError:
+        return urlsplit("")
+
+
 def choices(rows, url="", start=""):
     """Everything on the page that can be one of its filters, each with the group it stands in. start: the group that was just opened, when these rows are what came."""
     out, group, head, sorts = [], start, None, {r["id"] for r, _ in orders(rows)}
-    here = urlsplit(url or "")
+    here = _split(url)
     near = lambda r, h: h and -30 <= r["at"][1] - h[3] < 700 and r["at"][0] < h[2] + 420 and r["at"][2] > h[0] - 60
     for n, r in enumerate(rows):
         role, label, after = r["role"], " ".join(str(r["label"] or "").split()), rows[n + 1] if n + 1 < len(rows) else None
@@ -251,7 +259,7 @@ def choices(rows, url="", start=""):
             continue
         counted = COUNTED.search(label) or beside and COUNTED.fullmatch(beside["label"].strip())
         if role == "Hyperlink":
-            to = urlsplit(str(r.get("value") or ""))
+            to = _split(r.get("value"))
             same = here.path and (to.netloc, to.path) == (here.netloc, here.path) and to.query != here.query
             fits = counted or same or group in GROUPS and (band(label) or stars(label))
         else:
