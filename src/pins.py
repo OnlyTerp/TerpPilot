@@ -96,7 +96,7 @@ class Want:
         parts = on.replace("\u2019", "'").split()
         if kind == "error":                     # the same error has another line, time or request number the next time
             bare = re.sub(r"(?i)\b(?=[0-9a-f]*\d)[0-9a-f]{6,}\b|\d+", "\0", " ".join(parts))
-            pieces, whole = re.split(r"[ \0]+", bare), r"\s+".join("[0-9a-fA-F]+".join(map(spell, x.split("\0"))) for x in bare.split())
+            pieces, whole = re.split(r"[ \0']+", bare), r"\s+".join("[0-9a-fA-F]+".join(map(spell, x.split("\0"))) for x in bare.split())
         else:
             pieces, whole = re.split(r"[ ']+", " ".join(parts)), r"\s+".join(map(spell, parts))
             if len(parts) == 2 and all(x[:1].isupper() for x in parts):

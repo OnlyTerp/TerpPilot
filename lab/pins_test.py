@@ -202,6 +202,10 @@ def found():
                                  ("Maria Lopez", "words", "Maria Lopez-Garcia", 0), ("Maria Lopez", "words", "Anna-Maria Lopez", 0), ("Order 4711", "words", "Order 4712", 0), ("O'Brien", "words", "Mr O\u2019Brien", 1), ("M\u00fcller", "words", "Frau M\u00fcller", 1), ("\u738b\u5c0f\u660e", "words", "\u738b\u5c0f\u660e: hi", 1),
                                  ("C++ (old)", "words", "the C++ (old) one", 1), ("connect ECONNREFUSED 127.0.0.1:5432", "error", "Error: connect ECONNREFUSED 127.0.0.1:6001 again", 1), ("request 8f3a21bc failed after 30 s", "error", "Request 00aa17ff failed after 7 s", 1), ("request 8 failed", "error", "request 8 is fine", 0)):
         check(f"{on!r} in {text!r}: {bool(want)}", bool(W(on, kind).find(text)) == bool(want))
+    for on in ("We couldn't sign you in", "We couldn\u2019t sign you in"):          # the page writes either apostrophe, and the note either
+        for text in ("Oh no. We couldn't sign you in. Try again", "Oh no. We couldn\u2019t sign you in. Try again"):
+            check(f"the error {on!r} in {text!r}", bool(W(on, "error").find(text)))
+    check("another error with the same word is not it", not W("We couldn't sign you in", "error").find("We couldn\u2019t save your file"))
     many, text = [W(f"Person{i} Name{i}") for i in range(200)], "All kinds of words stand here and nobody is meant. " * 1000
     t = time.perf_counter(); low = text.casefold(); [x.find(text, low) for x in many]; t = time.perf_counter() - t
     check("200 notes against 50,000 letters take under 20 ms", t < .02, t); print(f"      {1000 * t:.1f} ms")
