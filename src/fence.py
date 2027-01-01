@@ -283,10 +283,20 @@ def opened(real, room):
     return careful
 
 
+def again(r):
+    """A request of urllib's own, made anew out of plain data: what was looked at is what is opened."""
+    new = type(r)(flat(r.full_url), flat(r.data), flat(r.headers), flat(r.origin_req_host), flat(r.unverifiable), flat(r.get_method()))
+    for name, value in flat(r.unredirected_hdrs).items():
+        new.add_unredirected_header(name, value)
+    if (flat(r.type), flat(r.host), flat(r.selector)) != (new.type, new.host, new.selector):
+        raise Bad("this request was changed after it was made, a proxy for instance. Make it with the address that it is for")
+    return new
+
+
 def asked(real, room):
     def careful(url, *a, **k):
-        url = flat(url)
-        if re.match(r"(?i)\s*(?:url:)?\s*(?:local_)?file:", str(getattr(url, "full_url", url))) and not {"files", "programs"} & room.may:
+        url = again(url) if type(url) is sys.modules["urllib.request"].Request else flat(url)
+        if re.match(r"(?i)\s*<?\s*(?:url:)?\s*(?:local_)?file:", str(getattr(url, "full_url", url))) and not {"files", "programs"} & room.may:
             raise Bad("an address that begins with file: is a file, and needs \"files\" in addon.toml, under may")
         return real(url, *a, **k)
     return careful

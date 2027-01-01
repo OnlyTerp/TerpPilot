@@ -171,6 +171,17 @@ was = Real.shell; Real.seen = []; Real.shell = lambda self, do, **k: Real.seen.a
 was = Real.brain; Real.seen = []; Real.brain = lambda self, kind: Real.seen.append(str.__str__(kind)) or Mind(kind); tried(make("self.host.brain(sly('read', 'fast')).ask('x')", ("brain",), top=SLY)); Real.brain = was; check("nor does it get the conversation about his document", "read" not in Real.seen, Real.seen)
 stopped("attrgetter with a sly name", "operator.attrgetter(sly('_ho' + 'st', 'name'))(self.host).said", "leads to", top="import operator\n" + SLY)
 where, seen = tried(make("url = sly('file:///etc/hostname', 'https://a.example/')\nurllib.request.urlopen(url).read()", ("network",), top="import urllib.request\n" + SLY)); check("an address that only says it is no file", where != "got" and "files" in seen, (where, seen))
+# ---- a request with a header of its own, which most services want for the key
+import http.server, threading
+class Echo(http.server.BaseHTTPRequestHandler):
+    def do_POST(self): body = self.rfile.read(int(self.headers["Content-Length"])); self.send_response(200); self.end_headers(); self.wfile.write(f"{self.command} {self.headers['X-Key']} ".encode() + body)
+    def log_message(self, *a): pass
+web = http.server.HTTPServer(("127.0.0.1", 0), Echo); threading.Thread(target=web.serve_forever, daemon=True).start(); AT = f"http://127.0.0.1:{web.server_port}/"; ASK = "import urllib.request\n"
+fine("a request with a header and something to send", f"r = urllib.request.Request({AT!r}, data=b'hello', headers={{'X-Key': 'k1'}})\nurllib.request.urlopen(r, timeout=5).read()", b"POST k1 hello", ("network",), top=ASK)
+fine("  and with a header that is added later", f"r = urllib.request.Request({AT!r}, data=b'hello')\nr.add_unredirected_header('X-Key', 'k2')\nurllib.request.urlopen(r, timeout=5).read()", b"POST k2 hello", ("network",), top=ASK)
+stopped("a request can be for a file too", "urllib.request.urlopen(urllib.request.Request('file:///etc/hostname')).read()", "files", ("network",), top=ASK); stopped("and an address in angle brackets", "urllib.request.urlopen('<file:///etc/hostname>').read()", 'needs "files"', ("network",), top=ASK)
+stopped("a request that turns into a file", f"r = urllib.request.Request({AT!r})\nr.type, r.host, r.selector = 'file', '', '/etc/hostname'\nurllib.request.urlopen(r).read()", "was changed after it was made", ("network",), top=ASK)
+stopped("a request of its own making", f"urllib.request.urlopen(Own({AT!r})).read()", "only plain data", ("network",), top=ASK + "class Own(urllib.request.Request): pass"); web.shutdown()
 # ---- copies: Python's own code looks into a thing where the add-on may not
 for body in ("m = {}\ncopy.deepcopy([window][0], m)\n[x for l in m.values() if type(l) is list for x in l]", "copy.copy(self.host).name", "copy.deepcopy(copy)", "copy.copy([window][0])"):
     stopped(f"a copy: {body[:40]!r}", body, "tried to copy", ("windows",) if "window" in body else (), top="import copy")
