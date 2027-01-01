@@ -363,6 +363,10 @@ def tricks():
     check("opens what he picked", enter("Open the clip.", "clip.mp4") and enter("Play it.", "clip"))
     for name, got in (("a program", enter("Open the setup.", "setup.exe")), ("a program without its ending", enter("Open the setup.", "setup")), ("a hidden ending that two have", enter("Open the notes.", "notes")), ("a link to a program", enter("Open it.", "run.lnk")), ("a script", enter("Open it.", "page.py")), ("he asked for something else", enter("What is in this folder?", "clip.mp4")), ("two picked", enter("Open the clip.", "clip.mp4", [li("notes.txt", selected=True)])), ("nothing picked just now", enter("Open the clip.", "clip.mp4", last=dict(do="key", keys="tab"))), ("not there", enter("Open it.", "gone.mp4"))): check(name, not got)
     carry.shows, carry.renaming = keep
+    import app, market
+    for said in ("current usd to eur", "What is the latest dollar to euro exchange rate?", "live USD to EUR today", "usd to eur"):
+        query = app.market_query(said) or ""; seen = market.figure(query.removeprefix("search the web for ").casefold(), [dict(role="Text", label="1 US Dollar ="), dict(role="Text", label="0.92 Euro")])
+        check(f"the rate he asks for is read from the search that is opened for it: {said}", query and seen == "0.92 euros, Google.", (query, seen))
     print("tricks:", "all held" if not bad else f"{len(bad)} did not hold")
     return not bad
 

@@ -34,7 +34,7 @@ def price(code, name):
 def figure(query, rows):
     """Only complete equations or named price cards. Controls and links break adjacency.
     A rate for one, a second currency or an old result is not the amount requested."""
-    pair = re.fullmatch(r"(?:(\d+(?:\.\d+)?) )?([a-z]+) (?:to|in) ([a-z]+)(?: exchange rate)?(?: today| right now| now)?", query)
+    pair = re.fullmatch(r"(?:(?:current|live|latest) )?(?:(\d+(?:\.\d+)?) )?([a-z]+) (?:to|in) ([a-z]+)(?: exchange rate)?(?: today| right now| now)?", query)
     if pair:
         source, target = currency(pair[2]), currency(pair[3])
         if not source or not target or source == target:
