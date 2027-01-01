@@ -142,8 +142,10 @@ class Rest:
     def out(self, e, y, learn=True):
         """The sound without that rest, and for each hop how much louder something is than all that could be left, in dB."""
         E = spectra(e)
+        if not len(E):                          # shorter than one window
+            return np.zeros(len(e), np.float32), np.zeros(0, np.float32)
         P, Q = np.abs(E) ** 2, np.abs(spectra(y)) ** 2
-        Q = np.maximum.reduce([np.concatenate((np.zeros((k, Q.shape[1])), Q[:len(Q) - k])) * .6 ** k for k in range(6)])          # it rings on a little
+        Q = np.maximum.reduce([np.concatenate((np.zeros((min(k, len(Q)), Q.shape[1])), Q[:max(0, len(Q) - k)])) * .6 ** k for k in range(6)])          # it rings on a little
         if learn:
             still = 2 * np.percentile(P, 10, 0) + 1e-9
             self.noise = still if self.noise is None else np.minimum(1.5 * self.noise, still)
@@ -286,7 +288,8 @@ class Beside:
         if len(sound):
             self.gives(np.clip(sound * self.gain, -1, 1), self.end - WIN / RATE, anew)
             self.given = WIN
-        self.calm = 0 if self.talks(sound[-WIN:]) > .35 else self.calm + 1
+        if len(sound) >= WIN:                   # less than that says nothing about a voice
+            self.calm = 0 if self.talks(sound[-WIN:]) > .35 else self.calm + 1
         if self.end - self.last > AFTER and (self.calm > 1 or self.end - self.last > 4):         # its voice is over and he is between two words: the other track again
             self.enough()
 

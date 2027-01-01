@@ -101,6 +101,31 @@ check("the first second of its voice is too new", b.too_new(100.8) and not b.too
 b = beside.Beside()
 check("nothing runs before it talks", b.thread is None and not b.on and not b.covers(1.0) and not b.nobody(1.0) and not b.too_new(1.0))
 
+
+def left(n):
+    """What stays of so many silent samples, and whether all of it is as quiet as it should be."""
+    sound, lead = beside.Rest().out(np.zeros(n, np.float32), np.zeros(n, np.float32))
+    return sound.shape, lead.shape, bool(np.all(sound == 0) and np.allclose(lead, -10))
+
+
+for n, hops in ((512, 1), (768, 3), (896, 4)):
+    got = left(n)
+    check(f"a sound of only {n} samples", got == ((n,), (hops,), True), got)
+got = left(256)
+check("  and one shorter than a window: nothing to look at, and no error", got == ((256,), (0,), True), got)
+got = [left(n) for n in (1024, 4096)]
+check("  longer ones are as ever", got == [((1024,), (5,), True), ((4096,), (29,), True)], got)
+
+asked, given, calm = [], [], []
+for n in (0, 256, 511, 512, 1024):
+    b = beside.Beside(gives=lambda sound, end, anew: given.append(len(sound)))
+    b.talks = lambda x: asked.append(len(x)) or 0.0
+    b.mic, b.ours = np.zeros(2048, np.float32), np.zeros(2048 + beside.FRONT, np.float32)
+    b.given, b.end, b.last, b.on = n + beside.WIN, 1.0, 1.0, True
+    b.give()
+    calm.append(b.calm)
+check("less than a window is not asked about a voice, but the ears get it", asked == [512, 512] and given == [256, 511, 512, 1024] and calm == [0, 0, 0, 1, 1], (asked, given, calm))
+
 check("words out of what it said", words.within("No.", "No, that is not possible.") and not words.within("Stop.", "No, that is not possible.") and not words.within("", "No."))
 
 app = importlib.import_module("app")
