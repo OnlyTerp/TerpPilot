@@ -24,9 +24,9 @@ class Others:
         from native import u
         self.wrote, self.ours, pid, u.GetClipboardOwner.restype = 0, set(), lambda h: (lambda z: (u.GetWindowThreadProcessId(h, c.byref(z)), z.value)[1])(c.c_ulong()), c.c_void_p
         fill, now, mine = strokes.Clip.fill, u.GetClipboardSequenceNumber, pid(hwnd)
-        def filled(clip, things):
+        def filled(clip, things, **how):
             self.busy = True; a = now()
-            try: fill(clip, things)
+            try: fill(clip, things, **how)
             finally: self.ours.update(range(a, now() + 9)); self.busy = False         # closing it counts up to eight more
         def watch():
             was = now()

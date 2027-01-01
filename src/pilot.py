@@ -6012,7 +6012,7 @@ class TerpPilot:
                 if quick and step.get("more") or self.shy:
                     return None                 # one long request: he may not be done with it
                 return self.reflex(goal, start, desktop)
-            if not (quick or self.guest or armed) and self.host and any(yes for _, yes in door.each(          # both in one go: each wait for another thread is felt before the first act
+            if not (quick or self.guest or armed) and getattr(self.host, "addons", None) and any(yes for _, yes in door.each(          # both in one go: each wait for another thread is felt before the first act
                     self.host, "whole", own=lambda a: (goal, self.window) if a is self.host.addons.get("teamchat") else (goal,), enough=bool, also=lambda name, _: name in ("playit", "teamchat"))):
                 return self.reflex(goal, start, desktop)         # "find me a good song by Miles Davis and play it", "go to art and tell me what's new"
             if (offered and answering and not (armed or self.shy or already or self.session_scope or scope.omitted)
