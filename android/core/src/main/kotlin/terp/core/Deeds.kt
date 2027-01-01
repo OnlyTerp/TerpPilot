@@ -40,6 +40,7 @@ internal object Deeds {
         INSTALL to """install(?: now| app| anyway)?""",
         ALLOW to """(?:yes$NONE+)?(?:always )?allow(?: .+)?|while using the app|only this time|grant(?: .+)?""",
         SEND to """(?:re)?send(?: now| it| anyway| to .+)?|paper ?(?:air)?plane""",
+        POST to """(?:add|post|share) to (?:my |your )?story|share (?:now|to (?:feed|a group|group|timeline|profile))""",
     ).map { (deed, names) -> deed to Regex("""$NONE*(?:$names)$NONE*""") }
 
     // These need a box to write in. Without one "Post" and "Send message" only open the page for it.
