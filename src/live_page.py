@@ -277,9 +277,14 @@ def launch_isolated_chrome(
         # Over SSH Chrome can wait on the desktop keyring (D-Bus) before its first request, and every
         # page stays on about:blank. This throwaway profile has no secrets to keep there.
         args.append("--password-store=basic")
-        # Without this, after ~20 s of a busy page every fetch failed for good (ERR_INSUFFICIENT_RESOURCES)
-        # and the page silently stopped updating: 6 of 6 side by side, 0 of 6 with it.
+        # A busy page can hit two limits, and at either one all its fetches fail and it silently stops
+        # updating: shared memory (this flag) and 1024 open files, the usual limit of an SSH session (Chrome
+        # inherits ours). Measured on a real page: 6 of 6 stopped with only one of the two mended, 0 of 6 with both.
         args.append("--disable-dev-shm-usage")
+        import resource
+
+        hard = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
+        resource.setrlimit(resource.RLIMIT_NOFILE, (hard, hard))
     args.append(url)
 
     proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
