@@ -252,7 +252,8 @@ class Addon:
 
     def ask(self, step):
         words = " ".join(str(step.get("words") or "").split())[:200]
-        looked = [w for w in WORD.findall(words.lower()) if w not in SMALL] or WORD.findall(words.lower())
+        bare = re.sub(r"(?<=\w)['\u2019](?:s|re|ve|ll|d|m)\b", "", words.lower())         # "What's" and "Anna's": an "s" alone is no word to look for
+        looked = [w for w in WORD.findall(bare) if w not in SMALL] or WORD.findall(words.lower())
         if not looked:
             raise RuntimeError("Say what I shall look for in your notes")
         self.asked(ABOUT, "Look into your Obsidian notes", f"For: {words}")
