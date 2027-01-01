@@ -1,5 +1,11 @@
 package terp.core
 
+private val abbreviations = setOf(
+    "mr", "mrs", "ms", "dr", "prof", "st", "ave", "rd", "blvd", "ln", "ct", "pl",
+    "mt", "ft", "no", "vs", "e.g", "i.e", "a.m", "p.m", "u.s", "u.k", "etc"
+)
+private val longestAbbreviation = abbreviations.maxOf { it.length }
+
 /** Speak a completed sentence only once the next non-space character arrives. Keep state across chunks. */
 internal class SpokenAnswer {
     private val text = StringBuilder()
@@ -19,10 +25,26 @@ internal class SpokenAnswer {
                     gap = false
                     ending = false
                 }
-                ending = c in ".!?…" || ending && c in "\"”’)"
+                ending = when (c) {
+                    '.' -> !afterAbbreviation()
+                    '!', '?', '…' -> true
+                    else -> ending && c in "\"”’)"
+                }
             }
             text.append(c)
         }
+    }
+
+    private fun afterAbbreviation(): Boolean {
+        var from = text.length
+        while (from > start) {
+            val c = text[from - 1]
+            if (!c.isLetterOrDigit() && c != '_' && c != '.') break
+            from--
+            if (text.length - from > longestAbbreviation) return false
+        }
+        val token = text.substring(from)
+        return token.singleOrNull()?.isUpperCase() == true || token.lowercase() in abbreviations
     }
 
     fun answer() = text.toString().trim()
