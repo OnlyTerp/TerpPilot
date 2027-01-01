@@ -349,6 +349,7 @@ ELSEWHERE["rename"] = "a File Explorer window"
 ELSEWHERE["explorer"] = "a File Explorer window; GitHub runs it as a step of its own"
 TESTS.append("workers_test.py apart")
 TESTS.append("borrow_test.py")          # with "page" it opens excalidraw.com in a Chrome
+TESTS.append("stuckkeys_test.py"); STRICT.add("stuckkeys")          # fault-injection regressions for stuck keys, clipboard handover, Godot questions and attached input
 TESTS.append("grids_test.py")
 TESTS.append("scheduledeep_test.py")
 TESTS.append("asked_test.py")
