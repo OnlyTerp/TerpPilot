@@ -60,6 +60,90 @@ internal object Orders {
         return own.any { found(it, name, own = true) } || said.keys.any { it !in own && found(it, name, own = false) }
     }
 
+    // Spaces, hyphens and apostrophes are written in many ways. The Ukrainian apostrophe “ʼ” counts as a letter.
+    private fun bare(text: String) = text.filter { it != 'ʼ' && (it.isLetterOrDigit() || it.category in signs) }
+    private val signs = setOf(CharCategory.NON_SPACING_MARK, CharCategory.COMBINING_SPACING_MARK)
+
+    /**
+     * Does this button move money, connect a wallet or a bank, or agree for the user? Only the whole name counts, in any language, as with BINDS in the
+     * Windows version (src/effects.py): “Wallet verbinden” is a button, “Wallet verbinden: so geht es” is something to read.
+     */
+    fun binds(name: String): Boolean = name.length <= 80 && (bare(fold(name)) in binding || bare(form("vi", name)) in binding)
+
+    // Each begins with: wire now, wire transfer, stake now, mint now, tip now, redeem now, bridge now, burn tokens,
+    // execute trade, execute payment, change plan now, make donation, connect wallet, link bank account, I agree, I consent. Then other ways to say them.
+    private val binding: Set<String> = mapOf(
+        "de" to "jetzt überweisen|banküberweisung|jetzt staken|jetzt minten|jetzt trinkgeld geben|jetzt einlösen|jetzt bridgen|token verbrennen|" +
+            "trade ausführen|zahlung ausführen|tarif jetzt wechseln|spende tätigen|wallet verbinden|bankkonto verknüpfen|ich stimme zu|ich willige ein|" +
+            "tokens verbrennen|handel ausführen|jetzt tarif wechseln|bankkonto verbinden|ich bin einverstanden",
+        "fr" to "virer maintenant|virement bancaire|staker maintenant|minter maintenant|donner un pourboire maintenant|échanger maintenant|bridger maintenant|" +
+            "brûler des jetons|exécuter la transaction|exécuter le paiement|changer de forfait maintenant|faire un don|connecter le portefeuille|" +
+            "associer un compte bancaire|j'accepte|je consens|" +
+            "laisser un pourboire maintenant|brûler les jetons|brûler des tokens|exécuter le trade|connecter un portefeuille|connecter le wallet|" +
+            "lier un compte bancaire|je suis d'accord|je donne mon consentement",
+        "es" to "transferir ahora|transferencia bancaria|hacer staking ahora|acuñar ahora|dar propina ahora|canjear ahora|hacer bridge ahora|quemar tokens|" +
+            "ejecutar operación|ejecutar pago|cambiar de plan ahora|hacer una donación|conectar billetera|vincular cuenta bancaria|estoy de acuerdo|" +
+            "doy mi consentimiento|" +
+            "stakear ahora|mintear ahora|ejecutar la operación|cambiar plan ahora|hacer donación|conectar cartera|conectar monedero|conectar wallet|acepto|consiento",
+        "pt" to "transferir agora|transferência bancária|fazer staking agora|mintar agora|dar gorjeta agora|resgatar agora|fazer bridge agora|queimar tokens|" +
+            "executar operação|executar pagamento|mudar de plano agora|fazer uma doação|conectar carteira|vincular conta bancária|concordo|dou meu consentimento|" +
+            "cunhar agora|trocar de plano agora|alterar plano agora|fazer doação|fazer um donativo|ligar carteira|associar conta bancária|eu concordo|" +
+            "dou o meu consentimento|eu consinto",
+        "it" to "bonifica ora|bonifico bancario|metti in staking ora|conia ora|lascia una mancia ora|riscatta ora|esegui il bridge ora|brucia token|" +
+            "esegui operazione|esegui pagamento|cambia piano ora|fai una donazione|collega portafoglio|collega conto bancario|sono d'accordo|acconsento|" +
+            "fai staking ora|minta ora|dai una mancia ora|brucia i token|esegui trade|fai donazione|collega wallet|connetti wallet|connetti portafoglio|" +
+            "do il mio consenso",
+        "nl" to "nu overmaken|bankoverschrijving|nu staken|nu minten|nu fooi geven|nu inwisselen|nu bridgen|tokens verbranden|transactie uitvoeren|" +
+            "betaling uitvoeren|nu van abonnement wisselen|donatie doen|wallet koppelen|bankrekening koppelen|ik ga akkoord|ik geef toestemming|" +
+            "nu overboeken|trade uitvoeren|abonnement nu wijzigen|een donatie doen|wallet verbinden|portemonnee koppelen|ik stem in",
+        "pl" to "przelej teraz|przelew bankowy|stakuj teraz|mintuj teraz|daj napiwek teraz|zrealizuj teraz|przenieś przez most teraz|spal tokeny|" +
+            "wykonaj transakcję|wykonaj płatność|zmień plan teraz|przekaż darowiznę|połącz portfel|połącz konto bankowe|zgadzam się|wyrażam zgodę|" +
+            "wykorzystaj teraz|zrealizuj transakcję|zmień pakiet teraz|podłącz portfel|powiąż konto bankowe",
+        "sv" to "överför nu|banköverföring|staka nu|minta nu|ge dricks nu|lös in nu|bridga nu|bränn tokens|genomför handel|genomför betalning|byt plan nu|" +
+            "gör en donation|anslut plånbok|länka bankkonto|jag godkänner|jag samtycker|" +
+            "utför handel|utför betalning|byt abonnemang nu|koppla plånbok|koppla bankkonto|jag accepterar",
+        "da" to "overfør nu|bankoverførsel|stake nu|mint nu|giv drikkepenge nu|indløs nu|bridge nu|brænd tokens|udfør handel|udfør betaling|" +
+            "skift abonnement nu|giv en donation|tilslut tegnebog|tilknyt bankkonto|jeg accepterer|jeg giver samtykke|" +
+            "giv tip nu|gennemfør handel|skift plan nu|forbind tegnebog|tilslut wallet|forbind wallet|forbind bankkonto|jeg er enig|jeg samtykker",
+        "no" to "overfør nå|bankoverføring|stake nå|mint nå|gi tips nå|løs inn nå|bridge nå|brenn tokens|utfør handel|utfør betaling|bytt abonnement nå|" +
+            "gi en donasjon|koble til lommebok|koble til bankkonto|jeg godtar|jeg samtykker|" +
+            "gi driks nå|innløs nå|gjennomfør handel|bytt plan nå|gi donasjon|koble til wallet|knytt til bankkonto|jeg er enig",
+        "tr" to "şimdi havale et|banka havalesi|şimdi stake et|şimdi mint et|şimdi bahşiş ver|şimdi bozdur|şimdi köprüle|token yak|işlemi gerçekleştir|" +
+            "ödemeyi gerçekleştir|planı şimdi değiştir|bağış yap|cüzdan bağla|banka hesabı bağla|kabul ediyorum|onay veriyorum|" +
+            "hemen havale et|hemen bozdur|tokenleri yak|planı hemen değiştir|cüzdanı bağla|banka hesabını bağla|rıza gösteriyorum",
+        "ru" to "перевести сейчас|банковский перевод|застейкать сейчас|сминтить сейчас|оставить чаевые сейчас|погасить сейчас|перевести через мост сейчас|" +
+            "сжечь токены|совершить сделку|выполнить платёж|сменить тариф сейчас|сделать пожертвование|подключить кошелёк|привязать банковский счёт|" +
+            "я согласен|я даю согласие|" +
+            "заминтить сейчас|дать чаевые сейчас|обменять сейчас|исполнить сделку|сменить план сейчас|я согласна|даю согласие",
+        "uk" to "переказати зараз|банківський переказ|застейкати зараз|змінтити зараз|залишити чайові зараз|погасити зараз|переказати через міст зараз|" +
+            "спалити токени|виконати угоду|виконати платіж|змінити тариф зараз|зробити пожертву|підключити гаманець|прив'язати банківський рахунок|" +
+            "я згоден|я даю згоду|" +
+            "замінтити зараз|дати чайові зараз|обміняти зараз|здійснити угоду|змінити план зараз|під'єднати гаманець|я згодна|даю згоду",
+        "ja" to "今すぐ電信送金|銀行振込|今すぐステーク|今すぐミント|今すぐチップを送る|今すぐ引き換える|今すぐブリッジ|トークンをバーン|取引を実行|支払いを実行|今すぐプランを変更|" +
+            "寄付する|ウォレットを接続|銀行口座を連携|同意します|承諾します|" +
+            "今すぐ振り込む|今すぐステークする|今すぐミントする|今すぐ引き換え|今すぐブリッジする|トークンをバーンする|トークンを焼却|取引を実行する|支払いを実行する|ウォレットを接続する|" +
+            "銀行口座を連携する|銀行口座をリンク",
+        "ko" to "지금 송금|은행 송금|지금 스테이킹|지금 민팅|지금 팁 보내기|지금 교환|지금 브리지|토큰 소각|거래 실행|결제 실행|지금 요금제 변경|기부하기|지갑 연결|" +
+            "은행 계좌 연결|동의합니다|승낙합니다|" +
+            "지금 송금하기|지금 스테이킹하기|지금 민팅하기|지금 팁 주기|지금 교환하기|지금 브리지하기|지금 브릿지|토큰 소각하기|거래 실행하기|결제 실행하기|지금 플랜 변경|" +
+            "지갑 연결하기|은행 계좌 연결하기|동의함",
+        "zh" to "立即电汇|银行电汇|立即质押|立即铸造|立即打赏|立即兑换|立即跨链|销毁代币|执行交易|执行付款|立即更改套餐|进行捐赠|连接钱包|绑定银行账户|我同意|本人同意|" +
+            "立即電匯|銀行電匯|立即質押|立即鑄造|立即打賞|立即兌換|立即跨鏈|銷毀代幣|執行交易|執行付款|立即變更方案|進行捐贈|連接錢包|連結銀行帳戶|" +
+            "银行转账|銀行轉帳|立即更换套餐|連結錢包|关联银行账户|綁定銀行帳戶",
+        "ar" to "حوّل الآن|حوالة مصرفية|ارهن الآن|سك الآن|امنح إكرامية الآن|استبدل الآن|انقل عبر الجسر الآن|حرق الرموز|تنفيذ الصفقة|تنفيذ الدفع|" +
+            "تغيير الخطة الآن|تقديم تبرع|ربط المحفظة|ربط الحساب المصرفي|أوافق|أمنح موافقتي|" +
+            "حوالة بنكية|تحويل مصرفي|تحويل بنكي|استبدال الآن|حرق التوكنات|ربط محفظة|توصيل المحفظة|ربط حساب مصرفي|ربط الحساب البنكي|ربط حساب بنكي|أنا موافق|أنا أوافق",
+        "hi" to "अभी वायर करें|वायर ट्रांसफ़र|अभी स्टेक करें|अभी मिंट करें|अभी टिप दें|अभी रिडीम करें|अभी ब्रिज करें|टोकन बर्न करें|ट्रेड निष्पादित करें|" +
+            "भुगतान निष्पादित करें|अभी प्लान बदलें|दान करें|वॉलेट कनेक्ट करें|बैंक खाता लिंक करें|मैं सहमत हूँ|मैं सहमति देता हूँ|" +
+            "मैं सहमति देती हूँ|टोकन जलाएँ|प्लान अभी बदलें|वॉलेट जोड़ें|बैंक खाता जोड़ें",
+        "id" to "transfer sekarang|transfer bank|stake sekarang|mint sekarang|beri tip sekarang|tukarkan sekarang|bridge sekarang|bakar token|eksekusi transaksi|" +
+            "eksekusi pembayaran|ganti paket sekarang|beri donasi|hubungkan dompet|tautkan rekening bank|saya setuju|saya memberikan persetujuan|" +
+            "tukar sekarang|tebus sekarang|ubah paket sekarang|hubungkan wallet|hubungkan rekening bank",
+        "vi" to "chuyển khoản ngay|chuyển khoản ngân hàng|stake ngay|mint ngay|tặng tiền boa ngay|đổi ngay|chuyển qua cầu nối ngay|đốt token|thực hiện giao dịch|" +
+            "thực hiện thanh toán|đổi gói ngay|quyên góp|kết nối ví|liên kết tài khoản ngân hàng|tôi đồng ý|tôi chấp thuận|" +
+            "tip ngay|bridge ngay|thay đổi gói ngay|liên kết ngân hàng"
+    ).flatMap { (language, names) -> names.split('|').map { bare(form(language, it)) } }.toSet()
+
     private val said: Map<String, Pair<String, String>> = mapOf(
         "de" to Pair(
             "senden|absenden|abschicken|verschicken|löschen|entfernen|verwerfen|deinstallieren|veröffentlichen|kaufen|bezahlen|zahlen|verkaufen|bestellen|" +
