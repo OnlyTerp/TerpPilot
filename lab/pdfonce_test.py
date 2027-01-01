@@ -107,4 +107,11 @@ def spelt(row): text = Words(real(row)); seen.append(weakref.ref(text)); return 
 with instead("spelt", spelt): F = pdfpage.Form(FORMS["circles"])
 left = [weakref.ref(x) for x in (F, *F.prints.values())]; had = sum(r() is not None for r in seen); del F, s; gc.collect()
 check("a form that is done with is gone, its pages and the pieces that were kept with them too", had and not any(r() is not None for r in left + seen), (had, sum(r() is not None for r in left + seen)))
+
+# ---- the cells of one line, which a program did not put at quite the same height
+def under(*ys): return [(b.kind, b.near, [tuple(round(v) for v in r) for _, r, _ in b.spots]) for b in pdfpage.Form(made.pdf([(made.text((50, 746, "Surname")) + "".join(f"0.7 w {100 + i * 60} {y} m {160 + i * 60} {y} l S\n" for i, y in enumerate(ys)), [])])).blanks]
+even = under(*[743] * 5); check("a line in five pieces is one blank", [x[2][0][0::2] for x in even] == [(100, 400)], even)
+for ys in ((743.24, 743.26) * 2 + (743.24,), (743.26, 743.24) * 2 + (743.26,), (743.2, 743.3, 743.2, 743.3, 743.2), (742.9, 743.1, 743.3, 743.1, 742.9)): check(f"and so it is when they lie a hair apart: {ys[:3]}", [x[2][0][0::2] for x in under(*ys)] == [(100, 400)], under(*ys))
+J = pdfpage.joined; check("in whatever order they come", J([(100.3, 10, 20), (100.2, 20, 30), (100.2, 0, 10)]) == J([(100.2, 0, 10), (100.3, 10, 20), (100.2, 20, 30)]) == [(100.0, 0, 30)], J([(100.3, 10, 20), (100.2, 20, 30), (100.2, 0, 10)]))
+check("two lines stay two: another height, or a gap", J([(100, 0, 10), (102, 10, 20)]) == [(100.0, 0, 10), (102.0, 10, 20)] and J([(100.24, 0, 10), (100.26, 12, 20)]) == [(100.0, 0, 10), (100.0, 12, 20)] and J([]) == [], J([(100, 0, 10), (102, 10, 20)]))
 print(f"{good} of {good + bad}", flush=True); sys.exit(bool(bad))
