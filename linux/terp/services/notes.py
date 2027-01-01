@@ -6,7 +6,7 @@ import re
 import unicodedata
 from typing import Any, Callable
 
-from ..core import Trouble, cut, flat, quote
+from ..core import Trouble, cut, flat, quote, unseen
 from .hush import secret
 from .store import Store
 
@@ -120,7 +120,9 @@ class Notes:
         self._change(put)
 
     def add(self, note: Any) -> str:
-        n = flat("".join(c if c.isprintable() else " " for c in str(note or "")))
+        said = str(note or "")
+        gone = set(unseen(said))                    # not the joiners that Persian or an emoji needs
+        n = flat("".join(c if c.isprintable() or unicodedata.category(c) == "Cf" and i not in gone else " " for i, c in enumerate(said)))
         if not n:
             raise Trouble("there is nothing to remember")
         if secret(n):
