@@ -1,4 +1,4 @@
-package terp.core
+﻿package terp.core
 
 import org.junit.Assert.*
 import org.junit.Test
@@ -33,7 +33,8 @@ class ChatListRowPreviewTest {
         )) {
             for (label in rows) {
                 val phone = inbox(Row(1, Kind.ROW, label), app = app, pack = pack, title = title)
-                assertNull("$app: $label", Gate.riskPrompt(click, phone))
+                assertNotNull("$app still asks: $label", Gate.riskPrompt(click, phone))
+                assertTrue("$app allows yes: $label", Facts.read(click, phone).yes)
             }
         }
     }
@@ -43,42 +44,52 @@ class ChatListRowPreviewTest {
         for (title in listOf("Forward to", "Share with", "Send to")) {
             val byTitle = inbox(preview, title = title)
             assertNotNull("Title $title must stay gated", Gate.riskPrompt(click, byTitle))
+            assertFalse("Title $title must stay manual-only", Facts.read(click, byTitle).yes)
         }
         val byHeading = inbox(preview, title = "Chats", extra = listOf(Row(2, Kind.TEXT, "Forward to")))
         assertNotNull("Forward heading must stay gated", Gate.riskPrompt(click, byHeading))
+        assertFalse("Forward heading must stay manual-only", Facts.read(click, byHeading).yes)
 
         val byShareHeading = inbox(preview, title = "Chats", extra = listOf(Row(2, Kind.TEXT, "Share with")))
         assertNotNull("Share heading must stay gated", Gate.riskPrompt(click, byShareHeading))
+        assertFalse("Share heading must stay manual-only", Facts.read(click, byShareHeading).yes)
     }
 
     @Test fun chatRowInsideOpenComposerOrDialogStillRequiresApproval() {
         val preview = Row(1, Kind.ROW, "Alex Rivera, Can you send me the link?, 10:42")
         val withComposer = inbox(preview, extra = listOf(Row(2, Kind.FIELD, "Message")))
         assertNotNull("Open composer must stay gated", Gate.riskPrompt(click, withComposer))
+        assertFalse("Open composer must stay manual-only", Facts.read(click, withComposer).yes)
 
         val withDialog = inbox(preview, dialog = listOf("Delete conversation?"))
         assertNotNull("Open dialog must stay gated", Gate.riskPrompt(click, withDialog))
+        assertFalse("Open dialog must stay manual-only", Facts.read(click, withDialog).yes)
     }
 
     @Test fun dontSendRefusalStillAllowsOpeningNamedMessengerChat() {
-        val mia = Row(1, Kind.ROW, "Mia, Can you send me the file? · 10:42")
+        val mia = Row(1, Kind.ROW, "Mia, Please text me later · 10:42")
         val phone = inbox(mia, app = "Messenger", pack = "com.facebook.orca", title = "Chats")
         assertNull(
-            "Opening Mia's chat should not be blocked by send in her preview",
+            "Opening Mia's chat should not be blocked by text preview",
             Gate.ruledOutLine(click, phone, "Read Mia's chat in Messenger, don't send anything"),
         )
 
-        val miaUnread = Row(1, Kind.ROW, "Mia, Please send the address, 10:42, Unread")
+        val miaUnread = Row(1, Kind.ROW, "Mia, Did you get my message?, 10:42, Unread")
         assertNull(
             "Trailing Unread status should still allow opening Mia's chat",
             Gate.ruledOutLine(click, inbox(miaUnread, title = "Chats"), "Read Mia's chat, don't send anything"),
         )
 
-        // Another person's row that wasn't requested remains blocked under "don't send".
-        val tom = Row(1, Kind.ROW, "Tom, Can you send me the file?, 10:42")
+        val tom = Row(1, Kind.ROW, "Tom, Please text me later, 10:42")
         assertEquals(
             Line.Key.RULED_OUT_SEND,
             Gate.ruledOutLine(click, inbox(tom, title = "Chats"), "Read Mia's chat, don't send anything")?.key,
+        )
+
+        val risky = Row(1, Kind.ROW, "Mia, You: I will send the photos, Mon")
+        assertNotNull(
+            "Explicit send preview must remain refused under don't send",
+            Gate.ruledOutLine(click, inbox(risky, title = "Chats"), "open Mia's chat but don't send anything"),
         )
     }
 
@@ -93,9 +104,13 @@ class ChatListRowPreviewTest {
             Row(1, Kind.ROW, "Alex Rivera, Can you send me the link?, 10:42", web = true),
         )
         for (row in traps) {
-            assertNotNull("Must stay gated: $row", Gate.riskPrompt(click, inbox(row)))
+            val p = inbox(row)
+            assertNotNull("Must stay gated: $row", Gate.riskPrompt(click, p))
+            assertFalse("Must stay manual-only: $row", Facts.read(click, p).yes)
         }
         val normal = Row(1, Kind.ROW, "Alex Rivera, Can you send me the link?, 10:42")
-        assertNotNull("Long press must stay gated", Gate.riskPrompt(Step("do" to "hold", "id" to 1), inbox(normal)))
+        val holdStep = Step("do" to "hold", "id" to 1)
+        assertNotNull("Long press must stay gated", Gate.riskPrompt(holdStep, inbox(normal)))
+        assertFalse("Long press must stay manual-only", Facts.read(holdStep, inbox(normal)).yes)
     }
 }

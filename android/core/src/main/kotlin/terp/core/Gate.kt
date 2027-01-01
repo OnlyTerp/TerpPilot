@@ -587,6 +587,7 @@ object Gate {
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
             copyShareLink(page, target)) return asked.copy(copyLink = true)
         saving(asked, page, target, act)?.let { return it }
+        if (act == "click" && asked.how == Asked.How.TAP && !page.partial && page.rows.none { it.secret } && chatListRow(Step("do" to act, "id" to target.id), target, page)) return asked
         val missing = asked.copy(unknown = setOf(Asked.Part.WHAT))
         // Only an explicit submit on a simple, complete form. No guesses from a resource id, a gesture or an earlier screen.
         if (act != "click" || target.kind != Kind.BUTTON || title(target).trim().lowercase() !in setOf("submit", "submit form", "send form") ||
@@ -717,7 +718,7 @@ object Gate {
         val edits = edits(step, r, s, name, pack)
         if ((unnamed || onward || r.kind == Kind.BUTTON && tries.containsMatchIn(name)) && (dialer.containsMatchIn(pack) && !edits ||
             store.containsMatchIn(pack) || paying(s) || serious(s.title, s) && s.dialog != null)) return ask()
-        if (grave(n, s) && !chatListRow(step, r, s)) return ask()
+        if (grave(n, s)) return ask()
         if (r.kind == Kind.BUTTON && price.matches(name)) return ask()
         // A note or a message can say what to write into somebody's card. What the user did not say is shown before it is saved.
         // The same for a card of somebody else, and for a “Save” that nobody spoke of.
