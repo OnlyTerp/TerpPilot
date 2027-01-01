@@ -109,6 +109,15 @@ class Gate(unittest.TestCase):
         self.assertEqual(mandate.can(dict(do="agent", act="compare", to=["a", "b"], text="which is better")), mandate.OWN)
         self.assertEqual(mandate.can(dict(do="agent", act="compare", to=["a", "b"])), mandate.LOOK)
 
+    def test_a_button_he_named_himself_and_a_form_from_rows(self):
+        window = Fake(rows={14: dict(role="Button", label="Pay"), 15: dict(role="Button", label="Donate")})
+        ask = lambda order, **step: mandate.asks(Fake(order=order, talk=(), mandated=set()), dict(do="each", **step), window=window)
+        for order, step in (("Pay the first three messages", dict(id=[1, 2, 3], then=["Pay"])), ("Pay the first three messages", dict(id=[1, 2, 3], then=[14])), ("put the file in", dict(rows="people.csv", then="Add customer"))):
+            self.assertIsNone(ask(order, **step), (order, step))
+        for order, step in (("Show the first three messages", dict(id=[1, 2, 3], then=["Pay"])), ("Don't pay the first three, show me the first three", dict(id=[1, 2, 3], then=["Pay"])),
+                            ("Sum up the first three messages", dict(id=[1, 2, 3], then=[15])), ("What does the payment of 14 say?", dict(id=[1], then=[14])), ("What is in this file?", dict(rows="people.csv", then="Add customer"))):
+            self.assertIsNotNone(ask(order, **step), (order, step))
+
     def test_typing_into_such_a_file_is_shown_too(self):
         me = Fake(order="write that into the file", talk=(), mandated=set(), goal="")
         window = lambda title: Fake(title=title, app="code.exe", url="", rows={1: dict(role="Edit", label=title, focused=True), 2: dict(role="Button", label="Paste")}, at=dict(title=title))

@@ -506,6 +506,12 @@ def named(one, window):
     return out
 
 
+DENIES = re.compile(rf"(?i)\b(?:not|never|no|without|don['\u2019]?t|doesn['\u2019]?t|nicht|nie|kein\w*|ohne|nein|sin|nunca)\b|{NOT.pattern}")
+
+
+plain = lambda x: " ".join(re.findall(r"[^\W_]+", tongue.fold(str(x))))
+
+
 def asks(me, step, part=None, window=None):
     """What to ask him before this step of a brain, or nothing."""
     if not said(me)[0] or unasked.about(step):
@@ -525,6 +531,13 @@ def asks(me, step, part=None, window=None):
             labels = [x for x in (flat(one.get(k)) for k in ("then", "press", "target")) if x]
             deed = next((d for x in labels if (d := effects.effect(x) or effects.settles(x))), None)
             what = {"send": "send", "post": "send", "delete": "delete"}.get(deed, "press")
+            if what == "press" and one.get("do") == "each":          # its own card shows every item or row before the first press
+                rows, then = getattr(window, "rows", None) or {}, one.get("then") or ()
+                labels = [str((rows.get(x) or {}).get("label") or x) if type(x) is int else flat(x) for x in (then if isinstance(then, (list, tuple)) else [then])]
+                if labels and not DENIES.search(order) and all(re.search(r"[^\W\d_]", x) and f" {plain(x)} " in f" {plain(order)} " for x in labels):
+                    continue                    # "pay the first three", and the button is called Pay
+                if one.get("rows"):
+                    what = "edit"               # a form is filled in, whatever the button is called that saves it
         if his_kind(me, what, kinds):
             if not stranger(what, one, his):
                 continue
