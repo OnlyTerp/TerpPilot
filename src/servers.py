@@ -650,6 +650,7 @@ class Servers:
         try:
             with ticket.pressing() if ticket else nullcontext():
                 r = run.ask("tools/call", dict(name=name, arguments=args), CALL, check)
+                end = "unclear"         # it has answered, so it may have happened: what fails from here on is no "no"
                 text = answer(r)
                 if batch:
                     actual = r.get("structuredContent")
