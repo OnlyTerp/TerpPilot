@@ -122,8 +122,11 @@ internal object ReflexDates {
 
     private val clock = Regex("""\b\d{1,2}:\d{2}(?::\d{2})?\b""")
 
-    // In "Flight 45 may be delayed", the number belongs to the flight.
-    private val modalMay = Regex("""\b(?:flight|bus|train|route|gate|platform) (?:$day) may (?=(?:be|have|not (?:be|have|open|close|leave|arrive))\b)""")
+    // In "route 40 may close", 40 is a route number. Leave any later date for validation.
+    private val modalMay = Regex(
+        """\b(?:flight|bus|train|route|gate|platform|highway|interstate|exit|lane|road|bay|charger|stall|stop) (?:$day) may """ +
+            """(?=(?:be|have|not|open|close|reopen|leave|arrive|depart|change|move|delay|flood|merge|start|stop|end|run)\b)"""
+    )
 
     fun impossible(text: String): Boolean {
         fun invalid(day: Int, month: Month, year: String) =
