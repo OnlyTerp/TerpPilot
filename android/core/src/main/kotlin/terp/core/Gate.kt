@@ -259,10 +259,11 @@ object Gate {
         prefixedAction.containsMatchIn(id) || codeEnds.containsMatchIn(id)
 
     // A harmless label can hide an action disclosed by the control's hint or value.
-    private fun secondaryActions(r: Row, s: Screen): List<String> {
+    private fun secondaryActions(r: Row, s: Screen): List<String> = secondaryActions(r) { grave(it, s) }
+    private fun secondaryActions(r: Row, isGrave: (String) -> Boolean): List<String> {
         if (r.secret || r.hint.isBlank() && r.value.isBlank()) return emptyList()
         val name = title(r)
-        return listOf(r.hint, r.value).filter { it.isNotBlank() && it != name && grave(it, s) }.distinct()
+        return listOf(r.hint, r.value).filter { it.isNotBlank() && it != name && isGrave(it) }.distinct()
     }
 
     private fun app(s: Screen) = s.app.ifBlank { "this app" }
@@ -1463,14 +1464,17 @@ object Gate {
     private val chatRowLeadingStatus = setOf("", "unread", "new", "pinned", "online", "active now")
     private val chatRowTrailingStatus = setOf("unread", "muted", "pinned", "delivered", "sent", "seen", "active now")
 
-    private fun chatListScreen(s: Screen): Boolean {
-        if (s.dialog != null || !chat.containsMatchIn(s.pack.lowercase())) return false
-        val title = plain(s.title)
-        if (title.isNotEmpty() && title != plain(s.app) && title !in chatListTitles) return false
+    private fun chatListScreen(s: Screen): Boolean =
+        chatListScreen(s.pack, s.app, s.title, s.dialog, s.rows) { grave(it, s) }
+
+    private fun chatListScreen(pack: String, app: String, screenTitle: String, dialog: List<String>?, rows: List<Row>, isGrave: (String) -> Boolean): Boolean {
+        if (dialog != null || !chat.containsMatchIn(pack.lowercase())) return false
+        val title = plain(screenTitle)
+        if (title.isNotEmpty() && title != plain(app) && title !in chatListTitles) return false
         // “Forward to”, “Share with”, or any serious heading/composer disqualifies the screen.
-        return s.rows.none {
+        return rows.none {
             it.kind.holdsText && !searches(it.label, it.hint) ||
-                it.kind == Kind.TEXT && ("forward" in words(it.label) || grave(it.label, s))
+                it.kind == Kind.TEXT && ("forward" in words(it.label) || isGrave(it.label))
         }
     }
 
@@ -1481,12 +1485,15 @@ object Gate {
     }
 
     /** A chat-list row whose preview body happens to contain words like "send" or "buy". */
-    private fun chatListRow(step: Step, r: Row, s: Screen): Boolean {
+    private fun chatListRow(step: Step, r: Row, page: Seen): Boolean =
+        chatListRow(step, r, page.pack, page.app, page.title, page.dialog, page.rows) { label(it) || Verbs.serious(it, plain(it), Tongue.ENGLISH) }
+
+    private fun chatListRow(step: Step, r: Row, pack: String, app: String, screenTitle: String, dialog: List<String>?, rows: List<Row>, isGrave: (String) -> Boolean): Boolean {
         if (step.act != "click" || r.kind != Kind.ROW || r.web || r.selected != null || r.url.isNotBlank() ||
-            actionCode(code(r)) || secondaryActions(r, s).isNotEmpty() || !chatListScreen(s)) return false
+            actionCode(code(r)) || secondaryActions(r, isGrave).isNotEmpty() || !chatListScreen(pack, app, screenTitle, dialog, rows, isGrave)) return false
         val parts = chatRowParts(title(r)) ?: return false
         val i = parts.indexOfFirst { plain(it) !in chatRowLeadingStatus }
-        return i in 0..(parts.size - 3) && !grave(parts[i], s)
+        return i in 0..(parts.size - 3) && !isGrave(parts[i])
     }
 
     /**
