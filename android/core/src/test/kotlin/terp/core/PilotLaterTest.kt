@@ -324,6 +324,8 @@ class PilotLaterTest {
             pilot.hear("go on")
             out(reply)
         } })
+        val baseRows = phone.rows
+        phone.onRead = { phone.rows = baseRows + Row(8, Kind.TEXT, "Update ${phone.reads}") }
         val looking = brain(look)
         pilot(looking)
         assertEquals(Status.UNPROVEN, run("Write a list").status)
@@ -341,6 +343,8 @@ class PilotLaterTest {
         println("${slow.asked.size} turns with a word in every sixth")
         assertEquals(36, slow.asked.size)
         // Three bad endings are the end, as without any words.
+        phone.onRead = {}
+        phone.rows = baseRows
         val wrong = Scripted(*Array(50) { n -> { out: (String) -> Unit ->
             out(done(1, "Hello"))
             if (n < 3) pilot.hear("also add item $n")
