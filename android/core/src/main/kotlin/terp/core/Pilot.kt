@@ -160,6 +160,8 @@ class Pilot(
         var before: Seen? = null
         var complaint: String? = null
         var lastPress: Pair<Step, Seen>? = null
+        var mutated = false
+        var afterStep: Seen? = null
         /** All a brain may do if the user only asks. Null for any other request. */
         val allowed get() = Asks.steps(later.all)
         var repairs = 0
@@ -1147,6 +1149,9 @@ class Pilot(
             if (step.act == "timer" || step.act == "alarm") sawTimer = true
             if (privateResult) throw LocalReply(Status.ANSWER, privateText.shown(says), privateText.english)
             val directPress = !usedModel && !approved && !restoring && step.act == "click" && !write
+            if (write || approved || step.act in setOf("set", "type", "paste", "dismiss") ||
+                !screenAction && step.act !in setOf("wait", "open", "go", "settings") &&
+                !(step.act == "phone" && step.string("act") == "battery")) mutated = true
             approved = false
             if (step.act == "wait" || step.act == "mark") return
             picture = null
@@ -1165,6 +1170,7 @@ class Pilot(
                 val after = restored ?: if (step.act == "scroll") try { settled(page, first = first) } catch (_: Unsure) { look().seen }
                     else if (step.act == "set" && row!!.kind.holdsText) written(step, row, first)
                     else if (write && row!!.kind == Kind.CHECKBOX && flipped(step, row, page, first)) look().seen else first
+                afterStep = after
                 // It was at the end already. So what the scroll before it brought up is still new.
                 if (step.act == "scroll" && earlier != null && after == page) before = earlier
                 if (write && !restoring) recordEdit(step, row, page, after)
@@ -1200,6 +1206,7 @@ class Pilot(
             } else {
                 typed = null
                 shown = null
+                afterStep = null
                 ids = emptySet()
             }
         }
@@ -1360,6 +1367,7 @@ class Pilot(
         suspend fun view(model: Brain, wantPhoto: Boolean): String {
             val w = look()
             shown = w.seen
+            afterStep = null
             picture = null
             ids = emptySet()
             val page = w.seen ?: return "No readable screen. Do not try to see a private screen."
@@ -1451,7 +1459,10 @@ class Pilot(
                         "ask" -> return finish(Status.ASK, end.need("say"))
                         "fail" -> return if (end.say.isBlank()) finish(Status.FAIL, Line(Line.Key.COULD_NOT_DO)) else finish(Status.FAIL, end.say)
                         "answer", "think" -> {
-                            if (failedProof || before != null && (allowed == null && !Words.wantsWords(goal) || complaint != null || lastPress != null))
+                            val seenNow = if (end.act == "think" && end.string("needs") != "nothing") (afterStep ?: shown) else shown
+                            val pressUnchanged = lastPress?.let { (_, old) -> seenNow == null || old == seenNow } == true
+                            val canAnswerAfterAction = allowed != null || Words.wantsWords(goal) && !mutated && !pressUnchanged
+                            if (failedProof || before != null && (!canAnswerAfterAction || complaint != null))
                                 throw Trouble(Line(Line.Key.CHECK_WITH_DONE))
                             if (end.act == "think") return think(end.need("needs"))
                             return finish(Status.ANSWER, end.need("say"))
