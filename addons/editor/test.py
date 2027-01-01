@@ -178,6 +178,7 @@ for said, act in ACTS.items():
     check(f"quick: {said}", a.quick(said, front) == dict(do="editor", act=act), a.quick(said, front))
 took = [x for x in NO if a.quick(x, front)]
 check(f"quick leaves {len(NO)} other sentences alone, also with an editor in front", not took, took)
+check("quick: keep the spelling of a search", a.quick("Search all files for fetchUserID", front) == dict(do="editor", act="search", what="fetchUserID"))
 check("quick: search", a.quick("search in all files for fetch user", front) == dict(do="editor", act="search", what="fetch user"))
 for w in (None, SimpleNamespace(app="chrome.exe", title="main.py - shop - Visual Studio Code"), SimpleNamespace(app="WindowsTerminal.exe", title="x"), SimpleNamespace(app="notepad.exe", title="a - Notepad"), SimpleNamespace(app=None, title=None)):
     check(f"quick: nothing without an editor in front ({w and w.app})", not any(a.quick(x, w) for x in [*YES, *ACTS]))
