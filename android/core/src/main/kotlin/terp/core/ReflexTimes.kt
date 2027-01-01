@@ -200,15 +200,18 @@ internal object ReflexTimes {
             total += (count + (extra?.toBigDecimal() ?: BigDecimal.ZERO)) * scale.toBigDecimal()
             rest = rest.drop(m.range.last + 1)
             if (rest.isEmpty()) break
-            if (rest.startsWith(' ') && scale >= 60 && extra == null && count.signum() > 0 && count.scale() == 0) {
-                val tail = trailingAmount(rest.drop(1))
+            val next = rest.replaceFirst(join, "")
+            if (next.isEmpty()) return null
+            // Only spoken numbers may omit the unit after "and". Keep "and 5" and ", 5" ambiguous.
+            val shorthand = rest == " $next" || (rest == " and $next" && next.first().isLetter())
+            if (shorthand && scale >= 60 && extra == null && count.signum() > 0 && count.scale() == 0) {
+                val tail = trailingAmount(next)
                 if (tail != null) {
                     total += (tail * (scale / 60)).toBigDecimal()
                     break
                 }
             }
-            rest = rest.replaceFirst(join, "")
-            if (rest.isEmpty()) return null
+            rest = next
         }
         if (total < BigDecimal.ONE || total > 86400.toBigDecimal() || total.stripTrailingZeros().scale() > 0) return null
         return total.toInt()
@@ -217,7 +220,7 @@ internal object ReflexTimes {
     private val suffix = Regex(""" ?(a\.? ?m\.?|p\.? ?m\.?|in the morning|in the afternoon|in the evening)$""")
     private val digital = Regex("""(\d{1,2}):(\d{2})""")
     private val lateHour = Regex("""twenty (?:one|two|three)(?= )""")
-    private val past = Regex("(?:a )?(quarter|half|ten|twenty|five) (past|to) (.+)")
+    private val past = Regex("(?:a )?(quarter|half|ten|twenty|five) (past|after|to) (.+)")
 
     private val fromNoonOrMidnight = Regex("([a-z0-9 -]+?) (minutes?) (past|after|to|before) (noon|midday|midnight)")
 
@@ -259,7 +262,7 @@ internal object ReflexTimes {
                 "half" -> 30
                 else -> spokenInt(value) ?: return null
             }
-            minute = if (offset.groupValues[2] == "past") amount else -amount
+            minute = if (offset.groupValues[2] == "to") -amount else amount
         } else {
             val full = spokenInt(time)
             if (full != null) {
@@ -269,8 +272,13 @@ internal object ReflexTimes {
                 val prefix = lateHour.matchAt(time, 0)?.value ?: time.substringBefore(' ')
                 hour = spokenInt(prefix) ?: return null
                 val rest = time.drop(prefix.length + 1)
-                minute = spokenInt(rest.removePrefix("oh ")) ?: return null
-                if (rest.startsWith("oh ") && minute >= 10) return null
+                if (rest.startsWith("o ")) {
+                    val word = rest.removePrefix("o ")
+                    minute = spokenInt(word)?.takeIf { it in 1..9 && word.all(Char::isLetter) } ?: return null
+                } else {
+                    minute = spokenInt(rest.removePrefix("oh ")) ?: return null
+                    if (rest.startsWith("oh ") && minute >= 10) return null
+                }
             }
         }
         if (minute > 59) return null
