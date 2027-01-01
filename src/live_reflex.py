@@ -60,6 +60,8 @@ import lesson_evolution as _lesson_evolution
 import rehearsal as _rehearsal
 import second_life as _second_life
 import shadow_mpc as _shadow_mpc
+import canvas_hud_ocr as _canvas_hud_ocr
+import frame0_grounder as _frame0_grounder
 import watch_metrics as _watch_metrics
 import web_ghost as _web_ghost
 
@@ -1679,6 +1681,51 @@ class ReflexAPI:
             requirements=requirements,
             run_xray=run_xray,
             strict_confidence=strict_confidence,
+        )
+
+    def read_hud(
+        self,
+        frame_rgb: np.ndarray | None = None,
+        *,
+        hud_boxes: list[tuple[int, int, int, int]] | None = None,
+    ) -> dict[str, Any]:
+        """Opt-in sub-15 ms local canvas HUD OCR (zero API calls, returns parsed HudField dict + boxes)."""
+        self._check()
+        if frame_rgb is None:
+            frame_rgb, _ = self.frame()
+        if not hasattr(self, "_hud_ocr"):
+            self._hud_ocr = _canvas_hud_ocr.CanvasHudOcr()
+        return self._hud_ocr.scan_hud(frame_rgb, hud_boxes=hud_boxes)
+
+    def read_numbered_shapes(self, frame_rgb: np.ndarray | None = None) -> list[Any]:
+        """Opt-in sub-10 ms local OCR for numbered shapes/waypoints drawn on a canvas."""
+        self._check()
+        if frame_rgb is None:
+            frame_rgb, _ = self.frame()
+        if not hasattr(self, "_hud_ocr"):
+            self._hud_ocr = _canvas_hud_ocr.CanvasHudOcr()
+        return self._hud_ocr.detect_numbered_shapes(frame_rgb)
+
+    def ground_frame0(
+        self,
+        *,
+        burst: bool = True,
+        burst_gap_ms: int = 40,
+        role_queries: dict[str, str] | None = None,
+        task_hint: str = "",
+        use_jev: bool = True,
+        jev_budget_ms: float = 115.0,
+    ) -> Any:
+        """Opt-in <150 ms parallel Frame-0 grounder (Jev + local CanvasHudOcr + HyperWorld -> live EntityGraph)."""
+        self._check()
+        return _frame0_grounder.Frame0Grounder.from_reflex(
+            self,
+            burst=burst,
+            burst_gap_ms=burst_gap_ms,
+            role_queries=role_queries,
+            task_hint=task_hint,
+            use_jev=use_jev,
+            jev_budget_ms=jev_budget_ms,
         )
 
     def fill_form(self, spec: dict[str, Any], *, in_modal: bool | None = None) -> dict[str, Any]:
