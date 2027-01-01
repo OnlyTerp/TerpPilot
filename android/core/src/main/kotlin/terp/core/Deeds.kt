@@ -75,6 +75,14 @@ internal object Deeds {
         ALLOW to "zulassen|erlauben|immer erlauben|permitir|autoriser|toujours autoriser|consenti|toestaan|tillåt|tillad|tillat|zezwól|izin ver|разрешить|дозволити|cho phép|許可|허용|允许|允許|السماح|سماح|अनुमति दें|izinkan",
     ).flatMap { (deed, names) -> names.split('|').map { Gate.plain(it) to deed } }.toMap()
 
+    // Exact final localized purchase buttons, applied only on a complete single-button order review.
+    private val orderReviews: Set<String> = listOf(
+        "Place order", "Jetzt bestellen", "Valider la commande", "Tramitar pedido", "Fechar pedido",
+        "Acquista", "Bestelling plaatsen", "Złóż zamówienie", "Slutför köp", "Gennemfør køb",
+        "Fullfør kjøp", "Sipariş ver", "Оформить заказ", "Оформити замовлення", "注文を確定する",
+        "주문하기", "立即购买", "إتمام الشراء", "ऑर्डर दें", "Buat pesanan", "Đặt hàng",
+    ).map(Gate::plain).toSet()
+
     // The app's own name for a control: "send_button", "btnBuy".
     private val coded = listOf(SEND to "send", POST to "post|publish|tweet", CALL to "call|dial|dialpad fab", DELETE to "delete|trash", BUY to "buy|purchase", PAY to "pay", INSTALL to "install", ALLOW to "allow")
         .map { (deed, names) -> deed to Regex("""\b(?:$names)\b|(?:btn|fab|action|icon|button)(?:$names)\b|\b(?:$names)(?:btn|button|icon)\b""") }
@@ -84,6 +92,8 @@ internal object Deeds {
         if (emergency.containsMatchIn(name)) return null
         return english.firstOrNull { it.second.matches(name) }?.first ?: (if (writing) written.firstOrNull { it.second.matches(name) }?.first else null) ?: abroad[name.trim(' ', '.', '!', '…')]
     }
+    /** Exact localized purchase wording for a complete single-button order review. [name] as [Gate.plain] writes it. */
+    fun isOrderReview(name: String): Boolean = !emergency.containsMatchIn(name) && name.trim(' ', '.', '!', '…') in orderReviews
     fun ofCode(code: String): Deed? = coded.firstOrNull { it.second.containsMatchIn(code) }?.first.takeUnless { emergency.containsMatchIn(code) }
 
     // Nothing may ever stand between somebody and a call for help but the one question.
