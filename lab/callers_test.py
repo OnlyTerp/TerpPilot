@@ -318,6 +318,14 @@ def windows():
     check("a file is never without its ending", [callers.short(x) for x in ("C:/x/Claude Code", "C:/x/Claude Code.exe", "C:/x/" + "Claude Code " * 5 + ".exe")] == ["Claude Code file", "Claude Code.exe", "Claude Code Claude.." + ".exe"], [callers.short(x) for x in ("C:/x/Claude Code", "C:/x/" + "Claude Code " * 5 + ".exe")])
     check("nobody at that end: nobody is let in", callers.behind(1, 2) is None)
     p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], creationflags=0x08000000); c = callers.of(p.pid); p.kill(); check("code without a file is let in only until it ends", not c.lasting and c.key.startswith("only "), vars(c))
+    bat = HOME / "goes on.cmd"; bat.write_text(f'@"{sys.executable}" "{APP / "terppilot.py"}" mcp\n', "utf-8")
+    for stem in ("py", "pyw", "uvw"):         # stand-ins that do what these do: they start what they are told, and wait for it
+        shutil.copy(Path(os.environ["SystemRoot"], "System32", "cmd.exe"), HOME / f"{stem}.exe"); found = []
+        for name in ("first.py", "second.py"):
+            (HOME / name).write_text(f"import subprocess; subprocess.run([r'{HOME / (stem + '.exe')}', '/d', '/c', r'{bat}'], stdin=subprocess.PIPE, creationflags=0x08000000)", "utf-8"); p = callers.psutil.Popen([sys.executable, str(HOME / name)], creationflags=0x08000000)
+            ours = lambda: [x for x in p.children(recursive=True) if x.name().startswith("python") and "terppilot.py" in " ".join(x.cmdline())]
+            until(ours); c = callers.of(ours()[-1].pid); found.append((c.name, c.key)); [x.kill() for x in (*p.children(recursive=True), p)]
+        check(f"{stem} only passes on: each script that starts terppilot.py through it is asked about by itself", [x for x, _ in found] == ["first.py", "second.py"] and found[0][1] != found[1][1], found)
 
 
 def desk():

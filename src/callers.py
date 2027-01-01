@@ -21,7 +21,7 @@ import psutil
 import words
 
 OURS = Path(__file__).resolve().with_name("terppilot.py")
-SHELLS = {"cmd", "powershell", "pwsh", "bash", "sh", "zsh", "conhost", "py", "uv", "uvx", "curl", "wget"}         # they do what somebody else says
+SHELLS = {"cmd", "powershell", "pwsh", "bash", "sh", "zsh", "conhost", "py", "pyw", "uv", "uvx", "uvw", "curl", "wget"}         # they do what somebody else says
 RUNNERS = SHELLS | {"python", "pythonw", "node", "nodejs", "deno", "bun", "ruby", "perl", "php", "java", "javaw", "dotnet", "electron", "wscript", "cscript", "mshta", "rundll32"}      # they run anybody's code
 ENDS = {"explorer", "windowsterminal", "openconsole", "svchost", "services", "sihost", "winlogon", "taskhostw"}        # Windows itself, or a window with commands in it: nobody in particular
 u, k = c.WinDLL("iphlpapi"), c.WinDLL("kernel32", use_last_error=True)
