@@ -37,6 +37,7 @@ GOES = set("to cc bcc recipient recipients receiver notify webhook callback hook
 PUTS = re.compile(r"(?:^|_)(?:send|save|export|write|copy|forward|post|publish|notify|mail|email|deliver|upload|share)_(?:to|as|via|with)(?:_|$)|^out(?:put|file)?(?:_|$)|_out$")
 ACT = set("action actions act method op operation operations verb do task intent instruction instructions".split())
 COUNTS = {"id", "ids", "by", "count", "number", "type", "state", "status", "name", "names", "format", "at"}        # post_id, sent_by
+MODES = {"mode", "type", "kind", "level", "policy"}
 FIRST = re.compile(r"(?i)^(?:to|cc|bcc|recipients?|receiver|send_?to|channel|amount|price|currency|total|account)$")       # stands first on the card
 DATE = re.compile(r"\d[\d:.TZ+ -]*|now|today|yesterday")
 WHERE = re.compile(r"(?i)\w+://|\bwww\.|\b(?:mailto|data|javascript|file):|^[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?::\d+)?/")
@@ -96,7 +97,7 @@ def boxed(name, value):
         return None if did and did[0] in LOOKS and not called(value) else f"{name} is {str(value)[:40]}"
     if said[-1] not in COUNTS and (any(x in DOES or GLUED.fullmatch(x) for x in said) or PUTS.search("_".join(said))):
         return f"it is given {name}"
-    if said[-1] in GOES and not (said[-1] == "to" and (isinstance(value, (int, float)) or DATE.fullmatch(str(value)))):
+    if said[-1] in GOES and not (said[-1] == "to" and (type(value) in (int, float) or DATE.fullmatch(str(value)))):
         return f"it is given {name}"
     return None
 
@@ -130,12 +131,73 @@ def filled(args, deep=0):
     return None
 
 
-def left(schema, args):
+def off(box, said):
+    """Whether a default already switches a box off. Zero can mean none of a plain amount, but in a mode or choice it is one of the ways."""
+    if not isinstance(box, dict) or "default" not in box:
+        return False
+    default = box["default"]
+    if default is False or default is None or default == "":
+        return True
+    if isinstance(default, (int, float)) and not isinstance(default, bool) and default == 0:
+        return not (isinstance(box.get("enum"), list) or MODES & set(said))
+    return False
+
+
+def pointed(root, ref):
+    """What a local #/... reference points at, or None."""
+    if not isinstance(ref, str) or not ref.startswith("#/"):
+        return None
+    at = root
+    for part in ref[2:].split("/"):
+        part = part.replace("~1", "/").replace("~0", "~")
+        if not isinstance(at, dict) or part not in at:
+            return None
+        at = at[part]
+    return at
+
+
+def left(schema, args, deep=0, root=None, seen=None):
     """A box that does something and was left out: what the server then does by itself is not known."""
-    for name, box in (schema.get("properties") or {}).items():
-        if name not in args and (set(said := parts(name)) & ACT or said and said[-1] not in COUNTS and (any(x in DOES for x in said) or PUTS.search("_".join(said)))):
-            if not (isinstance(box, dict) and "default" in box and box["default"] in (False, None, "")):
+    if deep > 6:
+        return "its schema goes deeper than can be looked through"
+    if not isinstance(schema, dict):
+        return "its schema cannot be read"
+    if root is None:
+        root, seen = schema, set()
+    boxes = schema.get("properties") or {}
+    if not isinstance(boxes, dict):
+        return "its schema cannot be read"
+    for name, box in boxes.items():
+        if name not in args and (set(said := parts(name)) & ACT or said and (said[-1] not in COUNTS or MODES & set(said)) and (any(x in DOES or GLUED.fullmatch(x) for x in said) or PUTS.search("_".join(said)))):
+            if not off(box, said):
                 return f"it was not told {name}"
+    if "$ref" in schema:
+        ref = schema["$ref"]
+        if not isinstance(ref, str) or not ref.startswith("#/"):
+            return "its schema cannot be read"
+        if ref not in seen:
+            seen.add(ref)
+            at = pointed(root, ref)
+            if not isinstance(at, dict):
+                return "its schema cannot be read"
+            if why := left(at, args, deep + 1, root, seen):
+                return why
+    for key in ("anyOf", "oneOf", "allOf"):
+        if key not in schema:
+            continue
+        more = schema[key]
+        if not isinstance(more, list) or not more or any(not isinstance(x, dict) for x in more):
+            return "its schema cannot be read"
+        for way in more:
+            if why := left(way, args, deep + 1, root, seen):
+                return why
+    for key in ("if", "then", "else"):
+        if key in schema:
+            way = schema[key]
+            if not isinstance(way, dict):
+                return "its schema cannot be read"
+            if why := left(way, args, deep + 1, root, seen):
+                return why
     return None
 
 
