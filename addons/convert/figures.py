@@ -151,4 +151,7 @@ def power(n):
         size, up = size / 10, up + 1
     while size < 1:
         size, up = size * 10, up - 1
-    return f"{'minus ' * (n < 0)}{digits(rounded(size, 2), 2)} times 10 to the {'minus ' * (up < 0)}{abs(up)}"
+    r = rounded(size, 2)
+    if r >= 10:
+        r, up = r / 10, up + 1
+    return f"{'minus ' * (n < 0)}{digits(r, 2)} times 10 to the {'minus ' * (up < 0)}{abs(up)}"
