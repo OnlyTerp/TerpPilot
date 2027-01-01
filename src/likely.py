@@ -39,6 +39,15 @@ ALOUD = dict(x.split("=") for x in """siobhan=shivon saoirse=sersha niamh=neev c
 SPOKEN = dict(zip("0123456789", "ziro won tu tri for faiv siks seven eit nain".split())) | dict(a="ei", b="bi", c="si", d="di", e="i", g="ji", k="kei", o="o", p="pi", t="ti", u="yu", v="vi", s="es", x="eks")
 
 
+# These are letters of their own and not one with a mark on it, so taking the marks off would take them out of the name.
+OWN = str.maketrans({"\u0142": "l", "\u00f8": "o", "\u0111": "d", "\u00f0": "d", "\u0131": "i", "\u00e6": "ae", "\u0153": "oe", "\u00fe": "th"})
+
+
+def unmarked(text):
+    """In small plain letters: Siobh\u00e1n is said like Siobhan, and \u0141ukasz begins with an L."""
+    return unicodedata.normalize("NFKD", text.casefold().translate(OWN)).encode("ascii", "ignore").decode()
+
+
 def fixed(said):
     """Is this heard word one that stays as it is? "Can't" as well, and "No\u2014leave"."""
     return any(w in FIXED or w.endswith("n't") or w in ("cannot", "nothing", "none") for w in said.split())
@@ -66,7 +75,7 @@ SKIP = np.array([1] + [.4 if a in VOWELS | {"w"} else .8 for a in LETTERS], np.f
 def sound(text):
     """Roughly how it is said, as numbers. "Khruangbin" and "Crewin bin" come out much alike."""
     out = ""
-    for part in re.findall(r"\d|[a-z']+", unicodedata.normalize("NFKD", text.casefold()).encode("ascii", "ignore").decode()):
+    for part in re.findall(r"\d|[a-z']+", unmarked(text)):
         part = re.sub(r"'s$", "s", part)
         if len(part) == 1:
             out += SPOKEN.get(part, part)
@@ -154,7 +163,7 @@ class Sounds:
     """Some names, and how far each of them is from what was heard."""
 
     def __init__(self, names):
-        other = {i: " ".join(ALOUD.get(w, w) for w in n.casefold().split()) for i, n in enumerate(names)}
+        other = {i: " ".join(ALOUD.get(unmarked(w), w) for w in n.casefold().split()) for i, n in enumerate(names)}
         other = {i: n for i, n in other.items() if n != names[i].casefold()}
         self.names, self.twice, self.rows, sounds = names, list(other), {}, [sound(n) for n in (*names, *other.values())]
         self.size = np.array([len(s) for s in sounds], np.int32)
