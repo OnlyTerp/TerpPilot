@@ -2793,7 +2793,6 @@ def _emitting(armed, sent, release=None, gate=lambda: True):
 
 def test_correction_beats_a_press_that_leaves_as_it_arrives(terp):
     """The strict effect is let out in the same moment as the correction is typed. It must not leave."""
-    from terp import dispatch
     armed, sent, release = threading.Event(), [], threading.Event()
     stall, entered = threading.Event(), threading.Event()
     read = terp._request
