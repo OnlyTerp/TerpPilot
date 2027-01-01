@@ -107,7 +107,11 @@ SECOND = {"ac", "co", "com", "edu", "go", "gov", "mil", "ne", "net", "nom", "or"
 
 def site(url):
     """The site an address belongs to, without www and with a shared ending such as co.uk kept whole."""
-    parts = (urlsplit(url or "").hostname or "").casefold().removeprefix("www.").split(".")
+    try:
+        host = urlsplit(url or "").hostname or ""
+    except ValueError:
+        return ""
+    parts = host.casefold().removeprefix("www.").split(".")
     return ".".join(parts[-3:] if len(parts) > 2 and parts[-2] in SECOND else parts[-2:])
 
 
@@ -128,10 +132,10 @@ def same_place(url):
 
 
 def numbers_in(url):
-    """The address with its numbers taken out, and the numbers."""
+    """The address with its numbers taken out, and the numbers as written."""
     head, _, rest = url.partition("//")
     host, slash, rest = rest.partition("/")
-    found = [int(x) for x in re.findall(r"\d{1,9}(?!\d)", rest)]
+    found = re.findall(r"\d{1,9}(?!\d)", rest)
     return f"{head}//{host}{slash}" + re.sub(r"\d{1,9}(?!\d)", "\0", rest), found
 
 
@@ -145,14 +149,21 @@ def counting(links):
             if len(differ) != 1:
                 continue
             at = differ[0]
-            each, left = divmod(two[at] - one[at], m - n)
-            start = one[at] - each * n
+            first, second = one[at], two[at]
+            each, left = divmod(int(second) - int(first), m - n)
             if left or each < 1:
                 continue
+            start = int(first) - each * n
+            width = len(first) if len(first) == len(second) and first.startswith("0") and second.startswith("0") else 0
 
             def make(k):
-                values = iter([start + each * k if i == at else x for i, x in enumerate(one)])
-                return re.sub("\0", lambda _: str(next(values)), plan) if start + each * k >= 0 else None
+                number = start + each * k
+                if number < 0:
+                    return None
+                values = one.copy()
+                values[at] = str(number).zfill(width)
+                digits = iter(values)
+                return re.sub("\0", lambda _: next(digits), plan)
             if sum(make(k) == url for k, url in links.items()) >= max(2, len(links) - 1):       # page 1 often has no number at all
                 return make
     return None

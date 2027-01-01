@@ -145,6 +145,21 @@ def addresses():
     check("what may be opened", trail.opens("https://a.example/x") and not any(map(trail.opens, ("javascript:alert(1)", "file:///c:/x", "https://me:pw@a.example/", "", None, "https://a.example/a b", "mailto:a@b.example"))))
     make = trail.counting({2: "https://a.example/s?q=7&start=10", 3: "https://a.example/s?q=7&start=20"}); check("addresses that count results", make(1).endswith("q=7&start=0") and make(12).endswith("start=110"))
     make = trail.counting({1: "https://a.example/blog", 2: "https://a.example/blog/page/2/", 3: "https://a.example/blog/page/3/"}); check("addresses that count pages", make(9) == "https://a.example/blog/page/9/")
+    dated = "https://shop.example/search?date=2026-04-05&"
+    make = trail.counting({2: dated + "page=2", 3: dated + "page=3"})
+    check("page numbers keep the date", make and make(4) == dated + "page=4")
+    zipcode = "https://shop.example/search?zip=02138&page="
+    make = trail.counting({2: zipcode + "2", 3: zipcode + "3"})
+    check("page numbers keep the zip code", make and make(5) == zipcode + "5")
+    category = "https://shop.example/cat/007?page="
+    make = trail.counting({2: category + "2", 3: category + "3"})
+    check("page numbers keep the category ID", make and make(4) == category + "4")
+    make = trail.counting({2: dated + "start=20", 3: dated + "start=40"})
+    check("result offsets keep the date", make and make(4) == dated + "start=60" and make(0) is None)
+    path = "https://shop.example/page/"
+    make = trail.counting({2: path + "02", 3: path + "03"})
+    check("page numbers keep their leading zeros", make and make(4) == path + "04" and make(10) == path + "10")
+    check("a malformed address has no site", trail.site("http://[::1") == "")
     for x in ("list/7/delete", "cart/add?id=1", "?add-to-cart=22", "item/1?action=delete", "unsubscribe?u=77", "go?to=https%3A%2F%2Fa.example%2Funsubscribe%3Fu%3D7", "logout", "r?next=/account/signout", "r?next=/cart/add?id=4", "vote?id=3&how=up", "basket/remove/3", "go?to=http://[x"): check(f"does something: {x}", trail.deeds("https://a.example/" + x))
     for x in ("kettle/7", "news/how-to-delete-your-account", "s?q=delete+account", "cart", "url?q=https%3A%2F%2Fb.example%2Fkettles", "devotees?x=1", "p/7?ref=/lamps"): check(f"only shows something: {x}", not trail.deeds("https://a.example/" + x))
     check("no rule, no address", trail.counting({1: "https://a.example/kettle-19", 2: "https://a.example/lamp-22", 3: "https://a.example/pan-7"}) is None and trail.counting({2: "https://a.example/s?page=2"}) is None)
