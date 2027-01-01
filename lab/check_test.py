@@ -5,6 +5,7 @@
 import _thread, ast, base64, contextlib, io, json, subprocess, sys, tempfile, textwrap, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.stdout.reconfigure(encoding="utf-8")
 import check as c
 TOP, JS = Path(tempfile.mkdtemp(prefix="check Zoë-")), Path(tempfile.mkdtemp(prefix="check-")); good = bad = 0
@@ -220,6 +221,47 @@ try:
 finally:
     c.run = original_run
     c.ThreadPoolExecutor = original_pool
+
+
+def scripted(cases, summary, once=False):
+    replies = {test: iter(rows) for test, rows in cases.items()}
+    def run(test, tmp):
+        code, seconds = next(replies[test])
+        return code, seconds, f"FAIL output-sentinel {tmp}"
+    with patch.object(c, "ThreadPoolExecutor", DeferredPool), patch.object(c, "run", run), patch.object(c, "CI", True), patch.dict(c.os.environ):
+        if summary: c.os.environ["CHECK_SUMMARY"] = "1"
+        else: c.os.environ.pop("CHECK_SUMMARY", None)
+        with contextlib.redirect_stdout(io.StringIO()) as told: failed = c.tests(list(cases), TOP, once)
+    return failed, told.getvalue().splitlines()
+
+
+cases = {"batch_test.py right": [(1, 1.234), (0, .045)], "warm_test.py": [(0, .027)],
+         "batch_test.py left": [("not done after 170 s", 170.002), (3, .067)], "voice/rules.py paint": [(1, .012)],
+         "clip_test.py free": [(75, .014), (0, .086)], "clip_test.py busy": [(75, .002), (75, .004)],
+         "clip_test.py blocked": [(2, .123), (75, .088)]}
+before, plain = scripted(cases, False)
+after, lines = scripted(cases, True)
+summary = json.loads(lines[-1])["tests"]
+check("only the extra JSON line changes, including in CI", lines[:-1] == plain and sum(x.startswith("::warning title=Not steady::") for x in plain) == 2)
+check("the same tests fail in the same order", before == after == ["voice/rules.py paint", "batch_test.py left", "clip_test.py blocked"], after)
+check("full invocations are sorted even when they run in another order", list(summary) == sorted(cases), list(summary))
+check("the summary distinguishes a recovery, a persistent failure and a blocked retry",
+      {t: row["group"] for t, row in summary.items()} == {
+          "warm_test.py": "first_pass", "batch_test.py right": "recovered", "batch_test.py left": "persistent_failure",
+          "voice/rules.py paint": "failed_without_retry", "clip_test.py free": "recovered", "clip_test.py busy": "clipboard_unavailable",
+          "clip_test.py blocked": "first_failure_with_blocked_retry"})
+check("the timed, pooled and retry attempts keep both durations and only the exit category",
+      summary["voice/rules.py paint"]["attempts"] == [{"phase": "timed", "elapsed_ms": 12, "exit": "fail"}] and
+      summary["batch_test.py left"]["attempts"] == [{"phase": "pool", "elapsed_ms": 170002, "exit": "timeout"}, {"phase": "retry", "elapsed_ms": 67, "exit": "fail"}] and
+      summary["clip_test.py free"]["attempts"] == [{"phase": "pool", "elapsed_ms": 14, "exit": "clipboard_busy"}, {"phase": "retry", "elapsed_ms": 86, "exit": "pass"}])
+check("captured text stays out of the summary", any("output-sentinel" in x for x in plain) and "output-sentinel" not in lines[-1] and "not done" not in lines[-1])
+names = [*c.TESTS, str(TOP / "hidden_test.py"), "sample_test.py --input=" + TOP.as_posix()]
+check("the summary accepts the whole list and excludes absolute paths", list(c.test_summary(dict.fromkeys(names, summary["warm_test.py"]["attempts"]))) == sorted(c.TESTS))
+failed, lines = scripted({"batch_test.py right": [(1, .005)], "clip_test.py free": cases["clip_test.py free"]}, True, once=True)
+summary = json.loads(lines[-1])["tests"]
+check("once still stops on failure and retries a busy clipboard", failed == ["batch_test.py right"] and summary["batch_test.py right"]["group"] == "failed_without_retry" and summary["clip_test.py free"]["group"] == "recovered")
+
+
 def side_by_side(needs, idle=99, name="", count=8):
     """The most of these that ran at the same moment, when each is so much work."""
     going, most, lock = [0], [0], threading.Lock()

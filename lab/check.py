@@ -7,6 +7,7 @@
     python lab/check.py times ...     measures how long each takes, for lab/times.json: that shares them out
     python lab/check.py once ...      no second try for one that fails: lab/publicgate.py tries it again itself
 
+Set CHECK_SUMMARY=1 for one extra JSON line after the tests, with the outcome and attempts for each invocation.
 Your own settings, history and temp folder are left alone, and nothing is opened, played or sent. A test that needs a Chrome is left out where there is none.
 """
 import ast, ctypes, heapq, importlib.util, json, os, re, shutil, subprocess, sys, sysconfig, tempfile, threading, time, tomllib
@@ -891,13 +892,33 @@ def say(good, test, seconds, more=""):
     print(f"{'PASS' if good else 'FAIL'}  {test:58}{seconds:6.1f} s{more}", flush=True)
 
 
+def attempt(phase, code, seconds):
+    """run() returns a message instead of an exit code on timeout. Keep neither messages nor test output."""
+    result = "timeout" if isinstance(code, str) else {0: "pass", 75: "clipboard_busy"}.get(code, "fail")
+    return {"phase": phase, "elapsed_ms": round(seconds * 1000), "exit": result}
+
+
+def test_summary(attempts):
+    def group(tries):
+        first, last = tries[0]["exit"], tries[-1]["exit"]
+        if len(tries) == 1: return "first_pass" if first == "pass" else "failed_without_retry"
+        if last == "pass": return "recovered"
+        if last == "clipboard_busy": return "clipboard_unavailable" if first == last else "first_failure_with_blocked_retry"
+        return "persistent_failure"
+    # Only relative scripts and plain arguments from the test list, never a local path.
+    return {test: {"group": group(tries), "attempts": tries} for test, tries in sorted(attempts.items())
+            if re.fullmatch(r"(?:[\w-]+/)*[\w.-]+\.py(?: [\w.=-]+)*", test)}
+
+
 def tests(picked, tmp, once=False, beside=(), cost=None):
     """Runs them side by side, and what else there is to do beside them. One that fails because the PC was busy passes when it is alone; one that found a mistake does not. Both are told."""
     lock, stopped, again, bad = threading.Lock(), threading.Event(), [], []
+    attempts = {} if os.environ.get("CHECK_SUMMARY") == "1" else None
     def one(test):
         code, seconds, text = run(test, tmp, **({} if cost is None else {"cost": cost}))
         if stopped.is_set(): return
         with lock:
+            if attempts is not None: attempts[test] = [attempt("timed" if timed(test) else "pool", code, seconds)]
             if code == 0: return say(True, test, seconds)
             if code != 75 and (once or name(test) in STRICT): bad.append(test); say(False, test, seconds, f"   exit {code}"); print(failures(text), flush=True)
             else: again.append((test, code, text)); print(f"      {test} did not pass and gets a second try, alone", flush=True)
@@ -920,6 +941,7 @@ def tests(picked, tmp, once=False, beside=(), cost=None):
             raise
     for test, code, text in again:
         second, seconds, more = run(test, tmp)
+        if attempts is not None: attempts[test].append(attempt("retry", second, seconds))
         if second == 75:
             if code == 75:
                 print(f"LOOK  {test}: other tests had the spare clipboard both times, so it was not tried", flush=True)
@@ -931,6 +953,7 @@ def tests(picked, tmp, once=False, beside=(), cost=None):
         say(second == 0, test, seconds, "   at the second try. The first said:" if second == 0 else f"   exit {second}, twice"); print(failures(text if second == 0 else more), flush=True)
         if second: bad.append(test)
         elif CI: print(f"::warning title=Not steady::{test} passed only at the second try")
+    if attempts is not None: print(json.dumps({"tests": test_summary(attempts)}), flush=True)
     return bad
 
 
