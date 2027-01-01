@@ -518,7 +518,7 @@ def refused(step, window):
 # ---- hands --------------------------------------------------------------------
 # Letters posted to the window arrive doubled in PowerShell, and Enter as the letter m. Written into the console itself they are keys like his own.
 # A program can only belong to one console at a time, so another small one does it. It gets the text through a pipe: a command line can be read by anybody.
-# view: only a console that shows exactly this. keys: texts, and [key, letter, held] for the rest; they are pressed only if there is one such console.
+# view: only a console that shows exactly this. keys: [key, letter, held] for each press, only if there is one such console.
 HELPER = """
 import ctypes as c, json, sys
 from ctypes import wintypes as w
@@ -581,15 +581,8 @@ for pid in ask["pids"]:
 def press(keys):
     to, out = door("CONIN$"), []
     if keys == [[67, 3, 8]] and found[0]["mode"] & 1: return bool(k.GenerateConsoleCtrlEvent(0, 0))      # else the program wants to see that key itself, as editors do
-    for x in keys:
-        if isinstance(x, list): out += [Record(1, down, 1, x[0], u.MapVirtualKeyW(x[0], 0), x[1], x[2]) for down in (1, 0)]
-        else:
-            raw = x.encode("utf-16-le", "surrogatepass")
-            for x in (raw[i] | raw[i + 1] << 8 for i in range(0, len(raw), 2)):
-                vk = 13 if x == 13 else u.VkKeyScanW(w.WCHAR(chr(x)))
-                mods = 16 * (vk >> 8 & 1)
-                if vk < 0 or vk >> 8 & 6: vk = mods = 0
-                out += [Record(1, down, 1, vk & 255, u.MapVirtualKeyW(vk & 255, 0), x, mods) for down in (1, 0)]
+    for vk, char, mods in keys:
+        out += [Record(1, down, 1, vk, u.MapVirtualKeyW(vk, 0), char, mods) for down in (1, 0)]
     while out:
         some = (Record * min(len(out), 400))(*out[:400])
         if not k.WriteConsoleInputW(to, some, len(some), c.byref(n)) or not n.value: return False
@@ -621,9 +614,22 @@ def pressed(names):
     return [[ord(key) - 32, ord(key) - 96, 8]] if held == ["ctrl"] and re.fullmatch(r"[a-z]", key) and key != "v" else None
 
 
-def write(pids, keys, **view):
+def write(pids, keys, *, hwnd=None, **view):
     """Presses these keys in the console of these programs. Gives what went wrong, or nothing."""
-    r = ask(pids=pids, keys=keys, **view)
+    import chords
+    records = []
+    for key in keys:
+        if isinstance(key, list):
+            records.append(key)
+            continue
+        raw = key.encode("utf-16-le", "surrogatepass")
+        for i in range(0, len(raw), 2):
+            unit = raw[i] | raw[i + 1] << 8
+            vk = 13 if unit == 13 else chords.scan(hwnd, chr(unit))
+            if vk < 0 or vk & 0x600:           # no key, or AltGr: send just the letter
+                vk = 0
+            records.append([vk & 255, unit, 16 * (vk >> 8 & 1)])
+    r = ask(pids=pids, keys=records, **view)
     return "" if r.get("typed") else ADMIN if r["shut"] == 5 else "this terminal does not let me type into it" if r["shut"] else "the terminal did not take the keys"
 
 
@@ -631,7 +637,7 @@ def keys(hwnd, what):
     """Types a text, or presses keys, in an ordinary console, wherever it is on the screen."""
     if isinstance(what, str):
         what = [[64 + ord(what), ord(what), 8]] if re.fullmatch(r"[\x01-\x09\x0b\x0c\x0e-\x1a]", what) else [re.sub(r"\r\n|\n", "\r", what)]
-    return write([owner(hwnd)], what)
+    return write([owner(hwnd)], what, hwnd=hwnd)
 
 
 def letters(hwnd, keys):
@@ -702,7 +708,7 @@ def in_tab(call, tool, args, was, typed):
     """Windows Terminal: into the console of the tab he sees, or if that cannot be told, in front of him for a moment. Gives what went wrong, or nothing."""
     hwnd, one = args["window_id"], tab(args["window_id"])["found"]
     if len(one) == 1 and typed:
-        put = lambda keys: write([one[0]["pid"]], keys)
+        put = lambda keys: write([one[0]["pid"]], keys, hwnd=hwnd)
         return piece_by_piece(hwnd, was, args["text"], put) if tool == "type_text" else put(typed)
     if hwnd not in TOLD and u.GetForegroundWindow() != hwnd:
         TOLD[hwnd] = False
@@ -748,7 +754,7 @@ def hands(call, tool, args):
         if cursor := args.get("terminal_cursor"):
             if not typed or u.GetForegroundWindow() != hwnd:
                 return answer(False, "the cursor left that terminal")
-            wrong = write([expected[0]], typed, expected=expected, unchanged=cursor)
+            wrong = write([expected[0]], typed, hwnd=hwnd, expected=expected, unchanged=cursor)
             return answer(not wrong, wrong)
         if not typed or not was or was.selected or u.GetForegroundWindow() != hwnd:
             return answer(False, "the cursor left that terminal")
@@ -756,7 +762,7 @@ def hands(call, tool, args):
             one = tab(hwnd)["found"]
             if len(one) != 1 or sorted(one[0].get("pids", ())) != expected:
                 return answer(False, "that terminal tab changed")
-        if wrong := write([expected[0]], typed, expected=expected):
+        if wrong := write([expected[0]], typed, hwnd=hwnd, expected=expected):
             return answer(False, wrong)
     elif kind == MINTTY and typed:
         if wrong := letters(hwnd, typed):
