@@ -255,10 +255,16 @@ def again(keep, extra, same):
 def bare(reply, old):
     """The new text without what a model likes to put around it."""
     new = UNSEEN.sub(lambda m: m[0] if m[0] in old else "", tidy(reply)).strip()
-    for rule in (r"```\w*\n(.*)\n```", r"<(?:textx*)>\s*(.*?)\s*</textx*>", r"[\"\u201c](.*)[\"\u201d]"):
-        m = re.fullmatch(rule, new, re.S)
-        if m and not re.fullmatch(rule, old, re.S):
+    old_s = old.strip()
+    if (m := re.fullmatch(r"```[^\n]*\n(.*)\n```", new, re.S)) and not re.search(r"(?m)^```", m[1]):
+        om = re.fullmatch(r"```[^\n]*\n(.*)\n```", old_s, re.S)
+        if not (om and not re.search(r"(?m)^```", om[1])):
             new = m[1].strip()
+    if (m := re.fullmatch(r"<(textx*)>\s*(.*?)\s*</\1>", new, re.S)) and not re.fullmatch(r"<(textx*)>\s*(.*?)\s*</\1>", old_s, re.S):
+        new = m[2].strip()
+    quote = r'"([^"]*)"|\u201c([^\u201c\u201d]*)\u201d'
+    if (m := re.fullmatch(quote, new, re.S)) and not re.fullmatch(quote, old_s, re.S):
+        new = (m[1] if m[1] is not None else m[2]).strip()
     return "" if new == "CANNOT" else new
 
 

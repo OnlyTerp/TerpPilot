@@ -225,6 +225,12 @@ def rules():
         got = rewrite.lost(old, new, said, "Spanish" in said); check(f"{said}: {new[:60]}", tuple(map(sorted, got)), tuple(map(sorted, (must, may, extra))))
     check("his own words count as names", rewrite.lost("open the clawd app", "open the app", "shorter", False, ["Clawd"])[0], ["Clawd"])
     check("what a model puts around it goes", [rewrite.bare(x, "old") for x in ('"New one."', "```\nNew one.\n```", "<text>\nNew one.\n</text>", "CANNOT")], ["New one.", "New one.", "New one.", ""])
+    check("bare keeps separate straight-quoted phrases", rewrite.bare('"First" and "second"', "plain text"), '"First" and "second"')
+    check("bare keeps separate curly-quoted phrases", rewrite.bare('\u201cFirst\u201d and \u201csecond\u201d', "plain text"), '\u201cFirst\u201d and \u201csecond\u201d')
+    check("bare keeps two adjacent fenced blocks", rewrite.bare("```\na\n```\n```\nb\n```", "plain text"), "```\na\n```\n```\nb\n```")
+    check("bare strips single straight-quote wrapper", rewrite.bare('"Just one quoted sentence."', "Just one quoted sentence."), "Just one quoted sentence.")
+    check("bare strips single fenced block wrapper", rewrite.bare("```\nSingle block\n```", "Single block"), "Single block")
+    check("bare keeps quotes when old was already quoted", rewrite.bare('"Keep original quotes"', '"Keep original quotes"'), '"Keep original quotes"')
     # the way from the order to the answer, with a mark that only remembers what is written
     def go(old, said, *answers, takes="", held="", clip=None):
         asked, wrote, clips = [], [], []; answers = list(answers)
