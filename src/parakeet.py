@@ -194,7 +194,11 @@ class Model:
             if task != "transcribe" or language not in KNOWS:
                 return other.transcribe(sound, language=language, task=task, **how)
         try:
-            parts = [p for a, b in cuts(sound) for p in self.parts(sound[a:b], a / RATE, language, orders and not a)]
+            parts, timed = [], []
+            for a, b in cuts(sound):
+                parts.extend(self.parts(sound[a:b], a / RATE, language, orders and not a))
+                timed.extend([word, at + a / RATE / STEP, sure] for word, at, sure in self.last.words)
+            self.last.words = timed
             for p in parts[1:] and parts:               # half a minute is as sure as all of it. One mumbled piece does not take the rest along
                 p.avg_logprob = sum(x.sure for x in parts) / sum(len(x.tokens) for x in parts)
         except Exception as e:                  # no memory left, for one. He said it all the same

@@ -76,6 +76,8 @@ check("  and it says how sure it is, as Whisper does", -.01 < p[0].avg_logprob <
 check("  and when each word was said", [w for w, *_ in m.judge.times("Open the Codex.".split(), 1.0)] == ["Open", "the", "Codex."] and m.judge.times("Open the Codex.".split(), 1.0)[1][1] == 3 * parakeet.STEP, m.judge.times("Open the Codex.".split(), 1.0)); check("  other words have no times", isinstance(attempt(lambda: m.judge.times(["No"], 1.0)), ValueError))
 hears([(1, 0), (2, 1)]); one = m.transcribe(long, language="en")[0]; hears([((1, 2, 3, 4), 0)] + [(BLANK, 1)] * 300 + [(1, 0), (2, 1)]); two = m.transcribe(long, language="en")[0]
 check("long sound: its parts count as one, so a mumbled one does not take the rest along", len(two) == 2 and two[0].avg_logprob == two[1].avg_logprob and two[1].start > 19, two)
+times = attempt(lambda: m.judge.times(" ".join(p.text for p in two).split(), len(long) / RATE))
+check("word times cover both pieces on the same clock", isinstance(times, list) and len(times) == 2 and times[0][1] == two[0].start and abs(times[1][1] - two[1].start) < 1e-6, times)
 hears([(BLANK, 1)] * 99); check("nothing heard: no parts, and ears.read() makes nothing of it", m.transcribe(second, language="en")[0] == [] and (hears([]) or ears.read(m, second)) == "")
 hears([(3, 0)] * 100000); n = len(m.write(second)); check("noise that makes it write without end: it ends", n <= parakeet.MOST * 13 and Net.asked < 200, (n, Net.asked)); check("a click of a few milliseconds", (hears([(3, 1)]) or m.transcribe(second[:300], language="en")[0]) == [])
 hears([(1, 0), (2, 1), (3, 1), (4, 0), (5, 1)]); got = ears.read(m, second); check("ears.read() takes it like any other model", got == "open the Codex", got)
