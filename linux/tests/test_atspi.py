@@ -1,12 +1,13 @@
 """terp/atspi.py on a made-up app: no desktop and no D-Bus is needed. The real windows are in lab/atspi_live.py."""
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from terp import atspi as S                                   # noqa: E402
-from terp.core import Rect, Trouble, Unsure                   # noqa: E402
+from terp.core import Halt, Rect, Trouble, Unsure                   # noqa: E402
 from terp.fields import Checklist                             # noqa: E402
 
 ON = S.SHOWING | S.VISIBLE | S.ENABLED | S.SENSITIVE
@@ -1227,3 +1228,148 @@ def test_a_tab_is_never_a_key():
     s.stopped.return_value = False
     AtspiScreen._typed(s, "hello\t and\t\t more")
     assert "".join(c[0][0] for c in s.hands.type.call_args_list) == "hello  and   more" and not s.hands.key.called
+
+
+# ---- the wire itself answers to words of the user that are still being read ----
+
+class _Pending:
+    def __init__(self, conn, k):
+        self.conn, self.k = conn, k
+
+    def block(self):
+        self.conn.blocked.append(self.k)
+
+    def cancel(self):
+        pass
+
+
+class _Conn:
+    """A D-Bus connection that only records what would have been sent."""
+    def __init__(self):
+        self.sent, self.blocked = [], []
+
+    def send_message_with_reply(self, m, took, timeout, require_main_loop=False):
+        self.sent.append((m.get_member() if hasattr(m, "get_member") else None, time.monotonic()))
+        return _Pending(self, len(self.sent))
+
+
+def _wire(monkeypatch):
+    from contextlib import contextmanager
+    conn = _Conn()
+
+    @contextmanager
+    def line():
+        yield conn
+    monkeypatch.setattr(S, "_line", line)
+    return conn
+
+
+def _job(owner_job=None, halting=False, closing=False, pilot=None):
+    from types import SimpleNamespace
+    job = owner_job or object()
+    owner = SimpleNamespace(job=job, halting=halting, closing=closing, parts=SimpleNamespace(pilot=pilot))
+    return owner, job
+
+
+def _do_action():
+    return [(S.Acc(":1.9", "/org/a11y/atspi/accessible/1"), S.ACT, "DoAction", "i", 0)]
+
+
+def _insert():
+    return [(S.Acc(":1.9", "/org/a11y/atspi/accessible/1"), S.EDIT, "InsertText", "isi", 0, "x", 1)]
+
+
+def _read():
+    return [(S.Acc(":1.9", "/org/a11y/atspi/accessible/1"), S.ACC, "GetState", "")]
+
+
+def test_what_counts_as_writing():
+    assert S._written(S.ACT, "DoAction") == "strict"
+    assert S._written(S.EDIT, "InsertText") == "fill"
+    assert S._written(S.EDIT, "SetTextContents") == "fill"
+    assert S._written(S.EDIT, "DeleteText") == "fill"
+    assert S._written(S.PROPS, "Set") == "fill"
+    assert S._written(S.ACC, "GetState") == ""
+    assert S._written(S.COMP, "GrabFocus") == ""
+    assert S._written(S.SEL, "SelectChild") == ""
+    assert S._written(S.ACT, "GetActions") == ""
+
+
+def test_do_action_waits_for_the_word_and_is_turned_away_without_it(monkeypatch):
+    import threading
+    from terp import dispatch
+    from terp.core import Unsent
+    conn = _wire(monkeypatch)
+    monkeypatch.setattr(dispatch, "WAIT", .3)
+    admission = dispatch.Admission()
+    owner, job = _job()
+    ticket = object()
+    with admission._cond:
+        admission.tickets.add(ticket)
+    with dispatch.working(owner, job, admission):
+        went = []
+
+        def press():
+            try:
+                S.ask_all(_do_action())
+                went.append("sent")
+            except Exception as e:
+                went.append(type(e).__name__)
+        t = threading.Thread(target=lambda: _in(press, owner, job, admission))
+        t.start()
+        time.sleep(.15)
+        assert not conn.sent                                    # the word is still being read: nothing left
+        with admission._cond:
+            admission.tickets.discard(ticket)
+            admission._cond.notify_all()
+        t.join(2)
+        assert went == ["sent"] and conn.sent                   # read, and out it goes
+        # And one that is never read: turned away, nothing on the wire.
+        conn.sent.clear()
+        with admission._cond:
+            admission.tickets.add(object())
+        with pytest.raises(Unsent):
+            S.ask_all(_do_action())
+        assert not conn.sent
+
+
+def _in(fn, owner, job, admission):
+    from terp import dispatch
+    with dispatch.working(owner, job, admission):
+        fn()
+
+
+def test_do_action_of_a_revoked_job_never_leaves(monkeypatch):
+    from terp import dispatch
+    conn = _wire(monkeypatch)
+    admission = dispatch.Admission()
+    owner, job = _job()
+    with dispatch.working(owner, job, admission):
+        admission.revoke(job)
+        with pytest.raises(Halt):
+            S.ask_all(_do_action())
+        assert not conn.sent
+        with pytest.raises(Halt):
+            S.ask_all(_insert())                                # filling stops too: the job it served is over
+        assert not conn.sent
+
+
+def test_filling_and_reading_go_on_while_the_word_is_read(monkeypatch):
+    from terp import dispatch
+    conn = _wire(monkeypatch)
+    admission = dispatch.Admission()
+    owner, job = _job()
+    with admission._cond:
+        admission.tickets.add(object())                         # never resolved: filling and reading do not wait for it
+    with dispatch.working(owner, job, admission):
+        began = time.monotonic()
+        S.ask_all(_insert())
+        S.ask_all(_read())
+        assert time.monotonic() - began < 1
+        assert len(conn.sent) == 2
+
+
+def test_without_a_job_the_wire_is_as_before(monkeypatch):
+    conn = _wire(monkeypatch)
+    S.ask_all(_do_action())
+    assert len(conn.sent) == 1

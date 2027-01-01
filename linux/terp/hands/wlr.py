@@ -233,17 +233,22 @@ class WlrHands(KeyHands):
         return True
 
     def _write(self, text: str) -> None:
-        if all(c in combo._US for c in text):
-            if text:
-                self._lay("plain", _plain())
-            for n, c in enumerate(text):
-                self._stroke(n, *combo._US[c])
-            return
-        for part, keys in pieces(text):
-            if not isinstance(self.now, dict) or any(self.now.get(c) != keys[c] for c in part):
-                self._lay(keys, {code: (combo.keysym_of_char(c),) for c, code in keys.items()})
-            for n, c in enumerate(part):
-                self._stroke(n, keys[c], False)
+        try:
+            if all(c in combo._US for c in text):
+                if text:
+                    self._lay("plain", _plain())
+                for n, c in enumerate(text):
+                    self._filling = c not in "\n\t"             # enter and tab can commit; the characters fill a box
+                    self._stroke(n, *combo._US[c])
+                return
+            for part, keys in pieces(text):
+                if not isinstance(self.now, dict) or any(self.now.get(c) != keys[c] for c in part):
+                    self._lay(keys, {code: (combo.keysym_of_char(c),) for c, code in keys.items()})
+                for n, c in enumerate(part):
+                    self._filling = c not in "\n\t"
+                    self._stroke(n, keys[c], False)
+        finally:
+            self._filling = False
 
     def _stroke(self, n: int, code: int, held: bool) -> None:
         self.check()

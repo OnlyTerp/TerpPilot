@@ -21,6 +21,7 @@ from contextlib import contextmanager
 from typing import Any, Callable, Iterable, NamedTuple
 from urllib.parse import urlsplit
 
+from . import dispatch
 from .core import Halt, Rect, Row, Trouble, TruncatedField, Unsure, cut, flat, quote
 from .fields import insertion_text
 from .hands.combo import activates
@@ -158,7 +159,7 @@ def act_all(asks: Iterable["Ask"], wait: float = 1.0) -> list[Any]:
         def took(m, got=got):
             v = m.get_args_list()
             got.append((_plain(v[0]) if len(v) == 1 else tuple(_plain(x) for x in v)) if m.get_type() == 2 else No(m.get_error_name() or "", str(v[0]) if v else ""))
-        c.send_message_with_reply(m, took, max(.02, end - time.monotonic()), require_main_loop=False).block()
+        _sent(c, m, took, lambda: end - time.monotonic(), iface, method).block()
         out.append(got[0] if got else No("org.freedesktop.DBus.Error.NoReply", "no answer in time"))
     return out
 
@@ -168,6 +169,29 @@ Ask = tuple         # (whom, interface, method, signature, arguments...)
 
 def _get(a: Acc, iface: str, prop: str) -> Ask:
     return a, PROPS, "Get", "ss", iface, prop
+
+
+def _written(iface: str, method: str) -> str:
+    """What a call changes. strict: a press that can send or commit. fill: writing in a box. "": neither, so it is never held back."""
+    if iface == ACT and method == "DoAction":
+        return "strict"
+    if iface == EDIT and method in ("InsertText", "SetTextContents", "DeleteText"):
+        return "fill"
+    if iface == PROPS and method == "Set":
+        return "fill"
+    return ""
+
+
+def _sent(c: Any, m: Any, took: Callable, left: Callable[[], float], iface: str, method: str) -> Any:
+    """One call on its way. Reads go as they are; what writes answers to words of the user that are still being read."""
+    def go() -> Any:
+        return c.send_message_with_reply(m, took, max(.02, left()), require_main_loop=False)
+    kind = _written(iface, method)
+    if kind == "strict":
+        return dispatch.submit(go)
+    if kind == "fill":
+        return dispatch.fill(go)
+    return go()
 
 
 def ask_all(asks: Iterable[Ask], wait: float = 1.0) -> list[Any]:
@@ -197,7 +221,7 @@ def ask_all(asks: Iterable[Ask], wait: float = 1.0) -> list[Any]:
                 m = B.MethodCallMessage(a.bus, a.path, iface, method)
                 if sig:
                     m.append(*args, signature=sig)
-                part.append(c.send_message_with_reply(m, took(k), max(.02, end - time.monotonic()), require_main_loop=False))
+                part.append(_sent(c, m, took(k), lambda: end - time.monotonic(), iface, method))
             over: set[str] = set()                  # who is not waited for any longer. The others may have answered long ago: one that hangs must not make them look the same
             for k, p in enumerate(part, at):
                 if asks[k][0].bus in over:

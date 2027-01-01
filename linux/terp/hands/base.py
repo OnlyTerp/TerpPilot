@@ -13,6 +13,7 @@ import time
 from typing import Callable
 
 from ..core import Trouble, quote
+from .. import dispatch
 from . import combo
 from .keymap import Keymap
 
@@ -31,6 +32,7 @@ class KeyHands:
         self._lock = threading.RLock()
         self._down: list[tuple] = []        # what is held now, so that nothing stays down
         self._map: Keymap | None = None
+        self._filling = False               # inside type(): characters fill a box, so they never wait for unrelated words
 
     # ---- for the subclass ----
     def _open(self) -> None: ...
@@ -79,12 +81,16 @@ class KeyHands:
             time.sleep(min(left, .015))
 
     def _hold(self, code: int, sym: int = 0) -> None:
-        self._down.append((self._press, code, sym))
-        self._press(code, sym, True)
+        def press() -> None:
+            self._down.append((self._press, code, sym))
+            self._press(code, sym, True)
+        dispatch.fill(press) if self._filling else dispatch.submit(press)
 
     def _hold_button(self, code: int) -> None:
-        self._down.append((self._button, code))
-        self._button(code, True)
+        def press() -> None:
+            self._down.append((self._button, code))
+            self._button(code, True)
+        dispatch.submit(press)
 
     def _let_go(self, count: int | None = None) -> None:
         """Lets go of the last `count`, or of everything, in the turned order."""
@@ -109,21 +115,25 @@ class KeyHands:
     def key(self, text: str) -> None:
         mods, key = combo.parse(text)
         with self._lock:
-            self._open()
-            k = self._keys()
-            held = [(k.code(m) if k else combo.keycode(m), combo.keysym(m)) for m in mods]
-            code = k.code(key) if k else combo.keycode(key)
-            for extra in k.needs(key) if k else (combo.keycode("shift"),) if combo.shifted(key) else ():      # "ctrl+?" is ctrl+shift+/ on a US keyboard
-                if extra not in [c for c, _ in held]:
-                    held.append((extra, 0))
-            self.check()
+            filling, self._filling = self._filling, False       # a key can commit, even one that type() asks for
             try:
-                for c, sym in held:
-                    self._hold(c, sym)
-                self._hold(code, combo.keysym(key))
-                time.sleep(GAP * 2)
+                self._open()
+                k = self._keys()
+                held = [(k.code(m) if k else combo.keycode(m), combo.keysym(m)) for m in mods]
+                code = k.code(key) if k else combo.keycode(key)
+                for extra in k.needs(key) if k else (combo.keycode("shift"),) if combo.shifted(key) else ():      # "ctrl+?" is ctrl+shift+/ on a US keyboard
+                    if extra not in [c for c, _ in held]:
+                        held.append((extra, 0))
+                self.check()
+                try:
+                    for c, sym in held:
+                        self._hold(c, sym)
+                    self._hold(code, combo.keysym(key))
+                    time.sleep(GAP * 2)
+                finally:
+                    self._let_go()
             finally:
-                self._let_go()
+                self._filling = filling
 
     def hold(self, keys: str, seconds: float) -> None:
         names = combo.keys(keys)
@@ -142,19 +152,23 @@ class KeyHands:
         """Types it where the cursor is. A line break is the Enter key: whoever does not want that writes line by line."""
         text = text.replace("\r\n", "\n").replace("\r", "\n")
         with self._lock:
-            self._open()
-            k = self._keys()
-            for n, line in enumerate(text.split("\n")):
-                if n:
-                    self.key("enter")
-                line = "".join(c for c in line if c == "\t" or c >= " " and c != "\x7f")
-                ways = [self._way(k, c) for c in line]
-                if all(ways) and (k is None or k.sure):
-                    for way, c in zip(ways, line):
-                        self.check()
-                        self._char(way, c)
-                else:
-                    self._otherwise(line, ways)
+            filling, self._filling = self._filling, True        # characters fill a box; what key() does in here stays strict
+            try:
+                self._open()
+                k = self._keys()
+                for n, line in enumerate(text.split("\n")):
+                    if n:
+                        self.key("enter")
+                    line = "".join(c for c in line if c == "\t" or c >= " " and c != "\x7f")
+                    ways = [self._way(k, c) for c in line]
+                    if all(ways) and (k is None or k.sure):
+                        for way, c in zip(ways, line):
+                            self.check()
+                            self._char(way, c)
+                    else:
+                        self._otherwise(line, ways)
+            finally:
+                self._filling = filling
 
     @staticmethod
     def _way(k: Keymap | None, c: str) -> list[tuple[int, tuple[int, ...]]]:
