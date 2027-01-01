@@ -17,5 +17,12 @@ try:
     raise SystemExit("a die with no sides was rolled")
 except ValueError:
     pass
+for invalid in (dict(sides=0), dict(n=0), dict(sides=6.5), dict(n=1.5), dict(n=True)):
+    try:
+        a.serve(dict(do="dice", **invalid), None)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"rolled with invalid values: {invalid}")
 assert not host.asked and not host.aloud, "rolling dice needs no yes and no voice"
 print("ok")
