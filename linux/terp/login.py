@@ -126,8 +126,12 @@ def _entry(at: _Location | None) -> tuple[os.stat_result, str] | None:
     except (FileNotFoundError, UnicodeError):
         return None
     lines = text.split("\n")
-    if ("X-TerpPilot=yes" not in lines or "Hidden=true" in lines or "X-GNOME-Autostart-enabled=false" in lines
-            or not re.search(r"(?m)^Exec=\S", text)):
+    groups = [i for i, line in enumerate(lines) if line.startswith("[")]
+    if not groups or lines[groups[0]] != "[Desktop Entry]":
+        return None
+    main = lines[groups[0] + 1:groups[1] if len(groups) > 1 else None]
+    if ("X-TerpPilot=yes" not in main or "Hidden=true" in lines or "X-GNOME-Autostart-enabled=false" in lines
+            or not any(re.match(r"Exec=\S", line) for line in main)):
         return None
     return info, text
 
@@ -210,7 +214,7 @@ def set_on(on: bool) -> None:
                 dest = stack.enter_context(_pin(at))
             if dest is None or (not old and dest.info() is not None):
                 raise Trouble(f"{at} is there and is not an enabled TerpPilot entry")
-            text = re.sub(r"(?m)^(Exec=.*?)(?: --quiet)?$", r"\1 --quiet", source[1])
+            text = re.sub(r"(?m)^(Exec=.*?)(?: --quiet)?$", r"\1 --quiet", source[1], count=1)
             origin.verify(source[0])
             if not old:
                 return _publish(dest, text, origin, source[0])
