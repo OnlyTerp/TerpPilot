@@ -328,6 +328,7 @@ def rules():
         check("no previous file is no list to fall back on", known.hides("Other"))
     check("once the file is known to be absent again only the usual names are private", not known.hides("Other") and known.hides("Bitwarden"))
     n = privacy.names; n.add("Chase"); n.add("x.com"); n.add("gmail")
+    check("a name covers a file called after it, however its words are joined", all(n.hides(title=t) for t in ("chase_statement.pdf", "chase-statement.pdf", "Chase statement.pdf")) and not n.hides(title="purchases_2026.pdf"))
     check("a name covers the app and the site", n.hides("Chase.exe") and n.hides("chrome.exe", "Accounts", "https://secure.chase.com/a") and n.hides(title="Chase Online - Google Chrome") and n.hides(url="https://x.com/home")
           and n.hides(title="Home / X") and n.hides(url="https://mail.google.com/mail/u/0"))
     check("and nothing else", not n.hides("chrome.exe", "Windows X Lite review", "https://www.google.com/") and not n.hides("notepad.exe", "purchased.txt") and not n.hides(url="https://docs.google.com/"))

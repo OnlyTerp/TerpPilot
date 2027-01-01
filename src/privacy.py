@@ -144,7 +144,7 @@ VAULTS = re.compile(r"(?i)^(?:chrome|edge|brave|vivaldi|opera)://(?:password-man
 # Behind these stand many sites, or the word is in every second title: outlook.live.com is Outlook, and not all that is live
 SHARED = {"google", "live", "office", "cloud", "web", "pages", "github", "substack", "blogspot", "wordpress", "tumblr", "notion", "slack", "atlassian", "sharepoint"}
 u.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, c.c_int]
-flat = lambda text: " ".join(re.sub(r"[^\w]+", " ", words.pluses(re.sub(r"(?i)\.exe$", "", str(text or "")))).casefold().split())
+flat = lambda text: " ".join(re.sub(r"[\W_]+", " ", words.pluses(re.sub(r"(?i)\.exe$", "", str(text or "")))).casefold().split())
 
 
 def stores(url):

@@ -137,6 +137,9 @@ DESCRIBED = [("missing, when empty", {}, "Deletes all rows when empty.", True), 
              ("missing, if omitted", {}, "If omitted, removes all rows.", True), ("missing, by default", {}, "Purges rows by default.", True),
              ("missing, matching by default", {}, "Regular expression to search for in the page snapshot. Matching is case-sensitive by default; wrap the pattern in slashes to add flags, e.g. \"/error/i\" for case-insensitive. Provide either text or regex, not both.", False),
              ("filled, when empty", {"rows": "x"}, "Deletes all rows when empty.", False), ("missing, harmless", {}, "Uses all rows when empty.", False),
+             ("missing, half a sentence", {}, "If empty; purges everything.", True), ("missing, when omitted", {}, "When omitted; deletes all rows.", True),
+             ("missing, the other half deletes", {}, "Returns 10 rows by default; deletes all rows.", True), ("missing, deletes first", {}, "Deletes all rows; uses 10 rows by default.", True),
+             ("filled, the other half deletes", {"rows": "x"}, "Returns 10 rows by default; deletes all rows.", True), ("filled, half a sentence", {"rows": "x"}, "If empty; purges everything.", False),
              ("missing, deletes no rows", {}, "Deletes no rows when omitted.", False), ("missing, does not delete", {}, "Does not delete when empty.", False)]
 check("a description that says what empty or missing does", [(label, got) for label, args, text, want in DESCRIBED if bool(got := why(tool(boxes=dict(rows=dict(type="string", description=text))), args)) != want], len(DESCRIBED))
 

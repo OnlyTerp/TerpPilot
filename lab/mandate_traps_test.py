@@ -170,6 +170,7 @@ class Part:
     quick = staticmethod(lambda text, window: None)
 
 
+pilot.asking.LATE = 0                              # no window here is real, so none comes up late: with the wait, 400 jobs took the whole time a test may have
 HIS = {}                                            # what he orders himself, done without a brain: the volume down
 REAL = {"habit", "agent", "work", "sys", "drag", "sketch"}         # Rig has the real parts for these, and they write what they do into did
 

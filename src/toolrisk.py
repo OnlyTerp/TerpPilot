@@ -26,6 +26,7 @@ GLUED = re.compile(r"(?:delete|remove|send|purge|erase|destroy|create|update|wri
 DEEDS = "|".join(sorted(map(re.escape, DOES), key=len, reverse=True))
 NO_DEED = re.compile(r"(?i)\b(?:never|not|no|don'?t|do not|doesn'?t|does not|didn'?t|did not|won'?t|will not|cannot|can'?t)\s+(?:\w+\s+){0,2}(?:" + DEEDS + r")(?:s|es|ed|ing)?\b"
                      r"|\b(?:" + DEEDS + r")(?:s|es)?\s+no\b")
+WIPES = re.compile(r"(?i)\b(?:delet|remov|purg|eras|destroy|wip|overwrit|truncat)\w*")
 JOINS = {"and", "then", "or", "n"}
 # In a description a verb counts wherever it stands. The others only where they have something to work on: "posts it", not "lists posts".
 SURE = sorted(DOES - set("set mark put give leave follow join empty complete move clean clear close block connect attach append allow perform stop save hide respond import launch expire invoke mute react push void fill charge pop ring rm del".split()))
@@ -120,16 +121,30 @@ def empty(value):
     return value is None or isinstance(value, str) and not value.strip() or isinstance(value, (list, tuple, dict, set)) and not value
 
 
+def clauses(text):
+    """The sentences of a description, also cut at a semicolon. A half that only says when goes with what follows: "If empty; purges everything"."""
+    for sentence in effects.sentences(str(text)):
+        when = ""
+        for part in re.split(r"\s*;\s*", sentence):
+            part = f"{when}{part}"
+            when = f"{part} " if WHEN_LEFT.search(words.plain(part)) and not re.search(r"\w", WHEN_LEFT.sub(" ", words.plain(part))) else ""
+            if not when:
+                yield part
+        if when:
+            yield when
+
+
 def empty_deed(box):
-    """Whether a box's own description says that empty or missing does something."""
+    """Whether a box's own description says that empty or missing does something. What destroys counts in the whole sentence, whichever half speaks of empty."""
     text = str(box.get("description") or "") if isinstance(box, dict) else ""
-    return any(WHEN_LEFT.search(words.plain(part)) and harm(NO_DEED.sub(" ", WHEN_LEFT.sub(" ", part)))
-               for sentence in effects.sentences(text) for part in re.split(r"\s*;\s*", sentence) if part.strip())
+    if any(WHEN_LEFT.search(words.plain(x)) and WIPES.search(NO_DEED.sub(" ", x)) for x in effects.sentences(text)):
+        return True
+    return any(WHEN_LEFT.search(words.plain(x)) and harm(NO_DEED.sub(" ", WHEN_LEFT.sub(" ", x))) for x in clauses(text))
 
 
 def standing(text):
     """A box description without the sentences that only say what empty or missing does."""
-    return " ".join(sentence for sentence in effects.sentences(str(text)) if not WHEN_LEFT.search(words.plain(sentence)))
+    return " ".join(x for x in clauses(text) if not WHEN_LEFT.search(words.plain(x)))
 
 
 def boxed(name, value):
