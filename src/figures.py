@@ -279,8 +279,16 @@ def version(m):
     """2.1.3, an address of a PC, and "version three dot two". One "point" alone is a decimal and has its own rule."""
     if len(re.findall(r" (?:point|dot) ", m["more"], re.I)) < 2 and not m["v"]:
         return None
-    parts = re.split(r" (?:point|dot) ", m["n"], flags=re.I)
-    return (m["v"] or "") + ".".join(run(p) if re.fullmatch(rf"{D}(?: {D})*", p, re.I) else str(value(p)) for p in parts)
+    parts = []
+    for p in re.split(r" (?:point|dot) ", m["n"], flags=re.I):
+        if re.fullmatch(rf"{D}(?: {D})*", p, re.I):
+            parts.append(run(p))
+        else:
+            n = value(p)
+            if n is None:
+                return None
+            parts.append(str(n))
+    return (m["v"] or "") + ".".join(parts)
 
 
 # ---- dates and times -------------------------------------------------------------------
@@ -536,9 +544,11 @@ def age(m):
     said, before, after = m[0].casefold(), m.string[:m.start()], m.string[m.end():]
     if starts(m) or name(m) or BEHIND.match(after) or NO_YEAR.match(after) or re.match(rf" slash\b|[- ]by[- ]{ANY}", after, re.I):
         return None
-    mo = re.search(rf"\b({MONTHS}) (?:the )?(?:{ORD}) ?,? ?$", before, re.I)
-    if mo and not real_day(mo[1], nth(mo[2]), year(said)):
-        return None                                 # "February twenty ninth twenty twenty six" is no date, so it is no year either
+    mo = re.search(rf"\b({MONTHS}) (?:the )?({ORD}) ?,? ?$", before, re.I)
+    if mo:
+        day = nth(mo[2])
+        if day is None or not real_day(mo[1], day, year(said)):
+            return None                             # "February twenty ninth twenty twenty six" is no date, so it is no year either
     cue = YEAR_CUE.search(before[-20:]) and not (said == "two thousand" and re.search(r"\bfrom $", before, re.I))          # "from two thousand to three thousand people"
     if said.startswith("two "):
         return year(said) if (cue and not re.search(r"\b(?:of|and|around|before|after) $", before[-10:], re.I) or len(said.split()) > 2 and re.search(r"\b(?:budget|costs|sales|results|plans?|goals?|calendar|forecast|report|numbers|targets?) for $", before[-20:], re.I)) and re.match(FREE, after, re.I) else None      # "in two thousand cases"
