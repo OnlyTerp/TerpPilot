@@ -3,6 +3,7 @@
 TerpPilot pauses and skips whatever is playing by itself. This adds what it cannot: naming the player, jumping, shuffle, repeat, and what is on.
 """
 import json
+import math
 import queue
 import re
 import subprocess
@@ -27,6 +28,16 @@ def clock(seconds):
     return f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s >= 3600 else f"{s // 60}:{s % 60:02}"
 
 
+def seconds(raw):
+    try:
+        value = None if isinstance(raw, bool) else float(raw)
+    except (TypeError, ValueError):
+        value = None
+    if value is None or not math.isfinite(value):
+        raise RuntimeError("say how many seconds to jump")
+    return value
+
+
 class Addon:
     DO = {"player"}
     PROMPT = """
@@ -49,13 +60,22 @@ class Addon:
                 self.p = subprocess.Popen(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", self.script],
                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
                 self.lines = lines = queue.Queue()
-                threading.Thread(target=lambda out=self.p.stdout: [lines.put(x) for x in out], daemon=True).start()
+
+                def read(out=self.p.stdout, q=lines):
+                    try:
+                        for x in out:
+                            q.put(x)
+                    finally:
+                        q.put(b"")
+
+                threading.Thread(target=read, daemon=True).start()
             try:
                 self.p.stdin.write(json.dumps(q).encode() + b"\n")
                 self.p.stdin.flush()
                 r = json.loads(self.lines.get(timeout=15 if new else 6))
             except (OSError, ValueError, queue.Empty):
                 self.p.kill()
+                self.p = None
                 raise RuntimeError("Windows' media controls did not answer")
         if not r["ok"]:
             raise RuntimeError(r["why"])
@@ -85,7 +105,7 @@ class Addon:
         elif act == "jump":
             if not p["seek"]:
                 raise RuntimeError(f"{name} does not let anybody jump in this one")
-            want = float(step["to"]) if step.get("to") is not None else p["now"] + float(step.get("by") or 0)
+            want = seconds(step["to"]) if step.get("to") is not None else p["now"] + seconds(0 if step.get("by") is None else step["by"])
             now, = self.ask(act="jump", at=p["n"], id=p["id"], to=max(0, min(want, p["length"] - 1)))
             return f"{name} is at {clock(now['now'])}."
         elif act == "shuffle":

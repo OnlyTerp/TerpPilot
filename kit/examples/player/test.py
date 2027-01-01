@@ -28,7 +28,7 @@ function New-Player($id, $title, $playing, $can, $deaf) {
   foreach ($n in $m.Keys) { $s | Add-Member ScriptMethod $n $m[$n] }
   $s
 }
-$bad = New-Player 'foobar2000.exe' '' $false $false $true
+$bad = New-Player 'foobar2000.exe' '' $false $false $false
 $bad | Add-Member ScriptMethod TryGetMediaPropertiesAsync { throw 'nothing here' } -Force
 $players = @((New-Player 'Chrome' 'A long video' $true $true $false), (New-Player 'SpotifyAB.SpotifyMusic_x!Spotify' 'Blue' $true $true $false), (New-Player 'vlc.exe' 'Grüße' $false $false $true), $bad)
 function Get-Players { $players }
@@ -68,6 +68,14 @@ do(act="shuffle", on=False, app="Spotify")
 assert not state(1)["shuffle"]
 do(act="next", app="Spotify")
 assert state(1)["title"] == "Blue 2"
+do(act="play", app="foobar2000")
+assert state(3)["playing"]
+do(act="pause", app="foobar2000")
+assert not state(3)["playing"]
+fails("how many seconds", dict(act="jump", to="2:10", app="Spotify"))
+fails("how many seconds", dict(act="jump", by="thirty", app="Spotify"))
+fails("how many seconds", dict(act="jump", to=True, app="Spotify"))
+fails("how many seconds", dict(act="jump", to=float("nan"), app="Spotify"))
 fails("did not do it", dict(act="play", app="VLC"))
 fails("does not let anybody jump", dict(act="jump", by=10, app="VLC"))
 fails("Tidal is not playing anything. There is Chrome, Spotify, VLC, foobar2000", dict(act="pause", app="Tidal"))
