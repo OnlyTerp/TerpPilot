@@ -120,6 +120,16 @@ class ChatRows(unittest.TestCase):
         self.assertIsNone(onhand.hit("Go to the one about Paris.", p))
         self.assertIsNone(onhand.hit("Go to the one about Berlin.", p))
 
+    def test_what_calls_or_signs_in_is_not_pressed(self):
+        import onhand
+        for to in ("tel:18005550100", "tel:911", "TEL:5550100", "sms:5550100", "callto:5550100", "facetime:5550100", "sip:5550100"):
+            self.assertTrue(onhand.leads(to, "click contact sales"), to)
+            self.assertIsNone(onhand.hit("click contact sales", I.Page(link("Contact sales", to))), to)
+        for to in ("https://x.example/contact", "https://x.example:8080/contact", "localhost:8080/contact"):
+            self.assertEqual(onhand.hit("click contact sales", I.Page(link("Contact sales", to)))["label"], "Contact sales", to)
+        for name in ("Login", "Logon", "Signin", "Signup"):
+            self.assertIsNone(onhand.hit(f"click {name.lower()}", I.Page(dict(label=name))), name)
+
     def test_nothing_near_is_taken(self):
         for said in ("Switch to the order 14 chat", "Switch to the order chat", "Switch to the Paris chat", "Switch to the Mario chat", "Switch to the Berlin chat", "Switch to the next tab", "Delete the Harbor versus Canal chat"):
             self.assertIsNone(self.at(said), said)
