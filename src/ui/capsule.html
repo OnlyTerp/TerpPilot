@@ -262,7 +262,7 @@ function sized(){const z=Math.max(1,Math.min((A.size||100)/100,(screen.availHeig
  const room=Math.min(screen.availHeight,innerHeight||9999)/z+'px';if(B.style.getPropertyValue('--room')!==room)B.style.setProperty('--room',room);const tight=z>1&&(screen.availHeight-16)/z<620;if(root.classList.contains('tight')!==tight)root.classList.toggle('tight',tight);
  if(z===zoom)return;zoom=z;B.style.setProperty('--zoom',z);if(rise)rise.cancel();rise=null;tall=0;host.grow(z);width=0;stir();paint()}
 function beside(m){const rests=m.shut!==A.shut,other=m.answer!==A.answer||m.pace!==A.pace;A=m;for(const b of['ask','rang'])$(b).setAttribute('role',m.mode?'dialog':'alertdialog');hear();if(other){mark();rested();if(holding){if(A.answer!=='usual')manual=true;aim(keys)}}sized();if(rests)paint()}      // a dialog reads itself out only when the keyboard is in it
-function hear(){if(mic)mic.getAudioTracks()[0].enabled=!muted&&!A.shut;if(rough&&rough.s)rough.s.getAudioTracks()[0].enabled=!muted&&!A.shut;if(pc&&pc.sound)pc.sound.muted=!!way||A.mode==='text'}
+function hear(){if(mic)mic.getAudioTracks()[0].enabled=!muted&&!A.shut;if(rtcDsp?.track)rtcDsp.track.enabled=!muted&&!A.shut;if(rough&&rough.s)rough.s.getAudioTracks()[0].enabled=!muted&&!A.shut;if(pc&&pc.sound)pc.sound.muted=!!way||A.mode==='text'}
 /* Something is wrong with the microphone. That stays until it is put right or he does something else, but not over a film. The button beside it opens the page of Windows where he can change it, and once Windows lets the bar hear, it says so by itself. */
 const BARRED='Windows blocked the microphone. Allow it in Settings, then try again.',AILS=[[/^Windows blocked the microphone/,'microphone'],[/^(Your microphone is silent|The microphone is gone)/,'sound'],[/^Another program holds the microphone/,'held'],[/^Saved microphone is unavailable/,'input']];
 const ails=t=>(AILS.find(x=>x[0].test(t))||[])[1]||'',ill=()=>busy||holding||kind==='you'?'':ails(text[0]),page=()=>{const p=ill();return !host.settings||p==='held'||p==='input'||own||yours||fix||cure?'':p};
@@ -534,6 +534,13 @@ function on(m){counted(m);
  case'write':if(!(m.on&&has()&&(holding?keys:typing)))byKey();break;       // on: it only ever opens
  case'history':if(!seeded){seeded=true;const old=[...new Set(m.rows.map(r=>r.goal))].filter(g=>g.length<80&&!past.includes(g)).slice(0,50).reverse();past.unshift(...old);at+=old.length}break;      // the log keeps 80 letters of each; a longer one may be cut off
  case'heard':heard(m);break;
+ case'settings':{
+  const hp=micHighpass,external=micExternalDsp;
+  if(typeof m.mic_highpass==='boolean')micHighpass=m.mic_highpass;
+  if(typeof m.mic_external_dsp==='boolean')micExternalDsp=m.mic_external_dsp;
+  if(mic&&external!==micExternalDsp)syncProcessing(mic);
+  if(mic&&(hp!==micHighpass||external!==micExternalDsp))voiced()
+ }break;
  case'access':beside(m);break;
  case'onekey':if(m.of!==of_||!holding)break;if(m.lost){const why=A.press+' belongs to another program. Click, or press '+(writeKey||'the keyboard button on the bar')+', then Alt + Y or Alt + N';mark(null);aim(keys,why);if(A.mode)tellReader(why,true)}else pick();break;
  case'said':if(!m.final&&answer?.choice&&text[0]===answer.text&&answer.text.startsWith(m.text))break; // the first spoken sentence must not erase the list
@@ -851,12 +858,64 @@ const deafWhy=e=>e.name==='OverconstrainedError'||e.message===LOST?withAid(LOST,
 /* What the browser says about it helps nobody, so that goes into the log */
 const odd=e=>{send({t:'shell trouble',why:String(e&&e.name||'')+': '+String(e&&e.message||e).slice(0,300)});return 'That did not start. Try once more'};
 /* A call with this PC's own voice. Also where the live one was asked for and cannot be had (spare_voice.py): that connection is given up before a sound went out */
-function stays(){const was=pc;pc={here:1,close:hushed};if(was)was.close();mouth?.close();out=ctx.createMediaStreamDestination();mouth=meter(out.stream);hearing();cutIn();roughly()}
+function stays(){stopRtcDsp();const was=pc;pc={here:1,close:hushed};if(was)was.close();mouth?.close();out=ctx.createMediaStreamDestination();mouth=meter(out.stream);hearing();cutIn();roughly()}
 /* Dictation. In a call the voice service gets silence meanwhile; without one the microphone opens for just as long, for this PC's own ears alone. False while it is still opening. */
 let aside=false,newest={},dictationTurn=0;
 let apart=false;      // "hold on a second": he talks to somebody else, and this PC's own ears wait for "I'm back"
+let micHighpass=false,micExternalDsp=false,rtcDsp=null,sendRevision=0;
+function stopRtcDsp(){
+ const d=rtcDsp;rtcDsp=null;
+ if(!d)return;
+ clearTimeout(d.timer);d.c.onstatechange=null;
+ if(d.track)d.track.onended=null;
+ for(const node of [d.src,d.hp])try{node?.disconnect()}catch{}
+ d.dest?.stream.getTracks().forEach(t=>t.stop());
+ d.c.close().catch(none);
+}
+function rtcTrack(stream){
+ stopRtcDsp();
+ const raw=stream.getAudioTracks()[0];
+ if(!raw||typeof AudioContext==='undefined')return raw;
+ try{
+  const c=new AudioContext({sinkId:{type:'none'}});
+  const d=rtcDsp={c,of:stream};
+  d.src=c.createMediaStreamSource(stream);
+  d.hp=c.createBiquadFilter();
+  d.hp.type='highpass';d.hp.frequency.value=90;d.hp.Q.value=Math.SQRT1_2;
+  d.dest=c.createMediaStreamDestination();
+  d.src.connect(d.hp);d.hp.connect(d.dest);
+  d.track=d.dest.stream.getAudioTracks()[0];
+  d.track.enabled=!muted&&!A.shut;
+  const fallback=()=>{if(rtcDsp===d)voiced(true)};
+  d.track.onended=fallback;
+  c.onstatechange=()=>{
+   if(rtcDsp!==d)return;
+   if(c.state!=='running')return fallback();
+   clearTimeout(d.timer);voiced()
+  };
+  // Keep the working input until this graph actually supplies samples.
+  if(c.state==='running')return d.track;
+  d.timer=setTimeout(fallback,1000);c.resume().catch(fallback);
+ }catch{stopRtcDsp()}
+ return raw;
+}
 /* What the voice service hears: the microphone, or silence while the words are for this PC alone. */
-function voiced(){const s=pc&&pc.getSenders&&pc.getSenders()[0];if(s&&mic)s.replaceTrack(aside||apart||catching?null:mic.getAudioTracks()[0]).catch(none)}
+function voiced(rawOnly=false){
+ const s=pc&&pc.getSenders&&pc.getSenders()[0];
+ if(!s||!mic)return stopRtcDsp();
+ const owner=pc,revision=++sendRevision,raw=mic.getAudioTracks()[0];
+ let t;
+ if(aside||apart||catching){stopRtcDsp();t=null}
+ else if(rawOnly||!micHighpass||micExternalDsp){stopRtcDsp();t=raw}
+ else if(rtcDsp?.of===mic)t=rtcDsp.c.state==='running'?rtcDsp.track:raw;
+ else t=rtcTrack(mic);
+ const failed=()=>{
+  if(owner!==pc||revision!==sendRevision)return;
+  if(t&&t===rtcDsp?.track)voiced(true);
+  else fail('The microphone could not be switched')
+ };
+ try{s.replaceTrack(t).catch(failed)}catch{failed()}
+}
 /* Waiting for his start phrase (wake.py): the microphone goes to this PC's own ears alone, and a call or a dictation takes over the one that is open. */
 let phrase='',waiting=false,arming=false,armEpoch=0,catching=false,quietly=false;      // quietly: he had muted it when the PC was locked
 async function arm(){if(quiet||!phrase||!ready||mic||pc||own||opening||arming)return;arming=true;const attempt=armEpoch;
@@ -866,7 +925,14 @@ async function arm(){if(quiet||!phrase||!ready||mic||pc||own||opening||arming)re
 function unwait(on){armEpoch++;if(!on)quietly=false;if(waiting){quietly=!!on&&muted;if(muted)host.muted(false);waiting=muted=false;muteLooks();shut();if(resting())rest()}}
 /* The call key, held: he is heard for as long as it is down. A tap starts and ends a call as always. */
 let keyed=false,talking=false,was=false;
-function byHold(m){if(m.on){if(mood==='broken')return need();was=!!pc||opening;talking=true;if(was){hush(false);if(!busy&&!holding)say('Listening','','quiet')}else call();return}
+function byHold(m){
+ if(m.cut){
+  // Old worklet messages and its partly filled packet belong to wake, never to this press.
+  try{if(near&&mic){const old=near;near=tap(mic);old.close().catch(none)}}
+  catch(e){return fail(e)}
+  finally{send({t:'mic ready',of:m.cut})}
+ }
+ if(m.on){if(mood==='broken')return need();was=!!pc||opening;talking=true;if(was){hush(false);if(!busy&&!holding)say('Listening','','quiet')}else call();return}
  talking=false;if(!m.held){keyed=false;if(was&&pc)end();else if(was&&opening)hang('',true);return}
  keyed=!!(pc||opening);setTimeout(()=>{if(keyed&&!talking&&(pc||opening)){hush(true);if(text[0]==='Listening')say('','','quiet')}},60)}       // the last sound of his last word is still on its way when he lets go
 function take(on,m){
@@ -882,7 +948,7 @@ function take(on,m){
   if(!current()||mic){if(s!==mic)s.getTracks().forEach(t=>t.stop());return}
   mic=s;ear=meter(mic);near=tap(mic)}catch(e){failed(e,s);return}
   known();if(!holding)say(newest.text||'Listening',newest.sub||'')})();return false}
-function shut(){smoothly();ear?.close();if(mic)mic.getTracks().forEach(t=>t.stop());if(near)near.close();near=mic=ear=null;absent=false}
+function shut(){stopRtcDsp();smoothly();ear?.close();if(mic){mic.getTracks().forEach(t=>t.stop());send({t:'mic reset'})}if(near)near.close();near=mic=ear=null;absent=false}
 function fail(why){if(quiet)return hang('',true);lost();why=typeof why==='string'?why:deafWhy(why);hang(afar&&why===afar?afar:cut(why,140),true);cue('fail')}
 /* It was not him who ended it, so what he asked for goes on. back: the program may ring again once the connection is there. */
 function lost(back=false){send({t:'end',dropped:true,back})}
@@ -894,20 +960,34 @@ function early(){if(mood==='broken')return need();const [line]=text,on=!soon;soo
 /* The microphone he picked in Settings, or the one Windows uses. When that second one is unplugged, or he plugs in another one, the call goes on with the one that is there now.
    One that he picked is waited for. Only its opaque id is kept, and it never leaves this PC. */
 const inputId=()=>localStorage.terpInput||'';
+function inputProcessing(raw=false){
+ const proc=!raw&&!micExternalDsp;
+ return {echoCancellation:!raw,noiseSuppression:proc,autoGainControl:proc}
+}
+async function syncProcessing(stream){
+ if(test)return;
+ try{await stream.getAudioTracks()[0].applyConstraints(inputProcessing())}
+ catch{if(stream===mic)pass('Reopen the microphone to change noise processing')}
+}
 const mike=async(current=()=>true,raw=false)=>{
  // A different choice supersedes either result of an open request. A cancelled call never retries.
  for(;;){
   if(quiet)throw Error('Silent is on');
   if(!current())throw Error();
   const id=inputId();
+  const audio={...id&&{deviceId:{exact:id}},...inputProcessing(raw)};
   try{
    if(id&&!test){
     const devices=await navigator.mediaDevices.enumerateDevices();
     if(quiet||!current()||id!==inputId())continue;
     if(!devices.some(d=>d.kind==='audioinput'&&d.deviceId===id))throw Error(LOST)
    }
-   const s=await(test?raw?pretend.rough():pretend():navigator.mediaDevices.getUserMedia({audio:{...id&&{deviceId:{exact:id}},echoCancellation:!raw,noiseSuppression:!raw,autoGainControl:!raw}}));
-   if(!quiet&&current()&&id===inputId()){s.input=id;return s}
+   const s=await(test?raw?pretend.rough():pretend():navigator.mediaDevices.getUserMedia({audio}));
+   if(!quiet&&current()&&id===inputId()){
+    s.input=id;
+    if(!raw&&audio.noiseSuppression!==inputProcessing().noiseSuppression)syncProcessing(s);
+    return s
+   }
    if(s!==mic)s.getTracks().forEach(t=>t.stop())
   }catch(e){if(id===inputId()||raw)throw e}
  }
@@ -935,6 +1015,7 @@ function changed(e){
   s.getAudioTracks()[0].enabled=!muted&&!A.shut;
   // Keep the working input until its replacement can actually forward samples.
   next=tap(s);const level=waiting?null:meter(s),old=near;
+  send({t:'mic reset'});
   smoothly();ear?.close();mic=s;absent=false;near=next;ear=level;before.getTracks().forEach(t=>t.stop());old.close();roughly();
   voiced();known();if(waiting)return;if(live()||mood==='listening')listen();pass(!s.input||s.input!==before.input?'Using the other microphone':muted?'':'Listening')}
  catch(e){if(s&&s!==mic){s.getTracks().forEach(t=>t.stop());if(next)next.close()}if(stale())return;const missing=e.message===LOST;
