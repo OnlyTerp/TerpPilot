@@ -15,6 +15,7 @@ import chords, deaf, gaming, native
 from native import u, w
 good, only = [], sys.argv[1:]
 KINDS = "down char told focus front state own-state own-raw own-mouse qt sdl glfw wpf forms".split()
+LOCKED = "The PC is locked. Unlock it, then ask again."
 
 
 def check(name, ok, seen=""):
@@ -56,8 +57,29 @@ def stopped_delivery():
         check("the window woke up with Close under the target: no background click", "close button" in why and not sent, (why, sent))
 
 
+def locked_failures():
+    from unittest.mock import Mock, patch
+    import desktop, physical
+    hands = Mock()
+    hands.call.return_value = dict(ok=False)
+    with patch.object(native, "locked", return_value=True), patch.object(native, "uncover", return_value=False) as uncover:
+        try:
+            desktop.Desktop.front_of(types.SimpleNamespace(hands=hands), dict(pid=1, window_id=7))
+            why = "no error"
+        except desktop.Stop as e:
+            why = str(e)
+        check("locked during a switch: no attempt to uncover the window",
+              why == LOCKED and hands.call.call_count == 1 and not uncover.called, why)
+        driver = types.SimpleNamespace(serial=0, pending={}, u=Mock())
+        driver.u.SendInput.return_value = 0
+        why = error(physical.Windows.send, driver, (1, 38, 0, 0, 0))
+        check("Windows refused input while locked: explain the lock and never retry",
+              why == LOCKED and driver.u.SendInput.call_count == 1 and not driver.pending, why)
+
+
 def plain():
     stopped_delivery()
+    locked_failures()
     with tempfile.TemporaryDirectory() as d:
         was = deaf.path, deaf.name, deaf.suspect, deaf.itself; deaf.path, deaf.name, deaf.suspect, deaf.itself = Path(d) / "deaf.json", lambda h: f"prog{h}|Class", lambda h: True, lambda h: h == 2
         try:
@@ -99,11 +121,11 @@ def plain():
         def chord(self, codes): self.check(); sent.append("press_key")
         def click(self, x, y): self.check(); sent.append(("click", x, y))
         def move(self, x, y): self.check(); sent.append(("move", x, y))
-    deaf.physical = types.SimpleNamespace(Session=Foreground)
+    deaf.physical = types.SimpleNamespace(Session=Foreground, LOCKED=deaf.physical.LOCKED)
     up = [True]; Focus = type("Focus", (), dict(__init__=lambda s, *a: None, ms=0, back=True, __enter__=lambda s: s, __exit__=lambda s, *a: False))
     deaf.path = None; deaf.name = lambda h: "x"; deaf.Watch = lambda h: types.SimpleNamespace(saw=lambda wait: sees[0]); deaf.quiet = lambda check: None; deaf.watched = lambda h, what, how, go: go() or True; there = [0]
     deaf.u = types.SimpleNamespace(GetCursorPos=lambda p: 1, SetCursorPos=lambda *a: 1, GetForegroundWindow=lambda: there[0]); deaf.gaming = types.SimpleNamespace(keys_free=lambda: None)
-    deaf.native = types.SimpleNamespace(untouched=lambda: 0, keep_focus=Focus, title=lambda h: "It", kind=lambda h: "Own")
+    deaf.native = types.SimpleNamespace(untouched=lambda: 0, keep_focus=Focus, title=lambda h: "It", kind=lambda h: "Own", locked=lambda: False)
     def call(tool, **a): sent.append(tool); return dict(ok=up[0] or tool != "bring_to_front", text="", ms=0)
     me = types.SimpleNamespace(check=lambda: asks and asks[0](), hands=types.SimpleNamespace(call=call), emit=lambda k, **f: said.append(k), focus_ms=0)
     def knob(f, *a):
@@ -112,11 +134,20 @@ def plain():
     me.knob = knob; it = types.SimpleNamespace(at=dict(window_id=7, pid=1), app="It.exe"); go = lambda: (sent.clear(), said.clear(), deaf.front(me, it, "press_key", dict(it.at, key="up")))[2]
     try:
         r = go(); check("to the front: up first, then the key, once", r["ok"] and sent == ["bring_to_front", "press_key"], (r, sent)); check("  and he hears why", said == ["front"], said)
-        up[0] = False; r = go(); check("Windows keeps another window in front: no real key goes out", not r["ok"] and "press_key" not in sent and "nothing was sent" in r["text"], (r, sent)); up[0] = True
+        up[0] = False
+        r = go(); check("Windows keeps another window in front: no real key goes out", not r["ok"] and "press_key" not in sent and "nothing was sent" in r["text"], (r, sent))
+        from unittest.mock import patch
+        old = "this program hears that only while it is in front, and Windows kept another window there, so nothing was sent. He can click into it once"
+        for locked, expected in ((True, LOCKED), (False, old), (None, old)):
+            with patch.object(deaf.native, "locked", return_value=locked):
+                r = go()
+            check(f"refused focus with locked={locked}", not r["ok"] and r["text"] == expected, r)
+            if locked is True:
+                check("locked: no second attempt and no input", sent == ["bring_to_front"], sent)
+        up[0] = True
         sees[0] = True; r = go(); check("the window changed while he typed: nothing is sent", not r["ok"] and not sent, (r, sent)); sees[0] = "moving"; r = go(); check("  but a video in it is no change", r["ok"] and sent[-1:] == ["press_key"], (r, sent)); sees[0] = False
         there[0] = 7; go(); check("it is in front already: nothing to explain", not said, said); there[0] = 0
         # A foreground fallback can move the window. Check the new screen point after bringing it up.
-        from unittest.mock import patch
         with patch.object(deaf, "corner", return_value=(-500, 30)), patch.object(deaf.tk, "on_top", return_value=True), \
                 patch.object(deaf.native, "unsafe_point", create=True, return_value="close button") as refused:
             sent.clear()

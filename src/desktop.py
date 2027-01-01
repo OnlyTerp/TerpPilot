@@ -33,6 +33,7 @@ import webstate
 import words
 from fresh import changes, owner
 from hands import Handless
+from physical import LOCKED
 from pilot import APP_EDITION, TABLE, AppChanged, Private, Stop, Window, web_address
 
 BROWSERS = reflex.BROWSERS
@@ -356,6 +357,8 @@ class Desktop:
         r = self.hands.call("bring_to_front", pid=x["pid"], window_id=x["window_id"]) or {}
         behind = None
         if not r.get("ok", True):               # Windows may refuse, and then he sees nothing of it: that is not done
+            if native.locked() is True:
+                raise Stop(LOCKED)
             if not native.uncover(x["window_id"]):
                 raise Stop(f"Windows kept another window in front of {x.get('app_name') or 'it'}")
             behind = native.u.GetForegroundWindow()         # it still has the keyboard, but "this window" is the one he asked for
