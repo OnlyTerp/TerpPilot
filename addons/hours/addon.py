@@ -6,6 +6,7 @@ counted has no reason beside it. That file decides: when it is gone, because he 
 import collections
 import datetime
 import json
+import math
 import re
 import threading
 import time
@@ -66,11 +67,28 @@ class Addon:
         if self.file.is_file():
             self.had = True
             try:
-                kept = json.loads(self.file.read_text("utf-8"))
-                self.days = {day: dict(first=float(x["first"]), last=float(x["last"]), apps={str(k): float(v) for k, v in x["apps"].items()}) for day, x in kept["days"].items() if datetime.date.fromisoformat(day)}
-                self.on = kept["on"] is True
-            except (OSError, ValueError, KeyError, TypeError, AttributeError):
-                self.days, self.broken = {}, True
+                kept = json.loads(self.file.read_text("utf-8-sig"))
+                if not isinstance(kept, dict) or not isinstance(kept.get("days"), dict) or not isinstance(kept.get("on"), bool):
+                    raise ValueError
+                def secs(v):
+                    if isinstance(v, bool):
+                        raise ValueError
+                    n = float(v)
+                    if not math.isfinite(n) or n < 0:
+                        raise ValueError
+                    return n
+                days = {}
+                for day, x in kept["days"].items():
+                    if not isinstance(day, str) or not datetime.date.fromisoformat(day) or not isinstance(x, dict) or not isinstance(x.get("apps"), dict):
+                        raise ValueError
+                    first, last = secs(x["first"]), secs(x["last"])
+                    time.localtime(first)
+                    time.localtime(last)
+                    days[day] = dict(first=first, last=last, apps={str(k): secs(v) for k, v in x["apps"].items()})
+                self.days = days
+                self.on = kept["on"]
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
+                self.days, self.on, self.broken = {}, False, True
         self.before = max((d["last"] for d in self.days.values()), default=0)       # until then nobody knows any more what was when
         self.old()
         threading.Thread(target=self.watch, daemon=True).start()

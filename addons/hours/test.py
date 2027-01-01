@@ -219,9 +219,20 @@ assert not a.real.on and not file.exists() and not a.real.days
 do("on")
 a.real.look()
 at("excel", 1)
-file.write_text("{ half", "utf-8")
+a.real.save()
+file.write_bytes(b"\xef\xbb\xbf" + file.read_bytes())
 again()
-has(do(), "can no longer be read")
+has(do(), "Excel 1 minute")
+day = real_time.strftime("%Y-%m-%d", real_time.localtime(clock.now))
+for bad in ("{ half",
+            json.dumps(dict(on=False, days={day: dict(first=clock.now - 60, last=clock.now, apps=dict(excel=float("nan")))})),
+            json.dumps(dict(on=False, days={day: dict(first=float("nan"), last=clock.now, apps=dict(excel=60))})),
+            json.dumps(dict(on=False, days={day: dict(first=clock.now - 60, last=clock.now, apps=dict(excel=-10))})),
+            json.dumps(dict(on=False, days={day: dict(first=clock.now - 60, last=clock.now, apps=dict(excel=True))})),
+            json.dumps(dict(on=False, days={day: dict(first=1e30, last=1e30, apps=dict(excel=60))}))):
+    file.write_text(bad, "utf-8")
+    again()
+    has(do(), "can no longer be read")
 
 # what is his to say, and what is not
 for said, act in {"how long was i in excel today": "one", "how much time did i spend in visual studio yesterday": "one", "where did my time go today": "all", "where did my time go": "all", "what did i spend my time on yesterday": "all",
