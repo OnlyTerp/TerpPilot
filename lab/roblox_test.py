@@ -540,6 +540,33 @@ class Keys(unittest.TestCase):
     def test_raw_shortcut(self):
         self.assertTrue(shortcut_asks())
 
+    def test_negative_wait_time_is_rejected(self):
+        with self.assertRaises(pc.Trouble):
+            studiobuild.keys("5,5.5,1,30,1,196.2")
+
+    def test_valid_jump_has_non_negative_waits(self):
+        actions = studiobuild.keys("6,14,2,16,6.37,196.2")
+        waits = [a["wait_time_ms"] for a in actions if a["action"] == "wait"]
+        self.assertTrue(waits and all(w >= 0 for w in waits), waits)
+
+    def test_shorter_zero_is_rejected(self):
+        with self.assertRaises(pc.Trouble):
+            studiobuild.validate(studiobuild.Plan(kind="obby", count=5, shorter=(0,)))
+
+    def test_shorter_negative_is_rejected(self):
+        with self.assertRaises(pc.Trouble):
+            studiobuild.validate(studiobuild.Plan(kind="obby", count=5, shorter=(-1,)))
+
+    def test_property_value_accepts_one_point_zero(self):
+        roblox = importlib.import_module("roblox")
+        self.assertEqual(roblox.property_value("set transparency to 1.0", False), ("Transparency", 1.0))
+        self.assertEqual(roblox.property_value("set reflectance to 1.00", False), ("Reflectance", 1.0))
+
+    def test_property_value_rejects_above_one(self):
+        roblox = importlib.import_module("roblox")
+        self.assertIsNone(roblox.property_value("set transparency to 1.1", False))
+        self.assertIsNone(roblox.property_value("set transparency to -0.1", False))
+
 
 def shortcut_asks():
     w = Box(app="RobloxStudioBeta.exe", title="Obby Rush - Roblox Studio", rows={}, text="", at=dict(window_id=0))
