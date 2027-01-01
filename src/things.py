@@ -375,9 +375,12 @@ def _change(a: np.ndarray, b: np.ndarray) -> np.ndarray:
 
 def stands_out(img: np.ndarray, x0: int, y0: int, x1: int, y1: int) -> float:
     """How much what is inside the box differs from what is right around it."""
+    inner = img[y0:y1, x0:x1]
+    if inner.size == 0:
+        return 0.0
     around = img[max(0, y0 - 3) : y1 + 3, max(0, x0 - 3) : x1 + 3].astype(np.int16)
     edge = np.concatenate([around[:2].reshape(-1, 3), around[-2:].reshape(-1, 3), around[:, :2].reshape(-1, 3), around[:, -2:].reshape(-1, 3)])
-    return float(np.abs(img[y0:y1, x0:x1] - np.median(edge, axis=0)).mean())
+    return 0.0 if edge.size == 0 else float(np.abs(inner - np.median(edge, axis=0)).mean())
 
 
 def _same_place(x: float, y: float, w: float, h: float, o: dict[str, Any]) -> bool:

@@ -168,14 +168,15 @@ class WordSight:
         for _ in range(MANY):
             if not ask:
                 return
-            res = self._jev.locate(left, {n: self.names[n] for n in ask}, context=self._task, present_thresh=SURE_OF_MORE, timeout_s=1.5)
+            res = self._jev.locate(left, {n: self.names[n] for n in ask}, context=self._task, present_thresh=PRESENT, timeout_s=1.5)
             for name in list(ask):
                 b = res.get(name) or {}
                 size = 1.0
+                need_p = SURE_OF_MORE if name in boxes else PRESENT
                 if name in boxes:
                     x0, y0, x1, y1 = boxes[name]
                     size = b.get("w", 0) * b.get("h", 0) / max(1, (x1 - x0) * (y1 - y0))
-                if not b.get("present") or not 1 / 2.2 < size < 2.2:
+                if not b.get("present") or float(b.get("p_present", 0.0)) < need_p or not 1 / 2.2 < size < 2.2:
                     ask.remove(name)
                     continue
                 box = (b["x0"], b["y0"], b["x1"], b["y1"])

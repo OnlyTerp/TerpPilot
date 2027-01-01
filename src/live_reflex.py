@@ -2438,9 +2438,9 @@ Respond with ONLY a single valid JSON object (no markdown outside the JSON objec
 
 
 _PLAN_IN_WORDS = (
-    "- First decide whether this can be planned before anything is visible. If winning depends on a layout that has to be read first (a maze, a map, a route to trace, "
-    "a board or puzzle position), return `prelude_code` as `\"\"`: you get the first picture right after the start and plan on that; a blind plan runs into walls. "
-    "Reacting to things that move, fall, appear or light up needs no such look: write `solve` now.\n"
+    "- First decide whether this can be planned before anything is visible. If winning depends on a fixed layout that must be read before moving (a static maze, labyrinth, "
+    "or puzzle board), return `prelude_code` as `\"\"`: you get the first picture right after the start and plan on that; a blind plan runs into walls. "
+    "Steering, dodging, catching, aiming, sorting, timing, or reacting to things that move, fall, appear or light up needs no such look: write `solve` now.\n"
     "- If the task is a continuous visual/canvas control problem: you cannot see the screen yet, but your code will not run blind. "
     "Also return `\"look_for\": {\"name\": \"description\", ...}` with one entry per KIND of thing your code must recognise "
     "(2-6 entries; describe what it is in the task's own words; a kind, never 'left', 'right' or 'nearest'), the thing the player controls first. "
@@ -2460,11 +2460,10 @@ _SPOT_COLOURS = (
     "`cfg['seen'][name]` holds the first sighting `{'x','y','w','h','rgb'}` or None. Follow things from frame to frame yourself; two that touch come back as one.\n"
 )
 _SPOT_THINGS = (
-    "`[{'id','cx','cy','vx','vy','w','h','area','changed'}, ...]` in canvas pixels and pixels per second, biggest first, and `[]` while none has turned up; kinds that appear later start to work by themselves. "
-    "`changed` is 0 while a thing in its first place looks as it did at the start and jumps (10 and more) when it lights up, flips or empties; the `id` stays. "
-    "The host looks at every new thing once (~0.3 s) and it then keeps its `id` and its kind for as long as it exists, whatever its colour. So give things that must be treated differently "
-    "(good and bad ones, each shape) a name of their own with a description that tells them apart, and do not work out shapes or colours from pixels yourself. "
-    "`cfg['seen'][name]` holds the first sighting `{'x','y','w','h','rgb'}` or None.\n"
+    "`[{'id','cx','cy','vx','vy','w','h','area'}, ...]` in canvas pixels and pixels per second, biggest first, and `[]` while none has turned up; kinds that appear later start to work by themselves. "
+    "The host looks at every new thing once (~0.3 s) and keeps tracking it by what it is, whatever its colour — so give things that need different actions (good vs bad, each distinct shape) "
+    "their own name in `look_for` with a clear description. For internal state inside a spotted object (brightness/glow flashes, gauge fill level, tilt/slope, or tiny printed symbols), "
+    "read `img` pixels inside its box directly. `cfg['seen'][name]` holds the first sighting `{'x','y','w','h','rgb'}` or None.\n"
 )
 
 
