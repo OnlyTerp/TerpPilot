@@ -13,7 +13,8 @@ import whynot
 from lease import Lease
 
 QUIET, AGAIN = 2.5, 5             # seconds without a word before somebody looks, and between two looks
-BROKEN = re.compile(r"(?i)unable to connect|connection (error|refused|reset|closed|aborted)|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|getaddrinfo|socket hang up|fetch failed|error sending request")
+BROKEN = re.compile(r"(?i)unable to connect|connection (?:was |has been )?(error|refused|reset|closed|aborted|lost|timed out|forcibly closed)|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|\b(?:EPIPE|EHOSTUNREACH|ENETUNREACH|ENETDOWN)\b|getaddrinfo|socket hang up|fetch failed|error sending request"
+                    r"|network is unreachable|WinError 100(?:5[0-4]|6[05])\b")       # Windows says the rest of it in his language: the number is what stays
 STAYS = re.compile(r"(?i)certificate|cert_|unable_to_verify|\bssl error|sign in to network or proxy|proxy authentication")       # the other end is there, and waiting does not help
 HOME = ("127.0.0.1", "localhost", "::1")
 
