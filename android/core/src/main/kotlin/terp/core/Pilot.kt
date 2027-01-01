@@ -1425,6 +1425,7 @@ class Pilot(
                 val update = if (planner.near && currentTurn > 0 && problem.isEmpty()) Describe.changes(previous, text) ?: text else text
                 previous = text
                 later.read()
+                val askedAdded = later.added
                 val question = runInterruptible { prompt() } + allowed?.let(Asks::rule).orEmpty() + problem + "\n" + update
                 val previousLook = lastLook
                 lastLook = null
@@ -1489,7 +1490,7 @@ class Pilot(
                             val origin = shown
                             tried(end)
                             gone = place to englishLines.size
-                            if (end.say.isNotBlank() && !failedProof && before == null && arrived(goal, end)) {
+                            if (end.say.isNotBlank() && !failedProof && before == null && later.added == askedAdded && arrived(later.request, end)) {
                                 return finish(Status.DONE, shownLines.last(), shownLines.last(), englishLines.last())
                             }
                             // A later done must prove a change from before navigation.
@@ -1862,6 +1863,10 @@ class Pilot(
         /** Those that say themselves that they opened something. It says nothing of what is there. */
         val leading = going - setOf("open", "go")
         private val places = mapOf("open" to "app", "go" to "url", "settings" to "page")
+        private val handoffs = setOf("navigate", "event", "message", "dial")
+        private val compoundAction = Regex(
+            """(?i)\b(?:and then|then (?:open|go|check|play|set|send|call|press|tap|click|invite|add|avoid|start|share|find|search|tell|read)|and (?:also )?(?:open|go to|check|play|set|send|call|press|tap|click|invite|add|avoid|start|share|turn on|turn off|switch))\b"""
+        )
         private val goalWord = Regex("[\\p{L}\\p{N}]+")
         private val gettingThere = ("open launch show go get take bring pull up see view visit look at me us to into the my a an app apps application page pages screen site website web " +
             "settings setting there here please can could would you i want need like just now for of over let s d thanks").split(" ").toSet()
@@ -1869,6 +1874,7 @@ class Pilot(
         /** Whether getting there was all that was asked. A model may put its closing words on the first step of a longer request: with "Rename Mia in Contacts", opening Contacts is only the start.
          * If in doubt it looks at the new screen and says itself what is left. */
         fun arrived(goal: String, step: Step): Boolean {
+            if (step.act in handoffs) return !compoundAction.containsMatchIn(goal)
             val place = step.string(places[step.act] ?: return true).orEmpty()
             fun words(text: String) = goalWord.findAll(text.lowercase().replace("wi-fi", "wifi")).map { it.value }.toSet()
             // What stands behind the site is often a search, and that is no answer yet.
