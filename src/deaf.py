@@ -393,8 +393,20 @@ def front(me, window, tool, args):
                     if not tk.on_top(hwnd, point):
                         raise ValueError("another window lies over that place, so nothing was pressed. That window has to be moved or closed first")
                     me.check()
-                    hand.click(*point)
-                    hand.move(mouse.x, mouse.y)
+                    try:
+                        hand.click(*point)
+                    finally:
+                        try:
+                            backend = getattr(hand, "backend", None)
+                            if (not getattr(hand, "closed", False)
+                                    and not getattr(hand, "cancelled", "")
+                                    and not getattr(backend, "interrupted", "")
+                                    and (backend is None or not hasattr(backend, "foreground") or backend.foreground() == hwnd)):
+                                if getattr(hand, "held", None):
+                                    hand.release()
+                                hand.move(mouse.x, mouse.y)
+                        except Exception:
+                            pass
                 elif tool == "type_text":
                     try:
                         progress = hand.text(args["text"])

@@ -56,8 +56,153 @@ def stopped_delivery():
         check("the window woke up with Close under the target: no background click", "close button" in why and not sent, (why, sent))
 
 
+def front_click_restore():
+    import physical
+    from unittest.mock import patch
+
+    class FakeBackend:
+        def __init__(self, start=(15, 25), hwnd=7):
+            self.interrupted = ""
+            self.events, self.armed, self.keys, self.moves = [], {}, set(), []
+            self.at, self.front = start, hwnd
+            self.point_hook = self.send_hook = None
+        def open(self): pass
+        def close(self): self.emergency()
+        def foreground(self): return self.front
+        def layout(self): return ((-100, -100, 400, 300), ((-100, -100, 300, 200),), 1)
+        def where(self): return self.at
+        def point(self, x, y, target):
+            if self.point_hook:
+                self.point_hook(x, y, target)
+        def side(self, name): return name
+        def down(self, token): return token in self.keys
+        def scan(self, vk): return vk
+        def arm(self, token, event): self.armed[token] = event
+        def disarm(self, token): self.armed.pop(token, None)
+        def emergency(self):
+            for token in self.armed:
+                self.keys.discard(token)
+            self.armed.clear()
+        def send(self, event):
+            self.events.append(event)
+            if self.send_hook:
+                self.send_hook(event)
+            kind, x, y, data, flags = event
+            if kind == 0 and flags & 1:
+                self.at = (x * 400 // 65536 - 100, y * 300 // 65536 - 100)
+                self.moves.append(self.at)
+            if kind == 0 and flags in (2, 8, 32):
+                self.keys.add(("button", {2: 1, 8: 2, 32: 4}[flags]))
+            if kind == 0 and flags in (4, 16, 64):
+                self.keys.discard(("button", {4: 1, 16: 2, 64: 4}[flags]))
+
+    Focus = type("Focus", (), dict(__init__=lambda s, *a: None, ms=0, back=True, __enter__=lambda s: s, __exit__=lambda s, *a: False))
+
+    def run_click(backend):
+        def get_cursor_pos(ptr):
+            p = c.cast(ptr, c.POINTER(w.POINT)).contents
+            p.x, p.y = backend.at
+            return 1
+        def knob(fn, *a):
+            try: return dict(ok=True, text="", back=fn(*a), ms=0)
+            except ValueError as e: return dict(ok=False, text=str(e), back=None, ms=0)
+        me = types.SimpleNamespace(
+            check=lambda: None,
+            hands=types.SimpleNamespace(call=lambda tool, **a: dict(ok=True, text="", ms=0)),
+            emit=lambda *a, **kw: None,
+            focus_ms=0,
+            knob=knob,
+        )
+        it = types.SimpleNamespace(at=dict(window_id=7, pid=1), app="It.exe")
+        with patch.multiple(
+            deaf,
+            u=types.SimpleNamespace(GetCursorPos=get_cursor_pos, GetForegroundWindow=lambda: 7),
+            native=types.SimpleNamespace(untouched=lambda: 1, keep_focus=Focus, title=lambda h: "It", kind=lambda h: "Own", unsafe_point=lambda *a: ""),
+            gaming=types.SimpleNamespace(keys_free=lambda: None),
+            watched=lambda h, what, how, go: go() or True,
+            first=lambda h: False,
+            corner=lambda h: (0, 0),
+            tk=types.SimpleNamespace(on_top=lambda h, pt: True),
+            physical=types.SimpleNamespace(Session=lambda hwnd, chk=lambda: None: physical.Session(hwnd, chk, backend=backend)),
+        ):
+            return deaf.front(me, it, "click", dict(it.at, x=80, y=50))
+
+    # 1. success restores once
+    b = FakeBackend()
+    r = run_click(b)
+    check("foreground click: success restores pointer once",
+          r["ok"] and b.at == (15, 25) and b.moves == [(80, 50), (15, 25)]
+          and [e[4] for e in b.events if e[4] in (2, 4)] == [2, 4], (r, b.at, b.moves, b.events))
+
+    # 2. button failure restores
+    b, target_checks = FakeBackend(), [0]
+    def fail_on_button_point(x, y, target):
+        if target:
+            target_checks[0] += 1
+            if target_checks[0] == 2:
+                raise physical.DeliveryError("covered before press")
+    b.point_hook = fail_on_button_point
+    r = run_click(b)
+    check("foreground click: button failure restores pointer",
+          not r["ok"] and "covered before press" in r["text"] and b.at == (15, 25) and b.moves == [(80, 50), (15, 25)],
+          (r, b.at, b.moves))
+
+    # 3. interrupted leaves pointer alone
+    b = FakeBackend()
+    def interrupt_on_down(event):
+        if event[4] == 2:
+            b.interrupted = "you used the mouse or keyboard"
+            b.at = (120, 90)
+            raise physical.Withheld("user took over")
+    b.send_hook = interrupt_on_down
+    r = run_click(b)
+    check("foreground click: interrupted leaves pointer alone",
+          not r["ok"] and b.at == (120, 90) and b.moves == [(80, 50)], (r, b.at, b.moves))
+
+    # 4. original error is re-raised when restore also fails
+    b = FakeBackend()
+    def fail_button_and_restore(event):
+        if event[4] == 2:
+            raise physical.Withheld("original button failure")
+        if event[0] == 0 and event[4] & 1 and len(b.moves) >= 1:
+            raise physical.DeliveryError("restore move failed")
+    b.send_hook = fail_button_and_restore
+    r = run_click(b)
+    move_attempts = sum(1 for e in b.events if e[0] == 0 and e[4] & 1)
+    check("foreground click: original error is re-raised when restore also fails",
+          not r["ok"] and "original button failure" in r["text"] and "restore move failed" not in r["text"] and move_attempts == 2,
+          (r, move_attempts, b.events))
+
+    # 5. failure before any move is harmless
+    b = FakeBackend()
+    def fail_before_move(x, y, target):
+        if target:
+            raise physical.DeliveryError("target covered before move")
+    b.point_hook = fail_before_move
+    r = run_click(b)
+    check("foreground click: failure before any move is harmless",
+          not r["ok"] and "target covered before move" in r["text"] and b.at == (15, 25) and not b.events and not b.moves,
+          (r, b.at, b.events))
+
+    # 6. button-up is still sent
+    b = FakeBackend()
+    def missing_down_receipt(event):
+        if event[4] == 2:
+            b.keys.add(("button", 1))
+            raise physical.DeliveryError("receipt missing")
+    b.send_hook = missing_down_receipt
+    r = run_click(b)
+    buttons = [e[4] for e in b.events if e[4] in (2, 4)]
+    up_index = b.events.index((0, 0, 0, 0, 4)) if (0, 0, 0, 0, 4) in b.events else -1
+    check("foreground click: button-up is still sent",
+          not r["ok"] and "receipt missing" in r["text"] and buttons == [2, 4]
+          and not b.keys and not b.armed and b.at == (15, 25) and 0 <= up_index < len(b.events) - 1,
+          (r, buttons, b.keys, b.armed, b.at, b.events))
+
+
 def plain():
     stopped_delivery()
+    front_click_restore()
     with tempfile.TemporaryDirectory() as d:
         was = deaf.path, deaf.name, deaf.suspect, deaf.itself; deaf.path, deaf.name, deaf.suspect, deaf.itself = Path(d) / "deaf.json", lambda h: f"prog{h}|Class", lambda h: True, lambda h: h == 2
         try:
