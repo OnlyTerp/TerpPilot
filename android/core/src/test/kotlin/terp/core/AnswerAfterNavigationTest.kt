@@ -88,8 +88,8 @@ class AnswerAfterNavigationTest {
             ),
             app = "Messages",
             pack = "example.messages",
-            title = "Mia",
         ).apply {
+            title = "Mia"
             onPress = { r -> if (r.id == 3) rows = rows + Row(4, Kind.TEXT, "Sent") }
         }
         val brain = Prepared(
