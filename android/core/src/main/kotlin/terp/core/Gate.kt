@@ -586,6 +586,7 @@ object Gate {
         if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
             copyShareLink(page, target)) return asked.copy(copyLink = true)
+        if (!actionCode(code(target)) || MailSpamMoves.fits(code(target))) MailSpamMoves.known(asked, page, target, act)?.let { return it }
         saving(asked, page, target, act)?.let { return it }
         val missing = asked.copy(unknown = setOf(Asked.Part.WHAT))
         // Only an explicit submit on a simple, complete form. No guesses from a resource id, a gesture or an earlier screen.
@@ -655,7 +656,7 @@ object Gate {
                 else -> Event.Hold.Action.PRESS
             }
         }
-        fun ask(why: Line? = null) = question(s, first, action, typed, why)
+        fun ask(why: Line? = null) = MailSpamMoves.show(question(s, first, action, typed, why), MailSpamMoves.mails(r, pack, s.title, s.rows, s.partial, s.dialog))
         val onward = proceeds.containsMatchIn(name) || Verbs.goesOn(n, name)
         if (r.secret) return Prompt(Line(Line.Key.GATE_USE_PASSWORD, appPlace(s)))
         if (own(s)) return ask()
@@ -736,6 +737,7 @@ object Gate {
                 search(s, field, s.whole(field), spoken, known)?.let { return it }
             }
         }
+        if (MailSpamMoves.asks(name, pack)) return ask()
         return null
     }
 
