@@ -24,8 +24,11 @@ object Gate {
 
         internal fun checked(asked: Asked?): Prompt {
             if (asked == null) return this
-            if (!asked.yes) return Prompt(listOf(Part.Joined(asked.byHandLines())) + parts.drop(1))
-            if (!asked.form) return this
+            // A transfer confirmation can be on the page instead of in a dialog.
+            val caption = Facts.transferCaption(asked)?.let { Part.Raw(it) }
+            val shown = if (caption != null && caption !in parts) parts + caption else parts
+            if (!asked.yes) return Prompt(listOf(Part.Joined(asked.byHandLines())) + shown.drop(1))
+            if (!asked.form) return if (shown === parts) this else copy(parts = shown)
             val where = asked.app.site.ifBlank { asked.app.name }
             val place = if (asked.page.isBlank()) where else Line(Line.Key.PLACE_WITH_TITLE, where, asked.page)
             return Prompt(listOf(Part.Text(Line(Line.Key.GATE_SEND_FORM, place))) + parts.drop(1), Event.Hold.Action.SEND)
@@ -1364,7 +1367,7 @@ object Gate {
         val page = Seen.read(s, 0, 0)
         val target = page.row(if (step.act == "key") page.focus else step.id)
         val asked = Facts.read(step, page, target, known)
-        return prompt.checked(asked?.takeIf { it.deed == Asked.Deed.SEND }).render(Line::toString)
+        return prompt.checked(asked?.takeIf { it.deed == Asked.Deed.SEND || Facts.transferCaption(it) != null }).render(Line::toString)
     }
 
     private val keeps = Regex("""\b(?:remember|memori[sz]e|note|keep in mind|don['’]?t forget|routine|always|never|save)\b""")

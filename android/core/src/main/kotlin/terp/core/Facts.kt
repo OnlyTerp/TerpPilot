@@ -73,11 +73,18 @@ internal object Facts {
             val deed = deed().let { if (it == Deed.SEND && how != How.ENTER && money()) Deed.PAY else it }
             // Money goes to somebody.
             val given = deed == Deed.PAY && gives.containsMatchIn(word)
+            val captions = if (given && !Gate.chats(pack)) rows.filter { !it.kind.holdsText && payee.matches(Gate.title(it)) } else emptyList()
+            val caption = captions.singleOrNull()
             val to = when (deed) {
                 Deed.SHARE -> listOf(name).filter { it.isNotBlank() }.map(::who)
                 Deed.CALL -> callee()
                 Deed.SEND -> people()
-                Deed.POST, Deed.PAY, Deed.PRESS -> if (given) people() else receivers()
+                Deed.PAY -> when {
+                    !given -> receivers()
+                    captions.isEmpty() -> people()
+                    else -> listOfNotNull(caption?.let(::transferTo))
+                }
+                Deed.POST, Deed.PRESS -> receivers()
                 else -> emptyList()
             }.distinct()
             val written = boxes.filter { it.value.isNotBlank() && !receives(it) }
@@ -108,8 +115,9 @@ internal object Facts {
                     else -> {}
                 }
             }
+            val confirmation = if (caption != null && to.isNotEmpty() && Gate.title(caption) !in says) says + Gate.title(caption) else says
             return Asked(deed, name.ifBlank { code }, app, how, to, if (how == How.SET) value else body?.value.orEmpty(),
-                written.filter { it.id != body?.id }.map { Gate.Typed(Gate.title(it), it.value) }, things, says,
+                written.filter { it.id != body?.id }.map { Gate.Typed(Gate.title(it), it.value) }, things, confirmation,
                 here.takeUnless { h -> to.any { it.name == h } }.orEmpty(), total, forever(), unknown)
         }
 
@@ -149,24 +157,40 @@ internal object Facts {
             return (if (Gate.chats(pack)) partner else receivers().ifEmpty { partner }).ifEmpty { listOfNotNull(hinted()) }
         }
 
+        /** A confirmation can repeat a destination, but cannot complete an empty field or contradict another recipient. */
+        private fun transferTo(caption: Row): Who? {
+            if (rows.any { receives(it) && it.value.isBlank() }) return null
+            val label = Gate.title(caption)
+            if (says.any { it != label && payee.matches(it) }) return null
+            val value = payee.matchEntire(label)?.groupValues?.get(1)?.flat ?: return null
+            if (!own(value) || placeholder.matches(Gate.plain(value))) return null
+            val recipient = who(value)
+            val others = rows.filter { it != caption }.mapNotNull(::receiver)
+            if (others.any { it != recipient } || told(Deed.SEND)?.let { it != recipient } == true) return null
+            val destination = others.firstOrNull() ?: partner(caption) ?: hinted() ?: recipient
+            return destination.takeIf { it == recipient }
+        }
+
         /** Everybody the page names as a receiver: a box called "To", a line "To: Priya", the app's own mark for it. */
         private fun receivers(): List<Who> {
             // Under the box for the message can be an older one with a line like that.
             val end = messages.filter { it.box.area > 0 }.minOfOrNull { it.box.bottom } ?: Int.MAX_VALUE
-            return rows.filter { it.box.top < end }.mapNotNull { r ->
-                val label = Gate.title(r)
-                when {
-                    r.kind.holdsText -> r.value.takeIf { it.isNotBlank() && receives(r) }
-                    alone.matches(Gate.plain(label)) -> beside(r).ifBlank { null }?.takeIf { r.kind == Kind.TEXT }
-                    else -> named.matchEntire(label)?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() }
-                        ?: label.takeIf { receiverCode.containsMatchIn(Gate.code(r)) && person(r) }
-                }
-            }.map(::who)
+            return rows.filter { it.box.top < end }.mapNotNull(::receiver)
+        }
+
+        private fun receiver(r: Row): Who? {
+            val label = Gate.title(r)
+            return when {
+                r.kind.holdsText -> r.value.takeIf { it.isNotBlank() && receives(r) }
+                alone.matches(Gate.plain(label)) -> beside(r).ifBlank { null }?.takeIf { r.kind == Kind.TEXT }
+                else -> named.matchEntire(label)?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() }
+                    ?: label.takeIf { receiverCode.containsMatchIn(Gate.code(r)) && person(r) }
+            }?.let(::who)
         }
 
         /** Whose chat this is, from its heading. */
-        private fun partner(): Who? {
-            val heading = open(rows.filter { !it.kind.holdsText && Gate.header.containsMatchIn(Gate.code(it)) && person(it) })
+        private fun partner(except: Row? = null): Who? {
+            val heading = open(rows.filter { it != except && !it.kind.holdsText && Gate.header.containsMatchIn(Gate.code(it)) && person(it) })
                 ?: if (Gate.chats(pack)) bar() else null
             if (heading != null) {
                 // Some apps show the number in a line of its own under the name.
@@ -331,6 +355,11 @@ internal object Facts {
     private val copies = setOf("to", "cc", "bcc")
     private val receiverCode = Regex("""\b(?:recipients?|to field|to chip|contact chip|payee|beneficiary)\b""")
     private val alone = Regex("""(?:$TO|recipients?)[^\p{L}\p{N}]*""")
+    private val payee = Regex("""\h*(?:payee|beneficiary)\h*[:：](.*)""", RegexOption.IGNORE_CASE)
+    private val placeholder = Regex("""[^\p{L}\p{N}]*(?:(?:tap to |please )?(?:select|choose|enter|add|pick|search)\b.*|(?:no |new )?(?:payee|beneficiary|recipient)(?: name| selected)?|none|unknown|n/?a|not (?:set|selected|specified|provided))[^\p{L}\p{N}]*""")
+    internal fun transferCaption(asked: Asked): String? =
+        if (asked.deed == Deed.PAY && asked.to.size == 1 && gives.containsMatchIn(Gate.plain(asked.word)))
+            asked.says.lastOrNull(payee::matches) else null
     // "To Mia" without a colon only before a name: "To reply, tap here" is none.
     private val opens = Regex("""^(?:open with|complete action|öffnen mit|abrir con|abrir com|ouvrir avec|apri con|openen met)\b""", RegexOption.IGNORE_CASE)
     private val named = Regex("""\s*(?i:$TO|recipients?|sending to|message to|chat with|replying to|reply to|invite|guests|attendees)\s*[:：]\s*(.*\S)\s*|\s*(?:To|Cc|Bcc|Sending to|Message to|Chat with|Replying to)\s+(?!Do\b|do\b)([^\p{Ll}\s].*\S|\S)\s*""")
