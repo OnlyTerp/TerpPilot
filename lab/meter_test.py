@@ -250,6 +250,10 @@ def agents():
 
 
 def words():
+    for tokens, want in ((999_499, "about 999 thousand"), (999_500, "about 1.0 million")):
+        check(f"{tokens} tokens is {want}", meter.many(tokens) == want, meter.many(tokens))
+    for seconds, want in ((3600, "60 minutes"), (5400, "1 hour and 30 minutes"), (7200, "2 hours"), (90000, "25 hours")):
+        check(f"{seconds} seconds is {want}", meter.spell(seconds) == want, meter.spell(seconds))
     for minutes, want in ((30, "these 30 minutes"), (60, "this hour"), (120, "these 2 hours"), (300, "these 5 hours"), (1440, "today"), (10080, "this week"), (2880, "these 2 days")):
         check(f"a plan limit of {minutes} minutes is called {want}", meter.window(minutes) == want, meter.window(minutes))
     q = lambda text: meter.Meter(Fake()).quick(reflex.plain(text), None)

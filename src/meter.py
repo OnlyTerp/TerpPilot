@@ -282,11 +282,14 @@ def asked(c):
 
 
 def many(n):
-    return f"about {n / 1e6:.1f} million" if n >= 1e6 else f"about {n / 1000:.0f} thousand" if n >= 1000 else str(n)
+    return f"about {n / 1e6:.1f} million" if n >= 999_500 else f"about {n / 1000:.0f} thousand" if n >= 1000 else str(n)
 
 
 def spell(seconds):
     n = round(seconds / 60) if seconds >= 90 else round(seconds)
+    if seconds >= 5400:
+        hours, minutes = divmod(n, 60)
+        return f"{hours} hour{'s' * (hours != 1)}" + (f" and {minutes} minute{'s' * (minutes != 1)}" if minutes else "")
     unit = "minute" if seconds >= 90 else "second"
     return f"{n} {unit}{'s' * (n != 1)}"
 
