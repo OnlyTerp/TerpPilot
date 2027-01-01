@@ -168,8 +168,8 @@ def reached(was, now, act, to):
     if act == "open" and x == "open" and isinstance(p := h.get("current_position"), (int, float)) and p < 95:      # "open" is said from the first gap on
         return "moving" if isinstance(q := was.has.get("current_position"), (int, float)) and p > q else None
     if act == "on":
-        return "there" if x not in ("off", *GONE) else None
-    good, going = dict(off=("off", ""), open=("open", "opening"), close=("closed", "closing"), lock=("locked", "locking"), unlock=("unlocked open", "unlocking opening"), disarm=("disarmed", "disarming"),
+        return "there" if x not in ("off", "standby", *GONE) else None        # many a TV says standby when it is off
+    good, going = dict(off=("off standby", ""), open=("open", "opening"), close=("closed", "closing"), lock=("locked", "locking"), unlock=("unlocked open", "unlocking opening"), disarm=("disarmed", "disarming"),
                        arm_home=("armed_home", "arming pending"), arm_away=("armed_away", "arming pending"))[act]
     return "there" if x in good.split() else "moving" if x in going.split() else None
 

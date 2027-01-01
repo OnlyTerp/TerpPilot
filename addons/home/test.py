@@ -59,7 +59,7 @@ def work(domain, service, data):
         elif service == "turn_on" and domain == "script":
             has["last_triggered"] = "2026-02-02T00:00:00+00:00"
         elif service in ("turn_on", "turn_off"):
-            s["state"] = service[5:]
+            s["state"] = "standby" if (domain, service) == ("media_player", "turn_off") else service[5:]
             if "brightness_pct" in data:
                 has["brightness"] = round(data["brightness_pct"] * 2.55)
         elif service == "set_temperature":
@@ -280,6 +280,15 @@ fresh()
 host.yes = True
 broken.append(1)
 fails("the order went out, but how Garage door is now could not be read", "open", "garage door")
+
+# ---- a TV that is off says standby
+fresh()
+host.yes = True
+put("media_player.tv", "standby", "Television", "Living room")
+assert do("on", "television") == "Television is on." and last() == ("media_player.turn_on", ["media_player.tv"]), CALLS
+host.said += " off again"
+assert do("off", "television") == "Television is standby." and last() == ("media_player.turn_off", ["media_player.tv"])
+assert do("off", "television") == "Nothing to do: Television is standby." and len(CALLS) == 2
 
 # ---- a garage among blinds
 fresh()
