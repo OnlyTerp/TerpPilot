@@ -14,12 +14,12 @@ from terp.hands import combo as c  # noqa: E402
     ("ctrl+-", ("ctrl",), "-"), ("ctrl-c", ("ctrl",), "c"), ("ctrl-shift-t", ("ctrl", "shift"), "t"), ("ctrl--", ("ctrl",), "-"), ("ctrl shift page down", ("ctrl", "shift"), "pagedown"), ("volume up", (), "volumeup"), ("play/pause", (), "playpause"),
     ("XF86AudioNext", (), "nexttrack"), ("XF86AudioRaiseVolume", (), "volumeup"), ("Super_L", (), "super"), ("ISO_Left_Tab", (), "ISO_Left_Tab"), ("ctrl+?", ("ctrl",), "?"), ("ctrl+plus", ("ctrl",), "+"), ("arrow up", (), "up"), ("Down Arrow", (), "down"),
     ("ctrl+ö", ("ctrl",), "ö"), ("altgr+q", ("altgr",), "q"), ("print screen", (), "print"), ("KP_Enter", (), "kpenter"), ("numpad 5", (), "kp5"), ("super+1", ("super",), "1"), ("-", (), "-"), ("escape key", (), "escape"), ("delete", (), "delete"), ("next", (), "pagedown"),
-    ("shift+l", ("shift",), "l"), ("r", (), "r"), ("control+alt+delete", ("ctrl", "alt"), "delete"), ("ctrl+,", ("ctrl",), ","), (" ctrl + space ", ("ctrl",), "space")])
+    ("shift+l", ("shift",), "l"), ("r", (), "r"), ("control+alt+delete", ("ctrl", "alt"), "delete"), ("ctrl+,", ("ctrl",), ","), ("ctrl-,", ("ctrl",), ","), ("ctrl ,", ("ctrl",), ","), ("ctrl-shift-,", ("ctrl", "shift"), ","), ("ctrl-+", ("ctrl",), "+"), ("ctrl-shift-+", ("ctrl", "shift"), "+"), (" ctrl + space ", ("ctrl",), "space")])
 def test_parse(text, mods, key):
     assert c.parse(text) == (mods, key)
 
 
-@pytest.mark.parametrize("bad", ["", "  ", "ctrl+", "foo", "ctrl+foo", "a+b", "ctrl+a+b", "ctrl+rm -rf"])
+@pytest.mark.parametrize("bad", ["", "  ", "ctrl+", "foo", "ctrl+foo", "a+b", "ctrl+a+b", "ctrl+rm -rf", "ctrl +", "foo-,"])
 def test_parse_no(bad):
     with pytest.raises(Trouble):
         c.parse(bad)
