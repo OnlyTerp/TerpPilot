@@ -41,9 +41,9 @@ VAGUE = re.compile(r"(?:something|anything|that|this|it|so|hi|hello|yes|no|what|
 END = re.compile(r"(?:stop|quit|end|cancel) (?:listening|hearing|waiting|watching)(?:(?: out)? (?:for|to) (?P<a>.+))?|(?:stop|quit) keeping (?:the|my|this) .*(?:sound|audio)")
 OURS = re.compile(r"my name|(?:what )?(?:the|this|my) (?:pc|computer|sound|audio|meeting|call|stream|lecture|video|podcast|radio|show)(?: (?:plays|is playing|sound|audio))?|them|it|that")
 # How it is played again, piece by piece, whatever the order
-N = rf"(?P<n>\d+|a hundred|(?:{'|'.join(reflex.TENS)})(?: (?:one|two|three|four|five|six|seven|eight|nine))?|{'|'.join(reflex.NUMBERS)})"
+N = rf"(?P<n>\d+|(?:a|one) hundred(?: (?:and )?(?:(?:{'|'.join(reflex.TENS)})(?: (?:one|two|three|four|five|six|seven|eight|nine))?|{'|'.join(reflex.NUMBERS)}))?|(?:{'|'.join(reflex.TENS)})(?: (?:one|two|three|four|five|six|seven|eight|nine))?|{'|'.join(reflex.NUMBERS)})"
 GROW = re.compile(rf"(?:,? ?(?:and|but))? ?(?:make it |get |go )?(?:{N} percent|a (?:little bit|little|bit)) faster (?:each|every) (?:time|loop|round|turn)")
-SPEED = re.compile(rf" ?(?:(?:and|but) )?(?:(?:(?:at|to|with) {N} percent(?: (?:of the )?speed)?|at (?P<d>\d\d+)$)|(?:at |in |with |back to )?(?P<w>half|normal|full)(?: the)? speed|(?P<much>much |way |a lot |even )?(?P<bit>a (?:little bit|little|bit) )?(?P<how>slower|slowly|slowed down|in slow motion|faster))")
+SPEED = re.compile(rf" ?(?:(?:and|but) )?(?:(?:(?:at|to|with) {N} percent(?: (?:of the )?speed)?|at (?P<d>\d\d+)$)|(?:at |in |with |back to )?(?P<w>half|normal|full|double|twice)(?: the)? speed|(?P<much>much |way |a lot |even )?(?P<bit>a (?:little bit|little|bit) )?(?P<how>slower|slowly|slowed down|in slow motion|faster))")
 LOOP = re.compile(r" ?(?:(?:and|but) )?(?:then )?(?:loop (?:it|that|this)|(?:in|on) (?:a )?(?:loop|repeat)|over and over(?: again)?|again and again)")
 BACK = re.compile(r"(?:(?:play|replay|loop|repeat(?! .*(?:bit|part|sentence)))(?: me)?(?: back)? )(?:the |those |these )?last (?P<span>.+? )?(?P<unit>seconds?|minute|bit|part|sentence)(?: again| back| once more| one more time)?|"      # "repeat the last sentence" means what TerpPilot said
                   r"(?P<that>(?:play|replay)(?: me)? (?:that|it|this)(?: (?:bit|part|riff|sentence|passage))?(?P<again> again| back| once more| one more time)?)")
@@ -75,7 +75,11 @@ class Alike(likely.Likely):
 
 
 def many(text):
-    return int(text) if text.isdigit() else reflex.number(text)
+    """"Seventy five", "a hundred", "one hundred and fifty"."""
+    if text.isdigit():
+        return int(text)
+    over = re.fullmatch(r"(?:a|one) hundred (?:and )?(.+)", text)
+    return 100 + reflex.number(over[1]) if over else reflex.number(text)
 
 
 def amount(x):
@@ -190,7 +194,7 @@ class Hearsay:
             if m["n"] or m["d"]:                # "70%" loses its sign on the way here
                 step["speed"] = many(m["n"] or m["d"])
             elif m["w"]:
-                step["speed"] = 50 if m["w"] == "half" else 100
+                step["speed"] = dict(half=50, double=200, twice=200).get(m["w"], 100)
             else:
                 by = 1.15 if m["bit"] else 2 if m["much"] and not going else 1.4
                 step["speed"] = round(base * by if m["how"] == "faster" else base / by, -1 if not going else 0)
