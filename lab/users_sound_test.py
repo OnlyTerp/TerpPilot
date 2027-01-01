@@ -35,6 +35,15 @@ S = system.System.__new__(system.System); S.kept, S.found = dict(done=[], layout
 M = meetings.Meetings.__new__(meetings.Meetings); M.host, M.where, M.kept = Fake(addons={}, asked="", desktop=Fake(allowed=lambda p: True, current=lambda: None)), None, []; M.busy = lambda: None
 
 
+def there(*names):
+    """Whom the tiles and buttons of a call show."""
+    rows = Fake(Length=len(names), GetElement=lambda i: Fake(CachedName=names[i]))
+    was, meetings.page.client = meetings.page.client, lambda: Fake(visible=1, wanted=1, ElementFromHandle=lambda h: Fake(FindAllBuildCache=lambda *a: rows)); M.calls = lambda: [Fake(hwnd=1, web=False)]
+    try: return M.people()
+    finally: meetings.page.client = was; del M.calls
+got = there("Mute mic", "Mute audio", "Unmute mic", "Pin Kate Moss to your main screen", "Mute Ben Ito's microphone", "More options for Ben Ito", "Mia Son, muted, has context menu", "Leave call"); check("the own mute button is nobody in the call", got == ["Kate Moss", "Ben Ito", "Mia Son"], got)
+
+
 def asked(text, page=X):
     """Who takes it, as in Host.quick and Pilot.quickly: the add-ons first, then the rules, else nobody, which is the model."""
     if len(reflex.parts(text)) != 1: return "parts", len(reflex.parts(text))

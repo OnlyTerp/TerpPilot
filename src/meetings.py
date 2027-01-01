@@ -541,7 +541,8 @@ class Meetings:
                 part = page.awake(top, call.hwnd) if call.web else top
                 found = part.FindAllBuildCache(4, a.visible, a.wanted) if part else None
                 for i in range(min(found.Length, 3000) if found else 0):
-                    if m := SEEN.match((found.GetElement(i).CachedName or "").strip()):
+                    said = (found.GetElement(i).CachedName or "").strip()
+                    if (m := SEEN.match(said)) and not meant(said):          # "Mute mic" is his own button, and nobody called Mic
                         name = m["a"] or m["b"]
                         if flat(name).split()[0] not in ("you", "everyone", "all", "tab", "video", "notifications", "chat", "me", "microphone", "participants", "your", "my") and name not in out:
                             out.append(name)
