@@ -37,6 +37,7 @@ STRIP = 32                      # a narrower strip of a window than this can be 
 
 LOOKS, PRESSES, TOLD = threading.Lock(), {}, {}
 HANDS = (16, 17, 18, 91, 92, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5)          # shift, ctrl, alt and the Windows key, on either side
+LATCHED = range(0xF0, 0xF7)     # Japanese IME mode keys (VK_DBE_*) can send key-down without key-up.
 FED = {}                        # window: when it last took a key that was handed over to it. Whoever posts something there takes it out, because what is handed over overtakes that
 JOINED = threading.RLock()      # while a browser shares its keyboard with one of our threads. A second one would press its keys with the ctrl of the first
 
