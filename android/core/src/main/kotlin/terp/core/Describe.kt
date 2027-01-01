@@ -264,10 +264,62 @@ internal object Describe {
 
     private val wrong = Regex("""(?i)\b(errors?|invalid|incorrect|wrong|fail(ed|ure)?|denied|expired|rejected|declined|unavailable|unable to|required|mandatory|missing|cannot|could not|couldn't|not (yet )?(sent|found|valid|saved)|try again|already (taken|exists|used)|please (enter|select|choose|fill|check|provide|correct|add|pick|complete)|fehler|ungültig|erforderlich|fehlgeschlagen|obligatori[oa]s?|inválid[oa]s?|erreurs?|invalides?|obligatoires?|échoué|errore|verplicht|ongeldig|obrigatóri[oa])\b""")
     private val fine = Regex("""(?i)\b(no|0|zero|without any) (errors?|problems?|failures?|issues?)\b""")
+    private val deliveryError = Regex("""(?i)\b(?:not (?:yet )?(?:sent|delivered)|failed to send|couldn['’]t send|message failed)\b""")
+    private val scrollFailure = Regex("""(?i)\b(?:failed to send|couldn['’]t send|not (?:yet )?sent|unable to load|no internet|connection error|something went wrong|try again later)\b""")
+    private val social = setOf("com.facebook.katana", "com.facebook.lite")
 
-    private fun complains(line: String) = wrong.containsMatchIn(fine.replace(line, " "))
+    private fun complains(line: String): Boolean {
+        val clean = fine.replace(line, " ")
+        return wrong.containsMatchIn(clean) || deliveryError.containsMatchIn(clean)
+    }
 
-    fun complaint(before: Seen, now: Seen): String? {
+    private fun isChatOrSocial(pack: String): Boolean {
+        val low = pack.lowercase()
+        return Gate.chats(low) || low in social
+    }
+
+    private fun normEcho(text: String) = text.flat.replace('’', '\'')
+
+    private fun echoRemainder(label: String, draft: String): String? {
+        val haystack = normEcho(label)
+        val needle = normEcho(draft)
+        if (needle.isEmpty()) return null
+        var start = haystack.indexOf(needle)
+        while (start >= 0) {
+            val end = start + needle.length
+            val leftOk = !needle.first().isLetterOrDigit() || start == 0 || !haystack[start - 1].isLetterOrDigit()
+            val rightOk = !needle.last().isLetterOrDigit() || end == haystack.length || !haystack[end].isLetterOrDigit()
+            if (leftOk && rightOk) return haystack.removeRange(start, end)
+            start = haystack.indexOf(needle, start + 1)
+        }
+        return null
+    }
+
+    private fun sentDrafts(before: Seen, now: Seen): List<String> {
+        val beforePack = before.pack.lowercase()
+        val nowPack = now.pack.lowercase()
+        val hasEmptyComposer = now.rows.any {
+            it.kind.holdsText && !it.secret && !Gate.searches(it.label, it.hint) &&
+                Gate.message(it, nowPack) && it.value.isBlank()
+        }
+        if (!hasEmptyComposer) return emptyList()
+        return before.rows.mapNotNull { r ->
+            if (!r.kind.holdsText || r.secret || r.value.isBlank()) return@mapNotNull null
+            if (Gate.searches(r.label, r.hint) || !Gate.message(r, beforePack)) return@mapNotNull null
+            if (now.rows.any { it.kind.holdsText && !it.secret && it.value == r.value }) return@mapNotNull null
+            r.value
+        }
+    }
+
+    private fun isSentEcho(label: String, drafts: List<String>): Boolean {
+        if (drafts.isEmpty() || deliveryError.containsMatchIn(label)) return false
+        return drafts.any { draft ->
+            val remainder = echoRemainder(label, draft) ?: return@any false
+            !complains(remainder)
+        }
+    }
+
+    fun complaint(before: Seen, now: Seen, scrolled: Boolean = false): String? {
         if (now.dialog != null && before.dialog != null && before.key == now.key) {
             // The same dialog, still open: choosing a day in a calendar changes it too. Only a new line that says what is wrong counts.
             val said = now.dialog.indices.filter { now.dialog[it] !in before.dialog && complains(now.dialog[it]) }
@@ -275,9 +327,13 @@ internal object Describe {
         }
         if (now.dialog != null) return veiled(now).let { it.dialog.orEmpty().joinToString(" ").ifBlank { it.title.ifBlank { "A dialog opened." } } }
         if (!before.samePage(now)) return null
+        val strictScroll = scrolled && isChatOrSocial(now.pack)
+        val drafts = if (strictScroll) emptyList() else sentDrafts(before, now)
         val at = now.rows.indexOfFirst { r ->
             r.kind == Kind.TEXT && !r.secret && r.label.isNotBlank() && r.label.length <= 240 &&
-                complains(r.label) && before.rows.none { it.label == r.label || it.value == r.label }
+                (if (strictScroll) scrollFailure.containsMatchIn(r.label) else complains(r.label)) &&
+                before.rows.none { it.label == r.label || it.value == r.label } &&
+                !isSentEcho(r.label, drafts)
         }
         return if (at < 0) null else veiled(now).rows[at].label
     }
