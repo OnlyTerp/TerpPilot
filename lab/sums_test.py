@@ -61,7 +61,14 @@ PERCENT = {
     "what's half of $25": "$12.50.",
     "What is half of minus 3 dollars?": "Minus $1.50.", "what's 50 percent of minus 1 dollar": "Minus $0.50.", "what's a third of minus 10 dollars": "About minus $3.33.", "what's 15 percent of minus 80 dollars": "Minus $12.",
     "what's 10 percent of $3.459": "About $0.35.", "what's 2.12345 percent of 100": "About 2.12.",
-    "What's 10 dollars divided by 2?": "$5.", "how much is 90 euros divided by 4": "\u20ac22.50.", "what's 10 dollars divided by 2 dollars": None}
+    "What's 10 dollars divided by 2?": "$5.", "how much is 90 euros divided by 4": "\u20ac22.50.", "what's 10 dollars divided by 2 dollars": None,
+    "what percent of $200 is $50": "25 percent.", "what percent of 200 dollars is 50 dollars": "25 percent.", "$50 is what percent of $200": "25 percent.",
+    "percent increase from $100 to $150": "50 percent more.", "percent decrease from $200 to $150": "25 percent less.",
+    "what is $20 percent of 50": None, "what is 20 dollars percent of 50": None, "what is $20 percent of $50": None,
+    "$50 plus $10 percent": None, "50 plus $10 percent": None, "what's $20% off 50": None, "what's a $20 percent tip on 50": None,
+    "what percent of 200 is $50": None, "what percent of $200 is 50": None, "percent increase from 100 to $150": None, "percent increase from $100 to 150": None,
+    "what is 20 percent of $50": "$10.", "$50 plus 10 percent": "$55.", "$50 minus 20%": "$40.", "$10 plus $5": "$15.",
+    "what percent of $200 is \u20ac50": None, "percent increase from $100 to \u20ac150": None}
 UNITS = {
     "how many ounces in a pound": "16 ounces.", "How many ounces are there in a pound?": "16 ounces.", "convert 5 miles to km": "About 8.05 kilometers.", "what's five miles in kilometers": "About 8.05 kilometers.", "5km in miles": "About 3.11 miles.",
     "72 fahrenheit in celsius": "About 22.2 degrees Celsius.", "what's 20 degrees celsius in fahrenheit": "68 degrees Fahrenheit.", "what's 72 degrees in celsius": "About 22.2 degrees Celsius.", "350\u00b0F in \u00b0C": "About 176.7 degrees Celsius.",

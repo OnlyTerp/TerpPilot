@@ -310,38 +310,58 @@ def cash(coin, n):
     return "about " * (n * 100 != cents) + "minus " * (cents < 0) + f"{coin}{whole:,}" + (f".{rest:02}" if rest else "")
 
 
-def shares(t, coin):
+def shares(t, coin, money=()):
     """Percent and parts of something. coin: the numbers without "%" are money."""
     say = (lambda n: cash(coin, n)) if coin else about
+
+    def sized(m, *groups):
+        if not coin:
+            return True
+        return len(money) == len(groups) and all(any(m.start(g) <= a and b <= m.end(g) for a, b in money) for g in groups)
+
     if m := re.fullmatch(rf"{ASK}({N}) {P} (?:of|times) ({N}){MADE}", t):
+        if not sized(m, 2):
+            return None
         a, b = num(m[1]), num(m[2])
         return f"{say(a * b / 100)}."
     if m := re.fullmatch(rf"{ASK}({N}) (\+|plus|-|minus) ({N}) {P}{MADE}", t) or re.fullmatch(rf"{ASK}({N}) (increased|decreased|reduced) by ({N}) {P}", t):
+        if not sized(m, 1):
+            return None
         a, p, up = num(m[1]), num(m[3]), m[2] in ("+", "plus", "increased")
         return f"{say(a * (100 + p * (1 if up else -1)) / 100)}."
     if m := re.fullmatch(rf"{ASK}({N}) {P} off(?: of)? ({N})", t):
+        if not sized(m, 2):
+            return None
         p, a = num(m[1]), num(m[2])
         return f"{say(a * (100 - p) / 100)}."
     if m := re.fullmatch(rf"{ASK}(?:a |an |the )?({N}) {P} tip (?:on|for|of) ({N})", t):
+        if not sized(m, 2):
+            return None
         p, a = num(m[1]), num(m[2])
         return f"{say(a * p / 100)} tip, {say(a + a * p / 100)} in all."
     if m := (re.fullmatch(rf"{ASK}(?:what|which) (?:{P}|percentage) of (?P<of>{N}) is (?P<n>{N})", t) or re.fullmatch(rf"(?P<n>{N}) is what (?:{P}|percentage) of (?P<of>{N})", t)
              or re.fullmatch(rf"what (?:{P}|percentage) is (?P<n>{N}) (?:out )?of (?P<of>{N})", t)):
+        if not sized(m, "of", "n"):
+            return None
         n, of = num(m["n"]), num(m["of"])
         return f"{about(do(n * 100, '/', of))} percent."
     if m := re.fullmatch(rf"{ASK}(?:the )?(?:{P}|percentage) (change|increase|decrease) (?:from|between) ({N}) (?:to|and) ({N})", t):
+        if not sized(m, 2, 3):
+            return None
         a, b = num(m[2]), num(m[3])
         if a <= 0 or b < 0 or a == b or m[1] == "increase" and b < a or m[1] == "decrease" and b > a:
             raise Off
         return f"{about(abs(b - a) * 100 / a)} percent {'more' if b > a else 'less'}."
     if m := re.fullmatch(rf"{ASK}(?:(?P<n>\d+|a|one) )?(?P<part>{'|'.join(PARTS)}) of (?P<of>{N})", t) or re.fullmatch(rf"{ASK}(?P<n>\d+) / (?P<by>\d+) of (?P<of>{N})", t):
+        if not sized(m, "of"):
+            return None
         d, of = m.groupdict(), num(m["of"])
         many, by = 1 if d["n"] in (None, "a") else int(d["n"]), PARTS.get(d.get("part")) or int(d["by"])
         if d.get("part") and (many > 1) != d["part"].endswith("s") or many > 1000:
             raise Off
         return f"{say(do(of * many, '/', F(by)))}."
     if m := re.fullmatch(rf"{ASK}(double|twice|triple) ({N})", t):
-        if m.start(1) == 0 and m[1] != "twice":
+        if not sized(m, 2) or m.start(1) == 0 and m[1] != "twice":
             return None                             # "double 45" can be an order for the window
         n, k = num(m[2]), 3 if m[1] == "triple" else 2
         return f"{say(n * k)}."
@@ -367,16 +387,22 @@ def summed(t, joined):
     """Sums of all kinds, or nothing."""
     coin = ""
     if re.search(r"[$\u20ac\u00a3]|\b(?:dollars?|bucks|euros?)\b", t):
-        found = [COINS[(m[1] or m[4])[0]] for m in MONEY.finditer(t)]
+        found, spans, out, at = [], [], [], 0
+        for m in MONEY.finditer(t):
+            found.append(COINS[(m[1] or m[4])[0]])
+            out.append(t[at:m.start()])
+            start = sum(map(len, out))
+            val = m[2] or m[3]
+            out.append(val)
+            spans.append((start, start + len(val)))
+            at = m.end()
+        out.append(t[at:])
         first = re.match(f"{ASK}(?:{MONEY.pattern})", t)              # "100 divided by 3 dollars" is no money
-        t = MONEY.sub(lambda m: m[2] or m[3], t)
+        t = "".join(out)
         if len(set(found)) != 1 or re.search(r"[$\u20ac\u00a3]|\b(?:dollars?|bucks|euros?)\b", t):
             return None
         coin = found[0]
-        got = shares(t, coin)
-        if got and len(found) > 1:
-            return None
-        if got:
+        if got := shares(t, coin, spans):
             return got
         m = re.fullmatch(rf"{ASK}({N}) (\+|plus|-|minus|\*|x|times|/|divided by) ({N})", t)
         if not m or len(found) != (2 if m[2] in ("+", "plus", "-", "minus") else 1):
