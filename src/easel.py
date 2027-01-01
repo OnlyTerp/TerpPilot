@@ -1043,8 +1043,22 @@ class Easel:
     # ---- numbers ----------------------------------------------------------------------------------------
     def number(self, v):
         unit = str(self.head.get("unit") or "")
-        text = f"{v / 1e6:.3g}M" if abs(v) >= 1e6 else f"{v:,.0f}" if v == int(v) else f"{v:,.3g}"
-        return unit + text if unit in "$€£" and unit else text + ("" if unit in ("%", "°") or not unit else " ") + unit
+        sign = "-" if v < 0 else ""
+        v, suffix = abs(v), ""
+        if v >= 1e6:
+            # Round to three significant digits first so that 999.9 million becomes 1B.
+            millions = v / 1e6
+            millions = round(millions, 2 - math.floor(math.log10(millions)))
+            if millions >= 1e6:
+                v, suffix = millions / 1e6, "T"
+            elif millions >= 1e3:
+                v, suffix = millions / 1e3, "B"
+            else:
+                v, suffix = millions, "M"
+        text = (f"{v:,.0f}" if v >= 100 else f"{v:.3g}") + suffix
+        if unit in ("$", "€", "£"):
+            return sign + unit + text
+        return sign + text + ("" if unit in ("", "%", "°") else " ") + unit
 
     def do_chart(self):
         u, numbers = self.u, self.head.get("numbers") is not False
