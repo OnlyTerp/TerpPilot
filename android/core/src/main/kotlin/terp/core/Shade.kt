@@ -17,7 +17,7 @@ object Shade {
     private val general = Regex(
         """(?:(?:read|check|read out|read aloud)(?: me)?(?: all)?(?: my| the)?|(?:do i have |are there )?any)(?: new| unread| latest)? (notifications|messages|texts)(?: out loud| aloud)?"""
     )
-    private val sender = Regex("""what did ([\p{L}\p{M}'’-]+(?: [\p{L}\p{M}'’-]+){0,3}) (?:write|say|text|send)(?: me)?""")
+    private val sender = Regex("""what did ([\p{L}\p{M}'’-]+(?: [\p{L}\p{M}'’-]+){0,3}?)( just)? (?:write|say|text|send)(?: me)?""")
     private val polite = Regex("""^(?:(?:can you|could you|would you|please|bitte|por favor|s'il te plaît|per favore),? ){1,2}|,? (?:please|bitte|por favor|s'il te plaît|per favore)$""")
     private val notifications = Regex(
         """read (?:my |the )?notifications to me|""" +
@@ -44,9 +44,13 @@ object Shade {
     suspend fun answer(goal: String, phone: Phone, closed: Closed?, says: (Line) -> String = Line::toString): Outcome? {
         val words = Normalizer.normalize(goal.flat.lowercase(), Normalizer.Form.NFC).replace('’', '\'')
             .trimEnd('.', '!', '?', '。', '？', '！', '؟', '।').trimEnd().removePrefix("¿").replace(polite, "")
-        val from = sender.matchEntire(words)?.groupValues?.get(1)
-        // “What did you say?” is about this conversation, not a sender called “you”.
-        if (from != null && from.removeSuffix(" just") in setOf("i", "we", "you", "he", "she", "they", "it")) return null
+        val from = sender.matchEntire(words)?.let {
+            val (name, just) = it.destructured
+            // “What did you just say?” is about this conversation.
+            if (name in setOf("i", "we", "you", "he", "she", "they", "it")) return null
+            // “Just” can also be a surname. Keep both readings until we see the public titles.
+            setOf(Words.joined(name), Words.joined(name + just))
+        }
         val kind = general.matchEntire(words)?.groupValues?.get(1)
         val all = kind == "notifications" || notifications.matches(words) || words in missed
         if (from == null && kind == null && !all && !messages.matches(words)) return null
@@ -78,7 +82,7 @@ object Shade {
             Gate.risk(step, this, spoken = goal) == null
     }
 
-    private suspend fun read(phone: Phone, closed: Closed, goal: String, from: String?, all: Boolean): List<Line>? {
+    private suspend fun read(phone: Phone, closed: Closed, goal: String, from: Set<String>?, all: Boolean): List<Line>? {
         val first = phone.current() ?: return null
         if (first.pack == SYSTEM) {
             if ((!first.isShade && first.title.isNotBlank()) || first.closed != null || phone.locked) return null
@@ -296,24 +300,30 @@ object Shade {
         return page.copy(rows = rows, hidden = maxOf(hidden, 1), focus = page.focus?.takeIf { id -> rows.any { it.id == id } }, selection = null)
     }
 
-    private fun summary(rows: List<Row>, apps: List<AppInfo>, closed: Closed, from: String?, all: Boolean): List<Line>? {
+    private fun summary(rows: List<Row>, apps: List<AppInfo>, closed: Closed, from: Set<String>?, all: Boolean): List<Line>? {
         val sources = apps.groupBy { Words.joined(it.name) }
         val notices = rows.indices.mapNotNull { notice(rows, it) }
         if (notices.isEmpty() && rows.none { it.code == "no_notifications" }) return null
         val lines = mutableListOf<Line>()
+        var matchedTitle: String? = null
         var privateCount = 0
         var more = 0
         for (n in notices.sortedBy { it.age }) {
             val name = Words.joined(n.app)
             val app = sources[name]?.singleOrNull() ?: continue
             if (app.pack == SYSTEM || app.pack == "android" || Gate.own(app.pack)) continue
-            if (!all && from == null && !mail.containsMatchIn(name) && !mail.containsMatchIn(app.pack)) continue
+            if ((!all || from != null) && !mail.containsMatchIn(name) && !mail.containsMatchIn(app.pack)) continue
             val reason = closed.coverApp(app, n.title) ?: if (n.app == app.name) null else closed.coverLine(n.app, app.pack, n.title)
             if (reason != null) {
                 if (reason == Closed.PRIVATE_LINE && from == null) privateCount++
                 continue
             }
-            if (from != null && Words.joined(n.title) != Words.joined(from)) continue
+            if (from != null) {
+                val title = Words.joined(n.title)
+                if (title !in from) continue
+                if (matchedTitle != null && title != matchedTitle) return listOf(Line(Line.Key.SHADE_NO_MESSAGES))
+                matchedTitle = title
+            }
             if (lines.size < 5) lines.add(preview(n, app)) else more++
         }
         if (more > 0) lines.add(Line(Line.Key.SHADE_MORE, more))
