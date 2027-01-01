@@ -506,7 +506,7 @@ def named(one, window):
     return out
 
 
-DENIES = re.compile(rf"(?i)\b(?:not|never|no|without|don['\u2019]?t|doesn['\u2019]?t|nicht|nie|kein\w*|ohne|nein|sin|nunca)\b|{NOT.pattern}")
+DENIES = re.compile(rf"(?i)\b(?:not|never|no|without|don['\u2019]?t|doesn['\u2019]?t|won['\u2019]?t|can['\u2019]?t|avoid|skip|except|but|stop|cancel|nicht|nie|niemals|ausser|au\u00dfer|kein\w*|ohne|nein|sin|nunca)\b|{NOT.pattern}")
 
 
 plain = lambda x: " ".join(re.findall(r"[^\W_]+", tongue.fold(str(x))))
@@ -528,12 +528,11 @@ def asks(me, step, part=None, window=None):
         if what == "send" and isinstance(step, door.Given):
             step.doubt = hisorder.sends(order) is False         # a message to another agent is shown with all its words once set, see agents.py
         if what == "press":
-            labels = [x for x in (flat(one.get(k)) for k in ("then", "press", "target")) if x]
+            rows, several = getattr(window, "rows", None) or {}, lambda x: x if isinstance(x, (list, tuple)) else [x]
+            labels = [str((rows.get(x) or {}).get("label") or x) if type(x) is int else flat(x) for k in ("then", "press", "target") for x in several(one.get(k)) if x not in (None, "")]        # a number is the button with that number
             deed = next((d for x in labels if (d := effects.effect(x) or effects.settles(x))), None)
             what = {"send": "send", "post": "send", "delete": "delete"}.get(deed, "press")
             if what == "press" and one.get("do") == "each":          # its own card shows every item or row before the first press
-                rows, then = getattr(window, "rows", None) or {}, one.get("then") or ()
-                labels = [str((rows.get(x) or {}).get("label") or x) if type(x) is int else flat(x) for x in (then if isinstance(then, (list, tuple)) else [then])]
                 if labels and not DENIES.search(order) and all(re.search(r"[^\W\d_]", x) and f" {plain(x)} " in f" {plain(order)} " for x in labels):
                     continue                    # "pay the first three", and the button is called Pay
                 if one.get("rows"):
