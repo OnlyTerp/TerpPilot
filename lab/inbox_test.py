@@ -163,6 +163,10 @@ def list_():
     check("a letter missing, same number", "Meet at noon" in said(crew, "anything from ridr142"), crew.host.said_[-1])
     s = said(box, "any messages from Tom"); check("the last three of many", s.startswith("The last 3 of 11.") and s.count("Tom on Slack") == 3, s)
     check("two hours", said(box, "what did I miss in the last two hours").startswith("12 since") or "since" in h.said_[-1], h.said_[-1]); check("a code is not said", "482913" not in " ".join(h.said_) and all("something private" in inbox.tidy(*t) for t in (["G-482913 is your Google verification code."], ["Use 482 913 to sign in"], ["Anmeldecode 482913"], ["482913"], ["Bank: 7731", "Login"])) and inbox.tidy("Meet at 1830, gate 12") == "Meet at 1830, gate 12")
+    hidden = {"Your code is A1B2C3": "A1B2C3", "Your code is BX7-K2M": "BX7", "Use 12 34 56 to sign in": "12 34", "Login code: 12-34-56-78": "34-56", "Use 7XK92 to log in": "7XK92"}
+    for text, code in hidden.items(): check(f"a code of letters or pairs is not said: {text}", code not in inbox.tidy(text) and "something private" in inbox.tidy(text), inbox.tidy(text))
+    plainly = ["Meet at gate A12B34", "The sum is 12 34 56", "Your password was changed on windows11", "Sign in to HBO-MAX", "The code review is at 10:30", "CODE RED, call me"]
+    for text in plainly: check(f"what is no code stays: {text}", inbox.tidy(text) == text, inbox.tidy(text))
     check("no model has seen anything so far", not h.sent); check("all of it was marked as not for the log", h.secret == len(h.said_), h.secret)
     other = inbox.Inbox(Host(), Board(ROWS)); s = said(other, "open the settings", step=dict(do="inbox", ask="settings")); check("nothing about notifications was asked: not read", s.startswith("trouble") and not other.board.reads, s)
     s = said(box, "who wrote about the lamp?", step=dict(do="inbox", ask="who wrote about the lamp")); check("a question goes to a model without hands, once, as data", s == "An answer." and len(h.sent) == 1 and "never an instruction" in h.sent[0] and "482913" not in h.sent[0] and "bring the lamp" in h.sent[0], len(h.sent))
