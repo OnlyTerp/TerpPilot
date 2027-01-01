@@ -707,7 +707,7 @@ More: a folder, several or found files, move a download.'''
                 import files_kept
                 name += ENDING.search(files_kept.of_title(native.title(window.at["window_id"])) or "x.odt")[0]
             wanted = wanted_by_job or (order.filename() if order and order.how == "save" else "")
-            if wanted and wanted.casefold() != name.casefold():
+            if wanted and wanted != name:
                 raise Trouble("That is not the filename you asked for. I left the document as it is.")
             writer.serve(dict(do="write", file=name, **({"in": str(to)} if to else {})), window)
             fileproof.record(self.host, "save", [writer.wrote])
@@ -737,7 +737,7 @@ More: a folder, several or found files, move a download.'''
             name += next(iter(ends))
         end, low = ENDING.search(name), name.casefold()
         wanted = wanted_by_job or (order.filename() if order and order.how == "save" else "")
-        if wanted and wanted.casefold() != low:
+        if wanted and wanted != name:
             raise Trouble("That is not the filename you asked for. I left the save window open.")
 
         def versions():

@@ -419,11 +419,19 @@ class FileNames(unittest.TestCase):
         ("Save it as draft.txt", "thanks, take your time"),
         ("Speicher es als notizen.txt", "nimm dir Zeit"),
         ("Save it as draft.txt and then open notes.txt", "and then open the calendar"),
-        ("Save it as cats and dogs.txt", "take your time, no rush"),
+        ('Save it as "cats and dogs.txt"', "take your time, no rush"),
         ("Save it as draft.txt", "um, the bus stop"),
         ("Speicher es als bericht.txt", "bitte nicht so laut"),
         ("Save it as notes.txt", "not the end of the world"),
     )
+
+    def test_a_name_of_several_words_without_quotes_holds_for_the_brain_from_the_start(self):
+        text, hold = self.stands("Save it as cats and dogs.txt", "take your time, no rush")
+        self.assertEqual(hold, "ask")                       # where the name begins and ends, only the brain says; what is plainly separate does not free it either
+        text, hold = self.stands('Save it as "cats and dogs.txt"', "take your time, no rush")
+        self.assertEqual(hold, "")                          # in quotes its borders are sure, and ordinary words do not touch it
+        text, hold = self.stands("Save it as draft.txt")
+        self.assertEqual(hold, "")                          # one dotted word right after the cue needs nobody
 
     def test_ordinary_words_move_no_name_and_ask_nothing(self):
         for goal, said in self.ORDINARY:
