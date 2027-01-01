@@ -142,8 +142,8 @@ class Rules(unittest.TestCase):
             for goal, entry in (("Turn off Wrap lines", "Wrap lines"), ("Turn on Fast", "Fast")):
                 with self.subTest(status, goal=goal):
                     self.assertEqual(o.left(menu("Options", entry), window, goal), "")
-            with self.subTest(status, entry="of the old order, still left"):
-                self.assertTrue(o.left(menu("Options", "Slow"), window, "Turn on Fast"))
+            with self.subTest(status, entry="of the old order, left while that was never done"):
+                self.assertEqual(status != "done", bool(o.left(menu("Options", "Slow"), window, "Turn on Fast")))
         o = earlier.Orders()
         o.left(menu("Users", "Bob", "Delete"), window, "Delete Bob")
         o.note("Delete Bob", "ask", window=window)
