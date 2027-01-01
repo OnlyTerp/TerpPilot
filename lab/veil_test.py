@@ -115,7 +115,16 @@ def rules():
     m.kept.append(["Sam wrote: the test came back positive", "secret", None, None])
     air.put(call="Zoom"); meetings.Meetings.wait(m); a, b = list(told), list(m.kept); air.put(call=""); meetings.Meetings.wait(m); check("a message kept for the end of a call is not read out by itself while others watch, and is still there", len(a) == 1 and "positive" not in a[0] and len(b) == 1 and "positive" in told[-1] and not m.kept, (told, b))
     html = (ROOT / "src/ui/panel.html").read_text("utf-8"); pages = set(re.findall(r"'(\w+)'", re.search(r"page=\[(.*?)\]\.includes\(p\)", html)[1])); check("every page of the panel with something of his waits behind a click", pages - set(re.findall(r"(\w+):'", re.search(r"SHY=\{(.*?)\}", html)[1])) == {"usage", "settings"}, pages)
-    check("what he is told is what is done", "sticky notes are hidden" in veil.HIDDEN and "ask before I show or read out your lists, your day or your notifications" in veil.HIDDEN, veil.HIDDEN)
+    check("what he is told is what is done", "sticky notes are hidden" in veil.HIDDEN and "ask before I show or read out your lists, your day or your notifications" in veil.HIDDEN and "your chats and call notes" in veil.HIDDEN, veil.HIDDEN)
+
+    # his chats and the notes of his calls, by the table alone
+    cover = veil.Veil(Fake(s=Fake(real=False), addons={}, push=lambda **k: None)); chats, calls = ("missed", "waiting", "read", "find"), ("recap", "about", "decided", "tasks")
+    asked = lambda do, *acts: [cover.asks({"do": do, "act": act, "from": "Enzian", "words": "Enzian", "about": "Enzian"}) for act in acts]
+    cover.put(call="Zoom"); got = asked("chat", *chats); check("reading his chats is asked while his screen is shared, and the question gives nothing away", got == ["Read out your chats while your screen is shared in Zoom"] * 4, got)
+    got = asked("callnotes", *calls); check("so is reading the notes of his calls", got == ["Read out your call notes while your screen is shared in Zoom"] * 4, got)
+    got = asked("chat", "send") + asked("callnotes", "on", None); check("sending a message and starting the notes are not asked by this table", got == [""] * 3, got)
+    cover.put(call=""); got = asked("chat", *chats) + asked("callnotes", *calls); check("nobody sees his screen: none of them is asked", got == [""] * 8, got)
+    cover.put(live=True); got = asked("chat", *chats) + asked("callnotes", *calls); check("live in OBS: the question says so", got == ["Read out your chats while you are live"] * 4 + ["Read out your call notes while you are live"] * 4, got); cover.close()
 
     # live in OBS, with a log of its own
     logs_ = soak.OUT / "obs"; logs_.mkdir(); O = gaming.Obs(logs_); O.runs = lambda: True; H.gaming.obs = O; gaming.bare = lambda: []; bell = type("Q", (), dict(ON="on", OFF="off", now="off", get=lambda q: q.now, put=lambda q, x: setattr(type(q), "now", x))); H.gaming.quiet = bell; soak.seen.clear()
