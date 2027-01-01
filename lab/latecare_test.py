@@ -51,6 +51,10 @@ def words_():
     check("what only shows something", all(map(late.harmless, show)), [x for x in show if not late.harmless(x)]); check("what does something, or nobody knows", not any(map(late.harmless, does)), [x for x in does if late.harmless(x)])
     row = lambda ask, t, why="behind": dict(ask=ask, at=t, why=why, when="", id=None); now = at(2026, 12, 23, 9, 40)
     said = late.told([], [row("send the report", at(2026, 12, 23, 9))], now)[2]; check("one that is late", said == "This was for 9:00 AM, it is 9:40 AM now: send the report. Should I still do it?", said)
+    long = "send the long report about the quarterly numbers to Sam and to everybody else in the team"; short = "send the long report about the quarterly numbers to Sam and"
+    check("a long one: he hears that it goes on", late.cut(long, 60) == short + "...", late.cut(long, 60)); check("a short one has no end of its own", [late.cut(x) for x in ("open it.", "is it done?", " send  it ")] == ["open it", "is it done", "send it"])
+    check("cut behind a comma: only the three dots", late.cut("wait for it, and then go", 14) == "wait for it...", late.cut("wait for it, and then go", 14)); check("exactly as long as there is room: whole", late.cut("a" * 80) == "a" * 80 and late.cut("a" * 81) == "a" * 80 + "...")
+    said = late.told([], [row(long, at(2026, 12, 23, 9))], now)[2]; check("the question does not sound as if that were all of it", "team" not in said and "... Should I still do it?" in said.replace("....", "..."), said)
     five = late.told([], [row(f"thing {n}", at(2026, 12, 23, n), "asleep") for n in range(1, 6)], now); check("five after a night: one question, all of them on the card", five[2].count("?") == 1 and "2 more" in five[2] and five[1].count("\n") == 4, five)
     for some in ([], ["While I was closed: The export is done.\nIt is Should I send it? Yes.mp4."]):
         for rows in ([row("what is new on the site?", now - 9999, "closed")], [row("send the report", now - 9999), row("where is my package", now - 9000)], [row("press Next", now, "after")]):
