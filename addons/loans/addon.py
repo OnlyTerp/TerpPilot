@@ -2,13 +2,15 @@
 
 One small file, loans.json, read again before every change and after it. What came back stays in it as done.
 """
+import calendar
 import json
 import re
 from datetime import date, timedelta
 
 DAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
 MONTHS = "january february march april may june july august september october november december".split()
-NUMBERS = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split())} | {"a": 1, "an": 1}
+NUMBERS = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
+NUMBERS |= {f"{t} {one}".strip(): n * 10 + NUMBERS.get(one, 0) for n, t in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2) for one in ("", *list(NUMBERS)[1:10])} | {"a": 1, "an": 1, "a couple of": 2}
 KINDS = ("lent", "borrowed", "parcel")
 MOST = 500                          # that many can be open at once
 WHO = r"(?P<who>[A-Z][\w'’-]*(?: [A-Z][\w'’-]*)?)"
@@ -59,17 +61,29 @@ def ahead(n, unit, now):
     return date(year, month, min(now.day, last))
 
 
+def soonest(day, months, now):
+    """The first of these (year, month) in which that day is still to come. Not every month has a 31st, and not every year a 29 February."""
+    for year, month in months:
+        if 1 <= day <= calendar.monthrange(year, month)[1] and date(year, month, day) >= now:
+            return date(year, month, day)
+    raise ValueError(day)
+
+
 def when(said, now):
     """The day somebody means, or an error. Nothing is guessed: 3/4 is another day in another country."""
     s = re.sub(r"^(?:(?:on|by|until|till|for|before|due|this|the) )+", "", re.sub(r"[,.]", " ", plain(said).lower()).strip())
     s = " ".join(s.split())
-    s = re.sub(r"\b(\d+)(?:st|nd|rd|th)\b", r"\1", s).replace(" of ", " ")
+    alone = re.fullmatch(r"([0-9]{1,2})(?:st|nd|rd|th)", s)
+    s = re.sub(r"\b(\d+)(?:st|nd|rd|th)\b", r"\1", s)
+    s = s if "couple of" in s else s.replace(" of ", " ")
     simple = {"today": 0, "tonight": 0, "tomorrow": 1, "day after tomorrow": 2, "next week": 7, "yesterday": -1}
     if s in simple:
         return now + timedelta(days=simple[s])
     if s in ("next month", "end month", "end the month"):
         return ahead(1, "month", now) if s == "next month" else ahead(1, "month", now.replace(day=1)) - timedelta(days=1)
     try:
+        if alone:                                                   # "the 15th": the next one there is
+            return soonest(int(alone[1]), [(now.year + n // 12, n % 12 + 1) for n in range(now.month - 1, now.month + 11)], now)
         if re.fullmatch(r"\d{4}-\d\d-\d\d", s):
             day = date.fromisoformat(s)
             if abs((day - now).days) > 3660:
@@ -78,22 +92,22 @@ def when(said, now):
         m = re.fullmatch(r"(next )?(\w+day)", s)
         if m and m[2] in DAYS:                                      # always the first one that comes, and the answer names the date
             return now + timedelta(days=(DAYS.index(m[2]) - now.weekday() - 1) % 7 + 1)
-        m = re.fullmatch(r"(?:in )?(\w+) (days?|weeks?|months?)", s)
-        if m and (m[1] in NUMBERS or re.fullmatch(r"[0-9]{1,3}", m[1])):
-            n = NUMBERS[m[1]] if m[1] in NUMBERS else int(m[1])
+        m = re.fullmatch(r"(?:in )?([\w-]+(?: \w+){0,2}) (days?|weeks?|fortnights?|months?|years?)(?:'? time)?", s)
+        n = m and m[1].replace("-", " ")
+        if m and (n in NUMBERS or re.fullmatch(r"[0-9]{1,3}", n)):
+            n = (NUMBERS[n] if n in NUMBERS else int(n)) * (2 if m[2].startswith("fortnight") else 12 if m[2].startswith("year") else 1)
             if n <= 366:
-                return ahead(n, m[2], now)
+                return ahead(n, "week" if m[2].startswith("fortnight") else m[2], now)
         m = re.fullmatch(r"([0-9]{1,2}) ([a-z]+)(?: ([0-9]{4}))?", s) or re.fullmatch(r"([a-z]+) ([0-9]{1,2})(?: ([0-9]{4}))?", s)
         if m:
             day, month = (m[1], m[2]) if m[1].isdigit() else (m[2], m[1])
-            found = [i + 1 for i, x in enumerate(MONTHS) if month in (x, x[:3])]
+            found = [i + 1 for i, x in enumerate(MONTHS) if month in (x, x[:3]) or month == "sept" and x == "september"]
             if found and m[3]:
                 got = date(int(m[3]), found[0], int(day))
                 if abs((got - now).days) <= 3660:
                     return got
             elif found:
-                got = date(now.year, found[0], int(day))
-                return got if got >= now else date(now.year + 1, found[0], int(day))
+                return soonest(int(day), [(now.year + n, found[0]) for n in range(9)], now)
     except (ValueError, OverflowError):
         pass
     raise RuntimeError(f"I did not understand the day \"{plain(said, 40)}\", so nothing was written down. Say it like 30 December or in two weeks")
