@@ -240,8 +240,19 @@ def again():
     finally: styles.kept.look = one
 
 
+def steady():
+    old, new = "Hello wonderful world", "hello wonderful world again"
+    check("two blanks stand there and one comes: the whole next word follows", joins.steady(old + "  ", new), old + "  again")
+    check("one blank stands there and one comes", joins.steady(old + " ", new), old + " again")
+    check("no blank stands there: the one that comes stays", joins.steady(old, new), old + " again")
+    check("only blanks stand there", joins.steady(" " * 18, "hello"), "hello")
+    check("a number near the start changes at once", joins.steady("We need 12 chairs in the kitchen", "we need 13 chairs in the kitchen today"), "we need 13 chairs in the kitchen today")
+    check("a line break put in between goes in at once", joins.steady("The tea is cold and the milk is warm", "the tea is cold\nand the milk is warm"), "the tea is cold\nand the milk is warm")
+    check("  and behind a blank at the end it is not lost", joins.steady(old + " ", "hello wonderful world\nagain"), old + " \nagain")
+
+
 if __name__ == "__main__":
-    parts = [middle, behind, lost, again]
+    parts = [middle, behind, lost, again, steady]
     for part in parts:
         if len(sys.argv) < 2 or part.__name__ in sys.argv: part()
     print(f"{n - len(bad)} of {n}" + "   FAILED" * bool(bad)); sys.stdout.flush(); sys.exit(bool(bad))
