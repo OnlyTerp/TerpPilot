@@ -2470,7 +2470,7 @@ LESS = re.compile(rf"^(?:{HEDGE})*(?:never ?mind|forget) (?:about )?(?:the|that|
 
 
 # "Replace the mugs with plates", "no, use plates instead of mugs". It is an order like any other, so only the request before it tells whether it changes that one, see swaps()
-_CUE = r"\W*(?:(?:um|uh|oh|okay|ok|hey|no|nope|nah|wait|sorry|well|actually|please|just|and|but)\W+)*"
+_CUE = r"\W*+(?:(?:um|uh|oh|okay|ok|hey|no|nope|nah|wait|sorry|well|actually|please|just|and|but)\W+)*"          # \W*+ in one go: what follows starts with words, so giving noise back is never a way in, and on a line of blanks the two of them would try every split of it
 _THING = r"(?:the |a |an |my |some |those |these )?"
 _SWAP = [re.compile(rf"(?i){_CUE}{x}(?:\W+(?:please|thanks|thank you|instead))*\W*") for x in (
     rf"(?:replace|swap|exchange) {_THING}(?P<old>[^,.;!?]+?) (?:with|for|by) {_THING}(?P<new>[^,.;!?]+?)",

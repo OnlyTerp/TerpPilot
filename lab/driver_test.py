@@ -154,7 +154,7 @@ def left_out():
         h = hands.Ready("driver-test", exe)
         for _ in range(5):
             why.append(h.call("click", **at)["text"])
-        seen = desktop.Desktop.windows(types.SimpleNamespace(listed=((), [], 0), hands=h, allowed=lambda pid: True, front=None, counting=threading.Lock(), numbers={})); took = time.perf_counter() - t
+        seen = desktop.Desktop.windows(types.SimpleNamespace(listed=((), [], 0), hands=h, allowed=lambda pid: True, front=None, counting=threading.Lock(), numbers={}, serial=0, used={})); took = time.perf_counter() - t
         hands.subprocess = was; now[0] = "old"; exe.touch(); h.started = -99; return why, seen, took, h.call("click", **at)["ok"]
     except Exception as e: return repr(e), None, 0, None
     finally: hands.subprocess = was; h and h.close()
