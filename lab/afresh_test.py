@@ -47,4 +47,10 @@ old.go.set(); asks.join(5); s.active = None; new.join(5)
 check("a new thinker is ready while the old one still answers: that answer is not cut off", not early and got == ["Because it rains."], (early, got))
 check("and none of it is said twice", s.said == ["Because ", "it rains."], s.said)
 check("the next question goes to the new one, and the old one is closed", s.thinker is not old and not s.thinker.gone() and old.dead and not new.is_alive())
+# ---- what he asks for is done to the text he marked, and is not typed over it
+import rewrite
+for said, text, want in (("change the day to Friday", "See you tomorrow at the office then.", True), ("change the date to Friday", "Dinner is tonight at my place, bring wine.", True), ("fix the day", "See you tomorrow at the office then.", True), ("change the day to Friday", "See you on Monday at the office then.", True),
+                         ("change the time to six", "Let's meet at 5 in the lobby.", True), ("change the time to six", "Let's meet at five in the lobby.", True), ("change the time to six", "Let's meet at noon in the lobby.", True), ("change the time to six", "We leave at half past five, as always.", True),
+                         ("change the time to six", "Let's meet at 5 pm in the lobby.", True), ("change the time to six", "I have five apples and 3 pears in the lobby.", False), ("change the day to Friday", "I have five apples in the lobby.", False)):
+    check(f"{said!r} about {text!r} is {'an order' if want else 'text to type'}", rewrite.order(said, text) is want)
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))
