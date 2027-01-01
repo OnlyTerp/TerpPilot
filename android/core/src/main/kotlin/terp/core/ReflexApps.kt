@@ -95,10 +95,20 @@ object ReflexApps {
         return words(raw)
     }
 
+    private const val MAX_NOTE = 2000
+
+    internal fun exactForget(text: String): Step? {
+        if (text.length > MAX_NOTE + "forget the note \"\"".length) return null
+        val quotedNote = forget.matchEntire(text)?.groupValues?.get(1) ?: return null
+        val note = words(quotedNote) ?: return null
+        if (note.length > MAX_NOTE || hidden.containsMatchIn(note)) return null
+        return Step("do" to "forget", "note" to note)
+    }
+
     internal fun read(text: String, mapText: String = text): Step? {
         if (hidden.containsMatchIn(text)) return null
         share.matchEntire(text)?.let { return app("share", "text" to (words(it.groupValues[1]) ?: return null)) }
-        forget.matchEntire(text)?.let { return Step("do" to "forget", "note" to (words(it.groupValues[1]) ?: return null)) }
+        exactForget(text)?.let { return it }
         if (notes.matches(text)) return app("notes")
         if (camera.matches(text)) return app("photo")
         if (video.matches(text)) return app("video")
