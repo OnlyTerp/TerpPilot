@@ -135,6 +135,14 @@ class Ui:
                 traceback.print_exc(file=sys.stderr)
             if then:
                 self._soon(then, out)
+            if self._mine:
+                self._soon(self._agree)
+
+    def _agree(self):
+        """What the settings say by now is no longer ours: the next change of it can come from somewhere else."""
+        if self._jobs.empty():                          # an earlier change may still be on its way
+            for key in [k for k, v in self._mine.items() if self.settings.get(k) == v]:
+                del self._mine[key]
 
     def call(self, f, *a, **k):
         self._jobs.put((f, a, k, None))
