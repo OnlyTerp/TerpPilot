@@ -512,7 +512,7 @@ class Pulse:
 # ---- his words --------------------------------------------------------------------
 PC, WORK = r"(?:my|the|this) (?:pc|computer|laptop|machine|system)", "|".join(MEANT)
 NOW = r"(?: (?:right |just )?(?:now|yet|already|at the moment|currently|again|today|all of a sudden|suddenly))*"
-ANY, WHO = r"(?:any|some)(?:thing| app| program| window)", r"(?:what|who|which (?:app|program|one))(?:'s| is)"
+ANY, WHO = r"(?:any|some)(?:thing| app| program| window)", r"(?:(?:what|who|(?:what|which) (?:app|program|one))(?:'s| is)|(?:what|which) (?:apps|programs) are)"
 MIC, CAM, DISK = r"(?:my|the) (?:mic|microphone)", r"(?:my|the) (?:camera|webcam)", r"(?:my|the) (?:disk|drive|hard drive|hard disk|ssd)"
 IT, GOES = r"(?:that|the|my|this)", r"(?:doing|going|coming(?: along)?)"
 ASKED = [(re.compile(rf"(?:{p}){NOW}"), about) for p, about in (
@@ -527,7 +527,7 @@ ASKED = [(re.compile(rf"(?:{p}){NOW}"), about) for p, about in (
      r"what error (?:was that|did i (?:just )?get|(?:just )?came up)|what (?:app |program )?(?:just )?crashed|did (?:any|some)thing (?:just )?crash|why did (?P<app>[\w .+-]{2,30}?) (?:just )?crash", "error"),
     (rf"is {ANY} (?:stuck|frozen|hanging|hung|not responding)|{WHO} (?:stuck|frozen|hanging|not responding)", "stuck"),
     (rf"{WHO} (?:making|causing) (?:all )?(?:that|the|this) (?:sound|noise|music|racket)|what(?:'s| is) (?:that|this) (?:sound|noise|racket)|what (?:makes|made) (?:that|the|this) (?:sound|noise|racket)|where(?:'s| is) (?:that|the|this) (?:sound|noise|music) coming from|{WHO} playing (?:that |the |this )?(?:sound|noise|music)", "sound"),
-    (rf"{WHO} (?:using|accessing|listening to|recording) {MIC}|is {ANY} (?:using|listening to|accessing|recording) {MIC}", "mic"),
+    (rf"{WHO} (?:using|accessing|listening to|recording) {MIC}|is {ANY} (?:using|listening to|accessing|recording) {MIC}|is {MIC} (?:in use|being used)", "mic"),
     (rf"{WHO} (?:using|accessing|recording) {CAM}|is {ANY} (?:using|accessing) {CAM}|is {CAM} (?:on|in use|being used|recording)", "camera"),
     (rf"{WHO} (?:using|eating|hogging|taking)(?: up)?(?: all)?(?: of)? (?:my|the) (?:internet|bandwidth|network|wifi|wi fi|connection)", "traffic"))]
 
