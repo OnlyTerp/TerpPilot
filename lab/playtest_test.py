@@ -170,6 +170,17 @@ def once_more():
     p.close()
 
 
+def told_python():
+    """"py -3 main.py": -3 is for the launcher, and python.exe stops at it."""
+    root, build = str(project("told", {"main.py": "print('runs')\n"})), playtest.lent("build", "project"); was = build.which
+    build.which = lambda name, root: {"py": r"C:\Windows\py.exe", "python": sys.executable}.get(name, "")
+    try:
+        for line, want in (("py -3 main.py", (r"C:\Windows\py.exe", "-3", "main.py")), ("py -3.12 main.py", (r"C:\Windows\py.exe", "-3.12", "main.py")), ("py main.py", (sys.executable, "main.py")),
+                           ("python main.py", (sys.executable, "main.py")), ("python -u main.py", (sys.executable, "-u", "main.py")), ("py -m http.server", (sys.executable, "-m", "http.server"))):
+            check(f"his command {line!r}", (got := tuple(playtest.told_way(root, line).argv)) == want, got)
+    finally: build.which = was
+
+
 def his_own_order():
     """After the first yes "fix it" is enough, for that agent in that folder. Everything else is asked about, and a no holds it."""
     h, p, root = fix_game("order"); h.order = "fix it"
@@ -257,7 +268,7 @@ def what_he_says():
 
 try:
     only = sys.argv[1:]
-    for part in (x for x in (what_he_says, loop, going_back, no_means_no, goes_wrong, once_more, his_own_order, in_a_chat, godot, a_page) if not only or x.__name__ in only): part()
+    for part in (x for x in (what_he_says, loop, going_back, no_means_no, goes_wrong, once_more, told_python, his_own_order, in_a_chat, godot, a_page) if not only or x.__name__ in only): part()
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 print(f"{len(bad)} failed" if bad else "all good"); sys.exit(bool(bad))
