@@ -376,4 +376,8 @@ say(h, "rename audio check to Editor\u2019s Setup"); say(h, "stream mode"); over
 for words_, ends, on_ in (("stop if it says Low balance", "Low balance", "Fine"), ("quit if you see Low balance", "Low balance", "Fine"), ("stop unless it says Ready", "Low balance", "Ready")):
     host, h = begin("stop_if", pay_day=[words_, "send the payment"]); h.window = ends; say(h, "pay day"); over(h); first = list(host.did); h.window = on_; say(h, "pay day"); over(h)
     ok(f"{words_}: it ends there, and else goes on", first == [] and host.did == ["send the payment"], (first, host.did)); h.close()
+import briefing, workbook
+def found(name, *cells): return dict(briefing.figures(workbook.Table((0, 0, len(cells), 1), [["Row", name], *([f"r{n}", x] for n, x in enumerate(cells))])))[name]
+ok("a briefing names a number as the sheet shows it, though Excel hands all of them over with a fraction", found("Seats", 3.0, 3.0, 2.5, 1234567.0) == "3 distinct values. Most frequent: 3 (2); 2.5 (1); 1234567 (1)", found("Seats", 3.0, 3.0, 2.5, 1234567.0))
+ok("a cell with only blanks in it is no value", found("Region", "North", " ", "\u00a0", "  ") == "1 distinct values. Most frequent: North (1)", found("Region", "North", " ", "\u00a0", "  "))
 print(f"{count[0]}/{count[1]}"); sys.exit(count[0] != count[1])

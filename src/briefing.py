@@ -12,6 +12,11 @@ def short(text, limit=175):
     return text if len(text) <= limit else text[:limit - 3].rsplit(" ", 1)[0] + "..."
 
 
+def plain(value):
+    """What a cell shows, also from a program that keeps every number with a fraction: 3 and not 3.0."""
+    return f"{value:.15g}" if isinstance(value, float) else workbook.clean(value)
+
+
 def figures(table):
     """Five independently useful sections. Do not turn sales into debt without payment data."""
     money = workbook.money
@@ -36,7 +41,7 @@ def figures(table):
     for i, heading in enumerate(table.head):
         if len(sections) == 5:
             break
-        values = collections.Counter(workbook.clean(row[i]) for _, row in table.rows() if row[i] != "")
+        values = collections.Counter(text for _, row in table.rows() if (text := plain(row[i])))
         if values:
             sections.append((str(heading), f"{len(values):,} distinct values. Most frequent: " + "; ".join(f"{k} ({n:,})" for k, n in values.most_common(3))))
     return sections
