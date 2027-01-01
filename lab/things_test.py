@@ -49,7 +49,7 @@ class _Eye:
             c = images["thing" + q[1:]]
             mid = c[c.shape[0] // 2, c.shape[1] // 2].astype(int)
             full = float((np.abs(c.astype(int) - mid).max(axis=2) < 20).sum()) / max(c.shape[:2]) ** 2
-            kind = NOTHING if mid.max() < 40 else "square" if full > 0.36 else "round"  # takes an empty place for a square
+            kind = NOTHING if mid.max() < 40 else "square" if full > 0.33 else "round"  # takes an empty place for a square
             out[q] = {"choice": kind, "probabilities": {kind: 0.97}}
         return {"ok": True, "answers": out}
 
@@ -84,7 +84,7 @@ def test_kind_is_what_a_thing_is_not_its_colour() -> None:
     _play(w, frames, 140, 5)
     after = {t["id"]: t["cx"] for t in w.spot("square", [], there_at_start=False)}
     assert after.keys() == before.keys() and all(after[i] > before[i] for i in before), "an id must stay with its thing"
-    assert eye.asked <= 12, f"{eye.asked} looks for four parcels and a clock"
+    assert eye.asked <= 20, f"{eye.asked} looks for four parcels and a clock"
 
 
 def test_a_named_thing_that_stops_is_still_there_and_gone_when_it_leaves() -> None:
@@ -94,6 +94,21 @@ def test_a_named_thing_that_stops_is_still_there_and_gone_when_it_leaves() -> No
     assert len(here) == 1 and abs(here[0]["cx"] - 160) < 3, here
     _play(w, lambda _k: _belt(), 240, 30)
     assert w.spot("square", [], there_at_start=False) == []
+
+
+def test_the_speed_is_true_when_the_page_moves_things_in_jumps() -> None:
+    """Frames every 10 ms, the picture moves every 40 ms: between two frames the speed is nothing or four times too high."""
+    w = Things(_Eye(), NAMES, "")
+    at = lambda k: 40 + 0.15 * 40 * (k // 4)  # 150 px/s in jumps of 6
+    off = []
+    for k in range(170):
+        x = at(k) if k < 120 else at(120) - (at(k) - at(120))
+        w.step(_belt(("square", x, 60, BLUE)), k / 100)
+        t = next(iter(w._all.live.values()), None)
+        if t is not None and 40 <= k < 120:
+            off.append(abs(t.vx - 150) / 150)
+    assert max(off) < 0.15, f"off by up to {max(off):.0%}"
+    assert next(iter(w._all.live.values())).vx < -120, "did not notice that it turned round"
 
 
 def test_what_sets_off_from_a_known_place_is_what_stood_there() -> None:

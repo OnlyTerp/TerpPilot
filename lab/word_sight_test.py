@@ -161,6 +161,60 @@ def test_all_of_a_kind_are_found_whatever_their_colour() -> None:
     print("PASS all_of_a_kind_are_found_whatever_their_colour")
 
 
+def test_a_part_stands_for_the_whole() -> None:
+    def scene(x: int, y: int) -> np.ndarray:  # a wide grey band with one bright line above its middle
+        img = np.full((300, 400, 3), GROUND, dtype=np.uint8)
+        img[y - 20 : y + 20, x - 60 : x + 60] = (60, 60, 50)
+        img[y - 10 : y - 6, x - 50 : x + 50] = ORANGE
+        return img
+
+    class _Band:
+        def locate(self, _pic: Any, targets: dict[str, str], **_kw: Any) -> dict[str, Any]:
+            first, self.locate = {"present": True, "p_present": 0.9, "cx": 200, "cy": 150, "x0": 140, "y0": 130, "x1": 260, "y1": 170, "w": 120, "h": 40}, lambda *_a, **_k: {"_ok": True}  # type: ignore[method-assign]
+            return {"_ok": True, **{n: first for n in targets}}
+
+    names = {"band": "the band"}
+    s = ws.WordSight(_Band(), names, "task", ws.Things(None, names, "task"))
+    img = scene(200, 150)
+    s.begin(img, s.look(img))
+    api = live_reflex.ReflexAPI(None, None, "none", deadline=time.monotonic() + 9, stop_event=__import__("threading").Event(), judge_cache={}, sight=s)  # type: ignore[arg-type]
+    for at in ((200, 150), (230, 210)):  # in its place, and after it has moved
+        img = scene(*at)
+        s.things.step(img, at[0] / 100)  # type: ignore[union-attr]
+        b = api.spot(img, "band")
+        assert len(b) == 1 and abs(b[0]["cx"] - at[0]) < 2 and abs(b[0]["cy"] - at[1]) < 2 and b[0]["h"] == 40, (at, b)
+    print("PASS a_part_stands_for_the_whole")
+
+
+def test_a_lamp_that_lights_up_is_the_same_lamp() -> None:
+    lamps = [(80, 120), (180, 120), (280, 120)]
+
+    class _Lamps:
+        def locate(self, pic: np.ndarray, targets: dict[str, str], **_kw: Any) -> dict[str, Any]:
+            x, y = next((a for a in lamps if tuple(pic[a[1], a[0]]) == BROWN), (0, 0))
+            return {"_ok": True, **{n: {"present": x > 0, "p_present": 0.9 * (x > 0), "cx": x, "cy": y, "x0": x - 16, "y0": y - 16, "x1": x + 16, "y1": y + 16, "w": 32, "h": 32} for n in targets}}
+
+    scene = lambda lit=(), gone=(): _scene(*[(*a, ORANGE if k in lit else BROWN) for k, a in enumerate(lamps) if k not in gone])
+    names = {"lamp": "a lamp"}
+    s = ws.WordSight(_Lamps(), names, "task", ws.Things(None, names, "task"))
+    s.begin(scene(), s.look(scene()))
+    end = time.monotonic() + 2
+    while len(s._homes) < 3 and time.monotonic() < end:
+        time.sleep(0.005)
+    api = live_reflex.ReflexAPI(None, None, "none", deadline=time.monotonic() + 9, stop_event=__import__("threading").Event(), judge_cache={}, sight=s)  # type: ignore[arg-type]
+    ids: dict[int, int] = {}
+    for k, img in enumerate([scene(), scene(), scene(lit=[1]), scene(lit=[1]), scene(), scene(lit=[2, 0]), scene()]):
+        s.things.step(img, k / 30)  # type: ignore[union-attr]
+        got = {round(b["cx"]) // 100: b for b in api.spot(img, "lamp")}
+        lit = {2: [1], 3: [1], 5: [0, 2]}.get(k, [])
+        assert len(got) == 3 and [n for n, b in sorted(got.items()) if b["changed"] >= 10] == lit, (k, got)
+        assert all(ids.setdefault(n, b["id"]) == b["id"] for n, b in got.items()), "a lamp got a new number when it lit up"
+    img = scene(gone=[1])
+    s.things.step(img, 1.0)  # type: ignore[union-attr]
+    assert sorted(round(b["cx"]) for b in api.spot(img, "lamp")) == [80, 280], "a lamp that was taken away is still reported"
+    print("PASS a_lamp_that_lights_up_is_the_same_lamp")
+
+
 def test_bad_answers_are_harmless() -> None:
     assert ws.clean_names(["a"]) == {} and ws.clean_names(None) == {}
     assert ws.clean_names({"ok": "x", "not ok!": "y", "empty": " "}) == {"ok": "x"}
@@ -182,5 +236,7 @@ if __name__ == "__main__":
     test_things_nobody_named_are_told_apart()
     test_a_start_screen_is_not_the_game()
     test_all_of_a_kind_are_found_whatever_their_colour()
+    test_a_part_stands_for_the_whole()
+    test_a_lamp_that_lights_up_is_the_same_lamp()
     test_bad_answers_are_harmless()
     print("ALL WORD SIGHT TESTS PASSED")

@@ -2460,7 +2460,8 @@ _SPOT_COLOURS = (
     "`cfg['seen'][name]` holds the first sighting `{'x','y','w','h','rgb'}` or None. Follow things from frame to frame yourself; two that touch come back as one.\n"
 )
 _SPOT_THINGS = (
-    "`[{'id','cx','cy','vx','vy','w','h','area'}, ...]` in canvas pixels and pixels per second, biggest first, and `[]` while none has turned up; kinds that appear later start to work by themselves. "
+    "`[{'id','cx','cy','vx','vy','w','h','area','changed'}, ...]` in canvas pixels and pixels per second, biggest first, and `[]` while none has turned up; kinds that appear later start to work by themselves. "
+    "`changed` is 0 while a thing in its first place looks as it did at the start and jumps (10 and more) when it lights up, flips or empties; the `id` stays. "
     "The host looks at every new thing once (~0.3 s) and it then keeps its `id` and its kind for as long as it exists, whatever its colour. So give things that must be treated differently "
     "(good and bad ones, each shape) a name of their own with a description that tells them apart, and do not work out shapes or colours from pixels yourself. "
     "`cfg['seen'][name]` holds the first sighting `{'x','y','w','h','rgb'}` or None.\n"

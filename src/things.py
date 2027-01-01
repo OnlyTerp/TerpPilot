@@ -11,6 +11,7 @@ from __future__ import annotations
 import itertools
 import math
 import threading
+from collections import deque
 from collections.abc import Iterable, Iterator
 from typing import Any
 
@@ -24,16 +25,19 @@ MOVED_PX = 4.0
 SURE = 0.5
 SURE_IF_STILL = 0.85
 VOTES = 3
+ASK_AGAIN_S = 0.12
 _WORK_PX = 360  # longest side the scene is compared at
 _MAX_SHARE = 0.35  # more of the picture changing than this is the view moving, not things in it
 _LOST_S = 0.25
+_SPEED_S = 0.25  # of its path are used for the speed: from frame to frame it is off by half
+STOPPED_S = 0.15  # without a move, and a thing stands still
 _FLASH = 5
 _SAME_COLOUR = 34
 
 
 _NEAR = np.ones((3, 3), np.uint8)
 
-Box = tuple[float, float, float, float, int]  # centre x, centre y, width, height, pixels
+Box = tuple[float, float, float, float, int, float, float]  # centre x and y, width, height, pixels, middle of its pixels x and y
 
 
 class Kind:
@@ -42,6 +46,7 @@ class Kind:
     def __init__(self, colour: np.ndarray, w: float, h: float, fill: float) -> None:
         self.colour, self.w, self.h, self.fill = colour, w, h, fill
         self.asked = 0
+        self.asked_at = -9.0
         self.votes: dict[str, float] = {}
         self.name: str | None = None
 
@@ -61,20 +66,47 @@ class Kind:
 
 
 class Thing:
-    __slots__ = ("id", "x", "y", "w", "h", "area", "vx", "vy", "x0", "y0", "w0", "h0", "born", "seen", "frames", "moved", "kind", "from_home")
+    __slots__ = ("id", "x", "y", "w", "h", "area", "vx", "vy", "x0", "y0", "w0", "h0", "born", "seen", "frames", "moved", "kind", "from_home", "path", "back", "changed")
 
     def __init__(self, id_: int, box: Box, now: float) -> None:
         self.id, self.born, self.seen, self.frames = id_, now, now, 1
-        self.x, self.y, self.w, self.h, self.area = box
+        self.x, self.y, self.w, self.h, self.area, mx, my = box
         self.x0, self.y0, self.w0, self.h0 = self.x, self.y, self.w, self.h
         self.vx = self.vy = 0.0
         self.moved = False
+        self.changed, self.back = 0.0, 0
+        self.path: deque[tuple[float, float, float]] = deque([(now, mx, my)], maxlen=60)
         self.kind: Kind | None = None
         self.from_home: str | None = None  # what stood where this turned up: it is that, set in motion
 
     @property
     def name(self) -> str | None:
         return self.from_home or (self.kind.name if self.kind is not None else None)
+
+    def walk(self, now: float, mx: float, my: float) -> None:
+        """Speed from a straight line through the last stretch of its path.
+
+        Pages often move things in jumps, 30-60 ms apart, while frames are read every 10: only the moments at which it
+        had moved say how fast it is. The middle of its pixels moves smoothly, its edges do not.
+        """
+        last, x, y = self.path[-1]
+        if abs(mx - x) + abs(my - y) < 0.4:
+            if now - last > STOPPED_S:
+                self.vx = self.vy = 0.0
+                self.path = deque([(now, x, y)], maxlen=self.path.maxlen)
+            return
+        self.path.append((now, mx, my))
+        self.back = self.back + 1 if (mx - x) * self.vx + (my - y) * self.vy < 0 else 0
+        if self.back == 2:  # it turned round: how it moved before says nothing now
+            self.path = deque(list(self.path)[-3:], maxlen=self.path.maxlen)
+        while len(self.path) > 3 and now - self.path[1][0] >= _SPEED_S:
+            self.path.popleft()
+        n = len(self.path)
+        mt = sum(q[0] for q in self.path) / n
+        spread = sum((q[0] - mt) ** 2 for q in self.path)
+        if spread > 0 and now - self.path[0][0] >= 0.025:
+            self.vx = sum((q[0] - mt) * q[1] for q in self.path) / spread
+            self.vy = sum((q[0] - mt) * q[2] for q in self.path) / spread
 
     def is_whole(self) -> bool:
         """One thing, not several that touch."""
@@ -92,7 +124,7 @@ class Thing:
         """The form in which plans get it."""
         return {
             "id": self.id, "cx": round(self.x, 1), "cy": round(self.y, 1), "vx": round(self.vx, 1), "vy": round(self.vy, 1),
-            "w": round(self.w, 1), "h": round(self.h, 1), "area": self.area,
+            "w": round(self.w, 1), "h": round(self.h, 1), "area": self.area, "changed": round(self.changed),
         }  # fmt: skip
 
     def covers(self, x: float, y: float) -> bool:
@@ -122,13 +154,9 @@ class Follower:
             if tid in taken or i in here:
                 continue
             taken.add(tid)
-            t, (x, y, w, h, area) = self.live[tid], boxes[i]
-            dt = now - t.seen
-            if dt > 0:
-                k = min(1.0, dt / 0.06)
-                t.vx += k * ((x - t.x) / dt - t.vx)
-                t.vy += k * ((y - t.y) / dt - t.vy)
+            t, (x, y, w, h, area, mx, my) = self.live[tid], boxes[i]
             t.x, t.y, t.w, t.h, t.area, t.seen = x, y, w, h, area, now
+            t.walk(now, mx, my)
             t.frames += 1
             t.moved = t.moved or max(abs(x - t.x0), abs(y - t.y0)) >= MOVED_PX
             here[i] = t
@@ -187,17 +215,17 @@ class Things:
             self._all.live = {}
             return
         mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, _NEAR)
-        n, _, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+        n, _, stats, middle = cv2.connectedComponentsWithStats(mask, connectivity=8)
         boxes: list[Box] = []
-        for x, y, w, h, area in stats[1:n].tolist():
+        for (x, y, w, h, area), (mx, my) in zip(stats[1:n].tolist(), middle[1:n].tolist()):
             if area >= 20 and min(w, h) >= 4 and area >= 0.12 * w * h:
-                boxes.append(((x + w / 2) / scale, (y + h / 2) / scale, w / scale, h / scale, int(area / scale**2)))
+                boxes.append(((x + w / 2) / scale, (y + h / 2) / scale, w / scale, h / scale, int(area / scale**2), (mx + 0.5) / scale, (my + 0.5) / scale))
         self._differs, self._scale = mask, scale
         for t in self._all.follow(boxes, now):
             if t.frames in (2, 7, 20) and t.kind is None and not t.moved:
                 x0, x1 = max(0, int((t.x - t.w / 2) * scale)), int((t.x + t.w / 2) * scale) + 1
                 y0, y1 = max(0, int((t.y - t.h / 2) * scale)), int((t.y + t.h / 2) * scale) + 1
-                if _stands_out(self._scene, x0, y0, x1, y1) > 1.3 * _stands_out(small, x0, y0, x1, y1):
+                if stands_out(self._scene, x0, y0, x1, y1) > 1.3 * stands_out(small, x0, y0, x1, y1):
                     # Not a thing but the place one has left: the empty scene shows it, this frame does not.
                     self._scene[y0:y1, x0:x1] = small[y0:y1, x0:x1]
                     del self._all.live[t.id]
@@ -208,14 +236,17 @@ class Things:
         for name, (x0, y0, x1, y1), then in self.homes:
             if _stands(img, (x0, y0, x1, y1), then):
                 continue  # what came from here is something else, a shot for instance
+            filled = stands_out(img, x0, y0, x1, y1) / max(1.0, stands_out(then, 2, 2, then.shape[1] - 2, then.shape[0] - 2))
             beside = abs(t.x0 - (x0 + x1) / 2) <= (t.w0 + x1 - x0) / 2 + 4 and abs(t.y0 - (y0 + y1) / 2) <= (t.h0 + y1 - y0) / 2 + 4
             size = t.w * t.h / max(1, (x1 - x0) * (y1 - y0))
-            if beside and 0.5 <= size <= 2.5:
+            apart = abs(t.x - (x0 + x1) / 2) >= (t.w + x1 - x0) / 2 or abs(t.y - (y0 + y1) / 2) >= (t.h + y1 - y0) / 2
+            if beside and apart and filled < 0.35 and 0.5 <= size <= 2.5:
                 return name
-            unclear = unclear or (beside and size < 0.5 and t.frames < 15)  # only its edge shows so far
+            # Until the two have parted nobody can say. A lamp that lit up has not gone anywhere, its place stays filled.
+            unclear = unclear or (beside and not apart and t.frames < 40)
             r, c = max(0, round(t.y - (y1 - y0) / 2)), max(0, round(t.x - (x1 - x0) / 2))
             here = img[r : r + then.shape[0], c : c + then.shape[1]]
-            if 0.5 <= size <= 2.0 and here.shape == then.shape and float(np.abs(here.astype(np.int16) - then).mean()) < 20:
+            if filled < 0.35 and 0.5 <= size <= 2.0 and here.shape == then.shape and float(np.abs(here.astype(np.int16) - then).mean()) < 20:
                 return name
         return unclear
 
@@ -234,18 +265,23 @@ class Things:
             if t.kind is None and t.moved and self.homes:
                 was = self._set_off(t, img)
                 if was:
-                    t.from_home = was if isinstance(was, str) else None
+                    if isinstance(was, str):
+                        t.from_home = was
+                        k = self._kind_of(t, img)  # known by its look from now on, should it be lost from sight
+                        k.name, k.asked = was, VOTES
                     continue
             if t.kind is None:
+                if not t.moved and any(x0 <= t.x < x1 and y0 <= t.y < y1 for _, (x0, y0, x1, y1), _ in self.homes):
+                    continue  # what stood here from the start looks different now, no more than that
                 if not t.moved and (flash or any(math.hypot(t.x - x, t.y - y) < 14 for x, y in self._dull)):
                     continue  # mostly a clock or a score: one look says so for that place
                 t.kind = self._kind_of(t, img)
-                if t.kind.asked < VOTES and self._busy < 2 and len(ask) < 4:
-                    t.kind.asked += 1
-                    ask.append((t, t.kind, _crop(t, img, 0.25)))
-            elif t.kind.asked == 0 and self._busy < 2 and len(ask) < 4:
-                t.kind.asked += 1
-                ask.append((t, t.kind, _crop(t, img, 0.25)))
+            elif t.frames == 12 and not t.is_whole():
+                t.kind = self._kind_of(t, img)  # at first only its edge was there
+            k = t.kind
+            if k.asked < VOTES and self._busy < 2 and len(ask) < 4 and self._now - k.asked_at > ASK_AGAIN_S and t.is_whole():
+                k.asked, k.asked_at = k.asked + 1, self._now
+                ask.append((t, k, _crop(t, img, 0.25)))
         if ask and self._jev is not None:
             self._busy += 1
             self.asks += 1
@@ -300,20 +336,26 @@ class Things:
         named = [t for t in live if t.name == name]
         if there_at_start:
             whole = [t for t in live if t.name in later and t.is_whole()]
-            patches = [b for b in patches if not any(t.covers(b["cx"], b["cy"]) and b["area"] <= t.area for t in whole)]
+            patches = [b for b in patches if (b.get("sure") and not in_place) or not any(t.covers(b["cx"], b["cy"]) and b["area"] <= t.area for t in whole)]
             named = [t for t in named if in_place and t.moved and not any(t.covers(b["cx"], b["cy"]) for b in patches)]
         else:
             held = list(taken)
             named = [t for t in named if not any(_same_place(t.x, t.y, t.w, t.h, o) for o in held)]
             patches = [b for b in patches if not any(_same_place(b["cx"], b["cy"], b["w"], b["h"], o) for o in held)]
             if name in self.known and not self.view_moves:
-                patches = [b for b in patches if self._is_news(b["cx"], b["cy"])]
+                sizes = [(k.w, k.h) for k in self._kinds if k.name == name]
+                patches = [
+                    b for b in patches
+                    if self._is_news(b["cx"], b["cy"]) and any(max(b["w"] / w, w / b["w"], b["h"] / h, h / b["h"]) < 1.9 for w, h in sizes)
+                ]  # fmt: skip
                 # Two that touch are one thing, but still two patches.
                 named = [t for t in named if t.is_whole() or not any(t.covers(b["cx"], b["cy"]) for b in patches)]
                 there = named + [t for t in live if t.name not in (None, NOTHING, name)]
                 patches = [b for b in patches if not any(t.covers(b["cx"], b["cy"]) for t in there)]
-        boxes: list[Box] = [(b["cx"], b["cy"], b["w"], b["h"], b["area"]) for b in patches]
+        boxes: list[Box] = [(b["cx"], b["cy"], b["w"], b["h"], b["area"], b["cx"], b["cy"]) for b in patches]
         found = self._by_colour.setdefault(name, Follower(self._ids)).follow(boxes, self._now)
+        for t, b in zip(found, patches):
+            t.changed = float(b.get("changed", 0.0))
         if there_at_start:
             return [t.seen_as() for t in found + sorted(named, key=lambda t: -t.area)]
         return [t.seen_as() for t in sorted(named + found, key=lambda t: -t.area)]
@@ -331,7 +373,7 @@ def _change(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return cv2.max(cv2.max(r, g), bl)
 
 
-def _stands_out(img: np.ndarray, x0: int, y0: int, x1: int, y1: int) -> float:
+def stands_out(img: np.ndarray, x0: int, y0: int, x1: int, y1: int) -> float:
     """How much what is inside the box differs from what is right around it."""
     around = img[max(0, y0 - 3) : y1 + 3, max(0, x0 - 3) : x1 + 3].astype(np.int16)
     edge = np.concatenate([around[:2].reshape(-1, 3), around[-2:].reshape(-1, 3), around[:, :2].reshape(-1, 3), around[:, -2:].reshape(-1, 3)])

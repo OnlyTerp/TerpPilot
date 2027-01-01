@@ -15,7 +15,7 @@ from typing import Any, Callable
 import cv2
 import numpy as np
 
-from things import Things
+from things import Things, stands_out
 
 MAX_NAMES = 8
 PRESENT = 0.45
@@ -95,6 +95,7 @@ class WordSight:
         self._first: np.ndarray | None = None
         self._frame: np.ndarray | None = None
         self._given: dict[str, list[dict[str, Any]]] = {}  # what was given out for this frame
+        self._ours: dict[str, list[dict[str, Any]]] = {}  # where the ones from the start were seen last
         self._homes: list[tuple[str, tuple[int, int, int, int], np.ndarray]] = []  # where things of a name stood at the start
         self.names = clean_names(names)
         self._task = task
@@ -238,11 +239,30 @@ class WordSight:
             return sorted(patches, key=lambda b: -b["area"])
         if name in self.looks_of and (name in self.at_start or name not in self.things.known):
             patches, in_place = self.standing(img, name, patches)
-            return self.things.spot(name, patches, there_at_start=True, in_place=in_place, later=self.things.known - self.at_start)
+            there = self.things.spot(name, patches, there_at_start=True, in_place=in_place, later=self.things.known - self.at_start)
+            return self._same_ones_first(name, there)
         taken: list[dict[str, Any]] = []
         for other in self.at_start - {name}:
             taken += self.spot(img, other, find)[: sum(n == other for n, _, _ in self._homes)]
-        return self.things.spot(name, patches, there_at_start=False, taken=taken)
+        return self.things.spot(name, _whole_things(patches), there_at_start=False, taken=taken)
+
+    def _same_ones_first(self, name: str, there: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """What was there at the start comes first in the list, and it is the one that was there a moment ago."""
+        many = sum(n == name for n, _, _ in self._homes)
+        rest, first, still = list(there), [], []
+        for was in self._ours.get(name, []):
+            near = min(rest, key=lambda b: (b["id"] != was["id"], abs(b["cx"] - was["cx"]) + abs(b["cy"] - was["cy"])), default=None)
+            if near is not None and (near["id"] == was["id"] or abs(near["cx"] - was["cx"]) + abs(near["cy"] - was["cy"]) < 2.5 * max(was["w"], was["h"])):
+                rest = [b for b in rest if b is not near]
+                first.append(near)
+                still.append(near)
+            else:
+                still.append(was)
+        while len(still) < many and rest:
+            first.append(rest.pop(0))
+            still.append(first[-1])
+        self._ours[name] = still
+        return first + rest
 
     def standing(self, img: np.ndarray, name: str, patches: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], bool]:
         """Where things of a kind from the first picture are now, and whether all still stand in their first place.
@@ -255,31 +275,57 @@ class WordSight:
         place of a thing proves nothing: a ball rolls along a beam.
         """
         here = [(n, box) for n, box, then in self._homes if _unchanged(img, box, then)]
-        out = []
+        out, used = [], []
         for n, box in here:
             if n == name:
-                own = [p for p in patches if _inside(p, box)]
+                own = max((p for p in patches if _inside(p, box)), key=lambda p: p["area"], default=None)
                 x0, y0, x1, y1 = box
-                whole = {"cx": (x0 + x1) / 2, "cy": (y0 + y1) / 2, "w": x1 - x0, "h": y1 - y0, "area": (x1 - x0) * (y1 - y0)}
-                out.append(max(own, key=lambda p: p["area"]) if own else whole)
+                if own is not None and own["w"] * own["h"] >= 0.5 * (x1 - x0) * (y1 - y0):
+                    out.append(own)
+                else:
+                    out.append({"cx": (x0 + x1) / 2, "cy": (y0 + y1) / 2, "w": x1 - x0, "h": y1 - y0, "area": (x1 - x0) * (y1 - y0)})
+                used.append(own)
         mine, others = [box for n, box in here if n == name], [box for n, box in here if n != name]
         free = []
         for p in patches:
-            if any(p is o for o in out):
+            if any(p is o for o in used):
                 continue
             if self._as_at_start(img, p):
                 if any(_inside(p, box) for box in mine + others) or not any(_like(img, p, e) for e in self.looks_of[name]):
                     continue
             free.append(p)
         in_place = len(mine) == sum(n == name for n, _, _ in self._homes)
-        if in_place:  # what moves is something else, and another patch of one that stands here is part of it
-            free = [
-                p for p in free
-                if any(_like(img, p, e) for e in self.looks_of[name])
-                and not any(_inside(p, box) for box in mine)
-                and not (self.things is not None and self.things.moves_at(p["cx"], p["cy"]))
-            ]  # fmt: skip
-        return sorted(out, key=lambda p: -p["area"]) + sorted(free, key=lambda p: -p["area"]), in_place
+        if in_place:
+            free = self._further_ones(img, name, free, mine)
+        free = _whole_things(free)
+        right = [{**p, "sure": True} for p in free if _right_size(p)]
+        if right and len(right) + len(out) >= sum(n == name for n, _, _ in self._homes):
+            free = right  # the rest is something small in the same colour, a shot of its own for instance
+        else:
+            free = right + [p for p in free if not _right_size(p)]
+        # A lamp that lights up no longer looks as it did, yet it is the same lamp in the same place. A place counts as
+        # left only when what stood there is found beside it, or when nothing stands out there any more.
+        for n, box, then in self._homes:
+            x0, y0, x1, y1 = box
+            if n == name and name in self.at_start and (n, box) not in here and then.shape[0] > 4 and then.shape[1] > 4:
+                cx, cy, w, h = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
+                left = any(abs(p["cx"] - cx) < (p["w"] + w) / 2 and abs(p["cy"] - cy) < (p["h"] + h) / 2 for p in free)
+                if not left and not in_place and stands_out(img, x0, y0, x1, y1) >= 0.6 * stands_out_then(then):
+                    off = float(np.abs(img[y0:y1, x0:x1].astype(np.int16) - then).mean())
+                    out.append({"cx": cx, "cy": cy, "w": w, "h": h, "area": w * h, "changed": off})
+                    mine.append(box)
+        if not in_place and len(mine) == sum(n == name for n, _, _ in self._homes):
+            free, in_place = self._further_ones(img, name, free, mine), True
+        return sorted(out, key=lambda p: -p["area"]) + free, in_place
+
+    def _further_ones(self, img: np.ndarray, name: str, patches: list[dict[str, Any]], places: list[tuple[int, int, int, int]]) -> list[dict[str, Any]]:
+        """While all stand in their places, what moves is something else, and a patch in such a place is part of what stands there."""
+        return [
+            p for p in patches
+            if any(_like(img, p, e) for e in self.looks_of[name])
+            and not any(_inside(p, box) for box in places)
+            and not (self.things is not None and self.things.moves_at(p["cx"], p["cy"]))
+        ]  # fmt: skip
 
     def _as_at_start(self, img: np.ndarray, p: dict[str, Any]) -> bool:
         if self._first is None or self._first.shape != img.shape:
@@ -326,6 +372,37 @@ class WordSight:
                     "at_s": round(time.monotonic() - self._t0, 2),
                 }  # fmt: skip
                 return
+
+
+def _right_size(p: dict[str, Any]) -> bool:
+    e = p.get("look") or {}
+    if "part" not in e:
+        return True
+    h, w = e["part"].shape[:2]
+    return p["w"] == w and p["h"] == h or 0.4 < (p["w"] * p["h"]) / max(1, e["patch"][0] * e["patch"][1]) < 2.5
+
+
+def stands_out_then(part: np.ndarray) -> float:
+    return stands_out(part, 2, 2, part.shape[1] - 2, part.shape[0] - 2)
+
+
+def _whole_things(patches: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Patches as the things they are part of, biggest first.
+
+    The telling colour may be a small part of a thing: the bright line in a band, the wing of a kite. Where that part
+    sits and how big the whole is was seen with the first example; a patch of that size stands for a whole thing.
+    """
+    out: list[dict[str, Any]] = []
+    for p in sorted(patches, key=lambda p: -p["area"]):
+        e = p.get("look") or {}
+        if "part" in e:
+            h, w = e["part"].shape[:2]
+            pw, ph, px, py = e["patch"]
+            if pw * ph < 0.5 * w * h and max(p["w"] / pw, pw / p["w"], p["h"] / ph, ph / p["h"]) < 1.6:
+                p = {**p, "cx": p["cx"] - px + w / 2, "cy": p["cy"] - py + h / 2, "w": w, "h": h}
+        if not any(abs(p["cx"] - o["cx"]) < o["w"] / 2 and abs(p["cy"] - o["cy"]) < o["h"] / 2 and o.get("look") is p.get("look") for o in out):
+            out.append(p)
+    return out
 
 
 def _inside(p: dict[str, Any], box: tuple[int, int, int, int]) -> bool:
