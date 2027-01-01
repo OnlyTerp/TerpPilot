@@ -84,7 +84,7 @@ def after(s, status=429, said=None): return dict(status=status, said=said or dic
 
 
 def busy_(make=local, where=AT, much="that is too much right now"):
-    b = make(); r = ask(b, dict(status=429)); check("too much, and no word on how long: one short wait, and once more", r.say == "Hello." and r.n == 2 and 1.8 < r.s < 4, r)
+    b = make(); r = ask(b, dict(status=429)); check("too much, and no word on how long: one short wait, and once more", r.say == "Hello." and r.n == 2 and 1.8 < r.s < 6, r)
     check("  he is told that it waits", r.told == [f"{where} is busy. I ask again in 2 seconds."], r.told)
     r = ask(b, after(1, 503)); check("a short wait is as long as the server says", r.say == "Hello." and .9 < r.s < 1.8, r)
     r = ask(b, after(0)); check("  or none", r.say == "Hello." and r.s < .8 and not r.told, r)

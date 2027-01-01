@@ -292,6 +292,63 @@ def clipboard_put_is_strict_and_give_back_still_works():
 
 
 # ---- stop does not wait for a stuck File Explorer answer ---------------------------
+def clipboard_given_back_once_even_if_a_part_is_lost():
+    events, memory, published, open_now, kernel, user = memory_clipboard(fail_html=True)
+    clip = borrow.Clip()
+    clip.kept, clip.used, clip.ours = [(borrow.TEXT, "his text\0".encode("utf-16-le")), (borrow.HTML, b"his html\0")], True, lambda: True
+    with clipboard_open_membrane(events, open_now), swapped(borrow, k=types.SimpleNamespace(**kernel), u=types.SimpleNamespace(**user), g=drawing_apis(events)):
+        gave = clip.give(.1)
+    check("what could go back is back, and the clipboard is not emptied again for the part that could not",
+          gave is True and clip.back is True and published == {borrow.TEXT}, dict(gave=gave, back=clip.back, published=published))
+
+
+def clipboard_loan_ends_when_he_breaks_it_off():
+    clip = borrow.Clip()
+
+    def broken(wait=.5):
+        clip.back = True
+        raise KeyboardInterrupt
+
+    clip.give = broken
+    borrow.ONE.acquire()
+    borrow.live.append(clip)
+    borrow.free.clear()
+    try:
+        clip.__exit__()
+        outcome = "returned"
+    except KeyboardInterrupt:
+        outcome = "KeyboardInterrupt"
+    again = borrow.ONE.acquire(blocking=False)
+    if again:
+        borrow.ONE.release()
+    check("a loan broken off in the middle of giving back still ends",
+          outcome == "KeyboardInterrupt" and again and clip not in borrow.live and borrow.free.is_set(), dict(outcome=outcome, again=again))
+
+
+def empty_list_still_hides_a_password_store():
+    import native, page, privacy
+    titles, asked = {7: "News"}, []
+
+    def caption(hwnd, buffer, size):
+        buffer.value = titles[7]
+        return len(buffer.value)
+
+    def address(hwnd):
+        asked.append(hwnd)
+        return "chrome://password-manager/passwords"
+
+    names = privacy.Names(Path(tempfile.mkdtemp()) / "private.txt")
+    pictures = types.SimpleNamespace(call=lambda *a, **kw: dict(ok=True, image="picture"))
+    with swapped(privacy, u=types.SimpleNamespace(GetWindowThreadProcessId=lambda *a: 1, GetWindowTextW=caption), program=lambda pid: "chrome.exe", names=names), swapped(page, address=address):
+        before = names.shut(7, "https://news.example/")
+        titles[7] = "Passwords"
+        after = names.shut(7)
+        picture = native.photo(pictures, dict(window_id=7, pid=5))
+    check("a tab that turns into a password store is private, also when his own list is empty",
+          before is None and after == "a password manager" and len(asked) == 1, dict(before=before, after=after, asked=asked))
+    check("no picture of it goes to a model", picture is None, picture)
+
+
 def enter_hears_stop():
     s = system.System.__new__(system.System)
     s.halt = False
@@ -541,6 +598,9 @@ clipboard_give_back_skips_broken_format()
 clipboard_give_back_keeps_formats_after_one_failure()
 clipboard_interrupt_while_preparing_writes_nothing()
 clipboard_put_is_strict_and_give_back_still_works()
+clipboard_given_back_once_even_if_a_part_is_lost()
+clipboard_loan_ends_when_he_breaks_it_off()
+empty_list_still_hides_a_password_store()
 enter_hears_stop()
 godot_questions_do_not_overwrite()
 strokes_look_detaches_after_error()
