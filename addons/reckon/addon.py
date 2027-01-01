@@ -181,7 +181,7 @@ def tidy(text):
     """In small letters, numbers in figures, no marks that only separate."""
     text = text.casefold().replace("’", "'").replace("−", "-")
     text = re.sub(r"\b([ap])\.\s?m\b\.?", r"\1m", text)
-    text = re.sub(r"([$€£])\s?(\d[\d,.]*\d|\d)", lambda m: f"{m[2]} {dict(zip('$€£', ('dollars', 'euros', 'pounds')))[m[1]]}", text)
+    text = re.sub(rf"([$€£])\s?(\d[\d,.]*\d|\d)(\s(?:{'|'.join(SCALES)})\b)?", lambda m: f"{m[2]}{m[3] or ''} {dict(zip('$€£', ('dollars', 'euros', 'pounds')))[m[1]]}", text)          # "$2 million" is two million dollars
     text = re.sub(r"(\d)'(\d\d?)(?:\"|'')?(?!\d)", r"\1 foot \2", text)
     text = re.sub(r"°\s?", " degrees ", text).replace("%", " percent ")
     text = re.sub(r"(?<=\d)\s*([+*×÷])\s*(?=\d)", r" \1 ", text)

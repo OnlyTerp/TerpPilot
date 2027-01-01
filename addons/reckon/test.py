@@ -79,5 +79,8 @@ for said in [*SAYS, *ALONE, "one hundred and " * 7, "5 plus " * 17, "9" * 119, "
         took.append(1000 * (time.perf_counter() - t))
     slow = max(slow, min(took))
 assert slow < 2, f"{slow:.2f} ms"
+for said, want in (("10 percent of $2 million", "10 percent of 2,000,000 dollars is 200,000 dollars."), ("what's 15% of €1.5 million?", "15 percent of 1,500,000 euros is 225,000 euros."), ("20 percent of £3 billion", "20 percent of 3,000,000,000 pounds is 600,000,000 pounds."),
+                   ("10 percent of $2 thousand", "10 percent of 2,000 dollars is 200 dollars."), ("10 percent of $2", "10 percent of 2 dollars is 0.20 dollars.")):
+    assert a.quick(said, None) and a.serve(a.quick(said, None), None) == a.serve(dict(do="reckon", ask=said), None) == want, (said, a.quick(said, None) and a.serve(a.quick(said, None), None))
 assert not host.asked and not host.aloud and not list(host.data.iterdir()), "it asks nothing, says nothing by itself and keeps nothing"
 print(f"ok, {slow:.2f} ms at most")
