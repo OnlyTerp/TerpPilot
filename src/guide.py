@@ -73,7 +73,7 @@ Rules:
 
 WARN = dict(deletes="Careful, this really deletes it.", buys="Careful, this spends real money.", sends="Careful, this really sends it.",
             security="Careful, this changes your security.")
-KINDS = ((r"delete|remove|erase|discard|clear all|uninstall|trash|bin\b", "deletes"), (r"pay|buy|purchase|check ?out|place order|withdraw|sell", "buys"),
+KINDS = ((r"delete|remove|erase|discard|clear all|uninstall|trash|\b(?:recycle|dust|trash)?bin\b", "deletes"), (r"\b(?:re|pre|auto|over|after|apple|google|b|g)?pay(?:s|ing|ments?|outs?|roll|checks?|cheques?|pal|id|now)?\b|\bbuy|purchase|check ?out|place order|withdraw|\b(?:re)?sell(?:s|ing)?\b", "buys"),
          (r"send|publish|^\W*(?:post|submit|tweet|reply)\W*$", "sends"), (r"sign out|log out|authorize|approve|deactivate", "security"))
 WARNED = re.compile(r"careful|heads up|warning|for good|undo|undone|real money|really|permanent", re.I)
 
