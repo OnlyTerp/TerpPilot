@@ -376,7 +376,7 @@ class Surf:
                 return None
         if here:
             try:
-                self.show(page, here)
+                self.show(page, here, watch=False)          # his own tab back: clean-up, not the job, so a stop does not interrupt it
             except (pages.Stop, comtypes.COMError):         # a hiccup in the tab strip must not hide the answer
                 pass
         raise Trouble(f"{text!r} is on none of the {looked} tabs" + (f" I looked into, of {len(known)}" if looked < len(known) else ""))
@@ -405,14 +405,15 @@ class Surf:
         self.check()
         raise pages.Stop("its page did not come up")
 
-    def show(self, page, tab):
+    def show(self, page, tab, watch=True):
         page.click(tab)
         end = time.perf_counter() + 3
         slid = end - 2
         while time.perf_counter() < end:
-            self.check()
             if any(t["selected"] and t["id"] == tab["id"] for t in page.glance().tabs):
                 return
+            if watch:                       # a stop is heard in the wait for the job; bringing his tab back after one is not watched
+                self.check()
             if slid and time.perf_counter() > slid:         # the row moved under the press, see tab() in desktop.py
                 slid = page.select(tab)
             time.sleep(.03)

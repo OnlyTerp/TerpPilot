@@ -102,6 +102,7 @@ def words_alone():
         loading_tab()
         new_tab()
         show_stops()
+        cleanup_not_watched()
         restore_failure()
     # The next rows may be there already when the page first answers after a scroll.
     scroll = types.SimpleNamespace(CurrentVerticalScrollPercent=0, CurrentVerticalViewSize=50)
@@ -381,6 +382,26 @@ def show_stops():
     except pilot.Halt: outcome = "stopped"
     except Exception as e: outcome = f"{type(e).__name__}: {e}"
     check("stop while a tab is waited for: it ends at once", outcome == "stopped" and len(glances) < 6, (outcome, len(glances)))
+
+
+def cleanup_not_watched():
+    """Bringing his tab back is clean-up after the job: a stop he pressed meanwhile does not interrupt it, and it still ends within its own limit."""
+    for watch in (False, True):
+        tabs = [dict(id=0, selected=False, label="Mail"), dict(id=1, selected=True, label="Papers")]
+        glances = []
+        p = types.SimpleNamespace(tabs=tabs, at=dict(window_id=1), click=lambda tab: None, select=lambda tab: 0)
+        def glance():
+            glances.append(1)
+            if len(glances) == 3:                       # the strip is slow: it answers at the third look
+                for x in tabs: x["selected"] = x is tabs[0]
+            return p
+        p.glance = glance
+        def stop(): raise pilot.Halt()
+        host = types.SimpleNamespace(terppilot=types.SimpleNamespace(check=stop))
+        done = ""
+        try: surf.Surf(host).show(p, tabs[0], watch=watch); done = "returned"
+        except pilot.Halt: done = "stopped"
+        check(f"the slow way back with stop pressed, watch={watch}", done == ("returned" if not watch else "stopped") and tabs[0]["selected"] is not watch, (done, [t["selected"] for t in tabs]))
 
 
 def restore_failure():
