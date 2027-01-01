@@ -49,11 +49,13 @@ def mind(settings: dict | None, role: str = "planner") -> dict:
     brain, own = ({k: v for k, v in (settings.get(r) or {}).items() if v not in (None, "")} for r in ("brain", "thinker"))
     m = dict(brain)
     if role == "thinker":
-        same = own.get("use", brain.get("use", "claude")) == brain.get("use", "claude") and own.get("address", brain.get("address")) == brain.get("address")
+        kind = brain.get("use", "claude")
+        usual = OLLAMA if kind == "local" else None
+        same = own.get("use", kind) == kind and own.get("address", brain.get("address", usual)) == brain.get("address", usual)
         if same:                                                # its own model where one is known, else the brain's
             m = {k: v for k, v in brain.items() if k not in ("effort", "thinks") and not (k == "model" and _maker(brain) in MODELS)} | own
         else:
-            m = own
+            m = {"use": kind} | own                            # only another address: still the same kind, and not somebody's cloud
     use = m.setdefault("use", "claude")
     if use not in ("claude", "chatgpt", "local", "api"):
         raise core.Down("The settings name a brain that does not exist. Choose one under Settings, Brain.")
