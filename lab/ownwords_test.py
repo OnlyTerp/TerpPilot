@@ -53,6 +53,15 @@ def session(alone, guard, v=None):
     threading.Thread(target=brain, daemon=True).start(); return s
 
 
+def he_is_done():
+    """After a step the video waits for him. These are ways to say that it may go on."""
+    import reflex
+    f = follow.Follow(Fake(addons={})); f.video = video(); act = lambda t: (f.quick(reflex.plain(t), None) or {}).get("act")
+    for text in ("done", "I'm done", "I am done", "I did it", "I've done it", "I have done that", "okay, I've done this", "I finished it", "I've finished", "that is done"): check(f"he is done: {text!r}", act(text) == "next", act(text))
+    for text in ("I have done it wrong", "I haven't done it", "I'm not done", "have I done it", "I finished the report", "I've done it before"): check(f"not done: {text!r}", act(text) is None, act(text))
+    f.video = None; check("and without a video it says nothing to this", act("I've done it") is None)
+
+
 def words_of_a_video():
     v = video(); at = lambda x: v.since + x
     def says(text, when):
@@ -397,6 +406,6 @@ def orders():
 if __name__ == "__main__":
     if sys.argv[1:] == ["orders"]: orders()
     else:
-        if sys.argv[1:] != ["clips"]: words_of_a_video(); late_answers(); rules()
+        if sys.argv[1:] != ["clips"]: words_of_a_video(); he_is_done(); late_answers(); rules()
         if sys.argv[1:] != ["plain"]: clips()
     print("all good" if not bad else f"{bad} wrong"); sys.stdout.flush(); import os; os._exit(bool(bad))

@@ -51,7 +51,7 @@ PIECES = r"(?: (?:step by step|one step at a time|as i go|and wait for me))"
 START = re.compile(rf"(?:let's |lets |help me |i want to |i wanna )?(?:(?:follow(?: along)?(?: with)?|do|work through) (?:this|the|that) {VIDEO}(?P<sure>{WITH}+)?|(?P<slow>(?:go through|watch) (?:this|the|that) {VIDEO}{WITH}*{PIECES}{WITH}*))|"
                    rf"(?P<also>walk me through (?:this|the) {VIDEO} (?:step by step|one step at a time)|(?:pause|stop) (?:this|the) {VIDEO} after (?:each|every) step(?: .{{1,40}})?)")
 SAID = [(k, re.compile(rf"(?:(?:ok|okay|alright|yes|yeah|and|now) )*(?:{x})")) for k, x in (
-    ("next", r"next(?: (?:one|step|part))?|(?:i'm |im |all |that's |thats )?(?:done|ready|finished)|i did (?:it|that)|did it|(?:go|carry|play) on|continue|keep (?:going|playing)|(?:resume|continue|play)(?: (?:it|the video))?"),
+    ("next", r"next(?: (?:one|step|part))?|(?:i'm |i am |im |all |that's |that is |thats )?(?:done|ready|finished)|(?:i |i've |i have )?(?:did|done|finished) (?:it|that|this)|i(?:'ve| have)? finished|(?:go|carry|play) on|continue|keep (?:going|playing)|(?:resume|continue|play)(?: (?:it|the video))?"),
     ("skip", r"skip(?: (?:it|this|that))?(?: (?:one|step|part))?"),
     ("again", r"(?:(?:play|show|show me|watch) )?(?:that|it|this|the)(?: (?:last )?(?:step|part|bit))? (?:again|once more|one more time)|again|once more|one more time|(?:repeat|replay|rewind)(?: (?:it|that|this))?(?: (?:step|part|bit))?"),
     ("back", r"(?:go )?back (?:a|one) step|(?:go )?(?:back )?(?:to )?(?:the )?(?:previous|last) step|(?:one|a) step back"),
