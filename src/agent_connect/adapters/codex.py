@@ -185,6 +185,15 @@ class AppServer:
                 p.kill()
             except Exception:
                 pass
+        # Installed with npm, Codex runs behind a codex.cmd, and only that one has ended. The real one ends with its input,
+        # which stays open by itself: the thread that reads its answers holds on to it. A write that is stuck has the pipe.
+        if self._write.acquire(timeout=1):
+            try:
+                p.stdin.close()
+            except (OSError, ValueError):
+                pass
+            finally:
+                self._write.release()
 
 
 class CodexAdapter(Adapter):

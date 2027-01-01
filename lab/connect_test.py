@@ -111,6 +111,19 @@ def helper():
     ad.close(); check("the first try fails, the next one starts it anew", said == ["codex: initialize failed", [], []], said)
 
 
+def helper_from_npm():
+    """Installed with npm, codex is a codex.cmd and the real helper runs behind it. Signing in again closes it, and so does a failed start."""
+    import psutil
+    (HOME / "npm.py").write_text("import os, sys, threading\nthreading.Timer(20, os._exit, (3,)).start()\nopen(sys.argv[2], 'w').write(str(os.getpid()))\n"
+                                 "sys.argv[1:] = [sys.argv[1]]\nexec(open(sys.argv[0].replace('npm.py', 'helper.py')).read())\nos._exit(0)\n", "utf-8")
+    (HOME / "codex.cmd").write_text(f'@"{sys.executable}" "{HOME / "npm.py"}" "{HOME / "count"}" "{HOME / "pid"}"\n', "utf-8")
+    ad = codex.CodexAdapter([str(HOME / "codex.cmd")]); got = ad.list(); behind = psutil.Process(int((HOME / "pid").read_text()))
+    alive = behind.is_running(); ad.close()
+    try: behind.wait(5); ended = True
+    except psutil.TimeoutExpired: ended = False; behind.kill()
+    check("closing Codex's helper also ends the real one behind codex.cmd", got == [] and alive and ended, (got, alive, ended))
+
+
 def codex_replies():
     """Use the actual response queue. No executable, transcript, or account."""
     from io import BytesIO
@@ -857,5 +870,5 @@ def codex_deep_status():
 
 if __name__ == "__main__":
     codex_new_cancellation(); agy_new_cancellation()
-    claude_desktop(); chat(); recent(); helper(); codex_replies(); codex_receipts(); codex_verification(); codex_cleared(); codex_status(); codex_deep_status()
+    claude_desktop(); chat(); recent(); helper(); helper_from_npm(); codex_replies(); codex_receipts(); codex_verification(); codex_cleared(); codex_status(); codex_deep_status()
     print("\nWRONG: " + "; ".join(bad) if bad else "\nall right"); sys.exit(bool(bad))
