@@ -3555,6 +3555,9 @@ class TerpPilot:
             row = window.read().cursor()
         elif before_typing and not page:
             window.read()   # a queued Tab can leave the old UIA row marked focused
+        if page and not (what or flow or terminal_check) and (window.app or "").casefold() in terminal.EDITORS and (do == "type" or do == "key" and re.fullmatch(r"(?i)enter|return|ctrl\+[mj]", step["keys"])) \
+                and runs(window if do == "type" else window.read()):           # a terminal that was still opening has the cursor only now, and there this would run without his yes
+            raise Stop("nothing was typed or pressed, because the cursor is in the terminal by now and he was not asked about that. Look again, then do this step once more")
         watch = window.sight if painted or do == "type" and has() and not (page and row) else None
         if watch:
             try:

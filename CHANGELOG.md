@@ -9,7 +9,7 @@ A small release: a correction counts in time, and what is typed into VS Code is 
 ### Fixed
 
 - **"No, wait" counts on a busy PC too.** What you say before a message to Hermes, OMP or T3 Code has gone out stops it or moves it, however long your PC needs to make out the words. The same goes for a yes you clicked while you were saying something. Try this: "Hey Hermes, draft a test plan." Then at once: "No, wait."
-- **Commands arrive whole in the terminal of VS Code.** The first letter could go missing. Now you see the line in the question, and it only runs while it stands there as it was typed. If a program asks something after one line, the next one is not typed as the answer. Try this: "Run git status in the terminal."
+- **Commands arrive whole in the terminal of VS Code.** The first letter could go missing. Now you see the line in the question, and it only runs while it stands there as it was typed. If a program asks something after one line, the next one is not typed as the answer. While a new terminal is still opening, nothing goes into it without the question. Try this: "Run git status in the terminal."
 - **Several lines in VS Code keep their lines, indents and brackets.** VS Code put in some of its own before. What you had copied comes back.
 - If the last of several lines for a terminal is only typed and not run, the question says so, and so does the answer.
 - On the Mac, whose app comes out on its own: fewer needless questions, and a yes before a Finder file that can run a program is opened.

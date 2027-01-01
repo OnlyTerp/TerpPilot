@@ -6,7 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace as Box
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / 'src'), str(Path(__file__).resolve().parent)]
+import injection_test
 import native
 import page
 import pilot
@@ -245,6 +246,30 @@ class LastLine(unittest.TestCase):
             self.assertEqual(len(keys), 1, text)
             self.assertNotIn('has not run', r['say'] + ''.join(asked[1:]), text)
             self.assertNotIn('last line', cards[0], text)
+
+
+class LateCursor(unittest.TestCase):
+    """The terminal was still opening when it was decided whether to ask him, and it had the cursor a moment later: "mkdir dist" stood in it without a question."""
+    def work(self, steps):
+        window = injection_test.Page(dict(role='Edit', label='Editor content', focused=True), dict(role='Edit', label='Terminal 1, powershell'), app='Code.exe', url='', title='a.py - shop - Visual Studio Code')
+        window.write = lambda text, *a: window.did.append('typed ' + text)
+        window.signature = lambda *a: ''
+        risk = pilot.TerpPilot.risk
+
+        def late(me, step, *a, **k):
+            what = step.get('keys') != 'enter' and risk(me, step, *a, **k) or None      # in a file, enter is only a new line
+            if step.get('keys') != 'ctrl+`':
+                window.rows[1]['focused'], window.rows[2]['focused'] = False, True
+            return what
+        with patch.object(pilot.TerpPilot, 'risk', late), patch.object(termline, 'shells', lambda w: []), patch.object(termline, 'look', lambda w, among=None: {}), \
+                patch.object(pilot.codeput, 'whole', lambda *a: False):
+            return window, injection_test.Rig(window, steps, 'put this in and run it')
+
+    def test_nothing_runs_without_a_question(self):
+        for step in (dict(do='type', text='mkdir dist\n'), dict(do='type', text='mkdir dist'), dict(do='key', keys='enter')):
+            window, rig = self.work([dict(do='key', keys='ctrl+`'), step])
+            self.assertEqual((window.did, rig.asked), (['key ctrl+`'], []), step)
+            self.assertIn('the cursor is in the terminal by now', rig.L.brain.heard)
 
 
 class Browser:
