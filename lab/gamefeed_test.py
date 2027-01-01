@@ -104,6 +104,9 @@ def numbers():
     each(r, "Counter-Strike", {"How much health do I have?": "You have 63 health.", "How much money and armor do I have": "You have 88 armor and a helmet and 4,300 dollars.", "How many bullets do I have": "You have 12 in the magazine and 60 more.", "What's my K/D/A?": "You have 14 kills, 9 deaths and 3 assists.",
          "What's the score?": "You lead 7 to 4, in round 12.", "is the bomb planted": "No, the bomb is not planted.", "when do I respawn": "You are alive.", "when is my ult ready": None, "what level am I": None, "how much mana do I have": None})
     each(r, "what a word means is not about him", {"what is armor": None, "what are assists": None, "how's life": None})
+    for text, want in {"two thousand and five hundred": 2500, "three thousand seven hundred fifty": 3750, "two thousand seven hundred and fifty": 2750, "two thousand seven hundred and fifty five": 2755, "2 thousand": 2000, "2 thousand 5 hundred": 2500, "4.75k": 4750, "4.5k": 4500, "5k": 5000, "4,000": 4000, "fifteen hundred": 1500, "four thousand five hundred": 4500}.items():
+        got = r.quick(reflex.plain(f"Tell me when I have {text} dollars")) or {}; check(f"an amount: {text}", got.get("n") == want, got)
+    check("half an amount is none", not r.quick("tell me when i have two thousand seven hundred and lots dollars"))
     r.message(cs(k, side="T")); each(r, "the other side", {"are we winning": "You are behind, 4 to 7, in round 12."})
     r.message(cs(k, ct=6, t=6, phase="over")); each(r, "between two rounds", {"what's the score": "It is 6 all."})
     r.message(cs(k, health=63, money=800)); r.message(cs(k, health=0, money=800)); each(r, "dead", {"how much health do I have": "You are dead until the next round."})
