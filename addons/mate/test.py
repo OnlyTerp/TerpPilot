@@ -98,11 +98,12 @@ assert until(lambda: any(x.startswith("Got three wood") for x in host.aloud), 20
 assert real.has("wood") >= 3 and not a.busy() and "practice world" in a.around() and "practice world" in do("look") and "Standing still" in do("how")
 fails("cannot smelt yet", "smelt", what="iron")
 fails("cannot get us ready for the night yet in the practice world", "night")
-for n, want in ((-5, 1), (9999, 64), ("x", 1)):
+for n, want in ((-5, 1), (9999, 64), ("x", 1), (float("nan"), 1), ("nan", 1), (float("inf"), 1), (True, 1)):
     good, (ms,) = pace.within(.05, lambda: serve(what="iron", n=n), 1)
     took.append(ms)
     assert link.goal["n"] == want
     assert good, f"serve took {ms:.3f} s"
+assert state.num(float("nan")) == 0 and state.num("nan", 30_000_000) == 0 and state.num(float("inf")) == 0 and state.num(True) == 0 and state.num(False) == 0
 
 # what is certain, and what is none of its business although it is there
 for said, act in (("Come back!", "come"), ("Follow me.", "follow"), ("Hey, wait there.", "stay"), ("How is it going?", "how"), ("How's it going out there?", "how"), ("okay come here please", "come")):
