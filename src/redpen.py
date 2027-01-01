@@ -58,9 +58,10 @@ def question(letter, found, today):
 
 
 def place(letter, quote):
-    """Where these words stand: (at, box, the words as they are there). A word is not found inside of another one."""
+    """Where these words stand: (at, box, the words as they are there). A word is not found inside of another one. Curly or straight, a quotation mark is the same one: a model writes them its own way."""
     words = quote.split()
-    rule = words and re.compile(r"(?<!\w)" * bool(re.match(r"\w", quote)) + r"[^\S\n]+".join(map(re.escape, words)) + r"(?!\w)" * bool(re.search(r"\w$", quote)))
+    alike = lambda w: re.sub("[\"\u201c\u201d\u201e]", "[\"\u201c\u201d\u201e]", re.sub("['\u2018\u2019\u02bc]", "['\u2018\u2019\u02bc]", re.escape(w)))
+    rule = words and re.compile(r"(?<!\w)" * bool(re.match(r"\w", quote)) + r"[^\S\n]+".join(map(alike, words)) + r"(?!\w)" * bool(re.search(r"\w$", quote)))
     for text, box in ((letter.text, "body"), (letter.subject or "", "subject")):
         m = rule and rule.search(text)
         if m:
