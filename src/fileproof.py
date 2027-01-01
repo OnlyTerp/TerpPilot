@@ -115,6 +115,8 @@ def literal(raw):
                     or re.search(rf'(?i)\b(?:my |the |{USUAL}\b|folder$)', what[len(where[1] or ''):])
                     or Path(where[2].strip('"')).is_absolute() or NAME.search(where[1] or '')):
                 what, to = where[1] or '', where[2]
+                if re.fullmatch(r'(?i)(?:the |my )?(?:\w+ )?(?:file ?)?namen?', to.strip().strip('"').strip()):      # "go back to the original name" speaks of the name, never of a place
+                    to = ''  
     else:
         return None
     how = how.casefold()

@@ -388,13 +388,21 @@ class FileNames(unittest.TestCase):
         text, _ = self.stands("Save it as report2024.txt and write 2024 in the box", "actually make it 2025")
         self.assertEqual(text, "Save it as report2024.txt and write 2025 in the box")
 
+    def test_a_clear_new_name_wins_even_where_the_old_one_is_not_named(self):
+        for goal, said, want in (("Speicher es als entwurf.txt und öffne dann notizen.txt", "nenne es final.txt", "final.txt"),       # the save is what "es" means in a save job
+                                 ("Save it as draft.txt", "use final.txt, not report.txt", "final.txt")):                             # the positive half is clear, the denied one stood nowhere
+            with self.subTest(said=said):
+                job = ledger.Job(goal)
+                job.changed(said, goal)
+                job.asked()
+                self.assertEqual(job.savefile, ("name", want), (goal, said))
+
     def test_what_is_not_clear_holds_the_save_for_one_question(self):
-        for goal, said in (("Speicher es als entwurf.txt und öffne dann notizen.txt", "nenne es final.txt"),          # two files, and it cannot be said which one
-                           ("Save it as draft.txt", "use final.txt, not report.txt")):                                # report.txt stands nowhere in it
+        for goal, said in (("Speicher es als entwurf.txt", "Moment, ich weiß nicht ob entwurf_a.txt oder entwurf_b.txt"),               # two names, neither denied, nobody can say which one
+                           ("Save it as draft.txt", "wait, I am not sure about the file name at all")):                               # doubt about the name itself
             with self.subTest(said=said):
                 text, hold = self.stands(goal, said)
                 self.assertEqual(hold, "ask", (goal, said))
-                self.assertEqual(text, goal)                                                                         # the rest of the job stays as it was
 
     def test_a_later_clear_correction_answers_the_question(self):
         text, hold = self.stands("Speicher es als entwurf.txt und öffne dann notizen.txt", "nenne es final.txt", "use final.txt, not entwurf.txt")

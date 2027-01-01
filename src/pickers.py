@@ -689,12 +689,13 @@ More: a folder, several or found files, move a download.'''
 
     def save(self, step, window):
         ledger_ = getattr(getattr(self.host, "terppilot", None), "ledger", None)
-        hold = ledger_.savehold() if ledger_ and hasattr(ledger_, "savehold") else ""
-        if hold == "gone":
+        value = ledger_.savefile() if ledger_ and hasattr(ledger_, "savefile") else ("free", "")
+        if value[0] == "gone":
             raise Trouble("He took the save back while the job ran: no file is to be written at all. Go on with the rest of his request.")
-        if hold == "ask":
+        if value[0] == "hold":
             raise Trouble("He corrected the file name while the job ran, and it is not clear which file he means. Nothing may be written before he answers one short question: ask him which name it should be.")
         order = fileproof.ordered(self.host, "save")
+        wanted_by_job = value[1] if value[0] == "name" else ""
         folder = step.get("in") or (order.to if order else "")
         to = self.where(folder) if folder else None
         if to:
@@ -705,7 +706,8 @@ More: a folder, several or found files, move a download.'''
             if not ENDING.search(name):
                 import files_kept
                 name += ENDING.search(files_kept.of_title(native.title(window.at["window_id"])) or "x.odt")[0]
-            if order and order.how == "save" and (wanted := order.filename()) and wanted.casefold() != name.casefold():
+            wanted = wanted_by_job or (order.filename() if order and order.how == "save" else "")
+            if wanted and wanted.casefold() != name.casefold():
                 raise Trouble("That is not the filename you asked for. I left the document as it is.")
             writer.serve(dict(do="write", file=name, **({"in": str(to)} if to else {})), window)
             fileproof.record(self.host, "save", [writer.wrote])
@@ -734,7 +736,8 @@ More: a folder, several or found files, move a download.'''
         if not ENDING.search(name) and len(ends) == 1:
             name += next(iter(ends))
         end, low = ENDING.search(name), name.casefold()
-        if order and order.how == "save" and (wanted := order.filename()) and wanted.casefold() != low:
+        wanted = wanted_by_job or (order.filename() if order and order.how == "save" else "")
+        if wanted and wanted.casefold() != low:
             raise Trouble("That is not the filename you asked for. I left the save window open.")
 
         def versions():

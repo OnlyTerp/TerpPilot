@@ -222,6 +222,250 @@ _NAMED_NEW = [re.compile(rf"(?i){x}{_ENDX}") for x in (
     rf"{_CUEX}*nenn\w* es (?P<new>{_FNAME})",
     rf"{_CUEX}*(?P<new>[\w@+-](?:[^\s,;!?\"'‘’“”„«»()\[\]{{}}]*[.])\w{{1,12}})")]          # a bare dotted name after the small words: "final.txt", "doch lieber final.txt"
 _DOTTED = re.compile(r"(?i)\.\w{1,12}$")
+
+
+# ---- the save he means: one explicit value of the job --------------------------------------
+# "name" — only this one may be written; "hold" — nothing before one short question; "free" — he never named a file; "gone" — he took the save back.
+# The newest file name he says that is not itself denied wins over every older one. In "not A but B", "nicht A, sondern B", "B, not A"
+# the denied one is known by where the no-word stands: the no-words of every language the program has, out of tongue.py.
+def _nowords():
+    """The no-words of every language, once. Small words only: what is more than one word is a stop or a wish, no denial of a name."""
+    import tongue
+    out = set()
+    for d in tongue.ALL.values():
+        stops = {w.casefold() for w in (d.get("stop") or []) if " " not in w}
+        for w in d.get("no") or []:
+            if " " not in w and w.casefold() not in stops:
+                out.add(w.casefold())
+    return (out | {"not", "no", "never", "nicht", "nein", "non", "pas", "kein", "keine", "nee", "nö"}) - {"noch", "todavía", "lass", "vergiss", "warte", "espera", "aguarda", "attends", "attendez", "laisse", "laissez"} - set(_REVERSE)          # English has no table of its own: the first ones stand in for it; what stops or waits or turns holds the save another way
+
+
+_NOWORDS = None
+
+
+def _wrongwords():
+    """The wrong-words of every language, once: what stands right after a name takes it back ("Bericht.txt ist falsch")."""
+    import tongue
+    out = {"wrong", "incorrect", "falsch"}
+    for d in tongue.ALL.values():
+        for w in d.get("wrong") or []:
+            if " " not in w:
+                out.add(w.casefold())
+    return out
+
+
+_WRONGWORDS = None
+_REVERSE = "but aber sondern mais pero plutôt instead statt anstatt anstelle rather lieber besser doch however cependant sino sin mejor" .split()          # after one of these the wanted one begins
+_INSTEAD = {"instead", "statt", "anstatt", "anstelle"}      # but what these name is the rejected one: "b.txt instead of a.txt"
+_WANTREV = set(_REVERSE) - _INSTEAD - {"sin"}               # after these the wanted one begins          # after one of these the wanted one begins
+_GLUE = set(_REVERSE) | set("as als unter como sous it that this es das dem den die der the a an eine einen einer einem save saving speicher speichern speichere sicher sichere sichern guardar guarda guardalo enregistrer enregistre sauvegarder nenn nenne nennen call name rename umbenennen use take pick nimm nehmen make mach mache machen please bitte instead statt anstatt not nicht no nein non pas kein keine to zu too in im am of von for für on an with mit ich du er sie wir ihr man me my you your he his she her we our they their meinte meine meinst meinen meant bleib bleibe bleiben bei ist sind war waren heißt heiße heißen endgültig endgültige endgültiger wirklich wirklicher wirkliches eigentlich eigentliche actually really just nur eben mal doch jetzt nun hier da dorthin daraus unter namen filename datei file archivo fichier nombre para con una une un le la les des il elle nous vous ils elles je tu est sont être llamar llama nombra pon ponlo deja dejalo haz hazlo usa usar utiliza appelle appeler renomme utilise utiliser mets mettre garde fais faire should would could shall will be been is are was were does do did have has had natürlich natuerlich naturally course correct correction korrektur korrekt genau genauer genaues änderung aenderung change changed wrong extension endung endings open öffne öffnen öffnet print druck drucke drucken lies lese lesen vor read close schließ schließe mir dir ihm ihnen uns euch dann dann nochmal again once zweite zweiten zweites second ordner folder ersetze ersetzen ersetzt replace replacing durch".split())
+_ARTICLE = set("the der die das den dem a an eine einen einer einem eines le la les el lo una une un des".split())
+_COREX = re.compile(r"(?i)(?<![\w@+-])[\w+-][\w+.-]*\.\w{1,12}(?![\w@+-]|\.\w)")
+_CUED = re.compile(r"(?i)(?<![\w+-])(?:as|als|unter|named|como|sous|called|denn|heißt)\s+([^.,;!?\u0022\u0027\u2018\u2019\u201c\u201d\u201e\u00ab\u00bb]+?\.\w{1,12})(?![\w@+-]|\.\w)")
+_QUOTEX = re.compile(r"[\"'‘’“”„«»]([^\"'‘’“”„«»]+[.]\w{1,12})[\"'‘’“”„«»]")
+_PUNCT = ".,;:!?—–-()[]{}\"'‘’“”„«»"
+_HOLDWORD = re.compile(r"(?i)\b(?:wrong|falsch|not the right|passt nicht|stimmt(?: auch)? nicht|not sure|unsure|haven't decided|weiß|look (?:it )?up|nachschau|anders|neither of those|hold|warte|halt|moment|hang on|verlegen|vergessen)\b")
+_NAMEWORD = re.compile(r"(?i)\b(?:file ?name|name|datei|speicher\w*|saving|save|nenn\w*|abspeicher\w*|filename)\b")
+_REVERT = re.compile(r"(?i)\b(?:original|ursprünglich\w*|alten namen|alter name)\b|\b(?:keep|behalte|behalten|bleib\w*)\b.{0,20}\b(?:name|namen)\b")
+_EXTEND = re.compile(r"(?i)(?<!\w)\.(\w{1,6})\s+(?:instead of|statt|anstatt)\s+\.(\w{1,6})(?!\w)")
+_CHANGETO = re.compile(r"(?i)\b(?:change|mach|mache)\b.{0,24}\b(\w+)\s+(?:to|zu)\s+(?:a\s+|eine?\w*\s+)?(\w+)\b")
+_NAMER = re.compile(r"[\w+.-]*\.\w{1,12}$", re.I)
+
+
+def _pieces(turn):
+    """The dotted name candidates in his words: (start, end, name) with the words of a longer name around the dot as one, quoted ones whole, cued ones up to the dot."""
+    out, used = [], []
+    for m in _QUOTEX.finditer(turn):
+        out.append((m.start(1), m.end(1), m.group(1)))
+        used.append(m.span(1))
+    for m in _CUED.finditer(turn):
+        if any(a <= m.start(1) and b >= m.end(1) for a, b in used):
+            continue
+        name = m.group(1).strip()
+        while name.split(None, 1)[0].casefold() in _ARTICLE and len(name.split(None, 1)) > 1:
+            name = name.split(None, 1)[1]       # "as a budget.txt": the article is no part of it
+        out.append((m.end(1) - len(name), m.end(1), name))
+        used.append(m.span(1))
+    for m in _COREX.finditer(turn):
+        if any(a <= m.start() and b >= m.end() for a, b in used):
+            continue
+        ahead = turn[max(0, m.start() - 6):m.start()]
+        if ahead.endswith(("//", "www.")) or "@" in ahead:
+            continue                            # an address or a place in the net, no file of his
+        start = m.start()
+        words = []
+        at = start
+        while at > 0:                   # grow to the left over what can be part of a name: capitals, numbers, small words, never over glue or punctuation
+            before = turn[:at].rstrip()
+            if not before or before[-1] in _PUNCT:
+                break
+            w = re.search(r"([\w+-]+)$", before)
+            if not w:
+                break
+            word = w.group(1)
+            if w.start() > 0 and before[w.start() - 1] in "'\u2019.":
+                break                           # the rest of a contraction, or the ending of another name
+            if word.casefold() in _GLUE or len(word) > 40:
+                break
+            words.insert(0, word)
+            at = w.start()
+            if len(words) == 4:         # longer names than five words nobody speaks
+                break
+        if words:
+            out.append((at, m.end(), " ".join([*words, m.group(0)])))
+        else:
+            out.append((m.start(), m.end(), m.group(0)))
+    out.sort()
+    dedup = []
+    for piece in out:
+        if dedup and dedup[-1][2].casefold() == piece[2].casefold():
+            continue                            # the same file named twice in one breath is one candidate
+        dedup.append(piece)
+    return dedup
+
+
+def _denied(turn, pieces):
+    """The indexes of the candidates a no-word binds: one within five words before the name, no reversal after it.
+    A no at the very start of the turn is how he begins ("Nein, Samstag.txt"), no denial — unless a reversal or a second name shows it was one."""
+    global _NOWORDS
+    if _NOWORDS is None:
+        _NOWORDS = _nowords()
+    global _WRONGWORDS
+    if _WRONGWORDS is None:
+        _WRONGWORDS = _wrongwords()
+    out = set()
+    low = turn.casefold()
+    toks = [(m.start(), m.group(0).casefold()) for m in re.finditer(r"[\w+-]+", low)]
+    rev = [p for p, w in toks if w in _REVERSE]
+    nos = [(p, w) for p, w in toks if w in _NOWORDS and w not in _REVERSE]
+    head = [p for p, w in nos if w in {toks[0][1] if toks else "", toks[1][1] if len(toks) > 1 else ""} and p < len(turn) and turn[p + len(w):p + len(w) + 1] in ",;.!?"]
+    if head and not rev:
+        nos = [(p, w) for p, w in nos if p != head[0]]          # "Nein, nimm endversion.txt": the no he opens with, a comma behind it, denies nothing
+    first_token = toks[0][0] if toks else -1
+    for i, (start, end, name) in enumerate(pieces):
+        tail = turn[end:end + 40]
+        gap = re.match(r"^[ \w+-]*?", tail)
+        if not re.match(r"^\s*[.,;:!?\u2014\u2013-]", tail):
+            after = re.findall(r"[\w+-]+", tail)[:2]
+            if any(w.casefold() in _WRONGWORDS for w in after):     # "Bericht.txt ist falsch": what stands right after the name takes it back
+                out.add(i)
+                continue
+        inst = [p for p, w in toks if w in _INSTEAD and p < start]
+        if inst:
+            last_inst = inst[-1]
+            word = re.match(r"[\w+-]+", turn[last_inst:])
+            afterword = last_inst + (word.end() if word else 0)
+            between = re.findall(r"[\w+-]+", turn[afterword:start])
+            if len(between) <= 4 and turn[afterword:afterword + 1] not in ",;.":    # what "instead of" / "statt" names is the one he does not want
+                out.add(i)
+                continue
+        before = [(p, w) for p, w in nos if p < start]
+        if not before:
+            continue
+        last_no, last_word = before[-1]
+        last_rev = max([p for p in rev if p < start] or [-1])
+        if last_rev > last_no:
+            continue                            # what stands after the reversal is wanted
+        between = re.findall(r"[\w+-]+", turn[last_no:start])
+        if len(between) > 5:
+            continue                            # too far away to bind this name
+        noend = last_no + len(last_word)
+        if turn[noend:noend + 1] in ",;.!?" and len(pieces) == 1 and not rev:
+            continue                            # "Nein, Samstag.txt": the comma makes it how he begins, no denial
+        out.add(i)
+    return out
+
+
+_SMALL = set("the der die das den dem a an eine einen einer einem eines le la les el lo una une un des it its es das ist is are was were der die das richtig richtige richtiger richtiges richtigen right correct correcto correcta exact exacte hmm hm uh um äh ähm ach oh na tja oje well nun ja yes yeah yep okay ok bitte please sorry verzeihung pardon entschuldigung moment wait warte halt stop hold mir dir ihm ihnen uns euch ich du er sie wir ihr man me my you your he his she her we our they their doch noch auch nur eben mal schon jetzt da hier so very ganz quite too also maybe vielleicht perhaps probably wohl sicher sicherlich natürlich of course genau exactly genaues endgültig final finale finales letzte letzter letztes last wirklich really eigentlich actually ebenso stattdessen".split())
+
+
+def _speaks_of_save(flat, pieces, current):
+    """Does this turn speak of the save and its name at all: a cue of saving and naming, a no at its start, a turn word, the name he gave before, or the whole turn is small words and the one name."""
+    if re.search(r"(?i)(?<![\w+-])(file ?name|filename|name\w*|namen|datei\w*|speicher\w*|sicher\w*|abspeicher\w*|saving|save|nenn\w*|call\w*|called|heißt\w*|mach\w*|make|daraus|into|rename\w*|umbenenn\w*|guardar\w*|guarda\w*|enregistr\w*|sauvegard\w*|salva\w*|spara\w*|appel\w*|llam\w*|nombr\w*|meint\w*|meine|meant|use\w*|using|usa\w*|usar\w*|utilise\w*|utiliser\w*|nimm\w*|nehm\w*|change\w*|änderung\w*|korrektur\w*|correction\w*|rather|lieber|instead\w*|statt\w*|sondern|aber|but|mais|pero|mejor|doch)(?![\w+-])", flat):
+        return True
+    low = flat.casefold()
+    head = re.findall(r"[\w+-]+", low)[:2]
+    if any(w in (_NOWORDS or set()) for w in head):         # "Nein, Samstag.txt.", "Ach nein, ..." — the no at its start makes it an answer about the save
+        return True
+    if current and current.casefold() in low:               # he names the one from before: whatever he does with it, it is about the save
+        return True
+    if len(pieces) == 1:
+        start, end, name = pieces[0]
+        rest = (flat[:start] + " " + flat[end:]).strip(" .,;!?")
+        rest = [w for w in re.findall(r"[\w+-]+", rest) if len(w) > 1 and w.casefold() not in _SMALL]
+        if not rest:                            # nothing in the turn but small words and the one name: the name is what he means
+            return True
+    return False
+
+
+def _turnname(turn, current):
+    """What this turn settles for the save: (name or None, does it speak of the save name, back to the first one)."""
+    global _NOWORDS
+    if _NOWORDS is None:
+        _NOWORDS = _nowords()
+    flat = " ".join(str(turn or "").split())
+    pieces = _pieces(flat)
+    denied = _denied(flat, pieces) if pieces else set()
+    clear = [p for i, p in enumerate(pieces) if i not in denied]
+    if pieces and not _speaks_of_save(flat, pieces, current):
+        return None, _HOLDWORD.search(flat) is not None and _NAMEWORD.search(flat) is not None, False
+    if m := _EXTEND.search(flat):               # only the ending changes: "use .md instead of .txt"
+        if current and current.casefold().endswith("." + m.group(2).casefold()):
+            return current[: -len(m.group(2)) - 1] + "." + m.group(1), True, False
+    if m := _CHANGETO.search(flat):             # a piece of the name itself: "change the 4 to a 5"
+        old, new = m.group(1), m.group(2)
+        if current and old in current and old != new:
+            return current.replace(old, new, 1), True, False
+    if _REVERT.search(flat) and not clear:
+        return None, True, True
+    if len(clear) > 1:
+        lowt = flat.casefold()
+        wantat = max([m.end() for w in _WANTREV for m in re.finditer(r"(?<![\w+-])" + re.escape(w) + r"(?![\w+-])", lowt)] or [-1])
+        behind = [p for p in clear if p[0] > wantat] if wantat >= 0 else []
+        if len(behind) == 1:                    # "mach plan.txt lieber zu plan.md": after the turn word stands the wanted one
+            return behind[0][2].strip(" .,"), True, False
+        if len(clear) == 2:
+            between = flat[clear[0][1]:clear[1][0]].strip(" ,.")
+            if re.fullmatch(r"(?i)(?:durch|with|by|par|mit)", between):         # "ersetze A durch B", "replace A with B": the first is the one he replaces
+                return clear[1][2].strip(" .,"), True, False
+        return None, True, False                # he names two and denies none: nobody can say which one
+    if len(clear) == 1:
+        return clear[0][2].strip(" .,"), True, False
+    if pieces:                                  # everything he named is denied, and nothing else is there
+        return None, True, False
+    if _NAMEWORD.search(flat) and _HOLDWORD.search(flat):
+        return None, True, False
+    return None, False, False
+
+
+def _savevalue(goal, changes):
+    """("name"|"hold"|"free"|"gone", name): what the save of this job may write, from his first words and every change in order."""
+    first, name = "", ""
+    flat = " ".join(str(goal or "").split())
+    if re.search(r"(?i)(?<![\w+-])(save|saving|speicher\w*|sicher\w*|abspeicher\w*|guardar\w*|guarda\w*|enregistr\w*|sauvegard\w*|salva\w*|spara\w*)(?![\w+-])", flat):
+        pieces = _pieces(flat)
+        denied = _denied(flat, pieces) if pieces else set()
+        clear = [p for i, p in enumerate(pieces) if i not in denied]
+        if len(clear) >= 1:
+            def cued(piece):
+                tail = re.findall(r"[\w+-]+", flat[:piece[0]].casefold())
+                return any(t in {"as", "als", "unter", "named", "como", "sous", "called"} for t in tail[-3:])
+            marked = [p for p in clear if cued(p)]
+            first = (marked[-1] if marked else clear[-1])[2].strip(" .,")       # what stands after the save cue before what is only mentioned
+    state, name = ("name", first) if first else ("free", "")
+    for said, part in changes:
+        if _takes_save_back(said):
+            state = "gone"
+            continue
+        new, touched, back = _turnname(said, name)
+        if back and first:
+            state, name = "name", first
+        elif new:
+            state, name = "name", new
+        elif touched:
+            if state != "gone":
+                state, name = "hold", ""
+    return state, name
 # He takes the save itself back: "no file", "keine Datei", "nicht speichern". The deed words are read by takeback; these are its tails and the German of it.
 _NOSAVE = re.compile(r"(?:^|[,;.!]\s+)(?:just\s+|bitte\s+)?(?:no|not|never mind(?: the)?|keine?\w*|ohne|nicht)\s+(?:the\s+|a\s+|die\s+|eine?\w*\s+|das\s+)?(?:file|document|datei)\s*[.!?]?\s*$"
                      r"|(?:^|[,;.!]\s+)(?:don['’]?t|do not|bitte nicht|nicht|nie)\s+(?:es\s+|sie\s+|das\s+)?(?:save|speicher\w*|sicher\w*)(?:\s+(?:it|that|this|es|sie|das))?\s*[.!?]?\s*$", re.I)
@@ -333,7 +577,8 @@ class Job:
         self.turns, self.seen, self.coming = 0, 0, {}
         self.private, self.kept, self.why = privacy.secret(goal), False, ""
         self.order, self.changes = "", []       # what he had asked for when he first changed it, and each change: [his words, the part that was being done]
-        self.savehold = ""                      # "ask": he corrected the file name and it is not clear which one, so nothing may be written before he is asked; "gone": he took the save back
+        self.savehold = ""                      # "ask": the save waits for one short question; "gone": he took the save back
+        self.savefile = ("free", "")                # what the save of this job may write: "name" and only it, "hold" nothing before he is asked, "free" he never named one, "gone" none at all
 
     def mark(self, *what):
         """A fingerprint, so that what he wrote does not stand in the file."""
@@ -455,23 +700,19 @@ class Job:
     def asked(self):
         """What he asked for as it stands after his changes: (the words, those that are new in them, what he took back)."""
         text, new, off = self.order or self.goal, set(), []
-        self.savehold = ""
+        self.savefile = _savevalue(self.order or self.goal, self.changes)
+        self.savehold = {"gone": "gone", "hold": "ask"}.get(self.savefile[0], "")
         for said, part in self.changes:
             (kinds, wants, _), back = words.forbids(said), takeback.read(said)
             off = [x for x in off if not x[0] & wants]
-            if _takes_save_back(said):
-                self.savehold = "gone"
             got = _exchange(text, said)
             if got is DOUBT:
-                if self.savehold != "gone" and (_fileswap(said) or re.search(r"(?i)(?<![\w@-])[\w-]+\.\w{1,4}(?![\w@-])", said)):
-                    self.savehold = "ask"   # a file name he corrects, and it cannot be placed: nothing may be written before he is asked
+                pass                            # what cannot be placed leaves the words as they are; the save holds by the value of the job, not by a guess here
             elif isinstance(got, tuple):
                 (start, end), plus = got
                 was = text[start:end]
                 text = text[:start] + plus + text[end:]
                 new |= set(truth.core(plus))
-                if ("." in was or "." in plus) and self.savehold == "ask":
-                    self.savehold = ""      # a later correction of a file name placed cleanly: what was open is answered
             elif kinds or back:
                 off.append((kinds, back, set(truth.core(part))))
             else:
@@ -678,12 +919,16 @@ class Ledger:
         return text if new else ""
 
     def savehold(self):
-        """What holds the save in the job that runs: "gone" — he took it back, so no file at all; "ask" — he corrected the name and it is not clear which file he means, so nothing before one short question."""
+        """What holds the save in the job that runs: "gone" — he took it back, so no file at all; "ask" — nothing before one short question."""
+        return self.savefile()[0].replace("hold", "ask").replace("name", "").replace("free", "")
+
+    def savefile(self):
+        """The save of the job that runs as one value: ("name"|"hold"|"free"|"gone", the name). Nothing is parsed again where this is read."""
         job = self.job
-        if not job or not job.changes:
-            return ""
+        if not job:
+            return ("free", "")
         job.asked()
-        return getattr(job, "savehold", "")
+        return getattr(job, "savefile", ("free", ""))
 
     def unasks(self):
         """No yes that he gave before counts any more."""

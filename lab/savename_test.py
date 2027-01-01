@@ -221,7 +221,7 @@ class SaveHoldWhileJobRuns(unittest.TestCase):
     def run_save(self, hold):
         said = "Save it as draft.txt"
         p, box, here, confirmed, existing, title = fake_picker(said)
-        p.host.terppilot.ledger = Box(savehold=lambda: hold)
+        p.host.terppilot.ledger = Box(savefile=lambda: {"gone": ("gone", ""), "ask": ("hold", ""), "": ("free", "")}[hold])
         texts = {box.box: existing, box.type: "ODF Text Document (*.odt)"}
         with (
             patch.object(pickers, "text", lambda h: texts.get(h, "")),
