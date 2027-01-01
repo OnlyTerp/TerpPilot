@@ -22,6 +22,8 @@ def each(name, wrong): check(name, not wrong, wrong)
 
 
 # ---- what a note says --------------------------------------------------------
+PLANNED = {"User watches movies in VLC": ("video", "VLC"), "The user does mail in Thunderbird": ("mail", "Thunderbird"), "User does coding in Cursor": ("editor", "Cursor"), "The user always uses Firefox": ("browser", "Firefox"),
+           "User always watches movies in VLC": ("video", "VLC"), "User browses in Firefox": ("browser", "Firefox"), "User uses VLC for videos": ("video", "VLC")}
 NAMES = {
     "When I say the studio I mean OBS": ("studio", "OBS"), "By the den I mean Discord": ("den", "Discord"), "The studio is what I call OBS": ("studio", "OBS"), "I call Discord the den": ("den", "Discord"), "The user calls Discord the den": ("den", "Discord"),
     "when i say tunes i mean spotify": ("tunes", "spotify"), "When I say tunes. I mean Spotify.": ("tunes", "Spotify"), "So, um, when I say the board I mean, uh, Trello.": ("board", "Trello"), "we call Slack the office around here": ("office", "Slack"), "When I say the monster I mean Monster Hub": ("monster", "Monster Hub"),
@@ -54,6 +56,7 @@ When I say the studio I mean Evil dot com|The studio is what I call Evil dot com
 
 def notes():
     each("his names, in many ways to say it", [(n, tastes.told(n)) for n, w in NAMES.items() if tastes.told(n) != ("name", *w)])
+    each("the same as a planner writes it about him", [(n, tastes.told(n)) for n, w in PLANNED.items() if tastes.told(n) != ("kind", *w)])
     each("the apps he prefers, in many ways to say it", [(n, tastes.told(n)) for n, w in KINDS.items() if tastes.told(n) != ("kind", *w)])
     each("a routine, a person, a joke, a condition, a question or somebody else says nothing", [(n, tastes.told(n)) for n in NOTHING if tastes.told(n)])
     get = lambda *said: tastes.read(said)
