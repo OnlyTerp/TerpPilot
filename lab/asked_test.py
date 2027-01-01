@@ -71,6 +71,13 @@ check("where it stands in its list is counted", truth.place("Move the budget to 
       and truth.place("Budget has to come last", slides("Intro", "Team", "Budget"), slides("Budget", "Intro", "Team"))[3] and not truth.place("Open the first one, the budget", slides("Intro", "Budget"), slides("Intro", "Budget")) and not truth.place("Go to the end of the budget", slides("Budget", "Intro"), slides("Budget", "Intro")))
 check("a password is never repeated to him", "hunter2" not in truth.done(dict(do="set", value="hunter2"), dict(label="Password", role="Edit", is_password=True)))
 check("an account number in a plain text box is not read out", truth.done(dict(do="set", value="1234"), dict(label="Account number", role="Edit")) == "filled in Account number")
+check("zero is a number, booleans and empty values are not", truth.number(0) == 0.0 and truth.number(0.0) == 0.0 and truth.number(None) is None and truth.number("") is None and truth.number(True) is None and truth.number(False) is None, (truth.number(0), truth.number(0.0), truth.number(None), truth.number(""), truth.number(True), truth.number(False)))
+zero_win = win(("CheckBox", "Dark mode", False), ("Edit", "Width", "10"))
+zero_unasked = truth.extra("enable dark mode", {"do": "set", "id": 1, "value": 0}, zero_win.rows[1], zero_win)
+check("setting an unasked field to 0 is refused", '"Width"' in zero_unasked and "0" in zero_unasked, zero_unasked)
+check("setting a named field to 0 is allowed", truth.extra("set width to 0", {"do": "set", "id": 1, "value": 0}, zero_win.rows[1], zero_win) == "")
+check("malformed URL in in_front returns False without raising", truth.in_front("home", Fake(url="https://[::1", title="Home", app="chrome.exe", rows={}), {"do": "go"}) is False)
+check("valid front-page URL in in_front still matches", truth.in_front("home", Fake(url="https://example.com/", title="Home", app="chrome.exe", rows={}), {"do": "go"}) is True and truth.in_front("home", Fake(url="https://example.com/about", title="About", app="chrome.exe", rows={}), {"do": "go"}) is False)
 
 
 # ---- the real planner
