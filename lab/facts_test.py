@@ -5,7 +5,7 @@
 from here import LAB, ROOT
 import sys
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import rewrite
+import facts, rewrite
 bad, n = [], 0
 
 
@@ -267,12 +267,26 @@ GOOD = [
     ("Each guest gets a badge.", "more formal", "All guests receive a badge."), ("We tried to open it, but it stayed closed.", "shorter", "We couldn't open it."),
 ]
 
+# marked, a rewrite, the amounts that are another sum now, as they stand in the text. A scale in only one of them is no proof of a change
+MONEY = [
+    ("We paid $1.5 million.", "We paid $1.5 billion.", ["$1.5 million."]),
+    ("It costs $5k.", "It costs $5m.", ["$5k."]),
+    ("It costs \u20ac5 million.", "It costs \u20ac5 billion.", ["\u20ac5 million."]),
+    ("We paid $1.5m.", "We paid $1.5 million.", []),
+    ("We paid $5 million.", "We paid 5 million dollars.", []),
+    ("It costs $5 to $7 million.", "It costs $5 million to $7 million.", []),
+    ("We paid $5m and $5k.", "We paid $5k and $5m.", []),
+    ("It costs 5 pounds.", "It costs \u00a35.", []),
+]
+
 
 def main():
     for old, said, new in WRONG:
         must, may, extra = rewrite.lost(old, new, said); check(f"refused: {old} -> {new}", bool(must or extra))
     for old, said, new in GOOD:
         must, may, extra = rewrite.lost(old, new, said, "in English" in said); check(f"fine: {old} -> {new}", (must, extra), ([], []))
+    for old, new, want in MONEY:
+        check(f"money: {old} -> {new}", facts.turned(old, new), (want, [], []))
     print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.exit(bool(bad))
 
 
