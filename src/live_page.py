@@ -101,6 +101,10 @@ def _key_spec(name: str) -> tuple[str, str, int, str]:
         if "0" <= ch <= "9":
             return (ch, f"Digit{ch}", ord(ch), ch)
         return (ch, "", ord(up), ch)
+    # W3C `code` names ("KeyW", "Digit1") mean the same physical key as "w" / "1"
+    for prefix in ("Key", "Digit"):
+        if low.startswith(prefix) and len(low) == len(prefix) + 1:
+            return _key_spec(low[-1].lower())
     return (low, low, 0, "")
 
 
@@ -269,8 +273,10 @@ def launch_isolated_chrome(
             args.append(f"--window-position={window_pos[0]},{window_pos[1]}")
     else:
         args.append("--headless=new")
-        if sys.platform != "win32":
-            args.extend(["--disable-gpu", "--disable-dev-shm-usage"])
+    if sys.platform.startswith("linux"):
+        # Over SSH Chrome can wait on the desktop keyring (D-Bus) before its first request, and every
+        # page stays on about:blank. This throwaway profile has no secrets to keep there.
+        args.append("--password-store=basic")
     args.append(url)
 
     proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

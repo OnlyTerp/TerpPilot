@@ -2332,6 +2332,22 @@ Respond with ONLY a single valid JSON object (no markdown outside the JSON objec
 """
 
 
+def find_self_by_sight(jev: _jev_s1.JevSystemOne, task: str) -> Callable[[np.ndarray], tuple[float, float] | None]:
+    """One ~0.1 s look at a frame: where is the thing this task has me steer?"""
+
+    def look(img: np.ndarray) -> tuple[float, float] | None:
+        res = jev.locate(
+            img,
+            {"player": "the one object the player steers, as named in the context"},
+            context=task,
+            present_thresh=0.3,
+            timeout_s=2.0,
+        )
+        me = res.get("player") or {}
+        return (float(me["cx"]), float(me["cy"])) if me.get("present") else None
+
+    return look
+
 class LiveAgent:
     """End-to-end dual-system real-time agent orchestrating LiveBrowser + ReflexSandbox."""
 
@@ -3110,6 +3126,11 @@ class LiveAgent:
                     hz=30.0,
                     max_seconds=rem_boot,
                     base_globals=base_globs_boot,
+                    cerebellum=_survival_cerebellum.SurvivalCerebellum(
+                        hz=30.0,
+                        release_all_fn=self.browser.release_all_keys,
+                        find_self_fn=find_self_by_sight(self.jev, task_prompt),
+                    ),
                 )
                 self._survival_bridge = br
                 self._cortex = br.runtime

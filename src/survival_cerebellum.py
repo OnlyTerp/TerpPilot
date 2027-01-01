@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import ast
 import collections
+import concurrent.futures
 import contextlib
 import ctypes
 import math
@@ -80,6 +81,11 @@ from shadow_mpc import (  # noqa: E402
     compute_clearance_field,
 )
 
+
+_LOOK_BUDGET_S = 0.6  # longest wait for "where is my character" before falling back to probing for it
+_DIM_SHARE = 0.3  # contrast to the background, as a share of the character's own, below which it is scenery
+_STILL_PX = 3.0
+_STILL_AFTER_S = 0.3
 
 DEFAULT_KEY_MAP: dict[str, str] = {
     "left": "ArrowLeft",
@@ -934,11 +940,25 @@ _PROBE_SCHEDULE: tuple[tuple[float, float, float], ...] = (
 )
 
 
+# Used once the character is already known: holds long enough for momentum-heavy controls to show.
+_LONG_PROBE: tuple[tuple[float, float, float], ...] = (
+    ((0.0, 0.0, 0.0),)
+    + ((1.0, 0.0, 0.0),) * 5
+    + ((-1.0, 0.0, 0.0),) * 5
+    + ((0.0, -1.0, 0.0),) * 4
+    + ((0.0, 1.0, 0.0),) * 4
+    + ((0.0, 0.0, 1.0), (0.0, 0.0, 0.0))
+)
+_KNOWN_SELF_EASE = 0.3  # the impostor thresholds below are this much softer when identity is not in question
+_HINT_RADIUS_PX = 34.0
+
+
 def _fit_axis_causal(
     vel_1d: np.ndarray,
     u_1d: np.ndarray,
     dt: float,
     valid_mask: np.ndarray | None = None,
+    ease: float = 1.0,
 ) -> tuple[float, float, float, float, float, float]:
     """Compare null autonomous model `v[k] = d*v[k-1] + c` vs causal model `+ g*u[k]`.
 
@@ -994,14 +1014,19 @@ def _fit_axis_causal(
     neg_m = uk < -0.5
     if pos_m.any() and neg_m.any():
         dv_dir = float(np.mean(vn[pos_m] - d_use * vp[pos_m]) - np.mean(vn[neg_m] - d_use * vp[neg_m]))
-        if abs(dv_dir) < 14.0:
+        if abs(dv_dir) < 14.0 * ease:
             return 0.0, err_ctrl, d_use, pull_use, 0.0, 0.0
 
     delta = max(0.0, err_null - err_ctrl)
     gain_ratio = delta / max(err_null, 1e-6)
     snr = delta / (err_ctrl + 3.0)
     # Reject noisy wall-bounces / edge-clipping impostors (high residual error relative to causal gain)
-    if abs(gain_use) < 12.0 or gain_ratio < 0.32 or snr < 0.72 or err_ctrl > max(26.0, 0.58 * err_null):
+    if (
+        abs(gain_use) < 12.0 * ease
+        or gain_ratio < 0.32 * ease
+        or snr < 0.72 * ease
+        or err_ctrl > max(26.0, 0.58 * err_null)
+    ):
         return 0.0, err_ctrl, d_use, pull_use, 0.0, gain_ratio
     return delta, err_ctrl, d_use, pull_use, gain_use, gain_ratio
 
@@ -1104,9 +1129,23 @@ class SelfLocator:
 
     def __init__(self, *, dt: float = 1.0 / 30.0) -> None:
         self.dt = float(dt)
+        # Where the character is, if something that can see already told us. Then the probe only
+        # learns how it moves and never picks another object.
+        self.hint: tuple[float, float] | None = None
+        self._hint_id: int | None = None
         self.reset()
 
+    def _follow_hint(self, tracks: list[TrackedBlob]) -> None:
+        if self.hint is None or not tracks:
+            return
+        hx, hy = self.hint
+        tr = min(tracks, key=lambda t: math.hypot(t.x - hx, t.y - hy))
+        if math.hypot(tr.x - hx, tr.y - hy) <= _HINT_RADIUS_PX:
+            self._hint_id = tr.id
+            self.hint = (tr.x, tr.y)
+
     def reset(self) -> None:
+        self._schedule = _PROBE_SCHEDULE
         self._step_idx: int = 0
         self._t0: float | None = None
         self._using_wasd: bool = False
@@ -1129,35 +1168,42 @@ class SelfLocator:
         """Advance micro-probe by 1 tick; returns `(dispatched_action, SelfLockResult)`."""
         if self._t0 is None:
             self._t0 = t_now
+        self._follow_hint(tracks)
 
         self._frames_tracks.append((t_now, {tr.id: replace(tr) for tr in tracks}))
         n_frames = len(self._frames_tracks)
 
         # Evaluate at the end of the 10-tick probe (frame 10 = 10 transitions = 0.333s @ 30Hz)
         # Also allow early lock at frame 9 (0.300s) if SNR is unmistakable!
-        if n_frames >= len(_PROBE_SCHEDULE) + 1:
+        if n_frames >= len(self._schedule) + 1:
             res = self._analyze(width, height, t_now, actuator.key_map)
             if res.locked:
                 actuator.release_all()
                 self.result = res
                 return (0.0, 0.0, 0.0), res
+            if self._hint_id is not None and self._schedule is _PROBE_SCHEDULE:
+                self._schedule = _LONG_PROBE
+                self._frames_tracks = [self._frames_tracks[-1]]
+                self._actions = []
+                self._step_idx = 0
             # If Arrow+Space got zero causal hit, switch once to WASD fallback probe
-            if not self._using_wasd:
+            elif not self._using_wasd:
                 self._using_wasd = True
                 actuator.set_key_map(WASD_KEY_MAP)
                 self._frames_tracks = [self._frames_tracks[-1]]
                 self._actions = []
                 self._step_idx = 0
             else:
-                # Best-effort fallback: pick the track with highest raw motion variance / most consistent presence
-                actuator.release_all()
+                # Best-effort fallback: pick the track with highest raw motion variance / most consistent presence.
+                # Neither key set showed an effect, so go back to the far more common arrows.
+                actuator.set_key_map(DEFAULT_KEY_MAP)
                 res = self._best_effort_fallback(width, height, t_now, actuator.key_map)
                 self.result = res
                 return (0.0, 0.0, 0.0), res
 
         # Dispatch next micro-probe command
-        sched_i = min(self._step_idx, len(_PROBE_SCHEDULE) - 1)
-        kx, ky, fire = _PROBE_SCHEDULE[sched_i]
+        sched_i = min(self._step_idx, len(self._schedule) - 1)
+        kx, ky, fire = self._schedule[sched_i]
         eff_act = actuator.apply(kx, ky, fire, impulse_mode=False)
         self._actions.append(eff_act)
         self._step_idx += 1
@@ -1185,6 +1231,10 @@ class SelfLocator:
                 counts[tid] += 1
         min_seen = max(5, int(math.ceil(0.55 * T)))
         cand_ids = [tid for tid, c in counts.items() if c >= min_seen]
+        ease = 1.0
+        if self._hint_id is not None:
+            cand_ids = [tid for tid in cand_ids if tid == self._hint_id]
+            ease = _KNOWN_SELF_EASE
         if not cand_ids:
             return SelfLockResult()
 
@@ -1242,14 +1292,14 @@ class SelfLocator:
                 vx_ok = valid_vx[lag:]
                 vy_ok = valid_vy[lag:]
 
-                dx_del, dx_err, drag_x, pull_x, gain_x, _ = _fit_axis_causal(V_al[:, 0], A_al[:, 0], dt_med, valid_mask=vx_ok)
-                dy_del, dy_err, drag_y, pull_y, gain_y, _ = _fit_axis_causal(V_al[:, 1], A_al[:, 1], dt_med, valid_mask=vy_ok)
+                dx_del, dx_err, drag_x, pull_x, gain_x, _ = _fit_axis_causal(V_al[:, 0], A_al[:, 0], dt_med, valid_mask=vx_ok, ease=ease)
+                dy_del, dy_err, drag_y, pull_y, gain_y, _ = _fit_axis_causal(V_al[:, 1], A_al[:, 1], dt_med, valid_mask=vy_ok, ease=ease)
                 imp_del, imp_err, g_y, v_imp, trig_name = _fit_impulse_causal(V_al[:, 1], A_al, dt_med)
 
                 # Uncapped statistical F-score (delta^2 / (err + 4)) sharply separates true causal control
                 # from noisy wall-bouncing or edge-clipping impostors!
-                sx = (dx_del * dx_del) / (dx_err + 4.0) if dx_del > 7.5 else 0.0
-                sy = (dy_del * dy_del) / (dy_err + 4.0) if dy_del > 7.5 else 0.0
+                sx = (dx_del * dx_del) / (dx_err + 4.0) if dx_del > 7.5 * ease else 0.0
+                sy = (dy_del * dy_del) / (dy_err + 4.0) if dy_del > 7.5 * ease else 0.0
                 si = (imp_del * imp_del) / (imp_err + 5.0) if imp_del > 18.0 else 0.0
 
                 # Penalize tracks with chaotic unexplained bounces on the orthogonal axis or missing/exiting frames
@@ -1278,11 +1328,12 @@ class SelfLocator:
                         "dt": dt_med,
                     }
 
-        if best_payload is None or best_score < 8.0:
+        if best_payload is None or best_score < 8.0 * ease * ease:
             return SelfLockResult()
 
         bp = best_payload
         tr = bp["tr"]
+        min_axis = 6.0 * ease * ease
         if bp["use_imp"]:
             gx_use = float(np.clip(bp["gain_x"], -900.0, 900.0)) if bp["sx"] >= 10.0 else 0.0
             dx_use = float(bp["drag_x"]) if bp["sx"] >= 10.0 else 0.0
@@ -1302,12 +1353,12 @@ class SelfLocator:
                 confident=True,
             )
         else:
-            gx_use = float(np.clip(bp["gain_x"], -1200.0, 1200.0)) if bp["sx"] >= 6.0 else 0.0
-            gy_use = float(np.clip(bp["gain_y"], -1200.0, 1200.0)) if bp["sy"] >= 6.0 else 0.0
-            dx_use = float(bp["drag_x"]) if bp["sx"] >= 6.0 else 0.0
-            dy_use = float(bp["drag_y"]) if bp["sy"] >= 6.0 else 0.0
-            px_use = float(bp["pull_x"]) if bp["sx"] >= 6.0 else 0.0
-            py_use = float(bp["pull_y"]) if bp["sy"] >= 6.0 else 0.0
+            gx_use = float(np.clip(bp["gain_x"], -1200.0, 1200.0)) if bp["sx"] >= min_axis else 0.0
+            gy_use = float(np.clip(bp["gain_y"], -1200.0, 1200.0)) if bp["sy"] >= min_axis else 0.0
+            dx_use = float(bp["drag_x"]) if bp["sx"] >= min_axis else 0.0
+            dy_use = float(bp["drag_y"]) if bp["sy"] >= min_axis else 0.0
+            px_use = float(bp["pull_x"]) if bp["sx"] >= min_axis else 0.0
+            py_use = float(bp["pull_y"]) if bp["sy"] >= min_axis else 0.0
             law = ControlLaw(
                 kind="affine",
                 width=width,
@@ -1349,10 +1400,12 @@ class SelfLocator:
         last_map = self._frames_tracks[-1][1]
         if not last_map:
             return SelfLockResult(locked=True, elapsed_s=round(max(0.0, t_now - t0_ref), 4))
-        best_tr = max(
-            last_map.values(),
-            key=lambda tr: (tr.age, -math.hypot(tr.x - 0.5 * width, tr.y - 0.5 * height)),
-        )
+        best_tr = last_map.get(self._hint_id) if self._hint_id is not None else None
+        if best_tr is None:
+            best_tr = max(
+                last_map.values(),
+                key=lambda tr: (tr.age, -math.hypot(tr.x - 0.5 * width, tr.y - 0.5 * height)),
+            )
         law = ControlLaw(
             kind="affine", width=width, height=height, dt=self.dt,
             drag=np.array([0.0, 0.0]), key_per_tick=np.array([220.0, 220.0]),
@@ -1626,8 +1679,14 @@ class SurvivalCerebellum:
         risk_aversion: float = 0.48,
         key_map: dict[str, str] | None = None,
         seed: int = 0,
+        find_self_fn: Callable[[np.ndarray], tuple[float, float] | None] | None = None,
     ) -> None:
         self._frame_fn = frame_fn
+        self._find_self_fn = find_self_fn
+        self._look_wanted: bool = find_self_fn is not None
+        self._look: concurrent.futures.Future[tuple[float, float] | None] | None = None
+        self._look_t0: float = 0.0
+        self._first_seen: dict[int, tuple[float, float, float]] = {}
         self.hz = max(5.0, min(120.0, float(hz)))
         self.dt = 1.0 / self.hz
         self.risk_aversion = float(np.clip(risk_aversion, 0.0, 1.0))
@@ -1750,6 +1809,69 @@ class SurvivalCerebellum:
             )
         return self.mpc
 
+    def _still_looking(self, frame: np.ndarray, ts: float) -> bool:
+        """Ask off-thread where the character is; True while that short look is still running."""
+        fn = self._find_self_fn
+        if fn is None or not self._look_wanted:
+            return False
+        if self._look is None:
+            fut: concurrent.futures.Future[tuple[float, float] | None] = concurrent.futures.Future()
+            img = frame.copy()
+
+            def run() -> None:
+                try:
+                    fut.set_result(fn(img))
+                except Exception as exc:
+                    self._last_error = f"find_self: {type(exc).__name__}: {exc}"
+                    fut.set_result(None)
+
+            self._look, self._look_t0 = fut, ts
+            threading.Thread(target=run, name="find-self", daemon=True).start()
+            return True
+        if not self._look.done():
+            return (ts - self._look_t0) < _LOOK_BUDGET_S
+        seen = self._look.result()
+        self._look, self._look_wanted = None, False
+        me = self.self_pos
+        if seen is not None and not (
+            self.locator.done and me is not None and math.hypot(me[0] - seen[0], me[1] - seen[1]) < 2 * _HINT_RADIUS_PX
+        ):
+            # Sight outranks a guess made while it was still on its way.
+            self.self_id = None
+            self.actuator.release_all()
+            self.locator.reset()
+            self.locator.hint = seen
+        return False
+
+    def _lose_self(self) -> None:
+        """The character is gone from sight: let go of the keys, look again, then relearn how it moves."""
+        self.self_id = None
+        self.actuator.release_all()
+        self.locator.reset()
+        self.locator.hint = None
+        self._look, self._look_wanted = None, self._find_self_fn is not None
+
+    def _contrast(self, rgb: Any) -> float:
+        bg = self.perception.bg_rgb
+        return 255.0 if bg is None else max(abs(float(c) - float(b)) for c, b in zip(rgb, bg))
+
+    def _split_others(self, tracks: list[TrackedBlob], ts: float) -> tuple[list[TrackedBlob], list[TrackedBlob]]:
+        """`(movers, still)` without the character and without background far dimmer than it.
+
+        Only movers belong in the motion laws: score letters and captions that never move would
+        otherwise outvote the few things that do.
+        """
+        floor = _DIM_SHARE * self._contrast(self.self_rgb) if self.self_rgb is not None else 0.0
+        movers: list[TrackedBlob] = []
+        still: list[TrackedBlob] = []
+        for tr in tracks:
+            if tr.id == self.self_id or self._contrast(tr.rgb) < floor:
+                continue
+            x0, y0, t0 = self._first_seen.get(tr.id, (tr.x, tr.y, ts))
+            moved = math.hypot(tr.x - x0, tr.y - y0) >= _STILL_PX
+            (movers if moved or ts - t0 < _STILL_AFTER_S else still).append(tr)
+        return movers, still
+
     def _resolve_self_track(self, tracks: list[TrackedBlob]) -> TrackedBlob | None:
         if not tracks:
             return None
@@ -1838,6 +1960,7 @@ class SurvivalCerebellum:
         clearance: np.ndarray | None,
         wall_vel: tuple[float, float],
         t_now: float,
+        still: list[TrackedBlob],
     ) -> tuple[tuple[float, float, float], dict[str, Any]]:
         """Galilean wall-advected, radius-aware, CVaR risk-averse survival MPC (<1.5 ms)."""
         law = mpc.control_law
@@ -1990,6 +2113,17 @@ class SurvivalCerebellum:
             w_lin = 1.0 if not used_parliament else 0.35
             total_val -= w_lin * (24.0 * touch.max(axis=0).sum(axis=1) + 0.20 * near.max(axis=(0, 2)))
 
+        # Things that never move: plain obstacles at their own size
+        if still:
+            s_pos = np.array([[tr.x, tr.y] for tr in still], dtype=np.float64)
+            s_eff = np.clip(self.self_radius + np.array([tr.radius for tr in still]) + 5.0, 18.0, 56.0)
+            D_still = np.hypot(
+                M_traj[:, :, None, 0] - s_pos[None, None, :, 0],
+                M_traj[:, :, None, 1] - s_pos[None, None, :, 1],
+            )
+            touch = (D_still < s_eff) * discount[:, None, None]
+            total_val -= 24.0 * touch.max(axis=0).max(axis=1)
+
         # 6. Gentle center tie-breaker (maximum open escape room) + tiny smoothness tie-breaker
         if law.kind == "impulse_gravity":
             total_val -= 0.004 * np.abs(M_traj[:, :, 1] - 0.5 * H).mean(axis=0)
@@ -2057,6 +2191,8 @@ class SurvivalCerebellum:
                 self._last_action = (0.0, 0.0, 0.0)
                 self._action_ring.clear()
             self._last_step_t = ts
+            if self._still_looking(frame, ts):
+                return {"phase": "look", "self_id": None, "self_pos": None, "action": (0.0, 0.0, 0.0)}
 
             pred_pos = None
             if (not self._need_reacquire) and self.self_pos is not None:
@@ -2073,6 +2209,7 @@ class SurvivalCerebellum:
             )
             W, H = float(perc["width"]), float(perc["height"])
             tracks: list[TrackedBlob] = perc["tracks"]
+            self._first_seen = {tr.id: self._first_seen.get(tr.id, (tr.x, tr.y, ts)) for tr in tracks}
             wall_mask: np.ndarray | None = perc["wall_mask"]
             wall_scale: float = float(perc["wall_scale"])
             clearance: np.ndarray | None = perc["clearance"]
@@ -2097,13 +2234,14 @@ class SurvivalCerebellum:
                     mpc.actor_act_hist.clear()
                 else:
                     # Ambiguous or color-changed: run a clean fast causal re-probe
-                    self.self_id = None
                     self.self_pos = None
-                    self.locator.reset()
+                    self._lose_self()
 
             # Phase A: Zero-prior SelfLocator causal micro-probe (<= 0.35s)
             if not self.locator.done:
                 eff_act, lock_res = self.locator.step(tracks, ts, W, H, self.actuator)
+                if self.locator.hint is not None:
+                    self.self_pos = self.locator.hint
                 self._last_action = eff_act
                 self._action_ring.append(eff_act)
                 if lock_res.locked:
@@ -2164,8 +2302,7 @@ class SurvivalCerebellum:
                         self.self_pos = (re_tr.x, re_tr.y)
                         self.self_vel = (0.0, 0.0)
                     else:
-                        self.self_id = None
-                        self.locator.reset()
+                        self._lose_self()
 
             pos_arr = np.array(self.self_pos, dtype=np.float64)
             vel_arr = np.array(self.self_vel, dtype=np.float64)
@@ -2178,7 +2315,7 @@ class SurvivalCerebellum:
                 v_err = float(np.hypot(*(vel_arr - self._prev_pred_vel)))
                 self._vel_err_ema = 0.60 * self._vel_err_ema + 0.40 * min(v_err, 450.0)
 
-            others = [tr for tr in tracks if tr.id != self.self_id]
+            others, still = self._split_others(tracks, ts)
             haz_pts = np.array([[tr.x, tr.y] for tr in others], dtype=np.float64) if others else np.zeros((0, 2), dtype=np.float64)
 
             # Feed live observation into ShadowMPC (updates ShadowParliament continuously!),
@@ -2219,7 +2356,7 @@ class SurvivalCerebellum:
 
             # Plan survival action via Galilean wall-advected CVaR ShadowMPC
             cmd, plan_info = self._plan_survival(
-                mpc, pos_arr, vel_arr, others, wall_mask, wall_scale, clearance, wall_vel, ts
+                mpc, pos_arr, vel_arr, others, wall_mask, wall_scale, clearance, wall_vel, ts, still
             )
             eff_act = self.actuator.apply(
                 cmd[0], cmd[1], cmd[2],
@@ -2264,11 +2401,14 @@ class SurvivalCerebellum:
         frames = self.locator._frames_tracks
         acts = self.locator._actions
         saved_law = mpc.control_law
+        last_t = frames[-1][0]
+        movers, _still = self._split_others(list(frames[-1][1].values()), last_t)
+        mover_ids = {tr.id for tr in movers}
         for k, (_t, tmap) in enumerate(frames):
             if self.self_id not in tmap:
                 continue
             tr_s = tmap[self.self_id]
-            others_k = [tr for tid, tr in tmap.items() if tid != self.self_id]
+            others_k = [tr for tid, tr in tmap.items() if tid in mover_ids]
             pts_k = np.array([[tr.x, tr.y] for tr in others_k], dtype=np.float64) if others_k else np.zeros((0, 2), dtype=np.float64)
             act_k = acts[k - 1] if (k > 0 and k - 1 < len(acts)) else (0.0, 0.0, 0.0)
             mpc.observe(

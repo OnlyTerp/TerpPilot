@@ -116,7 +116,68 @@ def test_survival_bridge_hotswap_and_crash_rescue() -> None:
     assert not held, f"stuck keys after stop: {held}"
 
 
+def test_w3c_code_names_reach_the_page_as_real_keys() -> None:
+    import live_page
+
+    assert live_page._key_spec("KeyW") == live_page._key_spec("w") == ("w", "KeyW", 87, "w")
+    assert live_page._key_spec("Digit1") == live_page._key_spec("1")
+    for name in (*sc.DEFAULT_KEY_MAP.values(), *sc.WASD_KEY_MAP.values()):
+        assert live_page._key_spec(name)[2] != 0, f"{name} would arrive as an empty key"
+    print("PASS w3c_code_names_reach_the_page_as_real_keys")
+
+
+def _drift_game(find_self: Any, *, late_s: float = 0.0) -> tuple[sc.SurvivalCerebellum, tuple[float, float]]:
+    """A heavy character (slow to answer keys) among score letters and falling objects."""
+    held: set[str] = set()
+    W, H = 420, 560
+    me = {"x": 210.0, "y": 480.0, "vx": 0.0}
+    falling = [[60.0 + 75 * i, 40.0 + 55 * i, 90.0 + 12 * i] for i in range(5)]
+
+    def look(img: np.ndarray) -> Any:
+        time.sleep(late_s)
+        return find_self(img)
+
+    cb = sc.SurvivalCerebellum(
+        hz=30.0, key_down_fn=held.add, key_up_fn=held.discard, release_all_fn=held.clear,
+        find_self_fn=look if find_self else None,
+    )
+    for k in range(75):
+        ax = 340.0 * (("ArrowRight" in held) - ("ArrowLeft" in held))
+        me["vx"] = (me["vx"] + ax / 30.0) * 0.93
+        me["x"] = min(W - 20.0, max(20.0, me["x"] + me["vx"] / 30.0))
+        img = np.full((H, W, 3), (8, 18, 30), dtype=np.uint8)
+        for c in range(14):
+            img[20:30, 20 + 16 * c : 28 + 16 * c] = (120, 190, 220)
+        for f in falling:
+            f[1] = (f[1] + f[2] / 30.0) % (H - 120)
+            img[int(f[1]) : int(f[1]) + 22, int(f[0]) : int(f[0]) + 22] = (170, 110, 90)
+        x, y = int(me["x"]), int(me["y"])
+        img[y - 11 : y + 11, x - 11 : x + 11] = (240, 240, 220)
+        cb.step_frame(img, t_now=k / 30.0)
+        look_running = cb._look
+        if look_running is not None and (late_s == 0.0 or k > 40):
+            look_running.result(timeout=5.0)
+    return cb, (me["x"], me["y"])
+
+
+def test_sight_decides_who_i_am_even_when_it_comes_late() -> None:
+    def near(cb: sc.SurvivalCerebellum, p: tuple[float, float]) -> bool:
+        return cb.self_pos is not None and abs(cb.self_pos[0] - p[0]) < 24 and abs(cb.self_pos[1] - p[1]) < 24
+
+    for late in (0.0, 0.3):
+        cb, truth = _drift_game(lambda img: (214.0, 476.0), late_s=late)
+        assert near(cb, truth), f"late={late}: believes {cb.self_pos}, is at {truth}"
+    # A look that fails must leave the old probing path working, never stop the loop.
+    cb, _ = _drift_game(lambda img: None)
+    assert cb.ticks_survived > 30
+    movers, still = cb._split_others(list(cb.perception._tracks.values()), 75 / 30.0)
+    assert still and not any(tr.y < 32 for tr in movers), "score letters are being treated as moving hazards"
+    print("PASS sight_decides_who_i_am_even_when_it_comes_late")
+
+
 if __name__ == "__main__":
     test_clean_room_and_opt_in_default()
+    test_w3c_code_names_reach_the_page_as_real_keys()
+    test_sight_decides_who_i_am_even_when_it_comes_late()
     test_survival_bridge_hotswap_and_crash_rescue()
     print("ALL SURVIVAL CEREBELLUM TESTS PASSED")
