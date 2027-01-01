@@ -209,6 +209,16 @@ class QuickTurns(unittest.TestCase):
         for action in ('send', 'pay', 'publish', 'delete', 'scroll down and send', 'tell me then publish'):
             self.assertIsNone(prepare(w, 'When the build finishes, ' + action))
 
+    def test_please_at_the_end_is_not_part_of_the_condition(self):
+        from quick_turn import order, prepare
+        for said in ('tell me when the build is done', 'Please tell me when the build is done.', 'Tell me when the build is done, please.', 'tell me when the build is done please',
+                     'when the build is done, tell me please', 'When the build is done, then tell me, please!'):
+            self.assertEqual(order(said), ('build is done', 'tell me'), said)
+        w = rig.Page(dict(role='Text', label='Building...'))
+        self.assertIsNotNone(prepare(w, 'Tell me when the build is done, please.'))
+        for said in ('tell me when the build is done please and send it', 'when the build is done, please send', 'please', 'tell me when please'):
+            self.assertIsNone(prepare(w, said), said)
+
     def test_window_turns_need_no_planner(self):
         for condition, start, end in [('the build finishes', 'Building...', 'Build succeeded'),
                                       ('the chat replies', 'Typing...', 'New message'),
