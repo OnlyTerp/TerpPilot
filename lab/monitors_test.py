@@ -112,6 +112,20 @@ system.restore([(1, "normal", (2000, 100, 2900, 700), None), (2, "normal", (-300
 check("undo, and the screen is gone: the window comes where he can reach it; one half outside goes back exactly", there == [(-300, 50, 600, 650), (1020, 100, 1920, 700)], there)
 
 
+# ---- which screen is which when Windows lists them again --------------------------------------------------------------
+west, east = dict(x=-1920, y=0, w=1920, h=1080), dict(x=0, y=0, w=1920, h=1080, name="")
+one, two = dict(west, name="Twin"), dict(east, name="Twin")
+check("two screens with the same name change order", monitors.same([one, two], [two, one]) == {0: 1, 1: 0})
+check("only one namesake remains in place", monitors.same([one, two], [two, dict(one, y=10)]) == {1: 0})
+check("identical names and places leave a tie", monitors.same([one, one, two], [two, one, one]) == {2: 0})
+check("a unique name follows a move even if an unnamed screen was there", monitors.same([east, one], [two]) == {1: 0})
+check("namesakes keep their places before unnamed screens", monitors.same([west, one, two], [two, one, west]) == {0: 2, 1: 1, 2: 0})
+check("without names the exact places decide", monitors.same([west, east], [east, west]) == {0: 1, 1: 0})
+check("duplicate named screens in the same place stay unmapped", monitors.same([one, one], [one, one]) == monitors.same([one, one], [one]) == monitors.same([one], [one, one]) == {})
+check("repeated unnamed places map one to one without reusing a screen", monitors.same([west, west], [west, west]) == {0: 0, 1: 1} and monitors.same([west, west], [west]) == {0: 0})
+check("a name can appear or disappear but cannot change", monitors.same([west], [one]) == monitors.same([one], [west]) == {0: 0} and monitors.same([one], [dict(one, name="Other")]) == {})
+
+
 # ---- any screens at all: pushed together by chance, as Windows allows it: they touch and never overlap ------------------
 def by_chance(r):
     out, many = [(0, 0, *r.choice(KINDS))], r.randint(2, 5)

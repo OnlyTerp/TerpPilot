@@ -185,11 +185,27 @@ def again(row, boxes, main):
 
 
 def same(old, new):
-    """Which screen of a new list is which of the old one: {old place: new place}. By the name Windows gives them, else by where they lie."""
+    """Map old indices to new ones only when both sides identify a single screen."""
+    def unique(screens, used, key):
+        groups = {}
+        for i, screen in enumerate(screens):
+            if i not in used and (value := key(screen)):
+                groups.setdefault(value, []).append(i)
+        return {value: indices[0] for value, indices in groups.items() if len(indices) == 1}
+
+    name = lambda s: s.get("name")
+    at = lambda s: (s["x"], s["y"], s["w"], s["h"])
+    # Reserve moved screens first, then distinguish namesakes before trying screens without names.
     out = {}
+    for key in (name, lambda s: name(s) and (name(s), at(s)), at):
+        before, after = unique(old, out, key), unique(new, out.values(), key)
+        for value in before.keys() & after.keys():
+            i, j = before[value], after[value]
+            if not name(old[i]) or not name(new[j]) or name(old[i]) == name(new[j]):
+                out[i] = j
     for i, a in enumerate(old):
-        at = lambda s: (s["x"], s["y"], s["w"], s["h"])
-        hit = next((j for j, b in enumerate(new) if j not in out.values() and (a["name"] == b["name"] if a.get("name") and b.get("name") else at(a) == at(b))), None)
-        if hit is not None:
-            out[i] = hit
+        if i not in out and not name(a):
+            hit = next((j for j, b in enumerate(new) if j not in out.values() and not name(b) and at(a) == at(b)), None)
+            if hit is not None:
+                out[i] = hit
     return out
