@@ -1528,8 +1528,60 @@ object Gate {
         return opensDraft.matches(name) && prompt == null || implied && opensReply.matches(name) && "reply" in words(said) && prompt != null
     }
 
+    private const val SIGN_IN = "(?:sign|log)(?:ing)?[ -]?in"
+    /** The page asks the user whether it is them. */
+    private val asksWho = Regex("""\b(?:is it you\b|(?:is|was) (?:this|that|it) you\b.*\b$SIGN_IN\b|\b$SIGN_IN\b.*\b(?:is|was) (?:this|that|it) you\b|""" +
+        """are you (?:trying to |attempting to )?$SIGN_IN\b|did you (?:just )?(?:try to |attempt to )?$SIGN_IN\b)|^\W*trying to $SIGN_IN\W*$""")
+    private val aboutSignIn = Regex("""\b(?:(?:trying|attempting|tried) to $SIGN_IN|(?:approve|allow|confirm|verify) (?:this |the |your |a )?(?:new )?$SIGN_IN|""" +
+        """$SIGN_IN (?:request|attempt)|(?:tap|select|choose|pick|press|match) the (?:same |matching |correct )?number (?:that is |that's )?(?:shown|displayed|you see|on your))\b""")
+    private val itIsMe = Regex("""\W*(?:yes\W+(?:it'?s|it is|it was|this is|this was|that'?s|that was|i'?m|i am|i did|approve|allow|confirm|$SIGN_IN)\b.*|""" +
+        """(?:it'?s|it is|it was|this is|this was|that was) me|(?:approve|authori[sz]e)(?: (?:the |this )?(?:$SIGN_IN|request|button))*)\W*""")
+    private val plainYes = Regex("""\W*(?:yes|allow)\W*""")
+    private val notMe = Regex("""\W*(?:no|deny|decline|reject|block|don'?t allow|do not allow|not me|(?:it|this|that) (?:was not|wasn't|is not|isn't) me|it's not me)(?:\W.*)?""")
+    private val goesAhead = Regex("""\W*(?:yes|ok|okay|approve|allow|confirm|accept|authori[sz]e|verify|continue|next|$SIGN_IN)\b.*""")
+    private val twoDigits = Regex("""\d{2}""")
+    private val wasHelpful = Regex("""\W*(?:was|is|did you find) this (?:\w+ )?(?:helpful|useful)\W*""")
+
+    private fun straight(text: String) = plain(text).replace('\u2019', '\'')
+    /** What a control says it does, or the app's own name for it where it says nothing. */
+    private fun answers(r: Row) = listOf(r.label, r.hint, r.value).filter { it.isNotBlank() }.map(::straight).ifEmpty { listOf(code(r)) }
+
+    /** The phone asks whether the user is signing in somewhere else. Only the user can know that. */
+    private fun signInPrompt(s: Screen): Boolean {
+        val buttons = s.rows.filter { it.kind.pressable && !it.secret }.map(::answers)
+        val numbers = buttons.map { it.first() }.filter(twoDigits::matches)
+        val match = numbers.size in 2..3 && numbers.distinct().size == numbers.size
+        val sure = buttons.any { it.any(itIsMe::matches) }
+        val yesOrNo = buttons.any { plainYes.matches(it.first()) } && buttons.any { notMe.matches(it.first()) }
+        if (!match && !sure && !yesOrNo) return false
+        // A notification is one row with its words in it. Other controls do not ask.
+        val texts = (listOf(s.title) + s.dialog.orEmpty() + s.rows.filter { !it.secret && !it.kind.holdsText && (!it.kind.pressable || it.kind == Kind.ROW) }
+            .flatMap { listOf(it.label, it.value) }).filter { it.isNotBlank() }.map(::straight)
+        fun about(text: String) = asksWho.containsMatchIn(text) || aboutSignIn.containsMatchIn(text)
+        if (sure && about(texts.joinToString(" "))) return true
+        // Numbers and a bare "Yes" stand on many pages, so a long article that mentions signing in is not enough.
+        val short = texts.filter { it.length <= 300 }
+        return match && short.any(::about) || yesOrNo && short.any(asksWho::containsMatchIn) && texts.none(wasHelpful::matches)
+    }
+
+    /** A yes to somebody's sign-in is never pressed, not even after an approval. A no stays free. */
+    private fun approvesSignIn(step: Step, s: Screen): Boolean {
+        val row = when (step.act) {
+            // Where a gesture ends up is not certain enough here.
+            "point", "swipe" -> return signInPrompt(s)
+            "click", "hold", "set" -> s.row(step.id)
+            "key" -> if (PhoneKey.of(step.string("keys").orEmpty()) == PhoneKey.ENTER) s.focused() else null
+            else -> null
+        } ?: return false
+        if (row.secret || row.kind.holdsText) return false
+        val says = answers(row)
+        if (notMe.matches(says.first()) || denies.matches(says.first())) return false
+        return says.any { itIsMe.matches(it) || goesAhead.matches(it) || twoDigits.matches(it) } && signInPrompt(s)
+    }
+
     /** Keep an explicit refusal even if a plan changes how it tries to get there. */
     internal fun ruledOutLine(step: Step, s: Screen, goal: String): Line? {
+        if (approvesSignIn(step, s)) return Line(Line.Key.STAY_OUT_PASSWORDS)
         val said = corrected(step, s, plain(goal))
         if (goal.split(" . ").any { forbiddenChange(step, s, it) } || s.row(step.id)?.let { untouched(step, it, said) } == true) return Line(Line.Key.RULED_OUT_CHANGE)
         // Composing a draft permits editing and opening a draft, never an implicit send.
