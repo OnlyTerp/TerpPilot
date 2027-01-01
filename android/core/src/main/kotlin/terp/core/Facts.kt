@@ -55,6 +55,8 @@ internal object Facts {
         return price.takeIf { !cue.value.equals("then", ignoreCase = true) || billing.containsMatchIn(after) }
     }
 
+    internal fun totalLabel(label: String) = totals.find(label)?.takeUnless { untaxed.containsMatchIn(label) }
+
     private class Reading(val page: Seen, val target: Row, val how: How, val app: App, val known: String) {
         val pack = page.pack.lowercase()
         val name = Gate.title(target)
@@ -304,8 +306,7 @@ internal object Facts {
         /** The amount on a line called "Total", or beside it. Several if the line names more than one that could be meant. */
         private fun sum(r: Row): List<Total> {
             if (r.kind.holdsText) return emptyList()
-            val hit = totals.find(r.label) ?: return emptyList()
-            if (untaxed.containsMatchIn(r.label)) return emptyList()
+            val hit = totalLabel(r.label) ?: return emptyList()
             val line = r.label.drop(hit.range.first) + " " + r.value
             val open = aside.replace(line, " ")
             // The tax inside it and the price before the discount are no second total.
