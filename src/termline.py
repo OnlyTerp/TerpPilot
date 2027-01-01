@@ -23,6 +23,8 @@ YOUNG = 6               # a shell of that age belongs to the terminal that was o
 WIDE = re.compile(r"[\s?\u1100-\U0010ffff]")           # letters that a console tells as two, or as a question mark
 PROMPTED = re.compile(r"[>$#%\u276f\u279c\u03bb\u00bb:?] ?$")
 OPENS = re.compile(r"(?i)ctrl\+shift\+[`\u00b4\u00f6']|new terminal|split terminal")
+TOGGLES = re.compile(r"(?i)^ctrl\+(?:[`\u00b4\u00f6'j]|oem_3|backquote)$|toggle (?:panel|terminal)|\(ctrl\+[j`]\)")       # these can close it as well
+ARRIVES, SHOWN, STAYS = 10, 3, .25          # seconds that the cursor may need until it is in a terminal that was opened, or shown, by the step before; and that it has to stay there
 SERVES = "import io,json,sys\ncode=compile(json.loads(sys.stdin.readline()),'helper','exec')\nfor line in sys.stdin:\n    sys.stdin=io.StringIO(line)\n    exec(code,{})\n    sys.stdout.flush()\n"
 
 
@@ -59,6 +61,27 @@ def here(window):
     import frontterm                            # here, because the program starts without it
     row = (getattr(window, "app", "") or "").casefold() in EDITORS and hasattr(window, "tap") and frontterm.editor(window)
     return bool(row) and not window.monaco(row)         # a file can be called terminal.py
+
+
+def arrives(me, window, looked):
+    """After a step that brings up a terminal the cursor is in the file for a moment yet. Whether he has to be asked is decided by where the cursor is, so this comes first. looked: has the brain seen the window
+    since that step? Says why nothing may be typed, or nothing."""
+    last = (getattr(me, "steps", None) or [{}])[-1]
+    name = " ".join(str(x) for x in (last.get("keys"), *(last.get("path") or ()), me.pressed.name if last.get("do") == "click" and me.pressed and me.pressed.step.get("id") == last.get("id") else "") if x)
+    opened = OPENS.search(name)
+    if not opened and not TOGGLES.search(name) or (getattr(window, "app", "") or "").casefold() not in EDITORS or (opened or looked) and here(window.read()):
+        return ""
+    end, came = time.monotonic() + (ARRIVES if opened else SHOWN), None
+    while time.monotonic() < end:
+        me.check()
+        if not here(window.read()):
+            came = None
+        elif opened or came and time.monotonic() - came > STAYS:
+            return ""
+        else:                                   # the same key closes it, and the cursor leaves a moment later too
+            came = came or time.monotonic()
+        time.sleep(.05)
+    return "" if looked and not opened else "nothing was typed, because the cursor has not come into the terminal. Look again, and click into the terminal or the file first"
 
 
 def shells(window):

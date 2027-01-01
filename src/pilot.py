@@ -967,6 +967,7 @@ def runs(window, row=None):
     return bool(SHELL_WINDOW.search(native.kind(window.at["window_id"])) or SHELL_APP.search(window.app) or SHELL_BOX.search(words.plain((row or {}).get("label"))))
 
 
+ENTERS = re.compile(r"(?i)enter|return|ctrl\+[mj]")
 RIGHT = "in a terminal a right click can paste what is on the clipboard, and that runs. Use {\"do\":\"sys\",\"act\":\"paste\"}, where he sees it first"
 def takes_lines(window):
     """Is there a text in this window where enter only begins a new line? A page inside a usual window counts as a document as well, as in WhatsApp, and there enter sends:
@@ -3226,6 +3227,9 @@ class TerpPilot:
             step = self.ready(step, window, meant, self.names.rows if meant and not anew and "called" not in step and self.names and self.names.at == window.at["window_id"] else None, fresh=bool(anew))
             if gate and step["id"] != gate.step.get("id"):      # the numbers moved: this is the one that was meant
                 gate.begin(window, dict(gate.step, id=step["id"]))
+        if hasattr(window, "tap") and (do == "type" or do == "key" and ENTERS.fullmatch(step["keys"])):
+            if why := termline.arrives(self, window, self.box_then[0] == (window.at["window_id"], len(self.steps))):
+                raise Stop(why)
         flow = step.get(dict(set="value", type="text").get(do))         # a long text that is still being written
         if isinstance(flow, Flow):
             if not self.pours(step, window):
@@ -3555,7 +3559,7 @@ class TerpPilot:
             row = window.read().cursor()
         elif before_typing and not page:
             window.read()   # a queued Tab can leave the old UIA row marked focused
-        if page and not (what or flow or terminal_check) and (window.app or "").casefold() in terminal.EDITORS and (do == "type" or do == "key" and re.fullmatch(r"(?i)enter|return|ctrl\+[mj]", step["keys"])) \
+        if page and not (what or flow or terminal_check) and (window.app or "").casefold() in terminal.EDITORS and (do == "type" or do == "key" and ENTERS.fullmatch(step["keys"])) \
                 and runs(window if do == "type" else window.read()):           # a terminal that was still opening has the cursor only now, and there this would run without his yes
             raise Stop("nothing was typed or pressed, because the cursor is in the terminal by now and he was not asked about that. Look again, then do this step once more")
         watch = window.sight if painted or do == "type" and has() and not (page and row) else None

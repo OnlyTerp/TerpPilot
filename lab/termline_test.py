@@ -249,26 +249,52 @@ class LastLine(unittest.TestCase):
 
 
 class LateCursor(unittest.TestCase):
-    """The terminal was still opening when it was decided whether to ask him, and it had the cursor a moment later: "mkdir dist" stood in it without a question."""
-    def work(self, steps):
+    """A terminal that was just opened has the cursor a moment later. What was typed right behind it was judged as text for the file, and "mkdir dist" stood in the terminal without a question."""
+    def work(self, steps, comes):
+        """comes: after so many looks at the window the cursor is in the terminal, or out of it if that is below 0. "asked": only when it is decided already whether to ask."""
         window = injection_test.Page(dict(role='Edit', label='Editor content', focused=True), dict(role='Edit', label='Terminal 1, powershell'), app='Code.exe', url='', title='a.py - shop - Visual Studio Code')
         window.write = lambda text, *a: window.did.append('typed ' + text)
         window.signature = lambda *a: ''
-        risk = pilot.TerpPilot.risk
+        risk, looks = pilot.TerpPilot.risk, []
+
+        def arrive():
+            window.rows[1]['focused'], window.rows[2]['focused'] = False, True
+
+        def read():
+            if window.did and comes != 'asked':
+                looks.append(1)
+                if len(looks) > abs(comes):
+                    arrive()
+                if comes < 0:
+                    window.rows[1]['focused'], window.rows[2]['focused'] = (here := len(looks) > -comes), not here
+            return window
 
         def late(me, step, *a, **k):
             what = step.get('keys') != 'enter' and risk(me, step, *a, **k) or None      # in a file, enter is only a new line
-            if step.get('keys') != 'ctrl+`':
-                window.rows[1]['focused'], window.rows[2]['focused'] = False, True
+            if window.did and comes == 'asked':
+                arrive()
             return what
+        window.read = read
         with patch.object(pilot.TerpPilot, 'risk', late), patch.object(termline, 'shells', lambda w: []), patch.object(termline, 'look', lambda w, among=None: {}), \
-                patch.object(pilot.codeput, 'whole', lambda *a: False):
+                patch.object(termline, 'SHOWN', .5), patch.object(termline, 'ARRIVES', .5), patch.object(pilot.codeput, 'whole', lambda *a: False):
             return window, injection_test.Rig(window, steps, 'put this in and run it')
 
-    def test_nothing_runs_without_a_question(self):
+    def test_he_is_asked_when_the_cursor_comes_a_moment_later(self):
+        for keys in ('ctrl+`', 'ctrl+shift+`', 'ctrl+j'):
+            window, rig = self.work([dict(do='key', keys=keys), dict(do='type', text='mkdir dist\n')], 4)
+            self.assertEqual([str(what) for what, _ in rig.asked], ['Run "mkdir dist" in Code.exe'], keys)
+            self.assertEqual(window.did, ['key ' + keys])           # he said no
+
+    def test_nothing_is_typed_when_it_does_not_come(self):
+        for comes in (10 ** 6, -3):             # not at all, or the key has closed the terminal
+            window, rig = self.work([dict(do='key', keys='ctrl+j'), dict(do='type', text='mkdir dist\n')], comes)
+            self.assertEqual((window.did, rig.asked), (['key ctrl+j'], []), comes)
+            self.assertIn('has not come into the terminal', rig.L.brain.heard)
+
+    def test_nothing_runs_when_it_comes_after_that_was_decided(self):
         for step in (dict(do='type', text='mkdir dist\n'), dict(do='type', text='mkdir dist'), dict(do='key', keys='enter')):
-            window, rig = self.work([dict(do='key', keys='ctrl+`'), step])
-            self.assertEqual((window.did, rig.asked), (['key ctrl+`'], []), step)
+            window, rig = self.work([dict(do='key', keys='ctrl+end'), step], 'asked')
+            self.assertEqual((window.did, rig.asked), (['key ctrl+end'], []), step)
             self.assertIn('the cursor is in the terminal by now', rig.L.brain.heard)
 
 
