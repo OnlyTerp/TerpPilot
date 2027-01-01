@@ -304,6 +304,7 @@ TESTS.insert(3, "attacker_test.py"); STRICT.add("attacker"); ELSEWHERE["attacker
 
 TESTS.insert(20, "form_test.py")
 TESTS.append("charts_test.py")
+TESTS.append("markets_test.py"); STRICT.add("markets")
 TESTS.append("pdfdeep_test.py")
 TESTS.append("pdfonce_test.py")          # a page with many blanks: how often its letters are split
 TESTS.insert(20, "heed_test.py")

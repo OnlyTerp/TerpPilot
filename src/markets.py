@@ -60,7 +60,10 @@ def destination(text):
 
 def site(url):
     """Only a chart or an individual token/pool. Never a screener or an embedded link in a query."""
-    p = urlsplit(url)
+    try:
+        p = urlsplit(url)
+    except ValueError:
+        return None
     if p.scheme != "https":
         return None
     host = p.netloc.lower().removeprefix("www.")
@@ -72,15 +75,15 @@ def site(url):
 
 CHART_NAME = re.compile(rf"Chart for ({SYMBOL}), (.+)", re.I)
 SUB = "₀₁₂₃₄₅₆₇₈₉"
-TINY = re.compile(rf"0\.0([{SUB}]{{1,2}})([1-9]\d*)")
+TINY = re.compile(rf"0\.0([{SUB}]{{1,2}})([1-9][0-9]*)")
 
 
 def amount(price):
     if tiny := TINY.fullmatch(price):
         n = int(tiny[1].translate(str.maketrans(SUB, "0123456789")))
-        if not 1 <= n <= 17:
+        if not 1 <= n <= 17 or n + len(tiny[2]) > 24:
             return None
-        price = "0." + "0" * n + tiny[2]
+        return "0." + "0" * n + tiny[2]
     if re.fullmatch(AMOUNT, price) and Decimal(price.replace(",", "")) > 0:
         return price.replace(",", "")
 
@@ -119,7 +122,7 @@ def quote_on(url, title, rows):
         return None
     if where == "tradingview":
         charts = [m[1] for r in rows if r["role"] == "Image" and (m := CHART_NAME.fullmatch(r["label"]))]
-        if len(charts) == 1 and (m := re.match(rf"{re.escape(charts[0].split(':')[-1])}\s+({AMOUNT})(?:\s|$)", title)) and (price := amount(m[1])):
+        if len(charts) == 1 and (m := re.match(rf"{re.escape(charts[0].split(':')[-1])}\s+({AMOUNT})(?:\s|$)", title, re.I)) and (price := amount(m[1])):
             return charts[0], price
         return None
     values = []
@@ -151,16 +154,28 @@ def watch(text):
         return None
     subject, action = m[1].lower(), m[2].lower()
     symbol = "" if subject in ("this", "it", "the price", "this price") else subject.upper()
-    side = "hit" if action in ("hits", "reaches", "crosses") else "below" if action.endswith(("below", "under")) else "above"
-    return dict(do="habit", act="watch", price=dict(symbol=symbol, level=level, side=side), what=f"{symbol or 'the price'} {action} {level}")
+    crossing = action in ("passes", "breaks", "goes past")
+    if crossing or action in ("hits", "reaches", "crosses"):
+        side = "hit"
+    else:
+        side = "below" if action.endswith(("below", "under")) else "above"
+    rule = dict(symbol=symbol, level=level, side=side)
+    if crossing:
+        rule["crossing"] = True
+    return dict(do="habit", act="watch", price=rule, what=f"{symbol or 'the price'} {action} {level}")
 
 
 def bind(rule, price):
-    rule.update(instrument=price[0], rising=Decimal(price[1]) < Decimal(rule["level"]))
+    value, level = Decimal(price[1]), Decimal(rule["level"])
+    rule.update(instrument=price[0], rising=value < level)
+    if rule.get("crossing") and value == level:
+        rule["rising"] = None  # Starting on the level, a break can go either way.
 
 
 def passed(price, rule):
     value, level = Decimal(price), Decimal(rule["level"])
     if rule["side"] == "hit":
+        if rule["rising"] is None:
+            return value != level
         return value >= level if rule["rising"] else value <= level
     return value > level if rule["side"] == "above" else value < level
