@@ -273,9 +273,13 @@ def sane(step, owner=None):
     if not isinstance(do, str) or owner and owner(do):
         return step
     flags(step, {"add"})
-    for k in ("id", "window"):
+    for k in ("id", "window", "from", "to"):
         if k in step:
             v = step[k][0] if isinstance(step[k], list) and len(step[k]) == 1 else step[k]
+            if isinstance(v, bool):
+                return dict(do=f"unreadable {do}: {k} cannot be a boolean")
+            if k in ("from", "to"):
+                continue
             if isinstance(v, (list, dict)):
                 return dict(do=f"unreadable {do}: {k} is one number, so write a step for each")
             step[k] = int(v) if isinstance(v, float) and v.is_integer() else whole(v)
@@ -298,7 +302,7 @@ def tidy(step, owner=None):
             step.update(dict(inside, do=called))
         elif k := next((k for k in ("action", "step", "type") if isinstance(step.get(k), str)), None):
             step["do"] = step.pop(k)
-        elif step.get("role") in ("CheckBox", "RadioButton") and isinstance(step.get("id"), int) and isinstance(step.get("selected"), bool):      # it wrote the line of the window as it should be
+        elif step.get("role") in ("CheckBox", "RadioButton") and type(step.get("id")) is int and isinstance(step.get("selected"), bool):      # it wrote the line of the window as it should be
             step.update(do="set", value="on" if step.pop("selected") else "off")
     do = step.get("do")
     if not isinstance(do, str) or owner and owner(do):
@@ -310,7 +314,7 @@ def tidy(step, owner=None):
         do = "set"
     do = step["do"] = SAME.get(do, do)
     for was, now in OTHER.get(do, {}).items():
-        if was in step and now not in step and (now != "id" or isinstance(whole(step[was]), int)):
+        if was in step and now not in step and (now != "id" or type(whole(step[was])) is int):
             step[now] = step.pop(was)
     for k in ("id", "window"):
         if k in step:

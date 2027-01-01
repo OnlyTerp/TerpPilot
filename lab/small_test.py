@@ -172,6 +172,13 @@ def nearly():
     import steps as st
     whole_ = [dict(do="click", id=5), dict(do="set", id=8, value="x", add=True), dict(do="pc", act="volume", to=30), dict(do="think", needs="web"), dict(do="open", app="Spotify", say="ok"), dict(do="tab", window=2, id=3), dict(do="done", expect=[dict(id=8, value="7")], say="ok"), dict(do="habit", act="run", name="stream")]
     check("a step that is right stays as it is", [small.tidy(dict(x)) for x in whole_] == whole_)
+    check("a boolean target gives no id", "id" not in small.tidy(dict(do="click", target=True)))
+    check("a boolean id cannot set a check box", small.tidy(dict(role="CheckBox", id=True, selected=False)).get("do") != "set")
+    for value in ([True], True):
+        got = small.sane(dict(do="click", id=value))
+        check(f"a click with id {value} is unreadable", got["do"].startswith("unreadable click:"), got)
+    got = [small.tidy(dict(do="click", target=4)), small.sane(dict(do="click", id=["4"])), small.tidy(dict(role="CheckBox", id=3, selected=False))]
+    check("numbered targets and check boxes still work", got == [dict(do="click", id=4), dict(do="click", id=4), dict(role="CheckBox", id=3, do="set", value="off")], got)
     check("a step of an add-on is not taken for something else", small.tidy(dict(do="check", text="5"), lambda do: do == "check") == dict(do="check", text="5"))
     for nonsense in ('{"do": click the row}', '{"do":"banana","id":3}', '{"note":"click 5"}'):
         s = Steps(); got = [small.tidy(x) for x in s.add(nonsense + "\n") + s.end()]
