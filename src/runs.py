@@ -453,6 +453,7 @@ class Runs:
     def go(self, name, asks, turn, todo, run, phone=False, target=None, windows=None):
         """Every step is a request of its own, so each one is read back, and asked about if it sends or deletes something. phone: it was started there, so no step of it counts as his own word."""
         self.target.bound = target
+        self.target.run = run
         windows = dict(windows or {})
         bad, start, shown, late, ask, n, ended = [], time.perf_counter(), any(seen for _, seen, _ in asks), False, "", 0, False
         title, on = sentence(name) or "Your request", lambda: self.turn == turn and not self.closed
@@ -663,7 +664,7 @@ class Runs:
             return dict(status="done")
         if kind == "ask":
             yes = self.host.approve("Go on with the routine", cue["text"])
-            self.state["course"]["asked"] = not yes     # then he has heard this question, and "go on" is the answer. A yes was only for this one, not for the next
+            self.target.run["asked"] = not yes     # then he has heard this question, and "go on" is the answer. A yes was only for this one, not for the next
             return dict(status="done" if yes else "paused")
         if kind == "end":
             return dict(status="ended")
