@@ -83,8 +83,9 @@ for text, why in {
     "ghp_" + "a1" * 12: WORD, "tk_" + "a1" * 14: WORD, "Authorization: Bearer abcdefgh12345678": WORD, "secret token=abc12345": WORD, "my pass%77ord is hunter2": WORD, "https://me:pw@example.com/": LINK, "look https://example.com/reset?token=abc": LINK, "https://example.com/j/1?pwd=abc": LINK}.items():
     said = fails(why, a, text=text)
     assert text not in said and "\n" not in said and said.count(".") == 0, said
-for url in ("https://me:pw@example.com/", "https://example.com/reset?x=1&token=abc"):
+for url in ("https://me:pw@example.com/", "https://example.com/reset?x=1&token=abc", "https://example.com/file?name=my%20report&sig=abcdef", "https://example.com/?a=x%3Cy&session=abcdef", "https://my%20name:pw@example.com/"):
     fails(LINK, a, link=url)
+    fails(LINK, a, text="look " + url)
 fails(CODE, a, text="482913", link="https://example.com/")
 for url in ("example.com", "javascript:alert(1)", "file:///C:/x", "https://", "https://exa mple.com/", "https://example.com/a b", "https://example.com/\nhttps://evil.example/", "this page"):
     fails("beginning with https://", a, link=url)
@@ -98,7 +99,7 @@ assert len(host.shown_cards) == n and not host.web, "it asked about something it
 
 # ---- and what only sounds like it goes through
 for text in ("Change my wifi password", "the password is in the drawer", "the password's in the drawer", "buy 2.5 kg flour, 12 eggs", "error code 404 on the printer", "zip code 10115", "call 030 1234567", "gate B12, boarding 9:40", "write to Sam.Lee12@example.com",
-             "order 4111111111111112 came", "code review on Monday", "pay rent 1250 by the 3rd", "https://example.com/item/4111111111111111"):
+             "order 4111111111111112 came", "code review on Monday", "pay rent 1250 by the 3rd", "https://example.com/item/4111111111111111", "https://example.com/?q=red%20shoes"):
     host.web[AT] = took(text)
     assert go(a, text=text).startswith("Sent."), text
 
