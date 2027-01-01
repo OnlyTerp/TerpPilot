@@ -36,6 +36,7 @@ GOES = set("to cc bcc recipient recipients receiver notify webhook callback hook
            "program body payload content contents attachment attachments password token secret cookie headers".split())
 PUTS = re.compile(r"(?:^|_)(?:send|save|export|write|copy|forward|post|publish|notify|mail|email|deliver|upload|share)_(?:to|as|via|with)(?:_|$)|^out(?:put|file)?(?:_|$)|_out$")
 ACT = set("action actions act method op operation operations verb do task intent instruction instructions".split())
+TRIAL = {"dry_run", "simulate", "validate_only", "check_only", "read_only", "preview_only", "what_if", "no_op"}
 COUNTS = {"id", "ids", "by", "count", "number", "type", "state", "status", "name", "names", "format", "at"}        # post_id, sent_by
 FIRST = re.compile(r"(?i)^(?:to|cc|bcc|recipients?|receiver|send_?to|channel|amount|price|currency|total|account)$")       # stands first on the card
 DATE = re.compile(r"\d[\d:.TZ+ -]*|now|today|yesterday")
@@ -89,6 +90,11 @@ def told(text):
 def boxed(name, value):
     """What one box makes of a tool that only looks."""
     said = parts(name)
+    if "_".join(said) in TRIAL:
+        if value == 0 or isinstance(value, str) and value.strip().lower() in ("false", "no", "off"):
+            return f"{name} is off"
+        if value is True:       # no_op is a switch even though op alone is an action
+            return None
     if value in (False, None, "", 0) or not said:
         return None if said else "a box without a readable name"
     if set(said) & ACT:
@@ -133,7 +139,13 @@ def filled(args, deep=0):
 def left(schema, args):
     """A box that does something and was left out: what the server then does by itself is not known."""
     for name, box in (schema.get("properties") or {}).items():
-        if name not in args and (set(said := parts(name)) & ACT or said and said[-1] not in COUNTS and (any(x in DOES for x in said) or PUTS.search("_".join(said)))):
+        if name in args:
+            continue
+        said = parts(name)
+        if "_".join(said) in TRIAL:
+            if not isinstance(box, dict) or box.get("default") is not True:
+                return f"it was not told {name}"
+        elif set(said) & ACT or said and said[-1] not in COUNTS and (any(x in DOES for x in said) or PUTS.search("_".join(said))):
             if not (isinstance(box, dict) and "default" in box and box["default"] in (False, None, "")):
                 return f"it was not told {name}"
     return None
