@@ -81,6 +81,14 @@ def boxes():
 
 def addresses():
     at = "https://www.willow.example/"; link = lambda url, label="Boots": [R("Hyperlink", label, value=url)]
+    for other, site in (("evil.co.uk", "shop.co.uk"), ("evil.com.au", "shop.com.au"), ("evil.co.jp", "bank.co.jp")):
+        check(f"{other} is outside {site}", not ss.same_home("https://" + other, "https://" + site))
+    for site in ("shop.example", "shop.co.uk"):
+        check(f"the search subdomain of {site}", ss.same_home("https://search." + site, "https://www." + site))
+    check("a final dot leaves the site unchanged", ss.same_home("https://search.shop.co.uk./", "https://www.shop.co.uk/"))
+    check("a malformed host is refused", not ss.same_home("https://[bad", at) and not ss.same_home(at, "https://[bad"))
+    check("no pattern for a malformed page address", ss.pattern([], "https://[bad") is None)
+    check("a malformed link does not hide the next one", ss.pattern(link("http://[bad") + link(at + "search?q=boots"), at) == at + "search?q=")
     for url, want in (("https://www.willow.example/search?lang=en&q=boots", "https://www.willow.example/search?q="), ("https://www.willow.example/s?k=boots", "https://www.willow.example/s?k="), ("https://www.willow.example/search/boots", "https://www.willow.example/search/"),
                       ("https://other.example/search?q=boots", None), ("https://www.willow.example/p?s=12", None), ("https://www.willow.example/list?text=hat", None), ("https://www.willow.example/search?q=", None), ("https://www.willow.example/logout?q=boots", None), ("javascript:search('q=boots')", None)):
         check(f"seen in a link: {url}", ss.pattern(link(url), at) == want, str(ss.pattern(link(url), at)))
@@ -173,6 +181,12 @@ def pretended():
         p = Pretend("wrong"); r = run(p); check("a box that shows something else is not sent", "instead of" in r and "enter" not in p.did, f"{r} {p.did}")
         p = Pretend("adds"); r = run(p); check("what the page adds behind his words goes", r == done and p.box["value"] == "red shoes", r)
         p = Pretend("icon"); r = run(p); check("behind the magnifier", r == done and p.did == ["pressed Open search", "typed red shoes", "enter"], f"{r} {p.did}")
+        for url in ("//evil.example/search", "HTTPS://evil.example/search", "https://[bad"):
+            p = Pretend("icon"); p.icon.update(role="Hyperlink", value=url)
+            check(f"refused before pressing: {url}", s.opened(p, ss.site_box(p.body)) is None and not p.did, p.did)
+        for url in ("/search", "#search"):
+            p = Pretend("icon"); p.icon.update(role="Hyperlink", value=url)
+            check(f"opens the site's own link: {url}", s.opened(p, ss.site_box(p.body)) is p.box and p.did == ["pressed Open search"], p.did)
         p = Pretend("none"); r = run(p); check("without a search: a web search only of this site, after a yes", far == ["https://www.google.com/search?q=red+shoes+site%3Awillow.example"] and len(asked) == 1 and "only on willow.example" in asked[0] and "only on" in r, f"{r} {far} {asked}")
         p = Pretend("none"); yes[0] = False; r = run(p); yes[0] = True; check("and none after a no", not far and r.startswith("No:"), r)
         p = Pretend("none", more=[R("Hyperlink", "Search", 700, 40, 80, value="https://elsewhere.example/find")]); yes[0] = False; r = run(p); yes[0] = True; check("a link to somebody else's search is left alone", not any("click" in str(x) or "press" in str(x) for x in p.did) and "brought up" not in r, f"{r} {p.did}"); asked.clear()
