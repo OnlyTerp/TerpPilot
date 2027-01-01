@@ -805,6 +805,28 @@ def gone(folder):
 def end(p): subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, creationflags=HIDE); p.wait()
 
 
+def out(argv, input=None, timeout=None, text=False, encoding=None, errors=None, env=None, cwd=None):
+    """subprocess.run with output captured, but no grandchild of it can hold it up: what it says goes to files, not to pipes a child of it can inherit and keep open, and when its time is up the whole tree ends, never the reading of an open pipe."""
+    tmp = Path(tempfile.mkdtemp(prefix="out-"))
+    with open(tmp / "o", "w+b") as o, open(tmp / "e", "w+b") as e:
+        p = subprocess.Popen(argv, stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL, stdout=o, stderr=e, env=env, cwd=cwd, creationflags=HIDE if os.name == "nt" else 0)
+        over = False
+        try:
+            if input is not None:
+                p.stdin.write(input.encode(encoding or "utf-8") if isinstance(input, str) else input)
+                p.stdin.close()
+            code = p.wait(timeout)
+        except subprocess.TimeoutExpired:
+            end(p); over, code = True, -1
+        o.seek(0); e.seek(0); got, err = o.read(), e.read()
+    shutil.rmtree(tmp, ignore_errors=True)
+    if text:
+        got, err = got.decode(encoding or "utf-8", errors or "strict"), err.decode(encoding or "utf-8", errors or "strict")
+    if over:
+        raise subprocess.TimeoutExpired(argv, timeout, output=got, stderr=err)
+    return subprocess.CompletedProcess(argv, code, got, err)
+
+
 class Processors:
     """How many of this PC's processors have nothing to do, whoever keeps the others busy."""
     def __init__(self): self.at, self.was = time.monotonic(), self.read()

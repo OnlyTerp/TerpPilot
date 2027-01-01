@@ -207,8 +207,8 @@ def sheet(h):
         # a notice in a corner calls itself a dialog as well, but nothing waits for it
         waits = lambda e: e.CurrentAriaRole != "dialog" or bool(e.GetCurrentPropertyValue(30077)) or "modal=true" in (e.CurrentAriaProperties or "")
         e = next((e for e in (found.GetElement(i) for i in range(min(found.Length, 12))) if not e.CurrentIsOffscreen and waits(e)), None)
-        if not e or e.CurrentNativeWindowHandle and e.CurrentNativeWindowHandle != h and u.IsWindowVisible(w.HWND(e.CurrentNativeWindowHandle)) and native.home(e.CurrentNativeWindowHandle):
-            return None                         # that one is a window, and is found as one
+        if not e or e.CurrentNativeWindowHandle and e.CurrentNativeWindowHandle != h and (pid_of(e.CurrentNativeWindowHandle) != pid_of(h) or u.IsWindowVisible(w.HWND(e.CurrentNativeWindowHandle)) and native.home(e.CurrentNativeWindowHandle)):
+            return None                         # that one is a window of another program, or one of its own that is found as one
         q = of(h, e.CurrentName, parts(e), True)
         return q if q.buttons and q.parts <= MANY and len(q.buttons) < 8 else None
     except (page.comtypes.COMError, ValueError, AttributeError):
