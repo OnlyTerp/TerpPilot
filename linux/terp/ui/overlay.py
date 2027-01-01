@@ -210,8 +210,7 @@ class Overlay:
 
     def _run(self) -> None:
         if self.panes and not self.running:
-            self.running = look.GLib.timeout_add(16, self._step)
-            self._step()
+            self._step()  # Draw immediately. Each step schedules its own successor.
 
     def _step(self) -> bool:
         now, fade = time.monotonic(), .3
