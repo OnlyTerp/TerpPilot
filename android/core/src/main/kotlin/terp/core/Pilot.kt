@@ -215,6 +215,10 @@ class Pilot(
             return finish(status, shown, if (own) "" else shown, line.toString()).copy(localOnly = own)
         }
 
+        /** The ending in a model's own words. They never ask for sign-in details, and no question stays open that a password could answer. */
+        fun ended(status: Status, say: String): Outcome =
+            if (usedModel && Solicits.asks(say)) finish(Status.FAIL, Line(Line.Key.REFUSE_SIGN_IN)) else finish(status, say)
+
         suspend fun start(): Outcome = try {
             if (goal.isBlank()) finish(Status.ASK, Line(Line.Key.WHAT_TO_DO))
             else {
@@ -1448,13 +1452,13 @@ class Pilot(
                             delay(120)
                         }
                         "see" -> see = true
-                        "ask" -> return finish(Status.ASK, end.need("say"))
-                        "fail" -> return if (end.say.isBlank()) finish(Status.FAIL, Line(Line.Key.COULD_NOT_DO)) else finish(Status.FAIL, end.say)
+                        "ask" -> return ended(Status.ASK, end.need("say"))
+                        "fail" -> return if (end.say.isBlank()) finish(Status.FAIL, Line(Line.Key.COULD_NOT_DO)) else ended(Status.FAIL, end.say)
                         "answer", "think" -> {
                             if (failedProof || before != null && (allowed == null && !Words.wantsWords(goal) || complaint != null || lastPress != null))
                                 throw Trouble(Line(Line.Key.CHECK_WITH_DONE))
                             if (end.act == "think") return think(end.need("needs"))
-                            return finish(Status.ANSWER, end.need("say"))
+                            return ended(Status.ANSWER, end.need("say"))
                         }
                         "done" -> {
                             if (allowed != null) throw Trouble(Asks.REFUSED_LINE)
@@ -1464,12 +1468,12 @@ class Pilot(
                                 // It only went somewhere to look, and the phone itself said what came of the rest.
                                 // A question was answered, and its last step confirmed itself: asking for a proof would only invite a second timer.
                                 if (undone == null && complaint == null && (!touched || confirmed && Words.wantsWords(goal)) && englishResults.isNotEmpty())
-                                    return if (end.say.isNotBlank() && Words.wantsWords(goal)) finish(Status.ANSWER, end.say) else localResult()
+                                    return if (end.say.isNotBlank() && Words.wantsWords(goal)) ended(Status.ANSWER, end.say) else localResult()
                                 failedProof = true
                                 throw Trouble(Line(Line.Key.CHECKS_NO_RESULT))
                             }
                             return if (end.say.isBlank() || renewed) finish(Status.DONE, shownLines.last(), shownLines.last(), englishLines.last())
-                                else finish(Status.DONE, end.say)
+                                else ended(Status.DONE, end.say)
                         }
                         in going -> {
                             if (end.act == "message") {
