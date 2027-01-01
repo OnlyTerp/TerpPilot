@@ -66,9 +66,14 @@ def written(step):
             return 'names', (fields, False)
         raise Trouble('"by" takes "date" and one of "customer" and "vendor", in his order')
     if job == 'merge':
+        pages = listed(step.get('skip'))
         try:
-            return 'merge', [int(x) for x in listed(step.get('skip'))]
-        except (TypeError, ValueError):
+            for page in pages:
+                # bool is an int subclass, and int() truncates fractional pages.
+                if type(page) not in (int, str) and not (isinstance(page, float) and page.is_integer()):
+                    raise ValueError
+            return 'merge', [int(page) for page in pages]
+        except ValueError:
             raise Trouble('"skip" takes page numbers of the joined PDF, -1 for the last') from None
     raise Trouble('"job" is "merge", "names", "rows" or "form"')
 
