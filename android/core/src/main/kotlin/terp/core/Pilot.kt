@@ -770,7 +770,9 @@ class Pilot(
         /** What is there after a step. A page that is still loading cannot be read yet, and looking again harms nothing. */
         suspend fun landed(): Seen? {
             repeat(12) {
-                try { return look().seen } catch (_: Trouble) { if (phone.locked) throw Unsure(uncertainLine) }
+                try { return look().seen }
+                catch (e: Blocked) { throw Unsure(e.line ?: uncertainLine) }
+                catch (_: Trouble) { if (phone.locked) throw Unsure(uncertainLine) }
                 delay(250)
             }
             throw Unsure(uncertainLine)
@@ -1277,7 +1279,9 @@ class Pilot(
                 val it = now?.let { seen -> seen.row(old.id)?.takeIf { row -> row.kind == old.kind && row.label == old.label } ?: twin(old, page, seen) }
                 if (it?.selected == wanted) return true
                 delay(100)
-                now = try { look().seen } catch (_: Trouble) { null }
+                now = try { look().seen }
+                catch (e: Blocked) { throw Unsure(e.line ?: uncertainLine) }
+                catch (_: Trouble) { null }
             }
             return false
         }
