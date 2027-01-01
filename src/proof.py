@@ -19,7 +19,8 @@ WRONG = re.compile(r"\b(?:errors?|invalid|incorrect|wrong|fail(?:ed|ure|s)?|deni
                    r"too (?:long|short|large|big|small|many|few|weak)|already (?:taken|exists?|in use|used|booked)|must (?:be|have|contain|match)|has to be|try again|(?:log|sign) in (?:again|to|first)|"
                    r"please (?:enter|select|choose|fill|check|provide|correct|add|pick|tick|specify|complete)|no longer|"
                    r"fehler\w*|ungültig\w*|erforderlich|fehlgeschlagen|bitte (?:geben|wählen|füllen)|pflichtfeld|obligatori[oa]s?|inválid[oa]s?|erreurs?|invalides?|obligatoires?|échoué\w*|"
-                   r"errore|obbligatori[oa]|verplicht|ongeldig\w*|obrigatóri[oa])\b", re.I)
+                   r"errore|obbligatori[oa]|verplicht|ongeldig\w*|obrigatóri[oa])\b|"
+                   r"(?<![\w#])#(?:REF!|DIV/0!|VALUE!|NAME\?|NUM!|ERROR!|NULL!|N/A(?![\w/]))", re.I)
 FINE = re.compile(r"\b(?:no|0|zero|without(?: any)?)\s+(?:\w+\s+)?(?:errors?|problems?|failures?|issues?)\b|"
                   r"\b(?:you|we) (?:won[’']t|will not) (?:see|get|receive|hear|show|notify|recommend|be (?:shown|notified))\b", re.I)         # the second is what Hide and Mute promise
 BUSY = re.compile(r"\W*(?:please wait|one moment|(?:loading|saving|sending|submitting|uploading|processing|working|verifying|checking|posting|updating|deleting|creating|connecting|publishing|"
@@ -718,3 +719,271 @@ class Press:
             return bool(re.fullmatch(r"(?i)enter|return|space", step["keys"])) and (self.step["do"] == "key" or bool(at) and at["id"] == self.step.get("id"))
         return step["do"] == "click" == self.step["do"] and row["role"] not in ("Hyperlink", "TabItem", "ListItem", "MenuItem", "Edit", "Text", "ComboBox") and \
             " ".join((row.get("label") or "").split())[:60] == self.name and (self.idle or bool(COMMITS.search(self.name))) and not HARMLESS.search(self.name)
+
+
+# ---- unsaved draft / composer / mail-to-calendar false-done guard ----------
+NO_SAVE_GOAL = re.compile(
+    r"\b(?:don['’]?t|do not|never|without|not)\s+(?:\w+\s+){0,2}(?:sav(?:e|ing)|send(?:ing)?|submit(?:ting)?|book(?:ing)?|creat(?:e|ing)|schedul(?:e|ing)|commit(?:ting)?)\b|"
+    r"\b(?:leave|keep|save)\s+(?:it\s+|this\s+)?(?:as\s+)?(?:a\s+)?draft\b|\bdraft\s+only\b|\bnot\s+yet\b",
+    re.I,
+)
+READ_ONLY_GOAL = re.compile(
+    r"^\s*(?:what|which|who|when|where|why|did you|have you|is there|are there|check|show|open|view|find|read|look|list|tell)\b",
+    re.I,
+)
+CALENDAR_ACTION = re.compile(
+    r"\b(?:put|add|create|schedule|reschedule|book|enter|save|move|push|set up|make)\b",
+    re.I,
+)
+CALENDAR_NOUN = re.compile(
+    r"\b(?:calendar|kalender|calendrier|calendario|event|meeting|appointment|invite|lunch|dinner|breakfast|call|standup|sync|dentist|doctor|interview)\b",
+    re.I,
+)
+CALENDAR_TIME = re.compile(
+    r"\b(?:calendar|kalender|calendrier|calendario|event|meeting|appointment|tomorrow|today|tonight|"
+    r"(?:mon|tues|wednes|thurs|fri|satur|sun)day|noon|midnight|half\s+\w+|o['’]?clock|\d{1,2}(?::\d{2})?\s*(?:am|pm)|at\s+\d{1,2})\b",
+    re.I,
+)
+SAVE_GOAL_VERBS = re.compile(
+    r"\b(?:save|submit|create|send|reply|post|publish|book|order|buy|pay|check ?out|confirm|register|apply|schedule|reschedule|commit|export|update)\b",
+    re.I,
+)
+DIRTY_TITLE = re.compile(
+    r"^\s*[*●•]\s*|\s*[*●•]\s*$|\*(?=\s+[-–—|])|\s*[(\[](?:modified|unsaved|edited|not saved|draft|geändert|modifié|modificado|ungespeichert|\+)[)\]]|\bunsaved\b",
+    re.I,
+)
+SAVE_DIALOG = re.compile(
+    r"\b(?:save as|save file|save document|save changes|export as|speichern unter|enregistrer sous|guardar como|salva con nome)\b",
+    re.I,
+)
+COMPOSER_HINT = re.compile(
+    r"\b(?:new event|edit event|create event|untitled event|new appointment|new meeting|event details|add title|new message|new email|compose|draft)\b|"
+    r"/eventedit\b|/compose\b|[#?&]compose=",
+    re.I,
+)
+PRIMARY_COMMIT = re.compile(
+    r"^\W*(?:save(?:\s+(?:and\s+close|event|changes|guest|booking|file|document|entry|item|settings|preferences))?|"
+    r"create(?:\s+(?:event|meeting|appointment|entry|item))?|"
+    r"add\s+to\s+calendar|schedule(?:\s+(?:event|meeting))?|"
+    r"submit(?:\s+(?:order|form|payment|transfer|booking|registration))?|"
+    r"send(?:\s+(?:invite|now|email|message|reply|invoice))?|"
+    r"confirm(?:\s+(?:booking|order|payment|checkout))?|"
+    r"place\s+order|pay(?:\s+now)?|complete\s+(?:order|purchase|booking|checkout)|book(?:\s+now)?|"
+    r"publish|post|speichern|erstellen|senden|enregistrer|créer|envoyer|guardar|crear|enviar)\W*$",
+    re.I,
+)
+BARE_CREATE = re.compile(r"^\W*(?:create|new|add)\W*$", re.I)
+MAIL_URL = re.compile(r"(?:mail\.google\.com|outlook\.(?:live|office)\.com/mail|mail\.(?:yahoo|proton)|fastmail\.com/mail|/mail/|#inbox\b|#sent\b)", re.I)
+MAIL_TITLE = re.compile(r"\b(?:inbox|gmail|thunderbird|outlook|mail|webmail|re:|fwd:)\b", re.I)
+CAL_URL = re.compile(r"(?:calendar\.google\.com|outlook\.(?:live|office)\.com/calendar|/calendar(?:/|$|\?))", re.I)
+CAL_TITLE = re.compile(r"\b(?:calendar|agenda|schedule|week view|month view|day view|kalender|calendrier|calendario)\b", re.I)
+SAVED_CONFIRM = re.compile(
+    r"\b(?:event\s+(?:saved|created|added|scheduled)|added\s+to\s+(?:your\s+)?calendar|saved\s+to\s+(?:your\s+)?calendar|in\s+your\s+calendar|"
+    r"meeting\s+scheduled|appointment\s+(?:booked|scheduled|created)|all\s+changes\s+(?:are\s+|have\s+been\s+|were\s+)?saved|"
+    r"successfully\s+(?:saved|created|sent|submitted|booked|updated|scheduled)|"
+    r"order\s+confirmed|booking\s+confirmed|payment\s+(?:confirmed|succeeded|complete)|"
+    r"(?:message|email|reply|invoice)\s+sent|sent\s+to\b|"
+    r"(?:guest|entry|item|file|document|changes?)\s+saved|\bsaved\b|"
+    r"gespeichert|erstellt|gesendet|enregistrée?s?|créée?s?|envoyée?s?|guardad[oa]s?|cread[oa]s?|enviad[oa]s?)\b",
+    re.I,
+)
+NEGATED_SAVED = re.compile(
+    r"\b(?:not|never|no|0|none|n['’]t|failed\s+to|could\s+not|unable\s+to|cannot|nicht|pas|sin|sem|non)\s+(?:\w+\s+){0,3}"
+    r"(?:saved|created|added|sent|submitted|scheduled|booked|confirmed|gespeichert|enregistré|guardado)\b|"
+    r"\bunsaved\b|\bdraft\s+saved\b|\bsaved\s+(?:as|to)\s+(?:a\s+)?draft\b|\bsaved\s+draft\b|"
+    r"\b(?:entwurf\s+gespeichert|brouillon\s+enregistré|borrador\s+guardado)\b|"
+    r"\b(?:saved|updated)\s+(?:\d+|an?|one|two|few)\s+(?:s|m|h|d|sec|min|minute|hour|day|week|month)\w*\s+ago\b",
+    re.I,
+)
+UNSAVED_NOTICE = re.compile(
+    r"\b(?:unsaved(?:\s+(?:changes|draft|event|work))?|not\s+(?:yet\s+)?saved|changes\s+not\s+saved|draft\s+not\s+sent)\b",
+    re.I,
+)
+INPUT_ROLES = frozenset({"Edit", "ComboBox", "Document", "Spinner"})
+
+
+def _window_view(window):
+    """Extract normalized title, url, app, rows, non-input labels, filled inputs, and buttons."""
+    if window is None:
+        return "", "", "", {}, [], [], []
+    if isinstance(window, dict):
+        title = str(window.get("title") or "")
+        url = str(window.get("url") or "")
+        app = str(window.get("app") or "")
+        raw_rows = window.get("rows") or {}
+        rows = raw_rows if isinstance(raw_rows, dict) else {i: r for i, r in enumerate(raw_rows)}
+        extra_labels = list(window.get("labels") or ())
+        body = list(window.get("body") or ())
+    else:
+        place = getattr(window, "place", None)
+        title = str(getattr(window, "title", "") or (place[1] if isinstance(place, tuple) and len(place) > 1 else ""))
+        url = str(getattr(window, "url", "") or (place[0] if isinstance(place, tuple) and len(place) > 0 else ""))
+        app = str(getattr(window, "app", "") or "")
+        raw_rows = getattr(window, "rows", None) or {}
+        rows = raw_rows if isinstance(raw_rows, dict) else {i: r for i, r in enumerate(raw_rows)}
+        extra_labels = list(getattr(window, "labels", None) or ())
+        body = list(getattr(window, "body", None) or ())
+    non_input = []
+    for r in (body or rows.values()):
+        if not isinstance(r, dict):
+            continue
+        lbl = str(r.get("label") or "").strip()
+        if lbl and r.get("role") not in INPUT_ROLES:
+            non_input.append(lbl)
+    for lbl in extra_labels:
+        s = str(lbl or "").strip()
+        if s:
+            non_input.append(s)
+    filled = []
+    for r in rows.values():
+        if isinstance(r, dict) and r.get("role") in INPUT_ROLES and not r.get("is_password"):
+            val = str(r.get("value") or "").strip()
+            if val:
+                filled.append((str(r.get("label") or "").strip(), val))
+    buttons = [r for r in rows.values() if isinstance(r, dict) and r.get("role") in ("Button", "SplitButton") and str(r.get("label") or "").strip()]
+    return title, url, app, rows, non_input, filled, buttons
+
+
+def _is_calendar_goal(goal):
+    if not goal or NO_SAVE_GOAL.search(goal):
+        return False
+    if READ_ONLY_GOAL.match(goal) and not re.search(r"\b(?:and|then)\s+(?:then\s+)?(?:put|add|create|schedule|reschedule|book|save|move|enter)\b", goal, re.I):
+        return False
+    return bool(CALENDAR_ACTION.search(goal) and CALENDAR_NOUN.search(goal) and CALENDAR_TIME.search(goal))
+
+
+def _is_save_goal(goal):
+    if not goal or NO_SAVE_GOAL.search(goal):
+        return False
+    if READ_ONLY_GOAL.match(goal) and not re.search(r"\b(?:and|then)\s+(?:then\s+)?" + SAVE_GOAL_VERBS.pattern, goal, re.I):
+        return False
+    return bool(SAVE_GOAL_VERBS.search(goal))
+
+
+def _is_saved_confirmation(text):
+    t = str(text or "").strip()
+    if not t or len(t) > 200:
+        return False
+    if NEGATED_SAVED.search(t) or bad(t) or BUSY.fullmatch(t):
+        return False
+    return bool(SAVED_CONFIRM.search(t))
+
+
+def _is_composer(title, url, rows, labels):
+    if COMPOSER_HINT.search(title) or COMPOSER_HINT.search(url):
+        return True
+    if any(isinstance(r, dict) and r.get("role") in ("Dialog", "Window") and COMPOSER_HINT.search(str(r.get("label") or "")) for r in rows.values()):
+        return True
+    return any(len(lbl) <= 80 and COMPOSER_HINT.search(lbl) for lbl in labels)
+
+
+def _is_mail_view(title, url, app, labels):
+    if MAIL_URL.search(url):
+        return True
+    if CAL_URL.search(url) or CAL_TITLE.search(title):
+        return False
+    if MAIL_TITLE.search(title) or re.search(r"\b(?:thunderbird|outlook|mail)\b", app, re.I):
+        return True
+    return any(re.search(r"^\s*(?:inbox|from:|subject:)\b", lbl, re.I) for lbl in labels)
+
+
+def _is_calendar_view(title, url, labels):
+    if "/eventedit" in url.casefold():
+        return False
+    if CAL_URL.search(url):
+        return True
+    if CAL_TITLE.search(title) and not COMPOSER_HINT.search(title):
+        return True
+    return any(re.search(r"\b(?:week view|month view|day view|calendar view)\b", lbl, re.I) for lbl in labels)
+
+
+def unsaved_draft(before, after, action_goal=""):
+    """Detect when a calendar/editor/form commit goal is still an unsaved draft after acting.
+
+    Returns a concrete non-empty reason string when the post-action window still shows:
+    - a dirty/unsaved title marker ('*'),
+    - an open Save/Save-As dialog or unsaved notice,
+    - a calendar-from-mail goal that stayed stuck on the mail window without committing,
+    - an open event/message/form composer or filled form with an active (or disabled) primary
+      Save/Create Event/Send/Submit button and no committed confirmation or newly visible item.
+    Returns '' when the work appears committed or the goal does not ask to commit/save.
+    """
+    if after is None:
+        return ""
+    goal = str(action_goal or "").strip()
+    if goal and NO_SAVE_GOAL.search(goal):
+        return ""
+    cal_goal = _is_calendar_goal(goal)
+    save_goal = _is_save_goal(goal)
+    if goal and not (cal_goal or save_goal):
+        return ""
+
+    b_title, b_url, b_app, _b_rows, b_labels, b_filled, _b_btns = _window_view(before)
+    a_title, a_url, a_app, a_rows, a_labels, a_filled, a_btns = _window_view(after)
+
+    b_label_set = {flat(t) for t in b_labels}
+    new_labels = [t for t in a_labels if flat(t) not in b_label_set]
+    check_labels = new_labels if before is not None else a_labels
+
+    saved_confirmed = any(_is_saved_confirmation(t) for t in check_labels)
+    dirty_cleared = bool(before is not None and DIRTY_TITLE.search(b_title) and not DIRTY_TITLE.search(a_title))
+
+    # Filled draft values from before or after that should appear outside Edit boxes once committed.
+    draft_vals = []
+    for _lbl, val in (*b_filled, *a_filled):
+        if len(flat(val)) > 2 and flat(val) not in {flat(v) for v in draft_vals}:
+            draft_vals.append(val)
+    btn_labels = {flat(b.get("label")) for b in a_btns}
+    new_committed_item = any(
+        flat(t) not in btn_labels
+        and not bad(t)
+        and not BUSY.fullmatch(t)
+        and not UNSAVED_NOTICE.search(t)
+        and not COMPOSER_HINT.search(t)
+        and any(within(val, t) for val in draft_vals)
+        for t in new_labels
+    )
+
+    # 1. Dirty title marker still present ('*', '(modified)', '[unsaved]').
+    if DIRTY_TITLE.search(a_title) and not saved_confirmed:
+        return f"unsaved draft: window title still has an unsaved marker ({a_title!r})"
+
+    # 2. Save / Save As / Export dialog still open.
+    if (SAVE_DIALOG.search(a_title) or any(SAVE_DIALOG.search(t) for t in a_labels)) and not saved_confirmed:
+        return f"unsaved draft: save dialog ({(a_title or 'Save As')!r}) is still open and uncommitted"
+
+    # 3. Explicit unsaved notice or blocking unsaved modal still visible.
+    if not saved_confirmed and not dirty_cleared:
+        for t in a_labels:
+            if UNSAVED_NOTICE.search(t):
+                return f"unsaved draft: window still shows {t!r} without committed confirmation"
+
+    composer = _is_composer(a_title, a_url, a_rows, a_labels)
+    commit_btns = [
+        b for b in a_btns
+        if PRIMARY_COMMIT.match(b.get("label") or "")
+        and (not BARE_CREATE.match(b.get("label") or "") or composer or bool(a_filled))
+    ]
+
+    # 4. Calendar-specific checks (including calendar-from-mail gap).
+    if cal_goal:
+        in_mail = _is_mail_view(a_title, a_url, a_app, a_labels)
+        in_cal = _is_calendar_view(a_title, a_url, a_labels)
+        if in_mail and not in_cal and not composer and not saved_confirmed:
+            return "unsaved draft: stayed on the mail window without switching to or committing the calendar event"
+        if (composer or a_filled) and commit_btns and not saved_confirmed and not new_committed_item:
+            btn = next((b for b in commit_btns if b.get("enabled") is not False), commit_btns[0])
+            state_word = "disabled" if btn.get("enabled") is False else "active"
+            return f"unsaved draft: calendar event draft is still open with {state_word} {btn['label']!r} button and no committed confirmation"
+        if composer and not saved_confirmed and not new_committed_item:
+            return f"unsaved draft: calendar event composer ({a_title or a_url!r}) is still open without committed confirmation"
+        if before is not None and _is_mail_view(b_title, b_url, b_app, b_labels) and not in_cal and not saved_confirmed and not new_committed_item:
+            return "unsaved draft: calendar event was never committed outside the mail view"
+
+    # 5. General composer / form draft left open with primary Save/Submit/Send button.
+    if (composer or a_filled) and commit_btns and not saved_confirmed and not new_committed_item and not dirty_cleared:
+        btn = next((b for b in commit_btns if b.get("enabled") is not False), commit_btns[0])
+        state_word = "disabled" if btn.get("enabled") is False else "active"
+        return f"unsaved draft: form/composer is still open with {state_word} {btn['label']!r} button and no committed confirmation"
+
+    return ""
