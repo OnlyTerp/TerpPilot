@@ -2461,6 +2461,7 @@ _SPOT_COLOURS = (
 )
 _SPOT_THINGS = (
     "`[{'id','cx','cy','vx','vy','w','h','area'}, ...]` in canvas pixels and pixels per second, biggest first, and `[]` while none has turned up; kinds that appear later start to work by themselves. "
+    "Each entry is one connected shape (a two-part target such as a pair of posts comes back as two entries; two things that touch come back as one). "
     "The host looks at every new thing once (~0.3 s) and keeps tracking it by what it is, whatever its colour — so give things that need different actions (good vs bad, each distinct shape) "
     "their own name in `look_for` with a clear description. For internal state inside a spotted object (brightness/glow flashes, gauge fill level, tilt/slope, or tiny printed symbols), "
     "read `img` pixels inside its box directly. `cfg['seen'][name]` holds the first sighting `{'x','y','w','h','rgb'}` or None.\n"
