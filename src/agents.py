@@ -385,10 +385,16 @@ def spoken(text):
     return " ".join(re.sub(r"[*_`#|]+", "", text).split())
 
 
+# A dot that ends no sentence: "e.g. the README", "Dr. Smith", "No. 3", and "the U.S. site" where the next word is a small one
+SHORT = re.compile(r"(?<![\w.])(?:(?:[Ee]\.g|[Ii]\.e|[Vv]s|[Aa]pprox|[Cc]f|Dr|Mrs?|Ms|Prof)\.\s+|[Nn]o\.\s+(?=\d)|(?:(?:[A-Za-z]\.){2,}|(?:etc|[Ii]nc|[Mm]in|[Mm]ax|sec)\.)\s+(?=[a-z]))")
+
+
 def upto(text, start=0, most=240, enough=90):
     """Where to stop reading: after a whole sentence, or in the middle of one that never ends."""
-    end = start
+    end, short = start, {m.end() for m in SHORT.finditer(text)}
     for m in re.finditer(r"(?<=[.!?])\s+|$", text[start:]):
+        if start + m.end() in short:
+            continue
         if end > start and m.start() > most:
             break
         end = start + m.start()

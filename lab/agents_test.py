@@ -16,7 +16,7 @@ import agents                                                                   
 import horizon                                                                  # noqa: E402
 import pc                                                                       # noqa: E402
 import words                                                                    # noqa: E402
-from agents import APPS, ME, NOTE, Agents, brief, promises, spoken, upto                      # noqa: E402
+from agents import APPS, ME, NOTE, Agents, brief, promises, reply_start, spoken, upto                   # noqa: E402
 from agent_connect.core import DONE, IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, NotOpen, receipt_for      # noqa: E402
 from agent_connect.hub import Hub                                               # noqa: E402
 
@@ -2143,6 +2143,11 @@ def chief():
 
     assert spoken("# Result\n1. one\n2. two.\nplain `x` **y** [z](http://a.b) https://c.d") == "Result. one. two. plain x y z a link"
     assert upto("word " * 200, 0, 50) <= 50 and brief("word " * 200).endswith("...") and brief("Yes.") == "Yes." and brief("") == ""
+    for said, first in (("I updated the docs, e.g. the README, and all 42 tests pass. Anything else?", "I updated the docs, e.g. the README, and all 42 tests pass."), ("Dr. Smith's invoice page is fixed. I ran it twice.", "Dr. Smith's invoice page is fixed."),
+                        ("It is No. 3 in the list. Shall I move it?", "It is No. 3 in the list."), ("The U.S. site is live. The other one is not.", "The U.S. site is live."), ("Yes, approx. 20 files (i.e. all of them) changed. Done.", "Yes, approx. 20 files (i.e. all of them) changed."),
+                        ("Done. All tests pass.", "Done."), ("No. The build fails.", "No."), ("It runs in the U.S. All tests pass.", "It runs in the U.S."), ("It took 40 ms. Nothing else changed.", "It took 40 ms."), ("I fixed the login, the logout etc. All tests pass.", "I fixed the login, the logout etc.")):
+        assert reply_start(said) == first, (said, reply_start(said))
+    assert upto("e.g. " * 100, 0, 50) <= 50
     print("chief: all good")
 
 
