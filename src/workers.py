@@ -946,8 +946,12 @@ class Worker:
             return "deny", LOOK, a, None
         if private(path):
             return "deny", "Passwords, tokens, app data and browser profiles are off limits, always.", a, None
-        if name == "Grep" and path.is_dir() and (hidden := self.secrets(path)):
-            return "deny", f"There are private files in there ({', '.join(hidden[:3])}). Search one file, or a subfolder without them.", a, None
+        if name == "Grep" and path.is_dir():
+            hidden = self.secrets(path)
+            if hidden is None:
+                return "deny", "That folder is too big to check for private files. Search a subfolder instead.", a, None
+            if hidden:
+                return "deny", f"There are private files or folders in there ({', '.join(hidden[:3])}). Search one file, or a subfolder without them.", a, None
         if self.mine(path) and not (writes and any(x.startswith(".") for x in path.parts[len(self.named.parts):-1])):     # .git, .vscode and the like can make other programs run things
             if writes:
                 self.keep(path)
@@ -955,12 +959,17 @@ class Worker:
         return "ask", "Outside its folder: he decides.", a, (f"Let {self.name} {'write' if writes else 'read'} {'a file' if key == 'file_path' else 'a folder'} outside its own folder", str(path))
 
     def secrets(self, folder):
+        """Return private names, or None if the walk exceeded the folder limit."""
         found = []
-        for n, (_, dirs, files) in enumerate(os.walk(folder)):
-            dirs[:] = [d for d in dirs if d not in SKIP]
+        for n, (_, dirs, files) in enumerate(os.walk(folder), start=1):
+            if n > 5000:
+                return None
+            hidden = [d for d in dirs if SECRET.match(d)]
+            found += hidden
             found += [f for f in files if SECRET.match(f)]
-            if n > 5000 or len(found) > 2:
+            if len(found) >= 3:
                 break
+            dirs[:] = [d for d in dirs if d not in SKIP and d not in hidden]
         return found
 
     def permit(self, name, a):
