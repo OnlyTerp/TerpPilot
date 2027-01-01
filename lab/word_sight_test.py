@@ -1,0 +1,113 @@
+"""Plain words in, pixels out: what a plan may rely on when it starts on the first frame (src/word_sight.py)."""
+
+from __future__ import annotations
+
+import pathlib
+import sys
+import time
+from typing import Any
+
+import numpy as np
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+import live_reflex
+import word_sight as ws
+
+GROUND, WHITE, ORANGE, BLUE, BROWN = (10, 20, 30), (240, 240, 230), (250, 150, 40), (90, 220, 250), (150, 100, 80)
+
+
+def _scene(*things: tuple[int, int, tuple[int, int, int]]) -> np.ndarray:
+    img = np.full((300, 400, 3), GROUND, dtype=np.uint8)
+    img[8:20, 10:120:2] = WHITE  # a line of score text in the same white as the character
+    for x, y, rgb in things:
+        img[y - 12 : y + 12, x - 12 : x + 12] = rgb
+    return img
+
+
+class _Eye:
+    """Stands in for the model: knows where each name is, or that it is not there."""
+
+    def __init__(self, where: dict[str, tuple[int, int, float]]) -> None:
+        self.where, self.asked = where, []
+
+    def locate(self, img: Any, targets: dict[str, str], **_kw: Any) -> dict[str, Any]:
+        self.asked.append(sorted(targets))
+        out: dict[str, Any] = {"_ok": True}
+        for n in targets:
+            x, y, p = self.where.get(n, (0, 0, 0.0))
+            out[n] = {"present": p > 0, "p_present": p, "cx": x, "cy": y, "x0": x - 14, "y0": y - 14, "x1": x + 14, "y1": y + 14, "w": 28, "h": 28}
+        return out
+
+
+def test_binds_names_and_colours_on_the_first_frame() -> None:
+    img = _scene((200, 250, WHITE), (80, 90, BLUE))
+    img[244:250, 194:206] = ORANGE  # the character has a small orange part; its white is also in the score text
+    eye = _Eye({"me": (200, 250, 0.9), "good": (80, 90, 0.9)})
+    s = ws.WordSight(eye, {"me": "the thing I steer", "good": "a blue spark", "bad": "a falling stone"}, "task")
+    assert s.look(img) and s.missing() == ["bad"]
+    assert s.seen["good"]["rgb"] == BLUE and (s.seen["good"]["x"], s.seen["good"]["y"]) == (80, 90)
+    blobs = live_reflex.VisionKit.color_blobs(img, s.seen["me"]["rgb"], tol=30)
+    assert blobs and max(blobs, key=lambda b: b["area"])["cy"] > 200, "the chosen colour leads to the score text"
+    api = live_reflex.ReflexAPI(None, None, "none", deadline=time.monotonic() + 9, stop_event=__import__("threading").Event(), judge_cache={}, sight=s)  # type: ignore[arg-type]
+    both = _scene((200, 250, WHITE), (80, 90, BLUE), (330, 60, BLUE))
+    assert sorted(round(b["cx"] / 10) for b in api.spot(both, "good")) == [8, 33], "one example must find all of its kind"
+    assert api.spot(both, "bad") == [] and api.spot(both, "never named") == []
+    assert all(b["cy"] > 200 for b in api.spot(img, "me")), "letters in the same colour were not left out"
+    print("PASS binds_names_and_colours_on_the_first_frame")
+
+
+def test_fills_in_what_turns_up_later_without_stopping_the_loop() -> None:
+    eye = _Eye({"me": (200, 250, 0.9)})
+    s = ws.WordSight(eye, {"me": "the thing I steer", "bad": "a falling stone"}, "task")
+    s.look(_scene((200, 250, WHITE)))
+    cfg = {"seen": s.seen}
+    assert cfg["seen"]["bad"] is None
+    eye.where["bad"] = (300, 40, 0.8)
+    later = _scene((200, 250, WHITE), (300, 40, BROWN))
+    s._last_look = 0.0
+    t0 = time.perf_counter()
+    s.offer(later)
+    assert time.perf_counter() - t0 < 0.05
+    for _ in range(100):
+        if cfg["seen"]["bad"]:
+            break
+        time.sleep(0.01)
+    assert cfg["seen"]["bad"]["rgb"] == BROWN, "the plan's own cfg did not fill in"
+    assert eye.asked[-1] == ["bad"], "asked again for something already found"
+    n = s.looks
+    s._last_look = 0.0
+    s.offer(later)
+    assert s.looks == n, "keeps looking although nothing is missing"
+    print("PASS fills_in_what_turns_up_later_without_stopping_the_loop")
+
+
+def test_one_thing_is_never_two_kinds() -> None:
+    eye = _Eye({"good": (80, 90, 0.9), "bad": (82, 91, 0.5)})
+    s = ws.WordSight(eye, {"good": "a spark", "bad": "a stone"}, "task")
+    s.look(_scene((80, 90, BLUE)))
+    assert s.seen["good"] and s.seen["bad"] is None
+    print("PASS one_thing_is_never_two_kinds")
+
+
+def test_bad_answers_are_harmless() -> None:
+    assert ws.clean_names(["a"]) == {} and ws.clean_names(None) == {}
+    assert ws.clean_names({"ok": "x", "not ok!": "y", "empty": " "}) == {"ok": "x"}
+    assert len(ws.clean_names({f"n{i}": "d" for i in range(30)})) == ws.MAX_NAMES
+
+    class _Down:
+        def locate(self, *_a: Any, **_k: Any) -> dict[str, Any]:
+            return {"_ok": False, "_error": "down"}
+
+    s = ws.WordSight(_Down(), {"me": "x"}, "task")
+    assert s.look(_scene()) == [] and s.missing() == ["me"]
+    print("PASS bad_answers_are_harmless")
+
+
+if __name__ == "__main__":
+    test_binds_names_and_colours_on_the_first_frame()
+    test_fills_in_what_turns_up_later_without_stopping_the_loop()
+    test_one_thing_is_never_two_kinds()
+    test_bad_answers_are_harmless()
+    print("ALL WORD SIGHT TESTS PASSED")

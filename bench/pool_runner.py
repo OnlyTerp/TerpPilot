@@ -33,6 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--verify-finish", action="store_true")
     ap.add_argument("--log-web-calibration", action="store_true")
     ap.add_argument("--survival-cerebellum", action="store_true")
+    ap.add_argument("--word-sight", action="store_true")
     ap.add_argument("--headed", action="store_true")
     args = ap.parse_args(argv)
 
@@ -69,6 +70,7 @@ def main(argv: list[str] | None = None) -> int:
         verify_finish=args.verify_finish,
         log_web_calibration=args.log_web_calibration,
         survival_cerebellum=args.survival_cerebellum,
+        word_sight=args.word_sight,
     )
     try:
         res = agent.run(task_text)

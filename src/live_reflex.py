@@ -65,6 +65,7 @@ import frame0_grounder as _frame0_grounder
 import survival_cerebellum as _survival_cerebellum
 import watch_metrics as _watch_metrics
 import web_ghost as _web_ghost
+import word_sight as _word_sight
 
 
 # ---- AST-Verified Air-Gapped Sandbox -------------------------------------------------------------
@@ -1201,7 +1202,10 @@ class ReflexAPI:
         world: _hyper_world.HyperWorld | None = None,
         jev: _jev_s1.JevSystemOne | None = None,
         theories_file: Path | str | None = None,
+        sight: _word_sight.WordSight | None = None,
     ) -> None:
+        self._sight = sight
+        self.seen: dict[str, dict[str, Any] | None] = sight.seen if sight is not None else {}
         self._b = browser
         self._client = client
         self._fast_model = fast_model
@@ -1521,7 +1525,18 @@ class ReflexAPI:
                 "escalate",
                 f"canvas_lost: expected {meta.get('prev_canvas_shape')}, got {list(arr.shape[:2])}",
             )
+        if self._sight is not None and clip is None and roi is None:
+            self._sight.offer(arr)
         return arr, meta
+
+    def spot(self, img: np.ndarray, name: str) -> list[dict[str, Any]]:
+        """Every thing of the kind `name` in this frame, biggest first; empty while none has been seen yet."""
+        kind = self.seen.get(name)
+        if not kind:
+            return []
+        least = max(6, int(kind["area"] * _word_sight.MIN_SHARE))
+        blobs = self.cv.color_blobs(img, tuple(kind["rgb"]), tol=_word_sight.TOL, min_area=least)
+        return sorted(blobs, key=lambda b: -b["area"])
 
     def canvas_box(self) -> dict[str, Any] | None:
         return self.dom().get("canvas")
@@ -1958,6 +1973,7 @@ def run_reflex_sandbox(
     world: _hyper_world.HyperWorld | None = None,
     jev: _jev_s1.JevSystemOne | None = None,
     theories_file: Path | str | None = None,
+    sight: _word_sight.WordSight | None = None,
 ) -> dict[str, Any]:
     """Compile and execute an AST-validated reflex script (plus optional validated prelude) with key cleanup.
 
@@ -1979,6 +1995,7 @@ def run_reflex_sandbox(
         world=world,
         jev=jev,
         theories_file=theories_file,
+        sight=sight,
     )
     ns: dict[str, Any] = {
         "__builtins__": _make_safe_builtins(api.log),
@@ -2332,6 +2349,22 @@ Respond with ONLY a single valid JSON object (no markdown outside the JSON objec
 """
 
 
+_PLAN_IN_WORDS = (
+    "- If the task is a continuous visual/canvas control problem: you cannot see the screen yet, but your code will not run blind. "
+    "Also return `\"look_for\": {\"name\": \"description\", ...}` with one entry per KIND of thing your code must recognise "
+    "(2-6 entries; describe what it is in the task's own words; a kind, never 'left', 'right' or 'nearest'), the thing the player controls first. "
+    "The moment the task starts the host finds each one in the first frame and calls your `def solve(api, cfg):` at once. "
+    "In every loop take a full frame (`img, meta = api.frame()`) and call `api.spot(img, name)`: it returns every thing of that kind in this frame as "
+    "`[{'cx','cy','w','h','area'}, ...]` in canvas pixels, biggest first, and `[]` while none has turned up; kinds that appear later start to work by themselves. "
+    "`cfg['seen'][name]` holds the first sighting `{'x','y','w','h','rgb'}` or None. Follow things from frame to frame yourself; two that touch come back as one.\n"
+    "- `solve` must act from its first frame on with whatever is there and treat the rest as not there yet: NEVER escalate because a kind is still missing. "
+    "Assume arrow keys unless the task says otherwise, and check in the first half second that they move the thing you steer. "
+    "Do not write a `calibrate` function.\n"
+    "- Build `solve` on general primitives (`api.world.step`, `api.shadow`, `api.dream`, `api.dream_surprise`, `api.world.probe_action`, `api.world.servo_to`, "
+    "`api.world.detect_grid`, `api.world.distance_transform`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
+)
+
+
 def find_self_by_sight(jev: _jev_s1.JevSystemOne, task: str) -> Callable[[np.ndarray], tuple[float, float] | None]:
     """One ~0.1 s look at a frame: where is the thing this task has me steer?"""
 
@@ -2373,6 +2406,7 @@ class LiveAgent:
         verify_finish: bool = False,
         log_web_calibration: bool = False,
         survival_cerebellum: bool = False,
+        word_sight: bool = False,
     ) -> None:
         self.browser = browser
         self.client = client
@@ -2393,6 +2427,8 @@ class LiveAgent:
         self.verify_finish = bool(verify_finish)
         self.log_web_calibration = bool(log_web_calibration)
         self.survival_cerebellum = bool(survival_cerebellum)
+        self.word_sight = bool(word_sight)
+        self._sight: _word_sight.WordSight | None = None
         self._learned_block = (
             _lesson_evolution.LessonStore(self.lessons_file).render_prompt_block(max_lessons=6)
             if self.lessons_file is not None
@@ -2858,6 +2894,8 @@ class LiveAgent:
                         "`api.world.detect_grid`, `api.world.distance_transform`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
                     )
                 )
+                if self.word_sight and not self.rehearse:
+                    cal_hint = _PLAN_IN_WORDS
                 pf_raw = pf_session.ask(
                     "PRE-FLIGHT (clock has not started yet). Read the task carefully and return ONE JSON object:\n"
                     '{"plan": "3-6 concise bullets covering requirements and constraints", '
@@ -2872,8 +2910,12 @@ class LiveAgent:
                 pf = _extract_json_object(pf_raw)
                 prelude_plan = str((pf or {}).get("plan") or "").strip()
                 cand = str((pf or {}).get("prelude_code") or "").strip()
+                look_for = _word_sight.clean_names((pf or {}).get("look_for")) if self.word_sight else {}
                 if cand:
                     prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(cand, heal_sess=pf_session)
+                    if look_for and "solve" in prelude_fns:
+                        self._sight = _word_sight.WordSight(self.jev, look_for, task_prompt)
+                        self._trace("plan_in_words", {"look_for": look_for})
                     if self.rehearse and calibrate_smoke_ok and "solve" in prelude_fns:
                         if bg_world_thread is not None:
                             bg_world_thread.join(timeout=max(0.5, pf_budget_deadline - time.monotonic() - 12.0))
@@ -2965,7 +3007,15 @@ class LiveAgent:
         # t≈0.15s with ZERO blocking LLM call between Start and the first real action!
         tier0_mode = ""
         rehearsal_crashed = bool(self.rehearse and rehearsal_total > 0 and rehearsal_wins == 0 and rehearsal_error_rate >= 0.5)
-        if "auto_run" in prelude_fns and not rehearsal_crashed:
+        if self._sight is not None and first_canvas_frame is not None:
+            t_look = time.monotonic()
+            found = self._sight.look(first_canvas_frame[0])
+            self._trace("first_look", {"ms": round((time.monotonic() - t_look) * 1000), "found": found, "missing": self._sight.missing(), "seen": self._sight.seen})
+            if found:
+                tier0_mode = "sight_solve"
+        if tier0_mode:
+            pass
+        elif "auto_run" in prelude_fns and not rehearsal_crashed:
             tier0_mode = "auto_run"
         elif calibrate_smoke_ok and "calibrate" in prelude_fns and "solve" in prelude_fns and first_canvas_frame is not None and not rehearsal_crashed:
             tier0_mode = "calibrate_solve"
@@ -2980,6 +3030,8 @@ class LiveAgent:
             tier0_entry = (
                 "def run(api):\n    return auto_run(api)\n"
                 if tier0_mode == "auto_run"
+                else "def run(api):\n    return solve(api, {'seen': api.seen})\n"
+                if tier0_mode == "sight_solve"
                 else (
                     "def run(api):\n"
                     "    img, meta = api.frame(canvas_direct=True)\n"
@@ -3007,6 +3059,7 @@ class LiveAgent:
                 world=self.world,
                 jev=self.jev,
                 theories_file=self.theories_file,
+                sight=self._sight,
             )
             tier0_debug_b64 = r0.pop("debug_image_b64", None)
             self._trace(
@@ -3031,6 +3084,8 @@ class LiveAgent:
             else:
                 _pf_ctx = f"\nPRE-FLIGHT PLAN:\n{prelude_plan[:800]}\n" if prelude_plan else ""
                 _pf_fns = f"Preloaded helpers in scope: {prelude_fns}\n" if prelude_fns else ""
+                if self._sight is not None:
+                    _pf_fns += f"`api.seen` (same as `cfg['seen']`, still filling in): {json.dumps(self._sight.seen)}\n"
                 tier0_note = (
                     f"\nTIER-0 ZERO-MS `{tier0_mode}` RAN FIRST (t=0.15s) AND HANDED OFF: {json.dumps(r0)}\n"
                     f"{_pf_ctx}{_pf_fns}"
@@ -3436,6 +3491,7 @@ class LiveAgent:
                     world=self.world,
                     jev=self.jev,
                     theories_file=self.theories_file,
+                    sight=self._sight,
                 )
                 debug_b64 = r.pop("debug_image_b64", None)
                 self._trace("reflex_end", {"turn": turn, "label": label, **{k: v for k, v in r.items() if k != "logs"}, "log_tail": r["logs"][-8:]})
@@ -3501,6 +3557,7 @@ class LiveAgent:
                                 world=self.world,
                                 jev=self.jev,
                                 theories_file=self.theories_file,
+                                sight=self._sight,
                             ),
                             validate_fn=validate_reflex_ast,
                             builtins_fn=_make_safe_builtins,
