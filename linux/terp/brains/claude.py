@@ -161,6 +161,7 @@ class ClaudeBrain:
             if off():
                 raise core.Halt()
             self.at, self.ended = 1, False
+            self.used = {}  # A result without usage must not repeat the preceding answer's counts.
             try:
                 for again in (False, True):
                     p = self._ready()
