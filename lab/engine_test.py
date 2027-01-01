@@ -127,6 +127,13 @@ check("another program in front: only what names the game", ask("Rename this to 
 n = len(god.asked); hasty = Fake(app=front.app, at=front.at, hasty=True); check("his ears get an answer without a question to Godot", E.quick("Hide this for now.", hasty) and len(god.asked) == n)
 for text, want in {"minus two and a half": -2.5, "a hundred and twenty": 120, "one point five": 1.5, "three hundred": 300, "forty five": 45, "one thousand two hundred": 1200, "three fifty": 350, "two twenty five": 225, "the door": None, "two doors": None, "ten fifty": None, "point five": .5}.items():
     check(f"number: {text}", enginewords.number(text) == want, enginewords.number(text))
+check("spoken decimal groups", enginewords.number("one point twenty five") == 1.25 and enginewords.number("zero point zero five") == .05)
+check("reject a superscript digit", enginewords.number("one point \u00b2") is None)
+check("scale to a percentage", enginewords.steps("scale player to 50 percent") == [dict(act="size", of="player", to=.5)]
+      and enginewords.steps("scale player to 200 percent") == [dict(act="size", of="player", to=2.0)])
+check("scale by a percentage", enginewords.steps("scale player by 150 percent") == [dict(act="size", of="player", times=1.5)])
+check("reject a scale reduction over 100 percent", enginewords.steps("scale player down by 150 percent") is None)
+check("scale down by a factor", enginewords.steps("scale player down by 2") == [dict(act="size", of="player", times=.5)])
 check("decimals and signs survive", [enginewords.steps(x)[0]["to"] for x in ("Set the zoom to 1.5", "Set x to -20", "Set the volume to minus 6.5")] == [1.5, -20, -6.5], [enginewords.steps(x) for x in ("Set the zoom to 1.5", "Set x to -20")])
 for text, want in {"I need a sprite and a collision shape on this.": [dict(act="add", kind="sprite", to="this"), dict(act="add", kind="collision shape", to="this")], "Make four copies of this.": [dict(act="copy", of="this", count=4)], "This needs a circle collider.": [dict(act="add", kind="collider", to="this", shape="circle")], "Quit the game, I wanna fix something.": [dict(act="stop")], "Bump his speed up a little.": [dict(act="set", of="his speed", times=1.25)], "Give him five health.": [dict(act="set", of="health", on="him", to=5)],
                    "Make E the interact key.": [dict(act="key", name="interact", keys=[dict(key="E")])], "This guy's huge, make him half the size.": [dict(act="size", of="him", times=.5)], "Scoot this left like 50 pixels.": [dict(act="move", of="this", way="left", by=50)], "Show me where it broke.": [dict(act="error", go=True)],
