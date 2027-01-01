@@ -24,7 +24,7 @@ internal object Facts {
         // A bare place on a map or a drawing. The user sees it marked.
         if (target == null) return if (gesture) Asked(Deed.PRESS, "", app, how) else null
         if (target.secret || step.act == "set" && target.kind.holdsText) return null
-        val facts = Reading(page, target, how, app, known).asked(step.string("value").orEmpty())
+        val facts = Reading(page, target, how, app, known, step.act).asked(step.string("value").orEmpty())
         val checked = Gate.effect(facts, page, target, step.act)
         if (checked.total != null && checked.deed in setOf(Deed.BUY, Deed.PAY, Deed.BOOK) && separateCharges(page, checked.total))
             return checked.copy(total = null, unknown = checked.unknown + Part.TOTAL)
@@ -55,7 +55,7 @@ internal object Facts {
         return price.takeIf { !cue.value.equals("then", ignoreCase = true) || billing.containsMatchIn(after) }
     }
 
-    private class Reading(val page: Seen, val target: Row, val how: How, val app: App, val known: String) {
+    private class Reading(val page: Seen, val target: Row, val how: How, val app: App, val known: String, val act: String) {
         val pack = page.pack.lowercase()
         val name = Gate.title(target)
         val word = Gate.plain(name)
@@ -70,6 +70,7 @@ internal object Facts {
         }
 
         fun asked(value: String): Asked {
+            Gate.tipRole(target)?.let { return deliveryTip(it) }
             val deed = deed().let { if (it == Deed.SEND && how != How.ENTER && money()) Deed.PAY else it }
             // Money goes to somebody.
             val given = deed == Deed.PAY && gives.containsMatchIn(word)
@@ -111,6 +112,31 @@ internal object Facts {
             return Asked(deed, name.ifBlank { code }, app, how, to, if (how == How.SET) value else body?.value.orEmpty(),
                 written.filter { it.id != body?.id }.map { Gate.Typed(Gate.title(it), it.value) }, things, says,
                 here.takeUnless { h -> to.any { it.name == h } }.orEmpty(), total, forever(), unknown)
+        }
+
+        /** The order was already paid. Only the tip is being authorised now. */
+        private fun deliveryTip(role: String): Asked {
+            val lines = rows.filter { it.kind == Kind.TEXT && Gate.tipCaption(it.label) }.map { it.label.trim() }
+            val people = lines.mapNotNull { deliveryPerson.matchEntire(it) }
+            val to = people.filter { it.groupValues[1].equals(role, ignoreCase = true) }
+                .map { Who(it.groupValues[2]) }.filterNot { unclearPerson.containsMatchIn(it.name) }
+            val tips = lines.mapNotNull { tipLine.matchEntire(it) }
+            val orders = lines.mapNotNull { priorOrder.matchEntire(it) }
+            val tip = tips.singleOrNull()?.let(::receiptAmount)?.takeIf { it.amount.signum() > 0 }
+            val order = orders.singleOrNull()?.let(::receiptAmount)
+            val complete = act == "click" && how == How.TAP && target.enabled && !page.partial &&
+                page.dialog == null && page.app.isNotBlank() && (!target.web && page.url.isBlank() || app.site.isNotBlank()) &&
+                page.rows.none { it.secret || it.url.isNotBlank() || it.value.isNotBlank() || it.hint.isNotBlank() && it.hint != it.label } &&
+                Gate.tipOnly(page.title, code) && page.rows.size == 1 + people.size + tips.size + orders.size &&
+                (orders.isEmpty() || order != null && order.currency == tip?.currency)
+            val total = tip.takeIf { complete }
+            val unknown = buildSet {
+                if (to.isEmpty()) add(Part.WHO)
+                if (people.size > 1 || to.any(::ambiguous)) add(Part.WHICH)
+                if (total == null) add(Part.TOTAL)
+            }
+            return Asked(Deed.PAY, name, app, how, to, things = lines, says = says, page = page.title,
+                total = total, forever = forever(), unknown = unknown)
         }
 
         private fun deed(): Deed {
@@ -320,6 +346,21 @@ internal object Facts {
             val one = (mail.findAll(words).map { it.value } + Gate.numbers(words)).toList().singleOrNull()?.let { if (')' in it) it else it.trimStart('(') } ?: return Who(words)
             return Who(empty.replace(words.replaceFirst(one, " "), " ").flat.trim(*" ,;:<>()·•|-".toCharArray()), one)
         }
+    }
+
+    private val deliveryPerson = Regex("""(Driver|Courier): *(\p{L}[\p{L}\p{M} .'’-]*)""", RegexOption.IGNORE_CASE)
+    private val unclearPerson = Regex("""\b(?:and|or|unknown|unassigned|pending|checkout)\b|^(?:driver|courier|none|tbd)$""", RegexOption.IGNORE_CASE)
+    private val tipLine = Regex("""Tip: *(.+)""", RegexOption.IGNORE_CASE)
+    private val priorOrder = Regex("""Order total(?: *: *| +)(.+)""", RegexOption.IGNORE_CASE)
+    private const val PRICE = """\d+(?:[.,]\d{1,2})?"""
+    private const val UNIT = """(?:\p{L}{1,3}|[A-Z]{0,2}\p{Sc})"""
+    private val receiptPrice = Regex("""$UNIT ?$PRICE|$PRICE ?$UNIT""")
+
+    // Money.all can find a price inside a larger offer. Here the whole caption must be one explicit price.
+    private fun receiptAmount(line: MatchResult): Total? {
+        val price = line.groupValues[1]
+        if (!receiptPrice.matches(price)) return null
+        return Money.all(price).singleOrNull()?.takeIf { it.currency.length == 3 && it.per.isEmpty() }
     }
 
     private val mail = Regex("""[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+""")
