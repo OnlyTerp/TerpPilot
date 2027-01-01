@@ -1058,14 +1058,34 @@ class Pilot(
                 when (step.act) {
                     "wait" -> delay((step.double("seconds")!!.coerceIn(0.0, 15.0) * 1000).toLong())
                     "open" -> {
-                        if (phone.open(step.need("app")).pack in files) usedFiles = true
-                        if (usedModel) appSwitches++
+                        val app = step.need("app")
+                        val prevPack = shown?.pack
+                        val beforePack = w.screen?.pack
+                        val beforeApp = w.screen?.app
+                        val matched = Words.apps(app, runInterruptible { phone.apps() })
+                        val expected = matched.map { it.pack }.toSet()
+                        val opened = phone.open(app)
+                        val fakeOpened = opened.pack == beforePack && opened.app != beforeApp &&
+                            (opened.app.equals(app, true) || matched.any {
+                                opened.app.equals(it.name, true) ||
+                                    (it.other.isNotEmpty() && opened.app.equals(it.other, true)) ||
+                                    opened.app == it.pack
+                            })
+                        if (opened.pack.isBlank() || (expected.isNotEmpty() && opened.pack !in expected && !fakeOpened)) {
+                            throw Trouble(Line(Line.Key.COULD_NOT_DO))
+                        }
+                        if (opened.pack in files) usedFiles = true
+                        if (usedModel && opened.pack != prevPack) appSwitches++
                     }
                     "go" -> {
                         val url = step.need("url")
                         if (!usedModel && !step.bool("address") && ReflexApps.searchApp(url) != null) addReply(services.reply(step, s))
-                        else phone.go(url)
-                        if (usedModel) appSwitches++
+                        else {
+                            val prevPack = shown?.pack
+                            val dest = phone.go(url)
+                            if (dest.pack.isBlank()) throw Trouble(Line(Line.Key.COULD_NOT_DO))
+                            if (usedModel && dest.pack != prevPack) appSwitches++
+                        }
                     }
                     "mark" -> emit(Event.Mark(row!!.box, row.name.cut(60)))
                     "click" -> try {
