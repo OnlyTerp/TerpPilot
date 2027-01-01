@@ -221,6 +221,24 @@ class Dont(unittest.TestCase):
         asks.end(True, 0)
         self.assertFalse(asks.settled(0))
 
+    def test_a_click_without_a_window_goes_by_its_target(self):
+        self.assertEqual(bars.kinds({"do": "click", "id": 1, "target": "Delete"}, None), {"delete"})
+
+    def test_a_set_without_a_window_is_no_choice_from_a_list(self):
+        self.assertEqual(bars.kinds({"do": "set", "id": 1, "value": "Delete"}, None), set())
+
+    def test_a_key_step_without_keys_goes_by_what_it_does(self):
+        self.assertEqual(bars.kinds({"do": "key"}, None, what="Delete file"), {"delete"})
+
+    def test_a_key_step_with_empty_keys_goes_by_what_it_does(self):
+        self.assertEqual(bars.kinds({"do": "key", "keys": None}, None, what="Send message"), {"send"})
+
+    def test_a_delete_key_without_a_window_still_deletes(self):
+        self.assertEqual(bars.kinds({"do": "key", "keys": "ctrl+delete"}, None, what="Remove row"), {"delete"})
+
+    def test_a_click_without_a_window_that_keeps_a_file_still_saves(self):
+        self.assertEqual(bars.kinds({"do": "click", "id": 1}, None, keeps="file.txt"), {"save"})
+
 
 if __name__ == "__main__":
     unittest.main()
