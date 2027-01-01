@@ -127,7 +127,7 @@ class Players:
         if act == "pause":
             if not some:
                 return "Nothing is playing.", []
-            done, bad = [], []
+            done, bad, gone = [], [], None
             for p in some:
                 try:
                     if p.can.get("CanPause") is False:
@@ -137,8 +137,12 @@ class Players:
                     (done if self._until(p, lambda n: n.state != "Playing") else bad).append(p)
                 except Trouble:
                     bad.append(p)
+                except Unsure as e:             # it closed. The others still play
+                    gone = gone or e
             if bad:
                 raise Trouble(listed([p.app for p in bad]) + " did not pause")
+            if gone:
+                raise gone
             return "", done
         if not some:
             raise Trouble("no player is open. Open one first")
