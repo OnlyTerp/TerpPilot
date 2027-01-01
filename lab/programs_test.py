@@ -204,6 +204,12 @@ def sentences():
     check(f"{len(all_)} sentences, {cards} cards, no yes: nothing was changed", not ran() and cards > 20)
     other = ["install the update", "install this extension", "install it from their website", "update the spreadsheet", "remove the second row", "remove that", "delete the last word", "put milk on the list", "update my status", "install windows updates", "how do I install VLC", "don't install VLC", "stop", "remove him from the group", "install a driver for my printer", "update everything on this page", "update everything here", "delete the report from my computer", "delete photos from my pc", "install a video player", "install something to edit photos"]
     check("none of these is a program", not [s for s in other if p.quick(s, None)], [s for s in other if p.quick(s, None)])
+    some = [dict(name=f"Twin {n}", id=f"Twin.{n}", version="1", source="winget") for n in range(1, 4)]
+    def picked(said): p.question("install", some, ""); r = p.quick(said, None); return r and (r["act"], (r.get("row") or {}).get("id") or "a search for " + str(r.get("name")))
+    for said, want in {"number 2": ("install", "Twin.2"), "2": ("install", "Twin.2"), "the 2": ("install", "Twin.2"), "install number 2": ("install", "Twin.2"), "remove number 3": ("remove", "Twin.3"), "number 1 please": ("install", "Twin.1"), "number two": ("install", "Twin.2"), "the 2nd": ("install", "Twin.2")}.items():
+        check(f"one of the three that were read out: {said}", picked(said) == want, picked(said))
+    check("a number that was not read out chooses none of them", not any(str(picked(x)).count("Twin.") for x in ("number 4", "number 5", "22", "0")), [picked(x) for x in ("number 4", "number 5", "22", "0")]); p.open = None
+    check("without a question a number is nothing", p.quick("number 2", None) is None and p.quick("2", None) is None)
     t = time.perf_counter(); [p.quick(s, None) for s in all_ * 20]; t = (time.perf_counter() - t) / len(all_) / 20 * 1000; check("quick is quick", t < 2, f"{t:.3f} ms a sentence, {len(all_) * 20} asked")
     check("they may go on: it waits for the whole name", all(p.quick(s, None).get("more") for s in ("install visual", "uninstall Fotoalbum")) and reflex.plain("Install Notepad++.") and p.quick("Install Notepad++.", None)["name"] == "Notepad++")
     check("on this PC is not elsewhere", all(p.quick(s, None) for s in ("update everything on this PC", "install VLC on this computer", "remove Spotify from this laptop")))

@@ -400,7 +400,7 @@ LATER = re.compile(r"(?i)\b(?:tomorrow(?: \w+)?|tonight|later(?: on| today)?|(?:
                    r"at (?:\d[\d:]*(?: ?[ap]\.?m\.?)?|noon|midnight|\w+ o'?clock))\W*(?:please\W*)?$")
 STOP = re.compile(r"(?:stop|cancel|abort) (?:the |my |all (?:the )?)?(?:installs?|installing|installation|uninstall|uninstalling|updates?|updating|upgrades?)(?: (?:the |my )?(?:programs|apps|everything))?")
 ELSEWHERE = re.compile(r"(?i)\b(?:(?:on|in|from) (?:this|the|that) \w+|here)\W*$")        # "update everything on this page" is about the page. "On this PC" is not elsewhere
-PICK = re.compile(rf"(?:(?:install|update|uninstall|remove|take|i (?:mean|want)) )?(?:the )?(?:({'|'.join(reflex.FIRSTS)})(?: one)?|(?:number )?(one|two|three|four))(?: please)?")
+PICK = re.compile(rf"(?:(?:install|update|uninstall|remove|take|i (?:mean|want)) )?(?:the )?(?:({'|'.join(reflex.FIRSTS)})(?: one)?|(?:number )?(one|two|three|four|[1-4]))(?: please)?")
 
 
 class Programs:
@@ -431,7 +431,7 @@ class Programs:
         if rows := self.asked():
             m = PICK.fullmatch(t)
             if m:
-                n = reflex.FIRSTS[m[1]] if m[1] else int(words.DIGITS[m[2]]) - 1
+                n = reflex.FIRSTS[m[1]] if m[1] else int(words.DIGITS.get(m[2], m[2])) - 1
                 row = rows[n] if n < len(rows) else None
             else:
                 row = choice(re.sub(r"^(?:install|update|uninstall|remove) ", "", t), rows)
