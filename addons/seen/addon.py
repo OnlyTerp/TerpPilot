@@ -69,8 +69,15 @@ def clean(url):
     return re.sub(r"[?&#]+$", "", KEYS.sub("", re.sub(r"(?<=//)[^/?#]*@", "", url)))
 
 
-def stem(word):
-    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+def either(word):
+    """Finds the word in a title, whether one or many of it is said here and there: "batteries" and "battery", "boxes" and "box". "Pump" is in "pumping", but "car" is not in "care"."""
+    if m := re.fullmatch(r"(.+[^aeiou\W\d_])(?:y|ies)", word):
+        root, end, short = m[1], "(?:y|ies?)", len(word) < 5
+    elif m := re.fullmatch(r"(.+(?:ch|sh|ss|x|z))(?:es)?", word):
+        root, end, short = m[1], "e?s?", len(m[1]) < 5
+    else:
+        root, end, short = word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word, "s?", len(word) < 5
+    return rf"\b{re.escape(root)}{end}" + r"\b" * short
 
 
 class Addon:
@@ -138,9 +145,9 @@ class Addon:
     def hits(words, title, url):
         """(how many of the words are there, how many of them in the title)"""
         title, all_ = flat(title), flat(f"{title} {unquote(url)}")
-        there = lambda word, text: re.search(rf"\b{re.escape(stem(word))}" + r"s?\b" * (len(word) < 5), text)        # "pump" is in "pumping", but "car" is not in "care"
-        n = sum(bool(there(x, all_)) for x in words)
-        return n and (n, sum(bool(there(x, title)) for x in words))
+        looks = [re.compile(either(x)) for x in words]
+        n = sum(bool(x.search(all_)) for x in looks)
+        return n and (n, sum(bool(x.search(title)) for x in looks))
 
     def line(self, x):
         title = " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]", " ", x[2]).replace('"', "'").split())
