@@ -234,9 +234,9 @@ HOUSE = re.compile(rf"(?i)((?!one\b)(?:{'|'.join(words.DIGITS)})(?:[ -](?:{'|'.j
 
 
 def street(text):
-    """"Twelve Oak Street, apartment 4" is number 12. "Seven Sisters Road" and "Eight Mile Road" are names."""
+    """"Twelve Oak Street, apartment 4" is number 12. "Seven Sisters Road", "Eight Mile Road" and "Forty Second Street" are names."""
     m = HOUSE.match(text)
-    n = number(m[1]) if m else ""
+    n = number(m[1]) if m and not (re.search(r"(?i)ty$", m[1]) and re.match(r"(?i) (?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b", text[m.end(1):])) else ""
     return n and n + text[m.end(1):]
 
 
