@@ -354,4 +354,15 @@ for text in ("I spent two on games", "I spent 5 on lunch yesterday", "I spent 20
 assert q("I spent 5$ on lunch") == add("5", "lunch", currency="$") and q("I paid 5 for lunch") == add("5", "lunch") and q("how much did I spend since March")["period"] == "since march"
 assert not (host.aloud or host.shown or host.known or host.steps or host.logged), "it kept something elsewhere"
 assert table.COMMA.match("de_DE") and table.COMMA.match("German_Germany") and not any(table.COMMA.match(x) for x in ("en_US", "de_CH", "Spanish_Mexico", "English_United States", "es_MX", "C"))
+
+# one and many of it are the same, whichever was noted and whichever is asked for
+pairs = "lunch lunches, movie movies, dress dresses, tax taxes, box boxes, cookie cookies, grocery groceries, headache headaches, house houses, bus buses, shoe shoes, taxi taxis, glass glasses, expense expenses, pie pies, burger burgers"
+for single, several in (x.split() for x in pairs.split(", ")):
+    for noted, asked in ((single, several), (several, single)):
+        put(f"{TOP}2026-12-22,10.00,EUR,{noted},\r\n2026-12-22,3.00,EUR,something else,\r\n")
+        got = do("sum", what=asked, period="yesterday")
+        assert got == f"€10 for {asked} yesterday, from 1 expense.", (noted, asked, got)
+put(f"{TOP}2026-12-22,10.00,EUR,movie,\r\n2026-12-22,4.00,EUR,cash,\r\n2026-12-22,5.00,EUR,bush,\r\n")
+assert do("sum", what="fun", period="yesterday").startswith("€10 for fun yesterday, from 1 expense."), "a movie is fun as movies are"
+assert do("sum", what="caches").startswith("Nothing is noted") and do("sum", what="buses").startswith("Nothing is noted"), "another word is still another word"
 print("ok")
