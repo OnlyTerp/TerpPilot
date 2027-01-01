@@ -65,7 +65,7 @@ OTHERS = [      # the step, words that do not ask for it, words that do
     (dict(do="habit", act="unschedule", what="open my mail"), [SAID, "open my mail and delete the file hello", "what is on my schedule and mute the pc"], ["don't open my mail every day anymore", "take that off the schedule", "cancel the schedule for my mail"]),
     (dict(do="habit", act="unwatch", what="the render"), [SAID, "tell me what time it is and mute the pc", "stop reading and mute the pc", "read my messages and stop the music"], ["stop watching the render", "stop telling me about the render", "stop reading out messages from Sam", "stop reading my messages", "don't read the new mails any more"]),
     (dict(do="work", act="stop", name="research"), [SAID, "stop the music and mute the pc", "start an agent for the shop and stop the video"], ["stop the agent", "stop the research one", "mute the pc and stop all agents", "cancel the research"]),
-    (dict(do="pair", act="stop", who="claude"), [SAID, "stop the music and mute the pc"], ["stop claude", "stop it"])]
+    (dict(do="pair", act="stop", who="claude"), [SAID, "stop the music and mute the pc"], ["stop claude"])]
 bad, count = [], collections.Counter()
 
 
@@ -132,6 +132,16 @@ def rule():
             check(f"{said!r} leaves {name}", not request(said, [step])[1])
         for said in his:
             check(f"{said!r} gets {name}", request(said, [step])[1] == [step], request(said, [step])[0].reply.get("say"))
+    claude = dict(do="pair", act="stop", who="claude")
+    for word in ("it", "that"):
+        rig, ran = request(f"stop {word}", [claude])
+        check(f"bare 'stop {word}' asks before claude ends", ran == [claude] and any(a[0] == "Stop the agent claude" for a in rig.asked), (ran, rig.asked, rig.reply.get("say")))
+        rig, ran = request(f"stop {word}", [claude], ("user: ask claude to fix it", "assistant: Claude is working."))
+        check(f"'stop {word}' after claude was spoken of ends it without the anonymous question", ran == [claude] and not any(a[0] == "Stop the agent claude" for a in rig.asked), (ran, rig.asked, rig.reply.get("say")))
+    rig, ran = request("stop claude", [claude])
+    check("'stop claude' ends it without the anonymous question", ran == [claude] and not any(a[0] == "Stop the agent claude" for a in rig.asked), (ran, rig.asked, rig.reply.get("say")))
+    rig, ran = request("stop the music and mute the pc", [claude])
+    check("'stop the music' leaves claude without the anonymous question", not ran and not any(a[0] == "Stop the agent claude" for a in rig.asked), (ran, rig.asked, rig.reply.get("say")))
     watcher, pills = dict(do="habit", act="unwatch", id=2, aloud=True), dict(do="timer", cancel="to take the pills")
     for step, his in {"watcher": (watcher, """stop reading out messages from Sam|stop reading me messages from Sam|stop reading out the build log|stop reading my messages out loud|don't read the messages from Sam any more|don't read out new mails anymore|stop looking for the parcel
             stop waiting for the render|stop watching for mails from Eva|quit watching the auction|stop watching|stop notifying me about the build|turn off the notifications for Sam|don't tell me about the render any more|stop checking the download|no more updates about the render
