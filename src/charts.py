@@ -92,7 +92,7 @@ def legends(rows, key):
 
 def removal(rows, key):
     i = one(legends(rows, key))
-    if i:
+    if i:  # no legend, or nothing in front of it: rows[-1] is not its button
         previous, anchor = rows[i - 1], rows[i]
         if previous["role"] == "Button" and previous["label"] == "Remove" and previous["at"][1::2] == anchor["at"][1::2]:
             return previous
@@ -240,7 +240,7 @@ def run(pilot, page, intent):
         if not (item := until(lambda: one(builtin(page.body, STUDIES[key])))):
             return "unproven", f"I couldn't identify the built-in {value}."
         click(item)
-        seen = until(lambda: button("Join for free") or next(legends(page.body, key), None))
+        seen = until(lambda: button("Join for free") or next(legends(page.body, key), None) is not None)
         if button("Join for free"):
             return "unproven", f"TradingView asks for an account to add {value}."
         if seen and chart(page.body) == original:
@@ -278,8 +278,10 @@ def run(pilot, page, intent):
         return verify(lambda: (now := chart(page.body)) and value in (now[0], now[0].split(":")[-1]), f"Showing {value}.")
     if not button(TOOL) or any(r["role"] == "Edit" and r["focused"] for r in page.body):
         return "unproven", "Show the chart toolbar and close the search box first."
-    old = button("Undo toggle log scale")
+    if what == "log" and button("Undo toggle log scale"):
+        # A second toggle leaves the same button there, so nothing on the page could prove it.
+        return "unproven", "The log scale was the last thing changed here, and I couldn't verify another switch, so I left it alone."
     pilot.act(dict(do="key", keys=value), page, bound=bound, pair_ready=lambda step: page.writes_in() is False and chart(page.body) == original)
     if what == "log":
-        return verify(lambda: not old and chart(page.body) == original and button("Undo toggle log scale"), "Toggled log scale.")
+        return verify(lambda: chart(page.body) == original and button("Undo toggle log scale"), "Toggled log scale.")
     return verify(lambda: chart(page.body) == original and not button(TOOL), "The chart is full screen.")
