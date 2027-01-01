@@ -296,12 +296,20 @@ def lines():
                 want = dt.datetime(2026, 12, 25, h, m).timestamp()
                 for t in {f"{h}:{m:02}", f"{h:02}:{m:02}", f"{h:02}:{m:02}:00", f"{h % 12 or 12}:{m:02} {'ap'[h > 11]}m", f"{h % 12 or 12}:{m:02} {'AP'[h > 11]}.M.", f" {h % 12 or 12}:{m:02}{'ap'[h > 11]}m "}: yield t, at(dict(at=t, on="2026-12-25"))["at"] == want, t
     many("a time as a planner writes it", written(), 350)
+    ok("hours above twelve cannot take am", when.on_clock("18:00 am") == when.on_clock("13:00 am") == "")
+    ok("hours above twelve cannot take pm", when.on_clock("13:00 pm") == when.on_clock("15 pm") == "")
+    ok("hour zero cannot take am or pm", when.on_clock("0:30 pm") == when.on_clock("0 am") == "")
+    clocks = {"12:00 am": "00:00", "12:00 pm": "12:00", "6:05 PM": "18:05", "6 PM": "18:00",
+              "0:30": "00:30", "00:30": "00:30", "18:05": "18:05", "18:05:00": "18:05", "23:59": "23:59"}
+    ok("midnight, noon and valid 12 and 24 hour times", all(when.on_clock(t) == want for t, want in clocks.items()))
     good = {("mon",): [0], ("Mon", "friday"): [0, 4], (6, 0, 6): [0, 6], "daily": [*range(7)], "weekdays": [*range(5)], "weekends": [5, 6], "Tuesday": [1], ("sunday", "SAT"): [5, 6]}
     ok("days as a planner writes them", all(at(dict(at="09:00", days=list(k) if isinstance(k, tuple) else k))["days"] == v for k, v in good.items()))
 
     def refused(step):
         try: return at(step), False
         except ValueError as e: return str(e), True
+    ok("a reminder at 18:00 am is refused", refused({"at": "18:00 am", "for": "call mom"})[1])
+    ok("true is not a one minute interval", refused({"every": True, "for": "stretch"}) == ("that is not a time I can set", True))
     bad = [dict(at=x) for x in ("", None, "7", "24:00", "7:60", "007:00", "７h", "7:00 xm", "-1:30", "13", [], {})] + [dict(at="09:00", on=x) for x in ("2027-02-29", "2026-13-01", "31.12.2026", "2026-12-22", "2032-12-25", "soon")] + [dict(at="14:00", on="2026-12-23")] + [dict(every=x) for x in (.5, -5, 86401, float("nan"), float("inf"))] + [dict(at="09:00", days=x) for x in ("never", [9], [-1], ["x"], ["", None])]
     many("a line that makes no sense is refused in words", ((s, refused(s)[1], refused(s)[0]) for s in bad), 25)
     row = at({"at": "18:00", "for": "  x\ud800" + "y" * 300}); ok("what it is for is cut and can be written to a file", row["what"].startswith("xy") and len(row["what"]) <= 120 and row["what"].encode("utf-8"), row)

@@ -356,7 +356,9 @@ def on_clock(text):
     if not m or not (m[2] or m[3]):
         return ""
     h, minute = int(m[1]), int(m[2] or 0)
-    if m[3] and 1 <= h <= 12:
+    if m[3]:
+        if not 1 <= h <= 12:
+            return ""
         h = h % 12 + 12 * (m[3] == "p")
     return f"{h:02}:{minute:02}" if h < 24 and minute < 60 else ""
 
@@ -390,6 +392,8 @@ def row(step, now):
     what = str(step.get("for") or "").strip()[:120].encode("utf-8", "ignore").decode()
     alarm = step.get("alarm") is True
     out = dict(at=0.0, what=what or ("Alarm" if alarm else "Reminder"), kind="alarm" if alarm else "reminder")
+    if isinstance(step.get("every"), bool):
+        raise ValueError("that is not a time I can set")
     if step.get("every"):
         if not 1 <= float(step["every"]) <= 60 * 24 * 60:
             raise ValueError("that is not a time I can set")
