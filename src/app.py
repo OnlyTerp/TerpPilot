@@ -6641,10 +6641,12 @@ class Session:
                     and (onejob.changes(text, on.text) or any(fileproof.other_source(piece, text) for piece in fileproof.pieces(on.text))))
 
     def changes_it(self, text):
-        """"Actually, make it 380", typed while the job runs: it belongs to that job, and is no request that waits until the wrong thing is done."""
+        """"Actually, make it 380", typed while the job runs: it belongs to that job, and is no request that waits until the wrong thing is done.
+        Only what is certainly another order of its own waits behind it, see onejob.surely_new: anything else can be a correction whose opening
+        nobody has heard before, and while that is unclear the job at work may fill in, but nothing of it may be saved, sent or deleted for good."""
         with self.lane:
             on = self.typed_job
-            if not on or not self.active or self.mode or self.terppilot.halted or not (self.about_job(on, text) or onejob.belongs(text, on.text, "", 0) or self.changes_one(on, text)):
+            if not on or not self.active or self.mode or self.terppilot.halted or not (self.about_job(on, text) or onejob.belongs(text, on.text, "", 0) or self.changes_one(on, text) or not onejob.surely_new(text, on.text)):
                 return False
             self.append_words(on, text)
             self.recent = (self.recent + [("user", text)])[-8:]
