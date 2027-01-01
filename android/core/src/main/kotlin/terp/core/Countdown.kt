@@ -88,7 +88,9 @@ object Countdown {
 
     /** The same control or line, at most with a time in it that went on. The bar beside it goes on too. */
     fun same(old: Row, new: Row, ms: Long): Boolean = old == new || !old.kind.holdsText && !old.secret &&
-        old.copy(label = new.label, value = new.value, box = new.box) == new && ticks(old.label, new.label, ms) && (old.kind == Kind.PROGRESS || ticks(old.value, new.value, ms))
+        (old.label != new.label || old.value != new.value) &&
+        old.copy(label = new.label, value = new.value, box = new.box) == new &&
+        ticks(old.label, new.label, ms) && (old.kind == Kind.PROGRESS || ticks(old.value, new.value, ms))
 
     private fun ticks(old: String, new: String, ms: Long): Boolean {
         if (old == new) return true
