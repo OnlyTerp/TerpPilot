@@ -918,6 +918,8 @@ def models(address: str, key: str = "", seconds: float = 8) -> tuple[str, list[d
                 architecture = m.get("architecture")
                 modes = architecture.get("input_modalities") if isinstance(architecture, dict) else None
                 see = "image" in modes if isinstance(modes, list) else None
-                out.append(own.get(m["id"]) or dict(id=m["id"], sees=see, loaded=False, context=m.get("max_model_len") or m.get("context_length") or (m.get("meta") or {}).get("n_ctx_train") or 0))
+                meta = m.get("meta")
+                trained = meta.get("n_ctx_train") if isinstance(meta, dict) else None
+                out.append(own.get(m["id"]) or dict(id=m["id"], sees=see, loaded=False, context=m.get("max_model_len") or m.get("context_length") or trained or 0))
             return way, out
     raise trouble if isinstance(trouble, core.Down) else core.Down(f"Nothing answers at {host_of(address)}.")
