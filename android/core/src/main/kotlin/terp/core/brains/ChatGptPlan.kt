@@ -158,7 +158,8 @@ class ChatGptPlan internal constructor(
             put("scope", scope)
             put("expires", now() + expires)
             put("access", received.field("access_token").also { require(it.isNotBlank()) })
-            put("refresh", received.field("refresh_token").also { require(it.isNotBlank()) })
+            // A renewal may leave the refresh token out. Then the one that was just used stays valid (RFC 6749, section 6).
+            put("refresh", received.field("refresh_token").ifBlank { previous.field("refresh") }.also { require(it.isNotBlank()) })
         }
     }
 
