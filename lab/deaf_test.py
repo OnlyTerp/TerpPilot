@@ -56,8 +56,144 @@ def stopped_delivery():
         check("the window woke up with Close under the target: no background click", "close button" in why and not sent, (why, sent))
 
 
+def modifier_unwind():
+    from unittest.mock import patch
+
+    def run_strike(held, *codes, reject=(), fail_settle=None, attach_ok=True, real_post=False):
+        attempts, lifecycle, saved = [], [], {}
+        settle_calls = [0]
+
+        def attach(me, them, on):
+            if on:
+                if not attach_ok:
+                    return False
+                lifecycle.append("attach")
+                return True
+            lifecycle.append("detach")
+            return True
+
+        def get_state(buf):
+            buf[255] = 0x5A
+            saved["buf"] = buf
+            saved["bytes"] = bytes(buf)
+            return True
+
+        def set_state(buf):
+            if buf is saved.get("buf") and bytes(buf) == saved.get("bytes"):
+                lifecycle.append("restore")
+            return True
+
+        def settled(h, wait=0):
+            settle_calls[0] += 1
+            return settle_calls[0] != fail_settle
+
+        def fake_post(h, m, a, b):
+            attempts.append((a, m))
+            if (a, m) in reject:
+                raise ValueError(f"rejected {a} {m:#x}")
+
+        def fake_post_message(h, m, a, b):
+            attempts.append((a, m))
+            return 0 if (a, m) in reject else 1
+
+        fake_u = types.SimpleNamespace(
+            GetWindowThreadProcessId=lambda *a: 42,
+            AttachThreadInput=attach,
+            GetKeyboardState=get_state,
+            SetKeyboardState=set_state,
+            MapVirtualKeyW=lambda *a: 0,
+            PostMessageW=fake_post_message,
+        )
+        fake_chords = types.SimpleNamespace(
+            focus=lambda h: None,
+            HELD=chords.HELD,
+            settled=settled,
+            post=chords.post if real_post else fake_post,
+        )
+        err = None
+        with patch.multiple(deaf, chords=fake_chords, u=fake_u), patch.object(chords, "u", fake_u):
+            try:
+                deaf.strike(1, held, *codes)
+            except ValueError as exc:
+                err = str(exc)
+        return attempts, lifecycle, err
+
+    # Normal delivery: main key once, modifiers unwound in reverse, state restored and thread detached once.
+    attempts, lifecycle, err = run_strike(("ctrl", "shift"), 65)
+    check("normal strike sends main key once and unwinds modifiers backwards",
+          err is None and attempts == [(17, 0x100), (16, 0x100), (65, 0x100), (65, 0x101), (16, 0x101), (17, 0x101)]
+          and lifecycle == ["attach", "restore", "detach"], (attempts, lifecycle, err))
+
+    # First-down failure: zero key-ups attempted, original error raised, restored and detached once.
+    attempts, lifecycle, err = run_strike(("ctrl", "shift"), 65, reject={(17, 0x100)})
+    check("first modifier down failure sends no ups and still restores and detaches",
+          err == "rejected 17 0x100" and attempts == [(17, 0x100)]
+          and lifecycle == ["attach", "restore", "detach"], (attempts, lifecycle, err))
+
+    # Second-down failure: only the successfully pressed first modifier is released.
+    attempts, lifecycle, err = run_strike(("ctrl", "shift"), 65, reject={(16, 0x100)})
+    check("second modifier down failure releases only the first modifier",
+          err == "rejected 16 0x100" and attempts == [(17, 0x100), (16, 0x100), (17, 0x101)]
+          and lifecycle == ["attach", "restore", "detach"], (attempts, lifecycle, err))
+
+    # Second-down failure plus release failure: original down error is preserved.
+    attempts, lifecycle, err = run_strike(("ctrl", "shift"), 65, reject={(16, 0x100), (17, 0x101)})
+    check("second modifier down failure preserves original error if release also fails",
+          err == "rejected 16 0x100" and attempts == [(17, 0x100), (16, 0x100), (17, 0x101)]
+          and lifecycle == ["attach", "restore", "detach"], (attempts, lifecycle, err))
+
+    # First reverse-release failure still attempts the remaining modifier release and propagates the cleanup error.
+    attempts, lifecycle, err = run_strike(("ctrl", "shift"), 65, reject={(16, 0x101)})
+    check("first reverse release failure still attempts remaining modifier release",
+          err == "rejected 16 0x101"
+          and attempts == [(17, 0x100), (16, 0x100), (65, 0x100), (65, 0x101), (16, 0x101), (17, 0x101)]
+          and lifecycle == ["attach", "restore", "detach"], (attempts, lifecycle, err))
+
+    # Both reverse releases fail: both are attempted, first cleanup failure propagates.
+    attempts, lifecycle, err = run_strike(("ctrl", "shift"), 65, reject={(16, 0x101), (17, 0x101)})
+    check("multiple release failures attempt all releases and raise the first cleanup error",
+          err == "rejected 16 0x101"
+          and attempts == [(17, 0x100), (16, 0x100), (65, 0x100), (65, 0x101), (16, 0x101), (17, 0x101)]
+          and lifecycle == ["attach", "restore", "detach"], (attempts, lifecycle, err))
+
+    # Timeout while main key is down plus modifier release failure preserves the timeout and attempts all releases.
+    attempts, lifecycle, err = run_strike(("ctrl", "shift"), 65, reject={(16, 0x101)}, fail_settle=2)
+    check("timeout on main key plus release failure preserves timeout and attempts all releases",
+          err is not None and "did not answer" in err
+          and attempts == [(17, 0x100), (16, 0x100), (65, 0x100), (65, 0x101), (16, 0x101), (17, 0x101)]
+          and lifecycle == ["attach", "restore", "detach"], (attempts, lifecycle, err))
+
+    # Timeout while main key is down plus main-key-up and modifier release failures still preserves the timeout.
+    attempts, lifecycle, err = run_strike(("ctrl", "shift"), 65, reject={(65, 0x101), (16, 0x101)}, fail_settle=2)
+    check("timeout on main key plus key-up and modifier release failures preserves timeout",
+          err is not None and "did not answer" in err
+          and attempts == [(17, 0x100), (16, 0x100), (65, 0x100), (65, 0x101), (16, 0x101), (17, 0x101)]
+          and lifecycle == ["attach", "restore", "detach"], (attempts, lifecycle, err))
+
+    # Timeout right after modifier downs plus release failure preserves timeout and never presses the main key.
+    attempts, lifecycle, err = run_strike(("ctrl", "shift"), 65, reject={(16, 0x101)}, fail_settle=1)
+    check("timeout after modifier downs plus release failure preserves timeout without main key",
+          err is not None and "did not answer" in err
+          and attempts == [(17, 0x100), (16, 0x100), (16, 0x101), (17, 0x101)]
+          and lifecycle == ["attach", "restore", "detach"], (attempts, lifecycle, err))
+
+    # Real chords.post path with rejected PostMessageW on first reverse release still attempts the second.
+    attempts, lifecycle, err = run_strike(("ctrl", "shift"), 65, reject={(16, 0x101)}, real_post=True)
+    check("real chords.post rejection on first reverse release still attempts remaining release",
+          err is not None and "Windows does not let me press keys" in err
+          and attempts == [(17, 0x100), (16, 0x100), (65, 0x100), (65, 0x101), (16, 0x101), (17, 0x101)]
+          and lifecycle == ["attach", "restore", "detach"], (attempts, lifecycle, err))
+
+    # Failed attachment posts nothing and does not restore or detach.
+    attempts, lifecycle, err = run_strike(("ctrl", "shift"), 65, attach_ok=False)
+    check("failed attachment posts nothing and skips restore and detach",
+          err is not None and "does not take keys" in err and not attempts and not lifecycle,
+          (attempts, lifecycle, err))
+
+
 def plain():
     stopped_delivery()
+    modifier_unwind()
     with tempfile.TemporaryDirectory() as d:
         was = deaf.path, deaf.name, deaf.suspect, deaf.itself; deaf.path, deaf.name, deaf.suspect, deaf.itself = Path(d) / "deaf.json", lambda h: f"prog{h}|Class", lambda h: True, lambda h: h == 2
         try:
