@@ -370,7 +370,7 @@ class Startup:
             x["name"], x["on"] = title(x), not (self.read(x) or b"\2")[0] & 1
         for package in self.keys(self.user, STORE):
             for task in self.keys(self.user, f"{STORE}\\{package}"):
-                state = dict(self.values(self.user, f"{STORE}\\{package}\\{task}")).get("State")
+                state = next((v for name, v in self.values(self.user, f"{STORE}\\{package}\\{task}") if name.casefold() == "state"), None)
                 if isinstance(state, int):
                     out.append(dict(key=package, root=self.user, list="", exe="", name=store(package), on=state in (2, 4), no="it comes from the Microsoft Store"))
         same = collections.Counter(x["name"].casefold() for x in out)
@@ -381,11 +381,11 @@ class Startup:
 
     def read(self, x):
         """The switch as it stands in the registry. Nothing there means on."""
-        return next((v for name, v in self.values(x["root"], SWITCH + x["list"]) if name == x["key"] and isinstance(v, bytes)), b"")
+        return next((v for name, v in self.values(x["root"], SWITCH + x["list"]) if name.casefold() == x["key"].casefold() and isinstance(v, bytes)), b"")
 
     def write(self, x, value):
         """Gives whether the list was there before. One that we made goes again with the last switch in it."""
-        there = x["list"] in self.keys(x["root"], SWITCH[:-1])
+        there = x["list"].casefold() in {name.casefold() for name in self.keys(x["root"], SWITCH[:-1])}
         with winreg.CreateKeyEx(x["root"], SWITCH + x["list"], 0, winreg.KEY_ALL_ACCESS) as key:
             if value:
                 winreg.SetValueEx(key, x["key"], 0, winreg.REG_BINARY, value)

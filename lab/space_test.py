@@ -254,6 +254,27 @@ try:
     ask("stop lark from starting with windows"); S.starts.write(S.list[0], b"\2" + bytes(11))
     try: back(); check("what he switched himself since stays", False)
     except undo.Left: check("what he switched himself since stays", S.starts.read(S.list[0])[0] == 2)
+    for sub in ("case_user", "case_machine", "case_lower"): winreg.CreateKey(REG, sub)
+    cu, cm, cl = (winreg.OpenKey(REG, x, 0, winreg.KEY_ALL_ACCESS) for x in ("case_user", "case_machine", "case_lower"))
+    try:
+        off_val, on_val = bytes.fromhex("030000006dc82dbb0e7ddc01"), b"\2" + bytes(11)
+        reg(cu, space.RUN, "Discord", r"C:\none\discord.exe"); reg(cu, space.RUN, "FreshApp", r"C:\none\fresh.exe")
+        reg(cu, space.SWITCH + "Run", "discord", off_val, winreg.REG_BINARY)
+        st = space.Startup(cu, cm, (ROOT / "case_mine", ROOT / "case_all"))
+        check("Startup.read finds StartupApproved value regardless of casing", st.read(dict(root=cu, list="Run", key="Discord")) == off_val, st.read(dict(root=cu, list="Run", key="Discord")))
+        by_key = {x["key"]: x for x in st.items()}
+        check("Startup.items reports on=False when StartupApproved name differs in case", by_key["Discord"]["on"] is False, by_key["Discord"])
+        check("Startup.items reports on=True when no StartupApproved value exists", by_key["FreshApp"]["on"] is True, by_key["FreshApp"])
+        wrote = st.write(by_key["Discord"], on_val)
+        check("Startup.write succeeds when registry preserves existing value casing", wrote is True and st.read(by_key["Discord"]) == on_val and [n for n, _ in st.values(cu, space.SWITCH + "Run")] == ["discord"], (wrote, st.values(cu, space.SWITCH + "Run")))
+        reg(cl, space.RUN, "Discord", r"C:\none\discord.exe"); winreg.CreateKey(cl, space.SWITCH + "run").Close()
+        st_lower = space.Startup(cl, cm, (ROOT / "case_mine", ROOT / "case_all"))
+        item_lower = next(x for x in st_lower.items() if x["key"] == "Discord")
+        there_lower = st_lower.write(item_lower, off_val)
+        st_lower.write(item_lower, b""); there_lower or st_lower.drop(item_lower)
+        check("Startup.write returns there=True when StartupApproved subkey differs in case", there_lower is True and st_lower.keys(cl, space.SWITCH[:-1]) == ["run"], (there_lower, st_lower.keys(cl, space.SWITCH[:-1])))
+    finally:
+        for h_ in (cu, cm, cl): winreg.CloseKey(h_)
 
     # ---- through the real planner, with a scripted brain ---------------------------------
     class Brain:
