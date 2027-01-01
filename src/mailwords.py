@@ -24,6 +24,8 @@ _AT, _ON = r"\d\d?(?:[:.]\d\d)? ?(?:[ap]\.?m\.?)?", rf"(?:(?:{'|'.join(when.DAYS
 CHIPS = (re.compile(rf"(?i)(?P<a>{_AT}) ?(?:to|\u2013|-) ?(?P<b>{_AT}), (?P<title>.+), (?P<day>{_ON})"), re.compile(rf"(?i)(?P<title>.+?), (?P<a>{_AT}) (?:to|\u2013|-) (?P<b>{_AT}), (?P<day>{_ON})(?:, .*)?"))      # how Google and how Outlook tell of an entry in the calendar
 NAMES_DAY = re.compile(rf"(?i)\b(?:{'|'.join(when.DAYS)}|{MONTH}|today|tomorrow|tonight|\d{{4}}-\d\d|\d+(?:st|nd|rd|th))\b")
 BY = re.compile(rf"(?:by )?(?P<long>(?:an? )?half(?: an)? hour|{reflex.SPANS})(?: (?P<how>later|earlier|back|forward|up))?")
+_MOVE_CLOCK = rf"(?:(?:{when.HOUR})(?:[:. ][0-5]\d)?(?: ?[ap]\.?m\.?)?|noon|midnight)"
+MOVE_RANGE = re.compile(rf"(?<!\S){_MOVE_CLOCK} ?(?:to|until|till|and|-|\u2013) ?{_MOVE_CLOCK}(?!\w)")
 ENTERS = re.compile(r"(?i)\b(?:put|add|schedule|book|create|plan|set up|make|enter|block|note|pencil|invite|trag\w*|plane?)\b")
 MOVES = re.compile(r"(?i)\b(?:move|reschedule|shift|push|postpone|bring forward|verschieb\w*|verleg\w*)\b")
 UNSENT = re.compile(r"(?i)\b(?:don['\u2019 ]?t|do not|never|not) send (?:it|this|that|them|anything|(?:the |my )?(?:e-?mail|mail|draft|reply|answer|message))\b")
@@ -84,7 +86,8 @@ def moved(text, start, end, now):
         new = dt.datetime.combine(start.date(), got[0].time())
         if not re.search(r"(?i)\d ?[ap]\.?m|morning|noon|evening|midnight|:", said) and abs(new - start) > dt.timedelta(hours=11):
             new += dt.timedelta(hours=12 if new < start else -12)
-    both = not got[2] and re.search(r"(?i)\d ?(?:to|until|till|-) ?\d|\bfrom\b.+\bto\b", said)
+    clocks = re.sub(r"^\d{4}-\d\d-\d\d[ t]", "", said)  # Date hyphens do not mark a time range.
+    both = not got[2] and MOVE_RANGE.search(clocks)
     return new, new + (got[1] - got[0] if both else long)
 
 

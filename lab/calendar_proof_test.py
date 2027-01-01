@@ -99,6 +99,21 @@ def orders():
         got = mailwords.ordered(said, now); check(f"ordered: {said}", (got and got[0]) == want, got)
 
 
+def moves():
+    now = dt.datetime(2026, 12, 30, 10)
+    start, end = dt.datetime(2027, 1, 5, 10), dt.datetime(2027, 1, 5, 11)
+    for said, a, b in [
+        ("3 pm to 5 pm", start.replace(hour=15), end.replace(hour=17)),
+        ("3:15 pm to 5:45 pm", start.replace(hour=15, minute=15), end.replace(hour=17, minute=45)),
+        ("from 3 pm to 5 pm", start.replace(hour=15), end.replace(hour=17)),
+        ("15:00 to 17:00", start.replace(hour=15), end.replace(hour=17)),
+        ("3 pm", start.replace(hour=15), end.replace(hour=16)),
+        ("next week", start + dt.timedelta(days=7), end + dt.timedelta(days=7)),
+    ]:
+        got = mailwords.moved(said, start, end, now)
+        check(f"move: {said}", got == (a, b), got)
+
+
 if __name__ == "__main__":
-    for part in [f for f in (requests, orders) if hasattr(mailwords, "ordered") or f is requests]: print("==", part.__name__); part()
+    for part in [f for f in (requests, orders, moves) if hasattr(mailwords, "ordered") or f is requests]: print("==", part.__name__); part()
     print(f"calendar proof: {good} good" + f", {bad} bad" * bool(bad)); sys.exit(bool(bad))
