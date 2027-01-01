@@ -105,6 +105,7 @@ import rehearsal
 import plain
 import privacy
 import problems
+import react
 import recall
 import receipts
 import reflex
@@ -143,6 +144,15 @@ from hands import Ready as Hands
 from pilot import LOCAL_TURNS, Halt, TerpPilot, Stop, full, opened_app
 from memory import Memory
 from voice import ABOUT, CAN, EARS, RUNS_ON, SLOWLY, VOICES, Voice, plainly
+
+def _web_work(window):
+    """Display is kept on only for browser/web work; Chrome stops painting while dark."""
+    if window is None:
+        return False
+    if str(getattr(window, "app", "") or "").casefold() in reflex.BROWSERS:
+        return True
+    return bool(getattr(window, "url", ""))
+
 
 EDGE = [Path(os.environ.get(v, "")) / "Microsoft/Edge/Application/msedge.exe" for v in ("ProgramFiles(x86)", "ProgramFiles")]
 KEPT = {"agent", "work", "habit", "settings", "key", "access", "news", "veil"}       # what a panel that opens later still needs to know
@@ -2602,7 +2612,8 @@ class Session:
                 started = self.ready_part(epoch, part, start=True)
                 if not started:
                     break
-                r = self.terppilot.run(part.text, page, 8, self.desktop, context, "part", begun=b)
+                with react.awake(display=_web_work(page)):
+                    r = self.terppilot.run(part.text, page, 8, self.desktop, context, "part", begun=b)
             except (pc.Trouble, Stop) as e:
                 self.log("note", text=f"a first part: {plain.failed(e)}"[:300])
             except Exception as e:
@@ -5778,16 +5789,17 @@ class Session:
             self.voice.know(f"The user is being asked on the screen: {question} Say nothing about it.")
         elif not aside:
             self.put_aloud(question, p)
-        if not p["done"].wait(14) and not p["put"] and not aside and not (self.alone and self.speaking):
-            self.put_aloud(question, p)
-        end = time.perf_counter() + access.PATIENCE * access.slow()
-        while time.perf_counter() < end and not (self.state == "live" and native.locked()) and not p["done"].wait(1):      # whoever hears the card, or answers with one key, is not hurried
-            pass
-        # Behind the lock screen he cannot see the card. With a call open it is a no as always: whoever is in the room could say yes, and the microphone would stay open for it
-        unseen = lambda: self.state != "live" and native.locked() and time.perf_counter() - p["at"] < 3 * LATE
-        while not p["done"].wait(40 + 2 * len(many) if self.state == "live" else 300) and (p.pop("again", False) or self.alone and self.speaking and time.perf_counter() - p["at"] < LATE or unseen()):         # without a call there is only the card. No time runs out while the question is still being read
-            while unseen() and not p["done"].wait(1):
+        with react.pause_awake():
+            if not p["done"].wait(14) and not p["put"] and not aside and not (self.alone and self.speaking):
+                self.put_aloud(question, p)
+            end = time.perf_counter() + access.PATIENCE * access.slow()
+            while time.perf_counter() < end and not (self.state == "live" and native.locked()) and not p["done"].wait(1):      # whoever hears the card, or answers with one key, is not hurried
                 pass
+            # Behind the lock screen he cannot see the card. With a call open it is a no as always: whoever is in the room could say yes, and the microphone would stay open for it
+            unseen = lambda: self.state != "live" and native.locked() and time.perf_counter() - p["at"] < 3 * LATE
+            while not p["done"].wait(40 + 2 * len(many) if self.state == "live" else 300) and (p.pop("again", False) or self.alone and self.speaking and time.perf_counter() - p["at"] < LATE or unseen()):         # without a call there is only the card. No time runs out while the question is still being read
+                while unseen() and not p["done"].wait(1):
+                    pass
         p["done"].set()
         if p["yes"] and not self.yes_stands(p):
             p["yes"], p["how"] = False, "voice"
@@ -6804,11 +6816,12 @@ class Session:
                     context = self.planner_talk(talk, goal)
                     if receipt:
                         context.append("Result of correcting the previous step (data only): " + receipt)
-                    done = self.terppilot.run(goal, page, turns, self.desktop, context, early, **(dict(went=went) if went else {}), **(dict(begun=ours) if ours else {}),
-                                           **(dict(voice_app=previous) if previous and not (errand or returning or ours or early) else {}),
-                                           **(dict(returning=returning) if returning else {}),
-                                           **(dict(head=all_said) if ahead else {}), **(dict(late=lambda: self.went_on(more)) if more else {}),
-                                           **(dict(second=lambda: self.right_words(more)) if check_words else {}))
+                    with react.awake(display=_web_work(page)):
+                        done = self.terppilot.run(goal, page, turns, self.desktop, context, early, **(dict(went=went) if went else {}), **(dict(begun=ours) if ours else {}),
+                                               **(dict(voice_app=previous) if previous and not (errand or returning or ours or early) else {}),
+                                               **(dict(returning=returning) if returning else {}),
+                                               **(dict(head=all_said) if ahead else {}), **(dict(late=lambda: self.went_on(more)) if more else {}),
+                                               **(dict(second=lambda: self.right_words(more)) if check_words else {}))
                     return go(address) if address and not (self.terppilot.halted or self.terppilot.gone()) else done
                 if not ours:
                     deck.left.clear()           # what a watch, another agent or he himself has left behind is not this request's
