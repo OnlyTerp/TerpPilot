@@ -15,7 +15,9 @@ import effects
 import reflex
 import words
 
-MONEY, W = effects.MONEY, r"(?<!\w)(?:%s)(?!\w)"
+W = r"(?<!\w)(?:%s)(?!\w)"
+SMALL = rf"{effects.COIN}\s?[.,]\d{{2}}(?!\d)|(?<![\d.,])\d{{1,2}}\s?\u00a2"         # "$.99" and "99¢", which effects.py does not know
+MONEY = re.compile(effects.MONEY.pattern.replace(f"{effects.COIN_AFTER})", f"{effects.COIN_AFTER}|{SMALL})", 1), re.I)
 rule = lambda text: re.compile(W % text, re.I)
 # ---- the lines under the things ------------------------------------------------------------
 SUB = rule(r"sub[ -]?total|items? total|items? ?\(\d+\)|merchandise|zwischensumme|warenwert|sous[ -]total|subtotale|subtotaal|totaal artikelen")
@@ -84,8 +86,11 @@ BUTTONS = {"Button", "SplitButton", "Hyperlink", "MenuItem", "Text", "Image"}
 
 # ---- reading ------------------------------------------------------------
 def amount(text):
-    """The number in "$1,299.99", "1.299,99 €", "CHF 1'299" or "1 299,00 kr"."""
-    m = re.search(effects.FIGURE, text)
+    """The number in "$1,299.99", "1.299,99 €", "CHF 1'299" or "1 299,00 kr", and in "$.99" or "99¢". A full amount goes before cents: "$5.00 (50¢ each)" is 5."""
+    full = effects.MONEY.search(text)
+    if not full and (m := re.search(r"(?<!\d)[.,](\d{2})(?!\d)|(?<![\d.,])(\d{1,2})\s?\u00a2", text)):
+        return Decimal(int(m[1] or m[2])) / 100
+    m = re.compile(effects.FIGURE).search(text, full.start() if full else 0)
     if not m:
         return None
     x = re.sub(r"[\s'\u2019]", "", m[0])
@@ -132,21 +137,22 @@ def beside(a, b, most=1200):
 
 
 pure = lambda label: bool(MONEY.search(label)) and not re.search(r"[^\W\d_]{2,}", re.sub(r"(?i)\b(?:each|was|now|from|ea|eur|usd|gbp|only|sale|price|regular|current|original|rrp|uvp|statt)\b", "", MONEY.sub(" ", label)))
+last = lambda label: max(MONEY.finditer(label), key=lambda m: ("\u00a2" not in m[0], m.start()))[0]          # "$5.00 (50¢ each)" is the $5.00
 less = lambda label, m: bool(re.search(r"[-\u2212\u2013(]\s?$", label[:m.start()]) or re.match(r"[-\u2212]", m[0]))
 
 
 def sum_of(rows, n):
     """The money that belongs to these words: in them, to the right of them on the same line, or right below them."""
     r = rows[n]
-    if found := list(MONEY.finditer(r["label"])):
-        return found[-1][0]
+    if MONEY.search(r["label"]):
+        return last(r["label"])
     right = [k for k in rows[max(0, n - 40):n + 40] if k is not r and k["role"] == "Text" and k["at"][0] >= r["at"][2] - 4 and beside(r["at"], k["at"]) and pure(k["label"])]
     between = min((k["at"][0] for k in rows[max(0, n - 40):n + 40] if k is not r and k["role"] in ("Text", "Hyperlink") and k["at"][0] >= r["at"][2] - 4 and beside(r["at"], k["at"]) and not pure(k["label"])), default=9e9)
     right = [k for k in right if k["at"][0] < between]          # further over is another column, with words of its own
     if right:                                   # the nearest column, and in it the last: the one before is the old price
         first = min(right, key=lambda k: k["at"][0])
         near = [k for k in right if k["at"][0] - first["at"][2] < 40]
-        return list(MONEY.finditer(max(near, key=lambda k: k["at"][0])["label"]))[-1][0]
+        return last(max(near, key=lambda k: k["at"][0])["label"])
     below = next((k for k in rows[n + 1:n + 3] if k["role"] == "Text"), None)
     if below and pure(below["label"]) and 0 <= below["at"][1] - r["at"][3] < 30 and abs(below["at"][0] - r["at"][0]) < 40 and r["role"] == "Text":
         return MONEY.search(below["label"])[0]
@@ -305,6 +311,10 @@ short = lambda text, most=60: (text if len(text) <= most else text[:most - 1].rs
 
 def like(money, number):
     """This much, written the way the page writes its money."""
+    if "\u00a2" in money:
+        return f"{number * 100:.0f}\u00a2"
+    if not effects.MONEY.search(money):
+        money = re.sub(r"(?=[.,]\d)", "0", money, count=1)          # "$.99"
     m = re.search(effects.FIGURE, money)
     comma = bool(re.search(r",\d{1,2}$", m[0])) or bool(re.search(r"\.\d{3}$", m[0]))
     text = f"{number:,.2f}".removesuffix(".00")
