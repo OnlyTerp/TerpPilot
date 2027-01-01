@@ -411,12 +411,14 @@ object Gate {
     }
 
     // Preserve the whole draft, even when accessibility provided only a preview.
-    private fun question(s: Screen, first: Line, action: Event.Hold.Action, typed: Typed?, why: Line? = null): Prompt {
+    private fun question(s: Screen, first: Line, action: Event.Hold.Action, typed: Typed?, why: Line? = null, target: Row? = null): Prompt {
         val parts = mutableListOf<Prompt.Part>(Prompt.Part.Text(first))
         val seenText = linkedSetOf<String>()
         fun addRaw(text: String) { if (text.isNotBlank() && seenText.add(text)) parts += Prompt.Part.Raw(text) }
         fun addLine(line: Line) { if (seenText.add(line.toString())) parts += Prompt.Part.Text(line) }
         s.dialog.orEmpty().forEach(::addRaw)
+        val multiDelete = target != null && Facts.multiSelectDelete(s.pack, s.dialog, target, s.rows)
+        var emittedCount = false
         var written = false
         for (r in s.rows) {
             // The "98.0" of a bar without a name is no number to ring.
@@ -428,10 +430,22 @@ object Gate {
                     addLine(if (name.isBlank()) Line(Line.Key.GATE_TEXT_FIELD, whole) else Line(Line.Key.GATE_NAMED_FIELD, name, whole))
                     written = true
                 }
-            } else if (r.selected == true || plain(name).let { (coined(it) && money.containsMatchIn(it)) || receiver.containsMatchIn(it) } ||
+            } else if (multiDelete && r.id != target?.id && r.selected == true && r.kind in setOf(Kind.CHECKBOX, Kind.ROW)) {
+                val item = Facts.selectionItem(r)
+                if (item.isNotBlank()) parts += Prompt.Part.Raw(item)
+            } else if (multiDelete && r.selected != true && Facts.selectionCount(name) != null) {
+                if (!emittedCount) {
+                    addRaw(name.trim())
+                    emittedCount = true
+                }
+            } else if (r.selected == true && !(multiDelete && r.kind in setOf(Kind.RADIO, Kind.TAB)) ||
+                plain(name).let { (coined(it) && money.containsMatchIn(it)) || receiver.containsMatchIn(it) } ||
                 number.matches(name) || header.containsMatchIn(code(r))) {
                 addRaw(listOf(name, r.value).distinct().filter { it.isNotBlank() }.joinToString(" "))
             }
+        }
+        if (multiDelete && !emittedCount && Facts.selectionCount(s.title) != null) {
+            addRaw(s.title.trim())
         }
         if (!written && typed != null && typed.text.isNotEmpty() && s.rows.none { it.secret }) {
             addLine(if (typed.box.isBlank()) Line(Line.Key.GATE_TEXT_FIELD, typed.text) else Line(Line.Key.GATE_NAMED_FIELD, typed.box, typed.text))
@@ -655,7 +669,7 @@ object Gate {
                 else -> Event.Hold.Action.PRESS
             }
         }
-        fun ask(why: Line? = null) = question(s, first, action, typed, why)
+        fun ask(why: Line? = null) = question(s, first, action, typed, why, r)
         val onward = proceeds.containsMatchIn(name) || Verbs.goesOn(n, name)
         if (r.secret) return Prompt(Line(Line.Key.GATE_USE_PASSWORD, appPlace(s)))
         if (own(s)) return ask()

@@ -68,6 +68,8 @@ internal object Facts {
         val says = page.dialog.orEmpty().filter { line ->
             line.isNotBlank() && page.rows.none { (it.kind.pressable || it.kind.holdsText) && it.label == line }
         }
+        val multiDelete = multiSelectDelete(pack, page.dialog, target, page.rows)
+        val selectedItems = if (multiDelete) rows.filter { it.selected == true && it.kind in setOf(Kind.CHECKBOX, Kind.ROW) } else emptyList()
 
         fun asked(value: String): Asked {
             val deed = deed().let { if (it == Deed.SEND && how != How.ENTER && money()) Deed.PAY else it }
@@ -98,7 +100,8 @@ internal object Facts {
                 if (people && to.any(::ambiguous)) add(Part.WHICH)
                 when (deed) {
                     Deed.SEND, Deed.POST -> if (!what) add(Part.WHAT)
-                    Deed.DELETE, Deed.INSTALL, Deed.ALLOW -> if (things.isEmpty() && says.isEmpty() && here.isEmpty()) add(Part.WHAT)
+                    Deed.DELETE -> if (things.isEmpty() && says.isEmpty() && here.isEmpty() || ambiguousMultiDelete(things)) add(Part.WHAT)
+                    Deed.INSTALL, Deed.ALLOW -> if (things.isEmpty() && says.isEmpty() && here.isEmpty()) add(Part.WHAT)
                     Deed.BOOK -> {
                         if (things.isEmpty() && says.isEmpty() && here.isEmpty() && written.isEmpty()) add(Part.WHAT)
                         // A table at a restaurant has no price.
@@ -247,13 +250,30 @@ internal object Facts {
         // What it is about
 
         private fun heading(deed: Deed): String {
-            if (own(page.title)) return page.title
-            (open(rows.filter { !it.kind.holdsText && Gate.header.containsMatchIn(Gate.code(it)) && person(it) }) ?: bar())?.let { return Gate.title(it) }
+            fun titled(text: String) = own(text) && !(deed == Deed.DELETE && selectionCount(text) != null)
+            if (titled(page.title)) return page.title
+            (open(rows.filter { !it.kind.holdsText && Gate.header.containsMatchIn(Gate.code(it)) && person(it) && titled(Gate.title(it)) })
+                ?: bar()?.takeIf { titled(Gate.title(it)) })?.let { return Gate.title(it) }
             if (twins || says.isNotEmpty() || deed !in setOf(Deed.DELETE, Deed.INSTALL, Deed.BOOK, Deed.ALLOW)) return ""
-            return rows.firstOrNull { it.kind == Kind.TEXT && person(it) && Money.all(it.label).isEmpty() }?.label.orEmpty()
+            return rows.firstOrNull { it.kind == Kind.TEXT && person(it) && titled(it.label) && Money.all(it.label).isEmpty() }?.label.orEmpty()
+        }
+
+        private fun ambiguousMultiDelete(items: List<String>): Boolean {
+            if (!multiDelete) return false
+            val counts = (listOf(page.title) + rows.filter { !it.kind.holdsText && it.selected != true }.map(Gate::title))
+                .mapNotNull(::selectionCount).distinct()
+            if (counts.size > 1 || counts.singleOrNull()?.let { it != selectedItems.size } == true) return true
+            if (selectedItems.isEmpty()) return false
+            if (page.partial || page.hidden > 0) return true
+            if (selectedItems.any { isUnnamed(it) || isTruncated(it) }) return true
+            val keys = items.map(Gate::plain)
+            return keys.size != selectedItems.size || keys.distinct().size < keys.size
         }
 
         private fun things(deed: Deed, bare: Boolean): List<String> {
+            if (deed == Deed.DELETE && multiDelete) {
+                return selectedItems.map(::selectionItem).filter { it.isNotBlank() }
+            }
             val chosen = rows.filter { it.selected == true && it.kind != Kind.TAB && !it.kind.holdsText }
             val here = if (twins) listOf(beside(target)) else emptyList()
             return when (deed) {
@@ -343,6 +363,55 @@ internal object Facts {
     private val previewCode = Regex("""\b(?:content preview \w+|headline|preview text|preview title)\b""")
     private val file = Regex("""\S\.(?:pdf|jpe?g|png|gif|webp|heic|mp[34]|mov|m4a|docx?|xlsx?|pptx?|txt|zip|csv|apk)\b""", RegexOption.IGNORE_CASE)
     private val picture = Regex("""\b(?:photo|picture|image|video|gif|sticker|screenshot|foto|bild|imagen|imagem|immagine)\b""")
+
+    private val multiSelectPackages = setOf(
+        "com.google.android.apps.photos",
+        "com.google.android.apps.photosgo",
+        "com.sec.android.gallery3d",
+        "com.android.documentsui",
+        "com.google.android.documentsui",
+        "com.google.android.contacts",
+        "com.samsung.android.app.contacts",
+        "com.android.contacts",
+        "com.google.android.calendar",
+        "com.samsung.android.calendar",
+        "com.android.calendar",
+    )
+    private val selectionCountPattern = Regex(
+        """^(?:(\d+)(?: of \d+)? (?:(?:items?|files?|photos?|pictures?|images?|videos?|contacts?|events?|entries|messages?) )?selected|selected(?: items?)? ?[:：]? ?(\d+))$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val selectionState = setOf("selected", "checked", "unselected", "unchecked")
+    private val ellipsis = Regex("""(?:…|\.{3})\s*$""")
+
+    internal fun multiSelectDelete(pack: String, dialog: List<String>?, target: Row, rows: List<Row>): Boolean {
+        if (pack.lowercase() !in multiSelectPackages || !dialog.isNullOrEmpty()) return false
+        if (target.kind !in setOf(Kind.BUTTON, Kind.MENU, Kind.IMAGE)) return false
+        val name = Gate.plain(Gate.title(target))
+        if (name != "delete") return false
+        return rows.none { !it.secret && it.id != target.id && it.kind == target.kind && Gate.plain(Gate.title(it)) == name }
+    }
+
+    internal fun selectionCount(text: String): Int? {
+        val hit = selectionCountPattern.matchEntire(Gate.plain(text)) ?: return null
+        return (hit.groupValues[1].ifEmpty { hit.groupValues[2] }).toIntOrNull()
+    }
+
+    internal fun selectionItem(r: Row): String {
+        val primary = r.label.trim()
+        if (primary.isEmpty()) return ""
+        val detail = r.value.trim()
+        if (detail.isEmpty()) return primary
+        val p = Gate.plain(primary)
+        val d = Gate.plain(detail)
+        if (d.isEmpty() || d == p || d in selectionState || Gate.switched(detail) != null) return primary
+        if (Regex("""(?:^|[—–\-·•,|/:(]\s*)${Regex.escape(d)}\)?$""").containsMatchIn(p)) return primary
+        return "$primary — $detail"
+    }
+
+    private fun isUnnamed(r: Row): Boolean = Gate.plain(r.label).none(Char::isLetterOrDigit)
+
+    private fun isTruncated(r: Row): Boolean = ellipsis.containsMatchIn(r.label) || ellipsis.containsMatchIn(r.value)
 
     private val times = Regex("""\d ?[×x] ?\p{L}|\p{L} ?[×x] ?\d""")
     private val sentences = Regex("""[.!?;] +""")
