@@ -149,7 +149,7 @@ def secret(rule):
 
 def tidy(path):
     """An address as it can be sent: spaces and letters from elsewhere are written with percent signs, and what is written like that already stays."""
-    return quote(path, safe="%/?:@!$&'()*+,;=~[]|")
+    return quote(re.sub(r"%(?![0-9A-Fa-f]{2})", "%25", path), safe="%/?:@!$&'()*+,;=~[]|")         # "50% off": a sign of its own, and no server could read it back
 
 
 def split(rules, url, query=None):
