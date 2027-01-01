@@ -288,7 +288,9 @@ class Agy:
             r = subprocess.run(command, env=env, capture_output=True,
                                text=True, encoding="utf-8", errors="replace", timeout=timeout,
                                creationflags=_NO_WINDOW)
-        except (OSError, subprocess.TimeoutExpired) as e:
+        except subprocess.TimeoutExpired:       # its own text is the whole command line, with the message in it
+            raise AgyError(f"agentapi {args[0]}: it did not answer in time. Check Antigravity before sending again") from None
+        except OSError as e:
             raise AgyError(f"agentapi {args[0]}: {e}") from None
         out = self._redact((r.stdout or "") + (r.stderr or "")).strip()
         if r.returncode:
