@@ -215,7 +215,25 @@ object Shade {
     private val mixed = Regex("""\b(?=[\p{L}\p{N}]*\p{N})(?=[\p{L}\p{N}]*\p{L})[\p{L}\p{N}]{4,12}\b""")
     private val code = Regex("""(?i)\b(?:codes?|otp|2fa|passcodes?|login|verification|sign[ -]?in|one[ -]?time|tan|bank\w*)\b|验证码|驗證碼|認証コード|確認コード|인증 ?번호|код подтверждения|رمز التحقق""")
     private val hidden = Regex("""(?i)\b(?:(?:content|preview|message|details|notification|text) (?:is )?hidden|hidden (?:content|preview|message)|unlock to (?:view|read|see)|sensitive content)\b""")
-    private val sentence = Regex("""(?<=[.!?。！？])(?:\s+|$)""")
+    private val numericOtp = Regex("""(?i)\botp\s+\p{N}{4,}\b""")
+    private val sentence = Regex("""[.!?](?:\s+|$)|[。！？]""")
+
+    private fun firstSentence(text: String): String {
+        for (match in sentence.findAll(text)) {
+            val mark = match.range.first
+            if (text[mark] == '.') {
+                val start = text.lastIndexOf(' ', mark) + 1
+                when (text.substring(start, mark).lowercase()) {
+                    "mr", "mrs", "ms", "dr", "prof", "st", "mt", "ft", "no", "n", "s", "e", "w" -> continue
+                    // A street suffix or time can also end a sentence before a capitalized word.
+                    "ave", "rd", "blvd", "ln", "a.m", "p.m" ->
+                        if (text.getOrNull(match.range.last + 1)?.isUpperCase() != true) continue
+                }
+            }
+            return text.substring(0, mark + 1)
+        }
+        return text
+    }
 
     internal fun canNarrate(page: Seen) = page.pack != SYSTEM && !page.partial &&
         page.hidden == 0 && page.rows.none { it.secret }
@@ -231,13 +249,17 @@ object Shade {
         // Check the entire card before clipping. A code cue may straddle the title and the message.
         val body = "${app.name} ${n.title} ${n.text}".flat
         val probe = "$body 000000".lowercase()
-        if (hidden.containsMatchIn(body) || containsSecret(body)) return Line(Line.Key.SHADE_HIDDEN)
+        if (hidden.containsMatchIn(body)) return Line(Line.Key.SHADE_HIDDEN)
+        if (containsSecret(body)) {
+            // OTP is itself a secret cue. Keep the entire card masked in either case.
+            return Line(if (numericOtp.containsMatchIn(body)) Line.Key.SHADE_CODE else Line.Key.SHADE_HIDDEN)
+        }
         if (code.containsMatchIn(body) || numbers.containsMatchIn(body) || mixed.containsMatchIn(body) ||
             Describe.hideCodes(probe) != probe) return Line(Line.Key.SHADE_CODE)
         val title = n.title.cut(48).trimEnd('.', '!', '?')
         val name = app.name.flat.cut(36)
         if (n.text.isEmpty()) return Line(Line.Key.SHADE_TITLE, title, name)
-        val first = sentence.split(n.text, limit = 2).first().cut(95)
+        val first = firstSentence(n.text).cut(95)
         val end = if (first.last() in ".!?。！？…") "" else "."
         return Line(Line.Key.SHADE_PREVIEW, title, name, first + end)
     }
