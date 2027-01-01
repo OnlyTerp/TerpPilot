@@ -131,6 +131,29 @@ def words(_=None):
     got = [tuple(x)[:2] + tuple(x)[3:] if (x := tc.listed(*a)) else None for a in (("discord", line("unread, art (text channel)")), ("discord", line("General (voice channel), 2 users")), ("discord", line("mika (direct message)")), ("slack", line("Sofia Marsh, direct message, has unread messages", "TreeItem", "D0112")), ("slack", line("Unreads", "TreeItem")), ("teams", line("Unread Group chat Launch party Last message Tom Reed: Pizza. 9:02 AM", "TreeItem")), ("teams", line("Chat Tom Reed Last message Tom Reed: 3 unread mails 9:40 AM", "TreeItem")))]
     check("the list of conversations: names, kinds, what is unread", got == [("art", "channel", True, False), None, ("mika", "person", False, False), ("Sofia Marsh", "person", True, False), None, ("Launch party", "group", True, False), ("Tom Reed", "person", False, False)], got)
 
+    def under(app, who, text, files, *labels):
+        """Whether the box counts as the one that answers this message, with these lines right over it."""
+        box = dict(id="box", role="Edit", label="", at=(210, 500, 610, 530)); over = [dict(id=f"over {n}", role="Text", label=x, at=(210, 470, 600, 490)) for n, x in enumerate(labels)]
+        got = m.under(app, Fake(box=box, reply=None, side=lambda b: over), tc.Message(who, "9:00 AM", [], text, files, "", False))
+        return True if got is box else got
+    ref, late = "Begin Reference, ", "I called the printer about the flyers"
+    for name, want, *a in (("Teams: a file without words is not under somebody else's message", None, "teams", "Alice", "", ("report.pdf",), ref + "Bob, totally different message"),
+                           ("Teams: a file without words, under its own sender and name", True, "teams", "Alice", "", ("report.pdf",), ref + "Alice, report.pdf"),
+                           ("Teams: another file of hers is another message", None, "teams", "Alice", "", ("report.pdf",), ref + "Alice, budget.xlsx"),
+                           ("Teams: the same file from somebody else is another message", None, "teams", "Alice", "", ("report.pdf",), ref + "Bob, report.pdf"),
+                           ("Teams: Al is not Alice", None, "teams", "Al", "", ("report.pdf",), ref + "Alice, report.pdf"),
+                           ("Teams: a file from nobody known is no match", None, "teams", "", "", ("report.pdf",), ref + "Alice, report.pdf"),
+                           ("Teams: a message with no words, file or sender is no match", None, "teams", "", "", (), ref + "Alice, report.pdf"),
+                           ("Teams: a message with words, under its own reference", True, "teams", "Alice", late, (), ref + f"Alice, {late}"),
+                           ("Teams: other words from the same person are another message", None, "teams", "Alice", late, (), ref + "Alice, lunch at noon?"),
+                           ("Discord: Ben is not Benjamin", None, "discord", "Ben", "hi", (), "Replying to Benjamin"),
+                           ("Discord: Ben is Ben", True, "discord", "Ben", "hi", (), "Replying to Ben"),
+                           ("Discord: Ben with the ping switch behind his name", True, "discord", "Ben", "hi", (), "Replying to Ben @ON"),
+                           ("Discord: the name and the switch as lines of their own", True, "discord", "Ben", "hi", (), "Replying to ", "Ben", "@ON"),
+                           ("Discord: a name that ends in a bracket", True, "discord", "Ben (QA)", "hi", (), "Replying to Ben (QA) @ON"),
+                           ("Discord: a sender without a name is no match", None, "discord", "", "hi", (), "Replying to Ben")):
+        got = under(*a); check(name, got is want, got)
+
 
 # ---- the pages --------------------------------------------------------------------
 class Pages(http.server.BaseHTTPRequestHandler):
