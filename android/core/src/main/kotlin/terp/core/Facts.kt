@@ -189,6 +189,8 @@ internal object Facts {
         private fun callee(): List<Who> {
             told(Deed.CALL)?.let { return listOf(it) }
             if (Gate.numbers(word).isNotEmpty()) return listOf(who(name))
+            // Before the weaker signs below: on a place page they could give a name without its number.
+            if (page.pack == MAPS) return listOfNotNull(place())
             if (twins) return listOf(beside(target)).filter { it.isNotBlank() }.map(::who)
             boxes.firstOrNull { it !in messages && digits.matches(it.value.trim()) }?.let { return listOf(Who("", it.value.trim())) }
             people().takeIf { it.isNotEmpty() }?.let { return it }
@@ -197,6 +199,18 @@ internal object Facts {
             val numbers = rows.mapNotNull { r -> Gate.numbers(r.label).singleOrNull() }.distinct()
             val person = rows.firstOrNull { it.kind == Kind.TEXT && person(it) && Gate.numbers(it.label).isEmpty() }?.label.orEmpty()
             return listOf(Who(person, numbers.singleOrNull().orEmpty())).filter { it.name.isNotEmpty() || it.number.isNotEmpty() }
+        }
+
+        /** The place a Maps page is about, with its number. Nothing unless the whole page shows one name, one number and one button to call. */
+        private fun place(): Who? {
+            if (page.partial || page.dialog != null || page.rows.any { it.secret }) return null
+            val calls = page.rows.filter { it.enabled && it.kind.pressable && Gate.plain(Gate.title(it)) == "call" }
+            if (calls.singleOrNull()?.id != target.id) return null
+            val number = (page.rows.flatMap { listOf(it.label, it.value, it.hint) } + page.title).flatMap(Gate::numbers)
+                .distinctBy { it.filter(Char::isDigit) }.singleOrNull() ?: return null
+            val headings = rows.filter { !it.kind.holdsText && Gate.header.containsMatchIn(Gate.code(it)) }.map(Gate::title)
+            val name = (listOf(page.title) + headings).filter { own(it) && Gate.numbers(it).isEmpty() }.distinctBy(Gate::plain).singleOrNull() ?: return null
+            return Who(name, if (')' in number) number else number.trimStart('('))
         }
 
         /** Two people called Tom, seen here or on an earlier screen with a number each, and nothing beside this one says which it is. */
@@ -322,6 +336,7 @@ internal object Facts {
         }
     }
 
+    private const val MAPS = "com.google.android.apps.maps"
     private val mail = Regex("""[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+""")
     private val digits = Regex("""\+?[\d() *#.-]*\d[\d() *#.-]{2,}""")
     private val empty = Regex("""<\s*>|\(\s*\)""")
