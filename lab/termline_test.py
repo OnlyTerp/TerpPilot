@@ -250,7 +250,7 @@ class LastLine(unittest.TestCase):
 
 class LateCursor(unittest.TestCase):
     """A terminal that was just opened has the cursor a moment later. What was typed right behind it was judged as text for the file, and "mkdir dist" stood in the terminal without a question."""
-    def work(self, steps, comes, wait=.5):
+    def work(self, steps, comes, wait=.5, stays=termline.STAYS):
         """comes: after so many looks at the window the cursor is in the terminal, or out of it if that is below 0. "asked": only when it is decided already whether to ask."""
         window = injection_test.Page(dict(role='Edit', label='Editor content', focused=True), dict(role='Edit', label='Terminal 1, powershell'), app='Code.exe', url='', title='a.py - shop - Visual Studio Code')
         window.write = lambda text, *a: window.did.append('typed ' + text)
@@ -276,7 +276,8 @@ class LateCursor(unittest.TestCase):
             return what
         window.read = read
         with patch.object(pilot.TerpPilot, 'risk', late), patch.object(termline, 'shells', lambda w: []), patch.object(termline, 'look', lambda w, among=None: {}), \
-                patch.object(termline, 'SHOWN', wait), patch.object(termline, 'ARRIVES', wait), patch.object(pilot.codeput, 'whole', lambda *a: False):
+                patch.object(termline, 'SHOWN', wait), patch.object(termline, 'ARRIVES', wait), \
+                patch.object(termline, 'STAYS', stays), patch.object(pilot.codeput, 'whole', lambda *a: False):
             return window, injection_test.Rig(window, steps, 'put this in and run it')
 
     def test_he_is_asked_when_the_cursor_comes_a_moment_later(self):
@@ -286,8 +287,8 @@ class LateCursor(unittest.TestCase):
             self.assertEqual(window.did, ['key ' + keys])           # he said no
 
     def test_nothing_is_typed_when_it_does_not_come(self):
-        for comes in (10 ** 6, -3):             # not at all, or the key has closed the terminal
-            window, rig = self.work([dict(do='key', keys='ctrl+j'), dict(do='type', text='mkdir dist\n')], comes)
+        for comes, times in ((10 ** 6, {}), (-3, dict(wait=3, stays=1.5))):             # not at all, or the key has closed the terminal
+            window, rig = self.work([dict(do='key', keys='ctrl+j'), dict(do='type', text='mkdir dist\n')], comes, **times)
             self.assertEqual((window.did, rig.asked), (['key ctrl+j'], []), comes)
             self.assertIn('has not come into the terminal', rig.L.brain.heard)
 
