@@ -111,9 +111,9 @@ def unittest(rows):
         return None
     end = " ".join(m[2] or "" for x in rows if (m := re.match(r"^(OK|FAILED|NO TESTS RAN)(?: \((.*)\))?$", x)))
     count = lambda what: sum(int(n) for n in re.findall(rf"(?<!\w ){what}=(\d+)", end))
-    out = Found("unittest", ran=sum(ran), failed=count("failures") + count("errors"), skipped=count("skipped"))
+    out = Found("unittest", ran=sum(ran), failed=count("failures") + count("errors") + count("unexpected successes"), skipped=count("skipped"))
     out.ran = max(0, out.ran - out.skipped)
-    for m, after in blocks(rows, re.compile(r"^(?:ERROR|FAIL): (.+)$|^Ran \d+ tests? in ")):
+    for m, after in blocks(rows, re.compile(r"^(?:ERROR|FAIL|UNEXPECTED SUCCESS): (.+)$|^Ran \d+ tests? in ")):
         if not m[1]:
             continue
         says = re.match(r"^([\w.]+)(?: \(([\w.<>]+)\))?", m[1])
@@ -121,7 +121,7 @@ def unittest(rows):
         where = where if where.endswith("." + name) else f"{where}.{name}" if where else name         # before Python 3.11 the name does not stand in it
         files = [(n, f) for n, x in enumerate(after) if (f := re.match(r'^\s+File "(.+?)", line (\d+)', x)) and ours(f[1])]
         n, f = files[-1] if files else (0, None)
-        text = next((x for x in after[n + 1:] if re.match(r"^[A-Za-z_][\w.]*(?:: .*)?$", x)), "")
+        text = next((x for x in after[n + 1:] if re.match(r"^[A-Za-z_][\w.]*(?:: .*)?$", x)), "") if not m[0].startswith("UNEXPECTED") else "it passed, and it was expected to fail"
         out.slips.append(Slip(name, f[1] if f else "", int(f[2]) if f else 0, text, "" if "_FailedTest" in where else where))
     return out
 
