@@ -874,6 +874,7 @@ TESTS.append("codewindow_test.py")
 TESTS += ["codeedit_test.py", "codesafe_test.py", "agentorders_test.py"]
 TESTS.append("openfile_test.py")
 TESTS.append("deskwork_test.py")
+TESTS.append("guide_risk_test.py"); STRICT.add("guide_risk")          # which buttons a guide warns of, and that a name is not one of them
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
     TESTS.append(suite + "_test.py")
     STRICT.add(suite)
