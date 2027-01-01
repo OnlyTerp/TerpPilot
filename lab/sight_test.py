@@ -280,9 +280,69 @@ def close_button():
         check("a coordinate outside the signed range cannot wrap to another target", not view.press(window, row)["ok"] and not hit.called)
 
 
+def finite_coordinates():
+    from unittest.mock import patch
+    invalid = (float("nan"), float("inf"), float("-inf"), True, False, np.bool_(True), "10", "bad", None, {})
+    calls = []
+    def send(window, tool, **args):
+        calls.append((tool, args.get("x"), args.get("y")))
+        return dict(ok=True, text="")
+    window = Fake(at=dict(window_id=72))
+    with patch.object(native, "send", return_value=1) as hit:
+        bad_press = []
+        for value in invalid:
+            for kind, setup in (
+                ("box", lambda v=value: (1, (0, 0), (0, 0), dict(box=(v, 5, 20, 15)))),
+                ("corner", lambda v=value: (1, (v, 0), (0, 0), dict(box=(10, 5, 20, 15)))),
+                ("window_corner", lambda v=value: (1, (0, 0), (v, 0), dict(box=(10, 5, 20, 15)))),
+                ("scale", lambda v=value: (v, (0, 0), (0, 0), dict(box=(10, 5, 20, 15)))),
+            ):
+                view = sight.Sight()
+                view.k, view.corner, view.window_corner, row = setup()
+                calls.clear()
+                hit.reset_mock()
+                r = view.press(window, row, send=send)
+                if r["ok"] or "could not check" not in r["text"] or calls or hit.called:
+                    bad_press.append((kind, value, r, calls, hit.called))
+        check("press rejects NaN, infinities, bools and non-numeric inputs without clicking", not bad_press, bad_press[:3])
+        # Valid signed-16-bit edge coordinates remain accepted subject to existing bounds checks.
+        for edge in ((-32768, -32768), (32767, 32767)):
+            view = sight.Sight()
+            view.k, view.corner, view.window_corner = 1, (0, 0), (0, 0)
+            calls.clear()
+            hit.reset_mock()
+            r = view.press(window, dict(box=(edge[0], edge[1], edge[0], edge[1])), send=send)
+            check(f"press accepts valid edge coordinate {edge}", r["ok"] and hit.called and calls == [("click", edge[0], edge[1])], (r, calls, hit.called))
+        for outside in ((32768, 0), (-32769, 0)):
+            view = sight.Sight()
+            view.k, view.corner, view.window_corner = 1, (0, 0), (0, 0)
+            calls.clear()
+            hit.reset_mock()
+            r = view.press(window, dict(box=(outside[0], outside[1], outside[0], outside[1])), send=send)
+            check(f"press rejects out-of-bounds edge {outside} without clicking", not r["ok"] and not calls and not hit.called, (r, calls, hit.called))
+    # spot() rejects NaN, infinities, bools and non-numeric coordinates cleanly with ValueError, while keeping valid edges.
+    view = sight.Sight()
+    view.read = view.given = np.full((200, 300, 3), 250, np.uint8)
+    view.size, view.k, view.corner, view.sent, view.reads = 1.0, 1.0, (0, 0), 1.0, 1
+    bad_spot = []
+    for value in invalid:
+        for pair in ([value, 10], [10, value]):
+            try:
+                got = view.spot(dict(target="it", at=pair), {})
+                bad_spot.append((pair, f"accepted: {got}"))
+            except ValueError:
+                pass
+            except Exception as exc:
+                bad_spot.append((pair, f"wrong error: {type(exc).__name__}: {exc}"))
+    check("spot rejects NaN, infinities, bools and non-numeric coordinates with ValueError", not bad_spot, bad_spot[:3])
+    edges = [view.spot(dict(target="it", at=pair), {}) for pair in ([0, 0], [299, 199])]
+    check("spot accepts valid edge coordinates within the picture", all(row["role"] == "Place" for row in edges), edges)
+
+
 def rules():
     from unittest.mock import patch
     close_button()
+    finite_coordinates()
     recognition_cache()
     with patch.object(native, "send", return_value=1):  # mock canvas, all client area
         painted_controls()
