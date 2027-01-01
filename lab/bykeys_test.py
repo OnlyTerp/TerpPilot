@@ -113,6 +113,16 @@ for text, want in (("Ctrl+Shift+S", "Control Shift S"), ("Alt+F", "Alt F"), ("Al
     ok(f"{text!r} is said as {want!r}", bykeys.spoken(text) == want, bykeys.spoken(text))
 ok("a letter alone is no shortcut, it would be typed", not bykeys.steps("s") and not bykeys.steps("") and not bykeys.steps(None) and not bykeys.steps("the red one"))
 ok("a guess that closes, deletes or sends is known as one", all(map(bykeys.loses, ("alt+f4", "ctrl+w", "ctrl+shift+w", "delete", "shift+delete", "ctrl+enter", "win+l", "ctrl+alt+delete", "ctrl+k ctrl+w", "alt+space, c"))) and not any(map(bykeys.loses, ("ctrl+s", "enter", "f5", "alt+down", "ctrl+shift+n"))))
+_since = bykeys.native.since
+bykeys.native.since = lambda *a: False
+try:
+    ok("pressed ignores empty keys", bykeys.pressed("", {}) is False)
+    ok("pressed ignores unknown key name", bykeys.pressed("notakey", {}) is False)
+    ok("pressed ignores None", bykeys.pressed(None, {}) is False)
+    ok("pressed is False for unseen shortcut", bykeys.pressed("ctrl+s", {}) is False)
+    ok("pressed is True for recently seen key", bykeys.pressed("tab", {9: time.perf_counter()}) is True)
+finally:
+    bykeys.native.since = _since
 
 G = guide.Guide(Fake()); W = Fake(rows={}, at=dict(window_id=1))
 for text, goal in (("show me how to change the theme with the keyboard", "change the theme"), ("can you show me how to export this file using only the keyboard", "export this file"), ("show me with the keyboard how to add a comment", "add a comment"), ("teach me how to change the font without the mouse", "change the font")):

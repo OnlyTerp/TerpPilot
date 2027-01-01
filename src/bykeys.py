@@ -67,8 +67,11 @@ def loses(keys):
 
 def pressed(keys, seen):
     """Has he pressed all of it within a second? An "s" in his text is no Ctrl+S. Only the keys he was just told to press are looked at. seen: when each was last down."""
+    parsed = steps(keys) or ([x] if (x := chords.read(keys)) else [])
+    if not parsed:
+        return False
     presses = [[*(17 if k == "ctrl" else 16 if k == "shift" else 18 if k == "alt" else 91 for k in held), chords.CODES.get(last) or (18 if last == "alt" else ord(last.upper()) if re.fullmatch(r"[a-z0-9]", last) else 0)]
-               for held, last in steps(keys) or [chords.read(keys)]]
+               for held, last in parsed]
     for code in {x for codes in presses for x in codes if x}:
         if native.since(code, "bykeys", guide.u.GetAsyncKeyState):
             seen[code] = time.perf_counter()
