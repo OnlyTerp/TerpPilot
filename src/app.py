@@ -89,6 +89,7 @@ import likely
 import line
 import market
 import meter
+import micdsp
 import native
 import extras
 import turnon
@@ -146,7 +147,7 @@ from voice import ABOUT, CAN, EARS, RUNS_ON, SLOWLY, VOICES, Voice, plainly
 
 EDGE = [Path(os.environ.get(v, "")) / "Microsoft/Edge/Application/msedge.exe" for v in ("ProgramFiles(x86)", "ProgramFiles")]
 KEPT = {"agent", "work", "habit", "settings", "key", "access", "news", "veil"}       # what a panel that opens later still needs to know
-CALLS = {"offer", "end", "ear", "sound on", "sound off", "spoke", "paused", "cough", "dictate"}        # what the bar says about the call itself. It counts in the order in which it came
+CALLS = {"offer", "end", "mic reset", "mic ready", "ear", "sound on", "sound off", "spoke", "paused", "cough", "dictate"}        # what the bar says about the call itself. It counts in the order in which it came
 COMPANY = 7200      # and as long as an add-on says that somebody is still there, a teammate in a game: after this much silence of his
 BRIEF = 45          # seconds of silence before a call ends that a phrase or a held key began: the next one begins as easily
 MINE = "What the user just said was a request for the PC, and it is being done now. Ask nothing about it and add nothing. You are told how it went."
@@ -522,6 +523,14 @@ def last_reply(session, result, rules):
         return PreviousReply(time.perf_counter(), rules, text[:360], doc, native.under_mouse(page.at["window_id"]) if doc else None)
 
 
+class SessionWake(wake.Wake):
+    def holds(self, frame):
+        # A press can arrive during Wake.take's NumPy conversion, after its
+        # timestamp check but before it chooses where to send the frame.
+        if self.at >= self.pressed:
+            super().holds(frame)
+
+
 class Session:
     """Everything behind one call window."""
     waking, gone = None, False              # the thread that fetches the thinker; is all of this over
@@ -622,6 +631,8 @@ class Session:
         handless = getattr(self.hands, "lack", "")          # a stand-in in a test has none
         self.shell_pid, self.real = window_pid, self.data == DATA and not os.environ.get("TERPPILOT_DATA")       # real: not a test with a folder of its own
         self.speakers = Speakers()
+        self.mic_filter = micdsp.MicFilter()
+        self.mic_lock = threading.RLock()
         self.usual = collections.deque(maxlen=320)      # the last ten seconds of the usual track, in memory only
         self.held_back = collections.deque(maxlen=40)      # both tracks, as long as another program may be playing
         self.under = beside.Beside(self.heard_beside, lambda sound, at, anew: self.ears.instead(sound, at, anew), voices, lambda: self.near)
@@ -708,7 +719,7 @@ class Session:
         self.terppilot.save_game_reminder = self.save_game_reminder
         self.terppilot.services = dict(pc=self.pc, timer=self.timer, feedback=self.feedback,
                                     remember=self.memory.serve, forget=self.memory.serve)
-        self.wake, self.standin = wake.Wake(self), fallback.Spare(self)
+        self.wake, self.standin = SessionWake(self), fallback.Spare(self)
         self.listening = Listening(self)
         if not os.environ.get("TERPPILOT_LAB"):
             self.listening.start()
@@ -727,6 +738,7 @@ class Session:
 
     def silence(self):
         """He switched to silent, see silent.py, or back. The call and what he dictates are over at once, and what he asked for goes on."""
+        self.reset_mic()
         if silent.on:
             with self.showing:
                 self.wake_result = None
@@ -1449,6 +1461,8 @@ class Session:
         if not again:
             meter.book.begin()
         self.moved = time.time()
+        if reset := getattr(self, "reset_mic", None):
+            reset()
         self.voice.hang_up()
         going, latest, job = self.going, self.latest, getattr(self, "job", None)
         self.forget()
@@ -1536,6 +1550,8 @@ class Session:
 
     def finish(self, why, kept=False):
         """kept: he did not end it, so what he asked for goes on."""
+        if reset := getattr(self, "reset_mic", None):
+            reset()
         if self.state != "live":
             return
         self.state, self.desktop.eager, self.goes_on = "idle", False, kept
@@ -1941,26 +1957,56 @@ class Session:
                 self.ears.feed(bytes(12 * 1024))        # quiet, so half a sentence from before does not wait there and become a request afterwards
 
     listening = None
+    mic_filter = micdsp.MicFilter()             # disabled for partial sessions without an input
+    mic_lock = threading.RLock()
+    mic_wait = None
+    _mic_writer = None
+
+    def configure_mic(self, settings):
+        with self.mic_lock:
+            if self.mic_filter is Session.mic_filter:
+                self.mic_filter = micdsp.MicFilter()
+            self.mic_filter.configure(settings.get("mic_highpass") is True)
+
+    def reset_mic(self):
+        """Drop samples at an input boundary without losing speaker verification history."""
+        with self.mic_lock:
+            self.mic_filter.reset()
+            monitor = getattr(self, "speakers", None)
+            if isinstance(monitor, Speakers):
+                # During playback Speakers.less retains half a window of microphone PCM.
+                with monitor.lock:
+                    monitor.mic.rest.fill(0)
+                    monitor.tail = None
 
     def sound(self, data):
         """The microphone, while a call or a dictation is on."""
         if len(data) == beside.PAIR:
             return self.both(data)
-        if silent.on:
-            return
-        if self.listening:
-            self.listening.feed(data)
-        data = self.speakers.clean(data)
-        if self.dictation.on:
-            self.dictation.feed(data)
-        elif self.wake and self.wake.takes(data):
-            pass
-        elif self.state == "live":
-            self.usual.append((time.perf_counter(), data))
-            if self.under.on and time.perf_counter() - self.under.end > .5:       # the other track has stopped in the middle of his sentence
-                self.under.close()
-            if not self.under.on:
-                self.ears.feed(data)
+        # Keep filtering and delivery on the same side of a press, including frames
+        # already in flight when a keyboard thread starts held capture.
+        with getattr(self, "mic_lock", None) or threading.RLock():
+            if silent.on or getattr(self, "mic_wait", None) is not None:
+                return
+            if self.listening:
+                self.listening.feed(data)
+            data = self.speakers.clean(data)
+            writer = self.dictation if self.dictation.on else None
+            if hasattr(self, "mic_filter"):
+                if writer is not self._mic_writer:
+                    self.mic_filter.reset()
+                    self._mic_writer = writer
+                data = self.mic_filter.clean(data)
+            if writer is not None:
+                writer.feed(data)
+            elif self.wake and self.wake.takes(data):
+                pass
+            elif self.state == "live":
+                self.usual.append((time.perf_counter(), data))
+                if self.under.on and time.perf_counter() - self.under.end > .5:       # the other track has stopped in the middle of his sentence
+                    self.under.close()
+                if not self.under.on:
+                    self.ears.feed(data)
 
     def both(self, data):
         """The microphone as it is and what this program plays, both at once, while it talks. Not while another program plays: taking that out as well is not possible here."""
@@ -7526,6 +7572,7 @@ class Server:
         self.offer, new = offer.Offer(self), False
         self.settings.update(startup=False)     # does Windows start it when he signs in, see atlogin.py. Whether it really does, only Windows knows
         self.settings.update(phone=False)       # may a phone in his own network that he paired give orders
+        self.settings.update(mic_highpass=False, mic_external_dsp=False)
         try:
             try:
                 raw = pc.bytes_of(path, 30)     # tries for a moment: a virus scanner looks at it just when the PC starts
@@ -7533,7 +7580,9 @@ class Server:
                 self.held, self.lost = True, "Another program holds your settings, so they are as on the first day until you start me again"
                 raise
             kept = json.loads(raw.decode("utf-8-sig")) if raw is not None else {}
-            self.settings.update({k: v for k, v in kept.items() if type(v) is type(self.settings.get(k))})       # an older file may hold settings that are gone
+            if isinstance(kept, dict) and "mic_filter" in kept:
+                kept.pop("mic_highpass", None)  # the old presets saved True even when filtering was off
+            self.settings.update({k: v for k, v in kept.items() if k in self.settings and type(v) is type(self.settings[k])})       # an older file may hold settings that are gone
             if kept.get("talkback") not in ("off", "minimal", "full"):
                 self.settings["talkback"] = "full" if self.settings["steps"] else "minimal"
             self.settings["steps"] = self.settings["talkback"] == "full"
@@ -7598,6 +7647,8 @@ class Server:
         return privacy.captured(self.settings, self.sharing)
 
     def push(self, **m):
+        if m["t"] == "wait" and not m["phrase"] and getattr(self.session, "state", None) == "idle":
+            self.session.reset_mic()
         if m["t"] == "veil":
             self.sharing = bool(m["why"])
             self.broadcast = self.sharing and m.get("broadcast") is True
@@ -7836,6 +7887,9 @@ class Server:
             self.push(t="note", text=f"{new.pop('press')} belongs to another program, so the key stays {self.settings['press']}")
         if "language" in new:
             new.setdefault("coming", "")        # what he chooses now counts: the next start does not go back to the one that was on its way
+        for k in ("mic_highpass", "mic_external_dsp"):
+            if k in new and type(new[k]) is not bool:
+                del new[k]
         was = self.settings["phone"]
         self.settings.update({k: v for k, v in new.items() if k in self.settings and type(v) in (str, int, float, bool)})
         changed = access.wants.keys() & new.keys()
@@ -7888,6 +7942,9 @@ class Server:
             self.waits_for()
         gaming.wants.update({k: self.settings[k] for k in gaming.wants})
         gaming.live.update(hand=self.settings["hand"])
+        if self.session and "mic_highpass" in new:
+            if configure := getattr(self.session, "configure_mic", None):
+                configure(self.settings)
         self.push(t="settings", **self.current_settings())
         if changed:
             access.tell(self.push)
@@ -7997,15 +8054,22 @@ class Server:
         if not s or down and (silent.on or self.settings["talk"] is not True or s.voice.kind == "none" or s.dictation.on):
             return False
         s.moved = time.time()
+        cut = {}
         if down:
             if s.mode == "hold":
                 s.set_mode("", "Listening")
-            s.wake.press()
+            with s.mic_lock:
+                s.reset_mic()
+                # The bar may still be sending a partial packet from before the key.
+                # Wait for its new capture stream on this same ordered socket.
+                s.wake.press()
+                if self.socket is not None and (s.state != "live" or s.wake.mode == "held"):
+                    s.mic_wait = cut["cut"] = secrets.token_hex(8)
         else:
             s.wake.release(held)
             if held:
                 s.brief()
-        self.push(t="talk", on=down, held=held)
+        self.push(t="talk", on=down, held=held, **cut)
         return True
 
     def other_ears(self):
@@ -8155,10 +8219,17 @@ class Server:
         if old is not None and self.session:    # its end has not been noticed yet, and with it went the call
             for over in (functools.partial(self.session.end, "the window closed"), self.session.dictation.drop):
                 await asyncio.get_running_loop().run_in_executor(None, over)
+        if getattr(self.session, "mic_lock", None):
+            with self.session.mic_lock:
+                self.session.reset_mic()
+                self.session.mic_wait = None
         if self.session and self.session.wake:  # this page knows nothing yet
             self.session.wake_ack = self.session.wake_check = None
             self.session.wake.told = None
         await ws.send_json(dict(t="silent", on=silent.on))
+        if settings := getattr(self, "settings", None):
+            await ws.send_json(dict(t="settings", mic_highpass=settings.get("mic_highpass") is True,
+                                    mic_external_dsp=settings.get("mic_external_dsp") is True))
         if tongue.code != "en" or self.offer.state:     # before anything it could show in English
             await ws.send_json(self.offer.told())
         await ws.send_json(dict(t="ready" if self.session else "warming", shut=bool(native.locked()), voices=VOICES, voice=parts.shown()["voice"]["use"], learned=self.learned, local=parts.shown()["brain"]["use"] == "local"))
@@ -8178,6 +8249,15 @@ class Server:
             if d is None:                       # the microphone, for this PC's own ears
                 if self.session and self.socket is ws:
                     self.session.sound(m.data)
+                return
+            if d["t"] in ("mic reset", "mic ready"):
+                s = self.session
+                if s and self.socket is ws:
+                    with s.mic_lock:
+                        if d["t"] == "mic reset":
+                            s.reset_mic()
+                        elif s.mic_wait == d.get("of"):
+                            s.mic_wait = None
                 return
             if d["t"] == "wake checked":
                 s = self.session
@@ -8821,6 +8901,8 @@ class Server:
         self.early = []
         with self.choices.starts:               # what he chooses while this is built comes after it, not half into it
             self.session = Session(self.push, self.only, self.logs, window_pid, gone, lacking)
+            if configure := getattr(self.session, "configure_mic", None):
+                configure(self.settings)
             self.session.spoken_wake = self.spoken_wake
             self.session.switches = self.choices
         if window_pid and "listen" in self.session.host.addons:
