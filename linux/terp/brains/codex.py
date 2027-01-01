@@ -313,8 +313,9 @@ class CodexBrain:
                 lost = lost or now                      # it would try for ever
                 continue
             heard = now
-            if method == "item/agentMessage/delta":
+            if method.startswith("item/"):              # it is thinking or writing again, so the connection is back
                 lost = 0.0
+            if method == "item/agentMessage/delta":
                 if d := params.get("delta"):
                     out.append(d)
                     if on_text and not off():
