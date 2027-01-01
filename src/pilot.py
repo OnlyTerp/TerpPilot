@@ -3660,6 +3660,7 @@ class TerpPilot:
         if nearby:
             self.nearby = None                  # one request, one press, even if delivery fails
         self.sent_off = True                    # whatever goes wrong from here on, it can have arrived
+        keep_unknown = False
         if menu_offer or discover:
             # No foreground fallback for a Tk menu. This also covers stale
             # painted rows, a changed offer and indeterminate key delivery.
@@ -3745,6 +3746,7 @@ class TerpPilot:
             else:
                 confirm_window(changed=pressed is None)     # a dialog can arrive during the button label read
                 self.check()
+                keep_unknown = bool(what) or ledger.commits(step, row)
                 r = self.hands.call("click", **window.at, element_token=f"{window.snapshot}:{step['id']}")
         elif do == "set":
             had = str(row.get("value") or "") if step.get("add") else ""
@@ -3825,7 +3827,12 @@ class TerpPilot:
                 self.covered.add(at)             # said aloud after a no, but without what is in it
         if do == "click" and row["role"] == "MenuItem" and not page:
             self.unfolded = name or "you clicked"
-        done(step if r["ok"] else None)
+        if r["ok"]:
+            done(step)
+        elif keep_unknown and r.get("unknown") is True:
+            done(None, unknown=True)
+        else:
+            done(None)
         self.bars.is_out(out, outer, r["ok"], self.past.count)
         if not r["ok"]:
             closing = do == "menu" and step["path"] and small.CLOSE.fullmatch(str(step["path"][-1])) and not page and small.SHUT.match(self.goal)
