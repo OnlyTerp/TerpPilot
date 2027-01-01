@@ -195,6 +195,14 @@ def shares():
     got = [far(x) for x in ("resim.psd (%75)", "resim.psd @ %66,7", "image.psd @ 66,7\u202f%", "plum (75%)", "my%20file.txt", "a %20b", "%PATH%", "%500")]; check("how big a picture is shown, and other uses of the sign, are not", got == [None] * 8, got)
 
 
+def asks():
+    """The same question in the ways people put it."""
+    import pulse
+    for text, about in {"what app is using my microphone": "mic", "which app is using my microphone": "mic", "which apps are using my microphone right now": "mic", "what programs are listening to my mic": "mic", "is my microphone in use": "mic", "is my mic being used right now": "mic", "what app is using my camera": "camera", "what program is making that noise": "sound", "what apps are not responding": "stuck", "what program is using all my bandwidth": "traffic"}.items():
+        got = pulse.asked(text); check(f"asked: {text}", got and got["about"] == about, got)
+    for text in ("what apps are open", "what apps are using", "which programs are good for my microphone", "what app is this", "is my microphone good", "is my microphone in use by you or by me"): got = pulse.asked(text); check(f"something else: {text}", got is None, got)
+
+
 def voices():
     import comtypes, speech, tongue
     from types import SimpleNamespace as N
@@ -214,7 +222,7 @@ def voices():
     e = engine(Token("Nameless", None), Token("Old - English", None), zira); e.speaks("en"); check("a voice that does not say its language breaks nothing", e.english and e.title in ("Old - English", zira.name), e.title)
 
 
-for part in (old_files, commands, dates, frames, sliders, devices, explorer, marks, shares, voices):
+for part in (old_files, commands, dates, frames, sliders, devices, explorer, marks, shares, asks, voices):
     try: part()
     except Exception as e:
         import traceback; traceback.print_exc(); check(part.__name__, False, repr(e))
