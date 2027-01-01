@@ -44,10 +44,12 @@ internal object ReflexForms {
             return Step("do" to "message", "to" to (number(to) ?: return null), "text" to (literal(body) ?: return null))
         }
         if (screen == null || screen.closed != null || screen.partial || screen.dialog != null || screen.isBrowser) return null
-        fun target(label: String, alternative: String = label) = screen.rows.singleOrNull {
+        fun nativeRow(label: String, alternative: String = label) = screen.rows.singleOrNull {
             val name = it.label.ifBlank { it.hint }
             name.equals(label, true) || name.equals(alternative, true)
-        }?.takeIf { it.enabled && !it.secret && !it.web }
+        }?.takeIf { !it.secret && !it.web }
+
+        fun target(label: String, alternative: String = label) = nativeRow(label, alternative)?.takeIf { it.enabled }
 
         fun write(label: String, value: String): Step? {
             val field = target(label) ?: return null
@@ -56,7 +58,8 @@ internal object ReflexForms {
         }
 
         chat.matchEntire(text)?.let {
-            if (screen.rows.count { row -> row.kind.holdsText } != 1 || target("Send")?.kind != Kind.BUTTON) return null
+            // Send identifies the chat and may stay disabled until the user types.
+            if (screen.rows.count { row -> row.kind.holdsText } != 1 || nativeRow("Send")?.kind != Kind.BUTTON) return null
             return write("Message", literal(it.groupValues[1]) ?: return null)
         }
         box.matchEntire(text)?.let {
