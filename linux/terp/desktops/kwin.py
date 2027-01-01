@@ -461,11 +461,12 @@ class KWin:
             "restore": lambda w: not w["min"] if before["min"] else not w["fullscreen"] if before["fullscreen"] else not w["max"] or not before["max"], "other screen": lambda w: w["frame"][:2] != before["frame"][:2],
         }
         if what == "close":
+            children = {w["id"] for w in self._ask("list") if w["over"] == h}
             self._ask("close", id=h)
             end = time.monotonic() + 1.5
             while time.monotonic() < end:
                 open_ = self._ask("list")
-                if not any(w["id"] == h for w in open_) or any(w["over"] == h and w["id"] not in (before["id"],) for w in open_):
+                if not any(w["id"] == h for w in open_) or any(w["over"] == h and w["id"] not in children for w in open_):
                     return                                  # gone, or it asks something first: whoever looks next sees the question
                 time.sleep(.03)
             raise Unsure("the window was asked to close and is still there")
