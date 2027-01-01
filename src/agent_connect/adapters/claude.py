@@ -407,7 +407,12 @@ class ClaudeAdapter(Adapter):
         return (reg.get("status"), size, mtime)
 
     def busy(self, conv: dict) -> bool:
-        return (self._reg(conv).get("status") or "idle") != "idle"
+        if (self._reg(conv).get("status") or "idle") == "idle":
+            return False
+        # Ended the hard way, its file stays behind and says "busy" for ever.
+        if conv.get("_pid") and not _live_claude_pids({conv["_pid"]}):
+            raise NotOpen("claude: that session is closed now")
+        return True
 
     # ------------------------------------------------------------------ write
 

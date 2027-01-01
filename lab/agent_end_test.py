@@ -1,6 +1,12 @@
 """Synthetic late answers on the real agent polling and pc.news path. No actual agent or audio."""
+import json
+import os
+import subprocess
+import tempfile
 import threading
+import time
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -9,7 +15,8 @@ import sys
 sys.path.insert(0, ROOT)
 import agents
 import pc
-from agents_test import App, Host, Hub, receipt_for
+from agents_test import App, Host, Hub, NotOpen, receipt_for
+from agent_connect.adapters import claude
 
 
 class LateAnswer(unittest.TestCase):
@@ -121,6 +128,43 @@ class LateAnswer(unittest.TestCase):
     def test_all_stop_before_empty_answer(self):
         self.issue(self.a.stop, "end", "")
         self.assertFalse(self.host.spoken or self.host.pushed)
+
+
+class EndedHard(unittest.TestCase):
+    """Claude Code was killed in the middle of its work. What it wrote about itself stays there and says busy."""
+
+    def setUp(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict(os.environ, CLAUDE_CONFIG_DIR=str(home), CLAUDE_DESKTOP_SESSIONS=str(home / "desktop")))
+        self.gone = subprocess.Popen([sys.executable, "-c", ""])          # kept, so that Windows gives its number to nobody else
+        self.gone.wait()
+        self.file = home / "sessions" / f"{self.gone.pid}.json"
+        self.file.parent.mkdir()
+        self.status("busy")
+        chat = home / "projects" / "C--work" / "s1.jsonl"
+        chat.parent.mkdir(parents=True)
+        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        chat.write_text("".join(json.dumps(dict(type=role, timestamp=now, message=dict(content=[dict(type="text", text=text)]))) + "\n"
+                                for role, text in (("user", "Check build"), ("assistant", "I look at it."))), "utf-8")
+        self.ad, self.receipt = claude.ClaudeAdapter(), receipt_for("Check build")
+        self.conv = dict(app="claude", id="s1", title="Build", status="busy", _pid=self.gone.pid, _regfile=str(self.file))
+
+    def status(self, status):
+        self.file.write_text(json.dumps(dict(sessionId="s1", cwd="C:\\work", status=status)), "utf-8")
+
+    def test_a_dead_session_is_closed_and_not_busy_for_ever(self):
+        self.assertEqual(self.ad.list(), [])
+        for ask in (lambda: self.ad.busy(self.conv), lambda: self.ad.answer(self.conv, self.receipt)):
+            with self.assertRaisesRegex(NotOpen, "closed"):
+                ask()
+
+    def test_a_live_session_is_still_waited_for(self):
+        with patch.object(claude.procs, "is_running", return_value=True):
+            self.assertEqual(self.ad.answer(self.conv, self.receipt), dict(seen=True, done=False, text="I look at it."))
+
+    def test_an_answer_that_was_finished_still_counts(self):
+        self.status("idle")
+        self.assertEqual(self.ad.answer(self.conv, self.receipt), dict(seen=True, done=True, text="I look at it."))
 
 
 if __name__ == "__main__":
