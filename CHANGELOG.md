@@ -144,6 +144,22 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - A new file for a company drive, a stick, a shared cloud folder or the Public folder asks with the whole path, unless you named that folder. The same when it presses Save in a file window, except in the folder that the window came up with.
 - The shopping list is no longer mistaken for a folder. Try this: "In the City box put Rome, then move report.pdf to my desktop and add milk to my shopping list."
 
+- What you copied comes back after TerpPilot borrowed the clipboard, also when one part of it can't. Nothing half done is ever left there.
+- No key stays down when a shortcut breaks off in the middle.
+- When a page swaps the box it is typing in, it goes on only if the new box is surely the same one. If it has turned into a password box or is locked, it stops and says so.
+- "Stop" is heard while it looks through your browser tabs, while it empties the Recycle Bin and while it waits for File Explorer. What it did until then can still be undone.
+- "Stop it" no longer ends a coding agent that you did not mention. It asks first.
+- Your browser's password page is private from the start, also when your private list is empty. A name on that list now covers `chase_statement.pdf` as well as "Chase statement".
+- Windows that are private are never pictured for a model, whichever part of TerpPilot wants the picture.
+- Questions about your documents leave out `.env`, key files and folders such as `.ssh`, and passwords written in settings. What was read before is taken out again.
+- Tools you connected ask first when leaving something out would delete things, for example "deletes everything if empty".
+- If a mail may have gone out but the answer can't be checked, it no longer treats that as a no. It warns you before a second try.
+- Undo in a PDF form puts the old file back as a whole, also if the PC goes off in that moment.
+- Call notes that you had forgotten or deleted don't come back from a part that was still being written down. If one can't be removed, you are told which.
+- A button whose name is turned round or written with odd accents to hide what it does ("Páy $49") asks like the plain one.
+- Add-ons can no longer get out of their folder through a link, or write files without having said that they need to.
+- On Linux it looks once more at what is under the pointer before it clicks.
+
 ### Known gaps
 
 - Jobs from Blender into Godot were tried in practice projects on Linux, without your windows in front.

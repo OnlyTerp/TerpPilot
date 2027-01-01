@@ -64,7 +64,7 @@ def plain():
     rows = [(n, "txt", 1, 0, 1) for n in (".env", ".env.local", "id_rsa", "id_ed25519", "Token economy.txt", "Secretary.txt")]
     files = F(roots=[str(D)], all=lambda: ([(str(D / "Documents"), rows)], False)); system = F(files=files); host = F(data=ROOT / "unit", system=system, addons={"system": system})
     one = object.__new__(papers.Papers); one.host = host; there = one.there()
-    check("exact key files are private through the folder scan itself, and lookalike titles are not", lambda: not any(n in there for n in (".env", ".env.local", "id_rsa", "id_ed25519")) and str(D / "Documents/Token economy.txt") in there and str(D / "Documents/Secretary.txt") in there)
+    check("exact key files are private through the folder scan itself, and lookalike titles are not", lambda: not any(str(D / "Documents" / n) in there for n in (".env", ".env.local", "id_rsa", "id_ed25519")) and str(D / "Documents/Token economy.txt") in there and str(D / "Documents/Secretary.txt") in there)
     for text in ("What does my lease say about pets?", "Hey Terp, what does my rental agreement say about subletting?", "Does my car insurance cover a rental car?", "How much is the deposit in my lease?", "According to my contract, how many vacation days do I get?", "How much notice do I have to give according to my lease?",
                  "Look in my documents and tell me when the lease ends", "Do my documents say anything about the boiler?", "Does my policy cover burst pipes", "When does it end according to my work contract?", "Search my files to find out who fixed the roof"):
         check(f"{text} -> papers", lambda: ask(text) == "papers")
@@ -134,7 +134,7 @@ def plain():
         expected = privacy.KEYS.sub(privacy.GONE, raw) if raw not in (card, "123-45-6789") else privacy.GONE
         check("short credentials and spaced numbers are still hidden", lambda: expected != raw and papers.safe(raw) == expected)
     for raw in ("DB_PASSWORD=hunter22", "apiKey: 'hunter22'", "TOKEN=hunter22"):
-        check("a credential written as a setting is neither kept nor sent", lambda: "hunter22" not in papers.safe(raw) and privacy.GONE in papers.safe(raw), papers.safe(raw))
+        check("a credential written as a setting is neither kept nor sent", lambda: "hunter22" not in papers.safe(raw) and privacy.GONE in papers.safe(raw))
     check("also when a card number crosses the cut", lambda: all("4111" not in t and "1111" not in t for _, t in papers.bits([("", "word " * (papers.BIT // 5 - 2) + card + " paid", "")])))
     key, cut = "sk-" + "a1B2c3D4" * 5, "word " * (papers.BIT // 5 - 2)
     check("nor a key: in a long text, at a cut, in a short row, or put together from two rows", lambda: not any(key in t for rows in ([("", cut * 3 + key + " paid", "")], [("", cut + "bearer " + key[3:], "")], [("", key, ""), ("", cut + "a", "")],
@@ -389,7 +389,7 @@ def plain():
     def shelf_text():
         gets("heron"); until(lambda: H.papers.reading is None)
         return list(H.papers.shelf.files()), "\n".join(b.text for p in H.papers.shelf.files() for b in H.papers.shelf.of(p))
-    paths, text = shelf_text(); check("key folders are not indexed, while titles that only use their words stay readable", lambda: not any(x in p for p in paths for x in (".ssh", "credentials", "secrets")) and all(x not in text for x in ("heron", "osprey", "falcon")) and "pelican" in text and "otter" in text, (paths, text))
+    paths, text = shelf_text(); check("key folders are not indexed, while titles that only use their words stay readable", lambda: not any(x in p for p in paths for x in (".ssh", "credentials", "secrets")) and all(x not in text for x in ("heron", "osprey", "falcon")) and "pelican" in text and "otter" in text)
     path, privacy.names.path = privacy.names.path, ROOT / "data/private.txt"; hide = lambda name: (ROOT / "data/private.txt").write_text(name)
     hide("Loan"); check("what he put on his private list later goes from the copy", lambda: "3.9 percent" not in gets("interest") and not any("Loan" in p for p in H.papers.shelf.files()))
     raw = (ROOT / "data/papers.db").read_bytes(); check("and nothing of it is left in the copy", lambda: b"3.9 percent" not in raw and b"One cat" in raw)
