@@ -31,7 +31,7 @@ ACTION = r'(tell me|let me know|scroll down)'
 
 
 def order(goal):
-    line = ' '.join(goal.lower().split()).removeprefix('please ').rstrip('.!')
+    line = re.sub(r',? please$', '', ' '.join(goal.lower().split()).removeprefix('please ').rstrip('.!'))
     if match := re.fullmatch(WHEN + r',? (?:then )?' + ACTION, line):
         return match.groups()
     if match := re.fullmatch(ACTION + ' ' + WHEN, line):
