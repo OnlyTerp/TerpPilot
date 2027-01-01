@@ -1,6 +1,7 @@
 """What the teammate knows, as a short text the planner reads, and as the one line that comes with every request.
 
 What the body sends is data: only numbers, and names made of plain letters, get into the text."""
+import math
 import re
 
 LIMIT = 1500
@@ -19,8 +20,11 @@ def item(what):
 
 
 def num(x, most=9999):
+    if isinstance(x, bool):
+        return 0
     try:
-        return int(max(-most, min(most, float(x))))
+        n = float(x)
+        return int(max(-most, min(most, n))) if math.isfinite(n) else 0
     except (TypeError, ValueError, OverflowError):
         return 0
 
