@@ -229,6 +229,7 @@ class Hyprland:
                 self._back(c)
                 c = self._client(handle)
             self._full(c, 0)
+            c = self._client(handle)                # its own size is there again
             self._keep(c)
             self._place(c, part(self._free(self._monitor(c, self._json("monitors"))), what))
         elif what == "other screen":
@@ -275,6 +276,7 @@ class Hyprland:
             self._back(c)
             c = self._client(handle)
         self._full(c, 0)
+        c = self._client(handle)
         self._keep(c)
         self._place(c, self.layout().unreal(Rect(*to)))
 
