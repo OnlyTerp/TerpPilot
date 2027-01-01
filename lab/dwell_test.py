@@ -191,6 +191,25 @@ def part():
     d = rig(); check("the time alone does not switch it on", "off now" in d.said("rest for two seconds") and not d.on and d.rest.hold == 2)
 
 
+def steps():
+    """What a step may carry: a rest of no time at all, one that is no number, a click of no known kind."""
+    def refused(d, step):
+        try: d.serve(step, None)
+        except Trouble: return True
+        except Exception as e: print("    not a Trouble:", repr(e))
+        return False
+    sure = lambda act, **more: privacy.Sure(do="dwell", act=act, **more)
+    d = rig(); said = d.said("rest for 0 seconds"); check("no rest at all becomes the shortest one", d.rest.hold == dwell.LEAST == .5 and "half a second" in said, (d.rest.hold, said))
+    d = rig(); d.serve(sure("set", **{"for": 99}), None); check("  and a very long one the longest", d.rest.hold == dwell.MOST == 10, d.rest.hold)
+    for wrong in (float("nan"), float("inf"), True, "2"):
+        d = rig(); was = d.rest.hold; no = refused(d, sure("set", **{"for": wrong})); check(f"a rest of {wrong!r} is refused, and the old one stays", no and d.rest.hold == was, (no, d.rest.hold))
+    d = rig(); no = refused(d, sure("next", kind="bogus")); check("a click of no known kind is refused, and the next one stays a left one", no and d.kind == "left", (no, d.kind))
+    d = rig(); no = refused(d, sure("next")); check("  the same when no kind is given", no and d.kind == "left", (no, d.kind))
+    d = rig(); said = d.serve(sure("next", kind="right"), None); check("  a right click is taken", d.kind == "right" and said == "The next one is a right click.", (d.kind, said))
+    for step in (dict(do="dwell", act="set", **{"for": 2}), dict(do="dwell", act="next", kind="right")):
+        d = rig(); was = d.rest.hold; no = refused(d, step); check(f"what a model wrote changes nothing: {step['act']}", no and d.rest.hold == was and d.kind == "left", (no, d.rest.hold, d.kind))
+
+
 def words_():
     d = rig(); q = lambda text: d.quick(text, None) or {}
     for t in ("Click when I rest the mouse.", "please click when I rest the mouse", "click for me whenever the pointer stops", "click by itself when I stop moving the mouse", "click where I hold the mouse still", "start clicking by itself", "turn on dwell clicking", "turn dwell click on", "click when the cursor is resting"):
@@ -260,5 +279,5 @@ def buttons():
 
 
 if __name__ == "__main__":
-    sums(); words_(); part(); windows(); around(); buttons()
+    sums(); words_(); part(); steps(); windows(); around(); buttons()
     print("all good" if not bad else f"{len(bad)} failed: {bad}"); sys.exit(bool(bad))
