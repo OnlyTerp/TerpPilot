@@ -164,8 +164,14 @@ for said, where in ((whynot.of_plan("proxy", "Claude"), "reach anthropic.com and
 check("nothing runs at home", wrong(brain.OpenBrain("m", "Rules.", "http://127.0.0.1:9/v1"))[0] == "Your model server does not answer. Is it running?", wrong(brain.OpenBrain("m", "Rules.", "http://127.0.0.1:9/v1"))[0])
 
 # ---- names, waiting, and who is asked -----------------------------------------------
-for address, want in (("http://127.0.0.1:11434/v1", "Ollama"), ("http://localhost:1234/v1", "LM Studio"), ("http://192.0.2.7:8000/v1", whynot.HOME), ("http://tower:8080/v1", whynot.HOME), ("https://openrouter.ai/api/v1", "OpenRouter"), (None, "OpenAI"), ("https://api.example.com/v1", "example.com")):
+for address, want in (("http://127.0.0.1:11434/v1", "Ollama"), ("http://localhost:1234/v1", "LM Studio"), ("http://192.0.2.7:8000/v1", whynot.HOME), ("http://tower:8080/v1", whynot.HOME), ("https://openrouter.ai/api/v1", "OpenRouter"), (None, "OpenAI"), ("https://api.example.com/v1", "example.com"),
+                      ("http://localhost:badport/v1", whynot.HOME), ("http://[::1", whynot.HOME), ("api.openai.com", "OpenAI"), ("api.anthropic.com/v1", "Anthropic"), ("localhost:11434", "Ollama")):
     check(f"called by a name: {address}", whynot.at(address) == want, whynot.at(address))
+missing_model = whynot.of_service("model", "OpenAI", model="")
+check("missing model without a name stays grammatical", "called ." not in missing_model and missing_model == "OpenAI does not have that model. Choose another one in the settings.", missing_model)
+speakable("missing model without a name", missing_model)
+named_model = whynot.of_service("model", "OpenAI", model="gpt-99")
+check("missing model with a name names it", named_model == "OpenAI has no model called gpt-99. Choose another one in the settings.", named_model)
 check("waiting for one at home", str(line.Away(("127.0.0.1:11434", "127.0.0.1", 11434))) == "Nothing answers at Ollama.", line.Away(("x", "127.0.0.1", 11434)))
 check("and for a plan", str(line.Away(("Claude", "api.anthropic.com", 443))) == "Claude cannot be reached.")
 real, line.reaches = line.reaches, lambda *a, **k: True
