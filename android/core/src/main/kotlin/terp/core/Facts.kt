@@ -69,6 +69,32 @@ internal object Facts {
             line.isNotBlank() && page.rows.none { (it.kind.pressable || it.kind.holdsText) && it.label == line }
         }
 
+        private val shareFiles: List<String>? by lazy(LazyThreadSafetyMode.NONE) {
+            if (!Gate.nativeResolver(pack)) return@lazy null
+            val previews = page.rows.filter { !it.secret && it.id != target.id && Gate.code(it) == "content preview filename" }
+            if (previews.isEmpty()) return@lazy null
+            val names = previews.map(::previewFilename)
+            if (names.any { it == null } || names.distinct().size != 1) emptyList() else listOf(names.first()!!)
+        }
+
+        private fun safePreviewText(text: String) =
+            text.isNotEmpty() && text.length <= 260 && '\n' !in text && '\r' !in text &&
+                '/' !in text && '\\' !in text && !previewLink.containsMatchIn(text)
+
+        private fun previewFilename(r: Row): String? {
+            if (r.kind.holdsText || r.web || r.url.isNotBlank()) return null
+            val label = r.label.trim()
+            val value = r.value.trim()
+            val generic = label.isEmpty() || fileCaption.matches(Gate.plain(label))
+            val chosen = when {
+                generic -> value.takeIf { it.isNotEmpty() && !fileCaption.matches(Gate.plain(it)) }
+                value.isEmpty() || value == label -> label
+                else -> null
+            } ?: return null
+            if (!safePreviewText(chosen) || '…' in chosen || "..." in chosen) return null
+            return chosen
+        }
+
         fun asked(value: String): Asked {
             val deed = deed().let { if (it == Deed.SEND && how != How.ENTER && money()) Deed.PAY else it }
             // Money goes to somebody.
@@ -98,6 +124,7 @@ internal object Facts {
                 if (people && to.any(::ambiguous)) add(Part.WHICH)
                 when (deed) {
                     Deed.SEND, Deed.POST -> if (!what) add(Part.WHAT)
+                    Deed.SHARE -> if (Gate.nativeResolver(pack) && (page.rows.any { it.secret } || shareFiles?.isEmpty() == true)) add(Part.WHAT)
                     Deed.DELETE, Deed.INSTALL, Deed.ALLOW -> if (things.isEmpty() && says.isEmpty() && here.isEmpty()) add(Part.WHAT)
                     Deed.BOOK -> {
                         if (things.isEmpty() && says.isEmpty() && here.isEmpty() && written.isEmpty()) add(Part.WHAT)
@@ -263,7 +290,12 @@ internal object Facts {
                         // Without a text the picture or the file is the message. In an open chat it can also be an old one.
                         bare && (messages.isEmpty() || messages.any { "caption" in Gate.plain(it.label + " " + it.hint) }) && (file.containsMatchIn(r.label) || r.kind == Kind.IMAGE && picture.containsMatchIn(label)))
                 }.map { it.label }
-                Deed.SHARE -> rows.filter { previewCode.containsMatchIn(Gate.code(it)) }.map { it.label }
+                Deed.SHARE -> if (Gate.nativeResolver(pack)) {
+                    shareFiles.orEmpty() + rows.filter {
+                        val c = Gate.code(it)
+                        c != "content preview filename" && c != "content preview text" && c != "preview text" && previewCode.containsMatchIn(c)
+                    }.map { it.label.trim() }.filter(::safePreviewText)
+                } else rows.filter { previewCode.containsMatchIn(Gate.code(it)) }.map { it.label }
                 Deed.DELETE -> listOf(Deeds.rest(deed, name)) + here + chosen.map { it.name }
                 Deed.INSTALL -> here
                 Deed.BUY, Deed.PAY, Deed.BOOK -> here + rows.filter { r ->
@@ -341,6 +373,8 @@ internal object Facts {
     private val attached = Regex("""^(?:attached|attachments?|anhang|piece jointe|adjunto|anexo|allegato|bijlage|zalacznik|bilaga|vedhaeftet|vedlegg)\b.*\S""")
     private val attachedCode = Regex("""\b(?:attachments?|attached|thumbnail|media preview)\b""")
     private val previewCode = Regex("""\b(?:content preview \w+|headline|preview text|preview title)\b""")
+    private val fileCaption = Regex("""^(?:(?:selected |shared |sharing )?(?:file|files|document|attachment)(?: ?name)?|file preview|preview)(?:\W*)$""")
+    private val previewLink = Regex("""^(?:https?|ftp|file|content|mailto|tel|intent|data|javascript):|://|^www\.|\bhttps?://""", RegexOption.IGNORE_CASE)
     private val file = Regex("""\S\.(?:pdf|jpe?g|png|gif|webp|heic|mp[34]|mov|m4a|docx?|xlsx?|pptx?|txt|zip|csv|apk)\b""", RegexOption.IGNORE_CASE)
     private val picture = Regex("""\b(?:photo|picture|image|video|gif|sticker|screenshot|foto|bild|imagen|imagem|immagine)\b""")
 
