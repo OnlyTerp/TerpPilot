@@ -13,7 +13,11 @@ object Gate {
     data class Typed(val box: String, val text: String, val before: String = "")
 
     /** One approval question in its untranslated form, with the explicit action for the yes button. */
-    data class Prompt(val parts: List<Part>, val action: Event.Hold.Action = Event.Hold.Action.NONE) {
+    data class Prompt(
+        val parts: List<Part>,
+        val action: Event.Hold.Action = Event.Hold.Action.NONE,
+        internal val budget: Asked.Total? = null,
+    ) {
         sealed interface Part {
             data class Raw(val text: String) : Part
             data class Text(val line: Line) : Part
@@ -24,11 +28,31 @@ object Gate {
 
         internal fun checked(asked: Asked?): Prompt {
             if (asked == null) return this
-            if (!asked.yes) return Prompt(listOf(Part.Joined(asked.byHandLines())) + parts.drop(1))
-            if (!asked.form) return this
-            val where = asked.app.site.ifBlank { asked.app.name }
-            val place = if (asked.page.isBlank()) where else Line(Line.Key.PLACE_WITH_TITLE, where, asked.page)
-            return Prompt(listOf(Part.Text(Line(Line.Key.GATE_SEND_FORM, place))) + parts.drop(1), Event.Hold.Action.SEND)
+            val base = when {
+                !asked.yes -> Prompt(listOf(Part.Joined(asked.byHandLines())) + parts.drop(1), budget = budget)
+                asked.form -> {
+                    val where = asked.app.site.ifBlank { asked.app.name }
+                    val place = if (asked.page.isBlank()) where else Line(Line.Key.PLACE_WITH_TITLE, where, asked.page)
+                    Prompt(listOf(Part.Text(Line(Line.Key.GATE_SEND_FORM, place))) + parts.drop(1), Event.Hold.Action.SEND, budget = budget)
+                }
+                else -> this
+            }
+            return base.withBudgetWarning(asked.total)
+        }
+
+        internal fun withBudgetWarning(total: Asked.Total?): Prompt {
+            val limit = budget ?: return this
+            val over = total?.takeIf { exceedsBudget(it, limit) }
+                ?: if (total == null) {
+                    parts.filterIsInstance<Part.Raw>()
+                        .flatMap { Money.all(it.text) }
+                        .filter { it.per.isNotEmpty() && exceedsBudget(it, limit) }
+                        .maxByOrNull { it.amount }
+                } else null
+            if (over == null) return this
+            val warning = Part.Raw(budgetWarning(limit, over))
+            if (warning in parts) return this
+            return copy(parts = listOf(warning) + parts)
         }
 
         fun render(says: (Line) -> String, again: Boolean = false): String {
@@ -1264,8 +1288,40 @@ object Gate {
         return r != null && (r.kind.holdsText || r.kind == Kind.SLIDER) && matchesField(r, name)
     }
 
+    private fun exceedsBudget(total: Asked.Total, limit: Asked.Total): Boolean {
+        if (!Money.sameCurrency(total.currency, limit.currency)) return false
+        if (limit.per.isNotEmpty() && total.per.isNotEmpty() && Money.periodUnit(limit.per) != Money.periodUnit(total.per)) return false
+        return total.amount > limit.amount
+    }
+
+    private fun formatBudgetPrice(total: Asked.Total): String {
+        val base = when {
+            total.currency.isEmpty() -> total.amount.toPlainString()
+            total.currency.first().isLetter() -> "${total.amount.toPlainString()} ${total.currency}"
+            else -> "${total.currency}${total.amount.toPlainString()}"
+        }
+        if (total.per.isEmpty()) return base
+        return when (total.per.lowercase()) {
+            "month", "week", "year", "day" -> "$base a ${total.per.lowercase()}"
+            "monthly", "weekly", "yearly", "daily" -> "$base ${total.per.lowercase()}"
+            else -> "$base / ${total.per}"
+        }
+    }
+
+    private fun budgetWarning(limit: Asked.Total, total: Asked.Total): String {
+        val limitText = formatBudgetPrice(limit)
+        return if (total.per.isEmpty()) "Over your limit of $limitText"
+        else "Over your limit of $limitText (${formatBudgetPrice(total)})"
+    }
+
     /** [spoken] is the user's words. [known] is everything else shown to the brain, including earlier screens. [written]: all that this request put into boxes. */
     internal fun riskPrompt(step: Step, s: Screen, typed: Typed? = null, spoken: String = "", known: String = "", written: List<Typed> = listOfNotNull(typed)): Prompt? {
+        val raw = riskPromptRaw(step, s, typed, spoken, known, written) ?: return null
+        val limit = Money.limit(spoken) ?: return raw
+        return raw.copy(budget = limit)
+    }
+
+    private fun riskPromptRaw(step: Step, s: Screen, typed: Typed?, spoken: String, known: String, written: List<Typed>): Prompt? {
         fun allKnown() = known + "\n" + seen(s)
         fun field(key: String) = step.string(key).orEmpty()
         when (step.act) {
@@ -1364,7 +1420,8 @@ object Gate {
         val page = Seen.read(s, 0, 0)
         val target = page.row(if (step.act == "key") page.focus else step.id)
         val asked = Facts.read(step, page, target, known)
-        return prompt.checked(asked?.takeIf { it.deed == Asked.Deed.SEND }).render(Line::toString)
+        val checked = prompt.checked(asked?.takeIf { it.deed == Asked.Deed.SEND })
+        return checked.withBudgetWarning(asked?.total).render(Line::toString)
     }
 
     private val keeps = Regex("""\b(?:remember|memori[sz]e|note|keep in mind|don['’]?t forget|routine|always|never|save)\b""")
