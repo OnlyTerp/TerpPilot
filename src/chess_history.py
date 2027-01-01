@@ -15,7 +15,9 @@ COORDINATES = re.compile(r"[a-h][1-8][- ]?[a-h][1-8][qrbn]?(?: |…|\.|$)", re.I
 FINISHED = re.compile(
     r"(?:(?:final )?score:? )?(?:1 *[-–—−] *0|0 *[-–—−] *1|(?:½|1/2) *[-–—−] *(?:½|1/2))\b"
     r"|(?:game (?:over|drawn)|checkmate|stalemate|drawn? by|it(?:'s| is) a draw|(?:white|black|you) (?:won|lost))\b"
-    r"|drawn?[.!]?$", re.I)
+    r"|(?:white|black|you|(?:your )?opponent) (?:has |have |is |are )?(?:won|wins?|lost|loses?|victorious|resign(?:ed|s)|timed out|ran out of time|checkmated)(?= (?:by|on)\b| ?[.!,;•·|]|$)"
+    r"|(?:draw agreed|game aborted|(?:three|five)fold repetition|insufficient material)\b"
+    r"|(?:drawn?|time ?out|resignation)[.!]?(?: ?[•·|]|$)", re.I)
 CLIPPED = re.compile(r"(?:\d+ *)?…|\.\.\.|(?:[KQRBN][a-h1-8]?x?|[a-h]x[a-h]?|0-0(?:-0)?)(?:…|\.\.\.)?$")
 
 
