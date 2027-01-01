@@ -164,8 +164,12 @@ def test_sight_decides_who_i_am_even_when_it_comes_late() -> None:
     def near(cb: sc.SurvivalCerebellum, p: tuple[float, float]) -> bool:
         return cb.self_pos is not None and abs(cb.self_pos[0] - p[0]) < 24 and abs(cb.self_pos[1] - p[1]) < 24
 
+    def sees(img: np.ndarray) -> tuple[float, float]:
+        ys, xs = np.nonzero((img > 215).all(axis=2))
+        return float(xs.mean()), float(ys.mean())
+
     for late in (0.0, 0.3):
-        cb, truth = _drift_game(lambda img: (214.0, 476.0), late_s=late)
+        cb, truth = _drift_game(sees, late_s=late)
         assert near(cb, truth), f"late={late}: believes {cb.self_pos}, is at {truth}"
     # A look that fails must leave the old probing path working, never stop the loop.
     cb, _ = _drift_game(lambda img: None)
@@ -175,7 +179,42 @@ def test_sight_decides_who_i_am_even_when_it_comes_late() -> None:
     print("PASS sight_decides_who_i_am_even_when_it_comes_late")
 
 
+def test_an_old_answer_is_asked_again_not_believed() -> None:
+    img = np.zeros((40, 40, 3), dtype=np.uint8)
+    asked: list[int] = []
+
+    def look(_img: np.ndarray) -> tuple[float, float]:
+        asked.append(1)
+        return (10.0 * len(asked), 5.0)
+
+    def answer(cb: sc.SurvivalCerebellum) -> None:
+        running = cb._look
+        assert running is not None
+        running.result(timeout=5.0)
+
+    cb = sc.SurvivalCerebellum(find_self_fn=look)
+    assert cb._still_looking(img, 0.0)
+    answer(cb)
+    assert not cb._still_looking(img, 1.0), "past the budget the game must go on while it asks again"
+    assert cb.locator.hint is None, "believed an answer about a picture one second old"
+    answer(cb)
+    cb._still_looking(img, 1.1)
+    assert cb.locator.hint == (20.0, 5.0) and len(asked) == 2
+    print("PASS an_old_answer_is_asked_again_not_believed")
+
+
+def test_practice_chat_and_simulator_are_two_modules() -> None:
+    import rehearsal
+    import sim_rehearsal
+
+    assert callable(rehearsal.command) and rehearsal.Room and rehearsal.TEXT["busy"]
+    assert callable(sim_rehearsal.rehearse_prelude) and live_reflex._rehearsal is sim_rehearsal
+    print("PASS practice_chat_and_simulator_are_two_modules")
+
+
 if __name__ == "__main__":
+    test_an_old_answer_is_asked_again_not_believed()
+    test_practice_chat_and_simulator_are_two_modules()
     test_clean_room_and_opt_in_default()
     test_w3c_code_names_reach_the_page_as_real_keys()
     test_sight_decides_who_i_am_even_when_it_comes_late()

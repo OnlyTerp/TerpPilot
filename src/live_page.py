@@ -277,6 +277,9 @@ def launch_isolated_chrome(
         # Over SSH Chrome can wait on the desktop keyring (D-Bus) before its first request, and every
         # page stays on about:blank. This throwaway profile has no secrets to keep there.
         args.append("--password-store=basic")
+        # Without this, after ~20 s of a busy page every fetch failed for good (ERR_INSUFFICIENT_RESOURCES)
+        # and the page silently stopped updating: 6 of 6 side by side, 0 of 6 with it.
+        args.append("--disable-dev-shm-usage")
     args.append(url)
 
     proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

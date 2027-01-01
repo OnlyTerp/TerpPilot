@@ -83,6 +83,8 @@ from shadow_mpc import (  # noqa: E402
 
 
 _LOOK_BUDGET_S = 0.6  # longest wait for "where is my character" before falling back to probing for it
+_LOOK_FRESH_S = 0.25  # an answer older than this is about a picture that no longer holds
+_LOOK_TRIES = 3
 _DIM_SHARE = 0.3  # contrast to the background, as a share of the character's own, below which it is scenery
 _STILL_PX = 3.0
 _STILL_AFTER_S = 0.3
@@ -1686,6 +1688,8 @@ class SurvivalCerebellum:
         self._look_wanted: bool = find_self_fn is not None
         self._look: concurrent.futures.Future[tuple[float, float] | None] | None = None
         self._look_t0: float = 0.0
+        self._look_began: float | None = None
+        self._look_tries: int = 0
         self._first_seen: dict[int, tuple[float, float, float]] = {}
         self.hz = max(5.0, min(120.0, float(hz)))
         self.dt = 1.0 / self.hz
@@ -1814,6 +1818,17 @@ class SurvivalCerebellum:
         fn = self._find_self_fn
         if fn is None or not self._look_wanted:
             return False
+        if self._look_began is None:
+            self._look_began = ts
+        if self._look is not None and self._look.done():
+            seen, fresh = self._look.result(), (ts - self._look_t0) <= _LOOK_FRESH_S
+            self._look = None
+            self._look_tries += 1
+            if fresh or self._look_tries >= _LOOK_TRIES:
+                self._look_wanted = False
+                if fresh and seen is not None:
+                    self._believe_sight(seen)
+                return False
         if self._look is None:
             fut: concurrent.futures.Future[tuple[float, float] | None] = concurrent.futures.Future()
             img = frame.copy()
@@ -1827,21 +1842,17 @@ class SurvivalCerebellum:
 
             self._look, self._look_t0 = fut, ts
             threading.Thread(target=run, name="find-self", daemon=True).start()
-            return True
-        if not self._look.done():
-            return (ts - self._look_t0) < _LOOK_BUDGET_S
-        seen = self._look.result()
-        self._look, self._look_wanted = None, False
+        return (ts - self._look_began) < _LOOK_BUDGET_S
+
+    def _believe_sight(self, seen: tuple[float, float]) -> None:
+        """Sight outranks a guess made while it was still on its way."""
         me = self.self_pos
-        if seen is not None and not (
-            self.locator.done and me is not None and math.hypot(me[0] - seen[0], me[1] - seen[1]) < 2 * _HINT_RADIUS_PX
-        ):
-            # Sight outranks a guess made while it was still on its way.
-            self.self_id = None
-            self.actuator.release_all()
-            self.locator.reset()
-            self.locator.hint = seen
-        return False
+        if self.locator.done and me is not None and math.hypot(me[0] - seen[0], me[1] - seen[1]) < 2 * _HINT_RADIUS_PX:
+            return
+        self.self_id = None
+        self.actuator.release_all()
+        self.locator.reset()
+        self.locator.hint = seen
 
     def _lose_self(self) -> None:
         """The character is gone from sight: let go of the keys, look again, then relearn how it moves."""
@@ -1850,6 +1861,7 @@ class SurvivalCerebellum:
         self.locator.reset()
         self.locator.hint = None
         self._look, self._look_wanted = None, self._find_self_fn is not None
+        self._look_began, self._look_tries = None, 0
 
     def _contrast(self, rgb: Any) -> float:
         bg = self.perception.bg_rgb
