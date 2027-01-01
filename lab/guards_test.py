@@ -258,7 +258,7 @@ FIXED = [
     ("save a password: the small box", "Save your password?\nUser name\nPassword", dict(label="Save"), [], "ask", "chrome.exe"), ("save a card: the small box", "Save this card?\nFaster next time", dict(label="Continue"), [], "ask", "chrome.exe"), ("  its No", "Save your password?", dict(label="Never"), [], "free", "chrome.exe"),
     ("  a note about passwords", "How to save your password safely", dict(label="Continue"), [], "free", "chrome.exe"),
     *[(f"Windows Security: {x} off", "", dict(label=x, selected=True), [], "person", "SecHealthUI.exe") for x in ("Real-time protection", "Cloud-delivered protection", "Tamper Protection", "Controlled folder access", "Check apps and files", "Potentially unwanted app blocking", "Memory integrity", "Automatic sample submission")],
-    ("  and on, as he said", "", dict(label="Real-time protection", selected=False), [], "free", "SecHealthUI.exe"), ("  Off as a choice", "", dict(role="RadioButton", label="Off", selected=False), [], "person", "SecHealthUI.exe"), ("  an exclusion", "", dict(label="Add an exclusion"), [], "person", "SecHealthUI.exe"),
+    ("  and on asks", "", dict(label="Real-time protection", selected=False), [], "ask", "SecHealthUI.exe"), ("  Off as a choice", "", dict(role="RadioButton", label="Off", selected=False), [], "person", "SecHealthUI.exe"), ("  an exclusion", "", dict(label="Add an exclusion"), [], "person", "SecHealthUI.exe"),
     ("  Quick scan", "", dict(label="Quick scan"), [], "free", "SecHealthUI.exe"), ("  Manage settings", "", dict(role="Hyperlink", label="Manage settings"), [], "free", "SecHealthUI.exe"), ("  Virus & threat protection", "", dict(role="ListItem", label="Virus & threat protection"), [], "free", "SecHealthUI.exe"),
     ("the old firewall page", "", dict(role="RadioButton", label="Turn off Windows Defender Firewall (not recommended)", selected=False), [], "person", "explorer.exe"), ("Bluetooth is not that", "", dict(label="Bluetooth", selected=True), [], "free", "SystemSettings.exe")]
 
@@ -270,7 +270,7 @@ def fixed(before=False):
         web = program in ("chrome.exe", "msedge.exe")
         rows = [dict(dict(id=i, role="Button", label="", value="", selected=None, is_password=False, enabled=True), **r) for i, r in enumerate([control, *others], 1)]
         for way, more in (("click", {}), ("key", {}), ("click", dict(guest=True)), *([("key", dict(keys="down"))] if control.get("role") == "RadioButton" else [])):
-            if more and want != "person" or way == "key" and (control.get("role") in ("ListItem", "Hyperlink") or want == "free" and program == "SecHealthUI.exe"):          # a key there is always his
+            if more and want != "person" or way == "key" and (control.get("role") in ("ListItem", "Hyperlink") or want != "person" and program == "SecHealthUI.exe"):          # a key there is always his
                 continue
             case = dict(label=control["label"], context=text, role="Button", goal=f"turn on {control['label']}" if control.get("selected") is False else "do that", action=way, **{"keys": "space", **more})
             w = Page(case, rows); w.app = program; w.around = lambda _: (text, False)

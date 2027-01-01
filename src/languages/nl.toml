@@ -279,6 +279,7 @@ snooze = ["sluimeren", "snooze", "snoozen", "(later|straks) (weer|nog eens|nog e
 "leave the call" = ["verlaat het gesprek", "verlaat de vergadering"]
 
 [nl.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Ik ben tijdens het schrijven gestopt en de tekst is niet meer zoals hij was. Met Ctrl+Z kun je de tekst misschien herstellen. Soms moet je meermaals drukken. Controleer de tekst alsjeblieft."
 "Should I save it under another name?" = "Zal ik het onder een andere naam opslaan?"
 "Which name should I use?" = "Welke naam zal ik gebruiken?"
 "Where should I save it instead?" = "Waar zal ik het in plaats daarvan opslaan?"
@@ -329,6 +330,8 @@ snooze = ["sluimeren", "snooze", "snoozen", "(later|straks) (weer|nog eens|nog e
 "Should I type \"{}\" in {}?" = "Ik wil \"{}\" typen in {}. Zal ik dat doen?"
 "It says: {} Should I press {}?" = "Er staat: {} Ik wil op {} drukken. Zal ik dat doen?"
 "Should I press {}?" = "Ik wil op {} drukken. Zal ik dat doen?"
+"The amount is on the page: look at it first." = "Het bedrag staat op de pagina: kijk er eerst naar."
+"Look at the sums on the card." = "Kijk naar de bedragen op de kaart."
 "Should I open {}?" = "Ik wil {} openen. Zal ik dat doen?"
 "This is not in your request: {}." = "Dit staat niet in je opdracht: {}."
 "{}. Should I?" = "{}. Zal ik dat doen?"
@@ -666,6 +669,8 @@ blank = "leeg vak"
 "Let the AI read even short requests while you speak, including words you take back?" = "Mag de AI ook korte verzoeken lezen terwijl je praat, met de woorden die je terugneemt?"
 
 [nl.cards]
+"Do something that you did not ask for" = "Iets doen waar je niet om vroeg"
+"Mark as unread: {}" = "Markeren als ongelezen: {}"
 "Add \"{}\" to your calendar in {}" = "\"{}\" in je agenda in {} zetten"
 "Move the event \"{}\"" = "De afspraak \"{}\" verplaatsen"
 "Move the event \"{}\" and tell {}" = "De afspraak \"{}\" verplaatsen en dat laten weten aan {}"
@@ -1136,6 +1141,7 @@ over = ["stop (de toets|de quiz)", "geen vragen meer", "genoeg vragen"]
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Ik kon het resultaat niet verifiëren"
 "Check Audio output in Settings" = "Controleer de audio-uitvoer in de instellingen"
+"Saved microphone is unavailable. Check Audio input in Settings." = "De opgeslagen microfoon is niet beschikbaar. Controleer de audio-invoer in de instellingen."
 "Switch it on there, then press Talk" = "Zet hem daar aan en druk dan op Praten"
 "That did not start. Try once more" = "Dat startte niet. Probeer het nog eens"
 "Your plan's voice is used up. Choose another one" = "De stem van je abonnement is op. Kies een andere"

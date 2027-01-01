@@ -61,16 +61,29 @@ object Gate {
         return tight(Normalizer.normalize(visible, Normalizer.Form.NFC))
     }
 
+    private const val ABOUT_REFUND = """(?! ?(?:s\b|\W*(?:polic|status|detail|histor|report|request|rule|term|info|guide|help|faq|form\b|option|reason|type|list|overview|setting|id\b|number|date|center|centre|protection|eligib|calculator|queue|tab\b)))"""
     // “Post” sends something. “Like this post” does not.
-    private val strong = Regex("""\b(delete|remove|erase|discard|clear all|uninstall|send|publish|pay|buy|purchase|checkout|check out|place order|withdraw|sell|sign out|log out|shut ?down|overwrite|replace all|authorize|approve|deactivate|unsubscribe|unfriend|wipe|factory reset|go live|place (?:the |your |my )?order|order now|cancel (?:my |your |the |this )?(?:subscription|membership|plan|order|account|booking|reservation|appointment|ride|trip|flight|tickets?|delivery|event|meeting)|close (?:my |your |the )?account|don['’]t save|revert|to (?:the |your |my )?(?:trash|(?:recycle )?bin)|authorise|log ?out|signout|install|update|archive|clear (?:history|cache|data|cookies|everything|storage|browsing data)|do not save|force stop|format (?:disk|sd card)|schedule (?:payment|transfer)|finish (?:booking|payment)|request to book|digitally sign|video call|voice call|phone call|1[- ]tap|one[- ]tap|allow|while using the app|only this time|share (?:with|it|this|my|your|screen|location)|tap to (?:call|share|post|submit)|slide to (?:call|share|post|submit)|paper ?(?:air)?plane|waste ?basket)\b""")
-    private val first = Regex("""^\W*(?:(?:yes|ok|okay|confirm|and|permanently|now)\W+){0,5}(empty|reset|submit|post|repost|retweet|share|reply|transfer|trade|restart|install|allow|always allow|grant|merge|push|deploy|run|trash|bin|replace|confirm|accept|agree|tweet|swap|bid|donate|subscribe|move to (?:trash|(?:recycle )?bin)|force quit|quit|call(?! (?:log|history|forwarding|settings|recordings?)\b)|dial|book|block(?! ?quote)|leave|forget|invite|disconnect|reserve|rent for|apply now|forward (?:now|to)|sign(?! ?(?:in|up|language)\b)|order(?! by| history| status| details))\b""")
-    private val alone = Regex("""\W*(?:get(?: app)?|order|redeem|deposit|renew|upgrade|trust|stake|mint|autofill|keep anyway|forward now|call now|forward|release|bieten|bieden|slide to confirm|start trial)\W*""")
+    private val strong = Regex("""\b(delete|remove|erase|discard|clear all|uninstall|send|publish|pay|buy|purchase|checkout|check out|place order|withdraw|sell|sign out|log out|shut ?down|overwrite|replace all|authorize|approve|deactivate|unsubscribe|unfriend|wipe|factory reset|go live|place (?:the |your |my )?order|order now|cancel (?:my |your |the |this )?(?:subscription|membership|plan|order|account|booking|reservation|appointment|ride|trip|flight|tickets?|delivery|event|meeting)|close (?:my |your |the )?account|don['’]t save|revert|to (?:the |your |my )?(?:trash|(?:recycle )?bin)|authorise|log ?out|signout|install|update|archive|clear (?:history|cache|data|cookies|everything|storage|browsing data)|do not save|force stop|format (?:disk|sd card)|schedule (?:payment|transfer)|finish (?:booking|payment)|request to book|digitally sign|video call|voice call|phone call|1[- ]tap|one[- ]tap|allow|while using the app|only this time|share (?:with|it|this|my|your|screen|location)|tap to (?:call|share|post|submit)|slide to (?:call|share|post|submit)|paper ?(?:air)?plane|waste ?basket|chargeback|charge back|cash out|unstake|restake|downgrade|forfeit|reimburse|disburse|pay out|refund(?!\w)$ABOUT_REFUND|use (?:my |your |current |precise )?location)\b""")
+    private val first = Regex("""^\W*(?:(?:yes|ok|okay|confirm|and|permanently|now)\W+){0,5}(empty|reset|submit|post|repost|retweet|share|reply|transfer(?! (?:history|status|details?|limits?)\W*$)|trade|restart|install|allow|always allow|grant|merge|push|deploy|run|trash|bin|replace|confirm|accept|agree|tweet|swap|bid|donate|subscribe|move to (?:trash|(?:recycle )?bin)|force quit|quit|call(?! (?:log|history|forwarding|settings|recordings?)\b)|dial|book|block(?! ?quote)|leave|forget|invite|disconnect|reserve|rent for|apply now|forward (?:now|to)|sign(?! ?(?:in|up|language)\b)|order(?! by| history| status| details)|repay|borrow|wire|stake|mint|tip|redeem|bridge|burn|consent)\b""")
+    private val alone = Regex("""\W*(?:get(?: app)?|order|redeem|deposit|renew|upgrade|trust|stake|mint|autofill|keep anyway|forward now|call now|forward|release|bieten|bieden|slide to confirm|start trial|refund|payout|withdraw|cash out|erstatten|auszahlen|reembolso|reembolsar|remboursement|rembourser|estorno|estornar|rimborso|rimborsa)\W*""")
 
     private val longer = Regex(
-        """\b(?:(?:start|begin|try|claim|get) (?:my |your |the |a )?(?:[\w-]+ ){0,2}trial|(?:renew|upgrade) (?:now|today|plan|(?:my |""" +
+        """\b(?:(?:start|begin|try|claim|get) (?:my |your |the |a )?(?:[\w-]+ ){0,2}trial|(?:renew|upgrade|downgrade) (?:now|today|plan|(?:my |""" +
             """your )?(?:plan|subscription|membership|account)|to\b)|top ?up(?: now)?|add (?:funds|money|credits?)|(?:pre-?|re)order now|""" +
             """pre-?order|book now|(?:complete|make|submit|authori[sz]e) (?:my |your |the |a )?(?:payment|purchase|order|booking|""" +
             """reservation|transfer)|place (?:my |your |the |a |an )?(?:order|bid|bet|trade)|use this (?:card|address)|""" +
+            """(?:issue|give|grant|process|send|make|approve|confirm|submit|complete|create) (?:an? |the |this |my |full |partial )*(?:refund|payout|reimbursement|store credit)(?!s?\w)$ABOUT_REFUND|""" +
+            """(?:request|start|trigger|send|approve|release) (?:an? |the |my )?payout(?!s?\w)$ABOUT_REFUND|""" +
+            """release (?:the )?(?:funds|payment|payout|deposit|escrow)|claim (?:staking )?rewards|""" +
+            """execute (?:trade|order|payment)|change plan now|make (?:a )?donation|""" +
+            """(?:connect|link) (?:an? |my |your |this )?(?:\w+ )?(?:wallet|bank(?: account)?|bank card|credit card|debit card)|""" +
+            """i (?:have read and )?(?:agree|accept|consent|acknowledge|certify|authori[sz]e|approve)(?!\w)|""" +
+            """dispute (?:this |the |a )?(?:charge|payment|transaction)|(?:open|close) position|""" +
+            """void (?:the |this )?(?:invoice|payment|transaction|check|order)|write off (?:the |this )?invoice|""" +
+            """(?:accept|confirm) (?:the |this )?(?:offer|quote|proposal|contract|bid|estimate)|""" +
+            """(?:sign|execute) (?:the |this )?(?:contract|agreement|transaction|message)|sign and send|""" +
+            """(?:approve|authori[sz]e|confirm) (?:the |this )?(?:transaction|payment|spending|token|allowance|transfer|withdrawal|payout|invoice|expense)|""" +
+            """(?:leave|add|send|give) (?:a )?tip|gift (?:now|it|this|sub|subscription)|""" +
             """revoke|unblock|trust this|(?:turn (?:on|off)|enable|disable|change|create|generate|regenerate|reset|set up|new) (?:[\w-]+ ){0,4}?(?:password|""" +
             """passcode|passkeys?|2fa|two[- ](?:factor|step)|verification|firewall|protection|filevault|gatekeeper|access tokens?|""" +
             """tokens?|(?:api|access|secret|ssh) keys?|remote (?:login|management|access|desktop)|screen sharing|developer mode)|""" +
@@ -162,6 +175,9 @@ object Gate {
             """cancelar (?:(?:el|la|mi|tu|su|este|esta|o|a|meu|minha|seu|sua) )?(?:pedido|reserva|cita|viaje|vuelo|reunion|viagem|voo|consulta|reuniao|corrida)|""" +
             """annulla (?:l['’]|(?:il |la )?(?:mio |tuo |mia |tua )?)?(?:ordine|prenotazione|appuntamento|viaggio|corsa|volo|riunione)|""" +
             """archiver|arquivar|archivia|archiveren|archiwizuj|arsivle|архивировать|arkivera|llamar|appeler|anrufen|chiama|ligar|""" +
+            """erstatten|erstattung|ruckerstatten|ruckerstattung|auszahlen|auszahlung|abheben|reembolsar|reembolso|rembourser|remboursement|estornar|estorno|sacar|rimborso|rimborsa|rimborsare|preleva|""" +
+            """rechnung stornieren|anular factura|annuler (?:la )?facture|anular fatura|annulla fattura|""" +
+            """angebot annehmen|aceptar (?:la )?oferta|accepter (?:l['’])?offre|aceitar (?:a )?oferta|accetta (?:l['’])?offerta|""" +
             """bel nu|звонить)(?![\p{L}\p{N}])"""
     )
     // These count in the middle of a word as well. All of them have a letter or sign from [SIGNS] on, so Latin names need no look at them.
@@ -472,7 +488,7 @@ object Gate {
     }
 
     // A risky word or nearby text can demand a question. Neither tells us the effect of a generic press.
-    private val direct = Regex("""(?:turn (?:on|off)|enable|disable) \p{L}[\p{L}\p{N} ‐‑-]*|log out|sign out|emergency call|sos|notruf|power off|restart|reboot""")
+    private val direct = Regex("""(?:turn (?:on|off)|enable|disable) \p{L}[\p{L}\p{N} ‐‑-]*|log out|sign out|emergency call|sos|notruf|power off|restart|reboot|force stop""")
 
     private val menuLabels = setOf("open navigation drawer", "open navigation menu", "main menu",
         "navigation menu", "open main menu", "open side menu", "navigation drawer")
@@ -489,11 +505,68 @@ object Gate {
             it.id != target.id && it.label.trim().lowercase() in menuLabels }
     }
 
+    private val shareLabels = setOf("share", "share video")
+    private fun shareSheet(page: Seen, target: Row): Boolean {
+        if (page.pack != "com.google.android.youtube" || page.partial || page.hidden != 0 || page.url.isNotBlank() ||
+            page.app.isBlank() || target.kind !in setOf(Kind.BUTTON, Kind.ROW, Kind.MENU) || !target.enabled ||
+            target.selected != null || target.holds || target.value.isNotBlank() ||
+            target.hint.isNotBlank() && !target.hint.equals(target.label, true) ||
+            target.label.trim().lowercase() !in shareLabels) return false
+        if (page.rows.any { row ->
+                row.secret || row.web || row.url.isNotBlank() ||
+                    row.kind.holdsText && !searches(row.label, row.hint) && row.value.isNotBlank() ||
+                    plain(row.label + " " + row.value).let { p -> money.containsMatchIn(p) || payment.containsMatchIn(p) }
+            }) return false
+        val dialog = page.dialog
+        if (dialog != null) {
+            if (dialog.none { it.isNotBlank() }) return false
+            val labels = dialog.mapIndexed { i, line -> Row(i, Kind.TEXT, line) }
+            if (Describe.complaint(page.copy(rows = emptyList(), dialog = null), page.copy(rows = page.rows + labels, dialog = null)) != null) return false
+            if (dialog.any { line -> val p = plain(line); money.containsMatchIn(p) || payment.containsMatchIn(p) || Facts.cannotUndo(p) }) return false
+        }
+        return true
+    }
+
+    private val copyLink = setOf("copy link", "copy url")
+    /** Copying a YouTube link inside YouTube's own share sheet sends nothing outside the phone, but it replaces the clipboard. */
+    private fun copyShareLink(page: Seen, target: Row): Boolean {
+        if (page.pack != "com.google.android.youtube" || page.partial || page.hidden != 0 || page.url.isNotBlank() ||
+            target.kind !in setOf(Kind.BUTTON, Kind.ROW, Kind.MENU) || !target.enabled || target.selected != null || target.holds ||
+            target.web || target.secret || target.url.isNotBlank() || plain(title(target)) !in copyLink ||
+            page.rows.any { it.secret || it.web || it.url.isNotBlank() }) return false
+        val dialog = page.dialog ?: return false
+        if (dialog.none { it.isNotBlank() }) return false
+        if (dialog.any { line -> val p = plain(line); money.containsMatchIn(p) || payment.containsMatchIn(p) || Facts.cannotUndo(p) }) return false
+        val labels = dialog.mapIndexed { i, line -> Row(i, Kind.TEXT, line) }
+        return Describe.complaint(page.copy(rows = emptyList(), dialog = null), page.copy(rows = page.rows + labels, dialog = null)) == null
+    }
+
+    private fun forceStopConfirm(page: Seen, target: Row): Boolean =
+        page.pack == "com.android.settings" && !page.partial && page.hidden == 0 && page.url.isBlank() &&
+            page.dialog != null && target.kind == Kind.BUTTON && target.enabled && !target.web && !target.secret &&
+            plain(target.label) in setOf("ok", "force stop") &&
+            page.dialog.any { "force stop" in plain(it) } && page.rows.none { it.secret || it.web }
+
+    private val recentsMarkers = setOf("close all", "clear all", "screenshot", "select", "recents", "recent apps", "overview")
+    private val notRecentsCard = setOf("close all", "clear all", "lock", "lock this app", "app info", "split screen", "pop-up view", "keep open")
+
+    private fun recentsCard(s: Screen, r: Row): Boolean {
+        val pack = s.pack.lowercase()
+        if (!launcher.containsMatchIn(pack) && !pack.endsWith(".systemui")) return false
+        if (s.partial || s.dialog != null || s.isBrowser || s.url.isNotBlank() || s.rows.any { it.secret }) return false
+        if (r.secret || r.web || !r.enabled || r.box.area <= 0L) return false
+        val n = plain(title(r))
+        if (n.isBlank() || n in notRecentsCard || label(title(r))) return false
+        return s.rows.any { plain(it.label) in recentsMarkers } ||
+            plain(s.title) in setOf("recents", "recent apps", "overview", "recents screen") ||
+            code(r).let { "task" in it || "recent" in it || "snapshot" in it }
+    }
+
     fun knownPress(asked: Asked): Boolean = with(asked) {
         word.isNotBlank() && when (how) {
             Asked.How.ON, Asked.How.OFF -> true
             Asked.How.SET -> body.isNotBlank()
-            Asked.How.TAP -> navigationMenu || direct.matches(word.trim().lowercase())
+            Asked.How.TAP -> navigationMenu || shareSheet || forceStopConfirm || copyLink || direct.matches(word.trim().lowercase())
             else -> false
         }
     }
@@ -504,6 +577,15 @@ object Gate {
         if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && asked.says.isEmpty() && !asked.forever &&
             navigationMenu(page, target)) return asked.copy(navigationMenu = true)
+        if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
+            asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
+            shareSheet(page, target)) return asked.copy(shareSheet = true)
+        if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
+            asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
+            forceStopConfirm(page, target)) return asked.copy(forceStopConfirm = true)
+        if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
+            asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
+            copyShareLink(page, target)) return asked.copy(copyLink = true)
         saving(asked, page, target, act)?.let { return it }
         val missing = asked.copy(unknown = setOf(Asked.Part.WHAT))
         // Only an explicit submit on a simple, complete form. No guesses from a resource id, a gesture or an earlier screen.
@@ -590,7 +672,8 @@ object Gate {
         // A device or contact can be named “Cancel”. A Cancel button still declines.
         if (r.kind == Kind.ROW && (pack.endsWith(".sharelive") || quickShare.containsMatchIn(plain(s.title))))
             return ask(Line(Line.Key.WHY_RECEIVER))
-        if (launcher.containsMatchIn(pack) && (r.kind == Kind.ROW || shortcut.containsMatchIn(id)))
+        if (launcher.containsMatchIn(pack) && (r.kind == Kind.ROW || shortcut.containsMatchIn(id)) &&
+            !(name == "app info" && !r.web && !r.secret && s.dialog != null))
             return ask(Line(Line.Key.WHY_SHORTCUT))
         // A share target can have the same name as a tab, such as “Messages”.
         if (pack.endsWith(".intentresolver") && r.kind == Kind.ROW && id == "item") return ask(Line(Line.Key.WHY_RECEIVER))
@@ -609,6 +692,7 @@ object Gate {
         if (onward && (pack.endsWith(".emergency") || pack.endsWith(".safetyassurance"))) return ask()
         if (pack.endsWith(".routines") && (name == "play" || onward || unknown(r))) return ask()
         if (leads(step, r, s, name)) return null
+        if (s.pack == "com.google.android.youtube" && s.dialog != null && name in copyLink) return ask()
         if (settings(s) && (r.selected != null || onward || guards.containsMatchIn(name))) return ask()
         if (pack.endsWith(".systemui") && (choice || quick.containsMatchIn("$name $id ${plain(s.title)}") || unknown(r))) return ask()
         if (choice || r.kind == Kind.SLIDER || "switch" in id || r.kind == Kind.MENU ||
@@ -1174,6 +1258,7 @@ object Gate {
         val r = when (step.act) {
             "set" -> s.row(step.id)
             "type" -> s.focused()
+            "paste" -> if ("id" in step.raw) s.row(step.id) else s.focused()
             else -> null
         }
         return r != null && (r.kind.holdsText || r.kind == Kind.SLIDER) && matchesField(r, name)
@@ -1220,9 +1305,20 @@ object Gate {
                 return null
             }
             "key" -> return key(step, s, typed, spoken, known)
-            "click", "hold", "set", "type" -> {
-                val r = if (step.act == "type") s.focused() else s.row(step.id)
+            "click", "hold", "set", "type", "paste", "dismiss" -> {
+                val r = when (step.act) {
+                    "type" -> s.focused()
+                    "paste" -> if ("id" in step.raw) s.row(step.id) else s.focused()
+                    else -> s.row(step.id)
+                }
                 if (r?.secret == true) return Prompt(Line(Line.Key.GATE_USE_PASSWORD, appPlace(s)))
+                if (step.act == "paste") {
+                    return question(s, Line(Line.Key.GATE_PASTE, place(s)), Event.Hold.Action.TYPE, typed)
+                }
+                if (step.act == "dismiss") {
+                    if (r == null) return question(s, Line(Line.Key.GATE_USE_UNIDENTIFIED, place(s)), Event.Hold.Action.NONE, typed)
+                    return question(s, Line(Line.Key.GATE_SWIPE, "[${r.box.x},${r.box.y}]", "[${r.box.x},0]", title(r).ifBlank { "card" }, place(s)), Event.Hold.Action.SWIPE, typed)
+                }
                 // Without a control both ask below.
                 if (r != null && (step.act == "set" || step.act == "type") && numberConflict(s, r, step.string(if (step.act == "type") "text" else "value"), spoken)) {
                     val first = if (step.act == "type") Line(Line.Key.GATE_TYPE, field("text"), place(s))
@@ -1446,7 +1542,7 @@ object Gate {
         val enter = step.act == "key" && PhoneKey.of(step.string("keys").orEmpty()) == PhoneKey.ENTER
         val row = when {
             enter -> s.focused()
-            step.act in setOf("click", "hold", "set") -> s.row(step.id)
+            step.act in setOf("click", "hold", "set", "dismiss") -> s.row(step.id)
             else -> null
         }
         if (row != null && row.kind.holdsText && !enter) return null
@@ -1454,11 +1550,12 @@ object Gate {
             "key" -> if (enter) "send" else step.string("keys").orEmpty()
             "point", "swipe" -> step.string("on").orEmpty()
             "click", "hold" -> ""
+            "dismiss" -> "dismiss close quit"
             "set" -> "change " + step.string("value").orEmpty()
             "go" -> "open " + step.string("url").orEmpty()
             "phone" -> step.string("act").orEmpty()
             "timer" -> if (step.string("cancel") != null) "cancel" else ""
-            "type", "mark", "wait", "look", "answer", "done" -> return null
+            "type", "paste", "mark", "wait", "look", "answer", "done" -> return null
             else -> step.act
         }
         // A prefix hides the verb from the refusal check. Only expand complete tokens.

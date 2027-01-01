@@ -20,7 +20,7 @@ HIDE, CI = 0x08000000 if os.name == "nt" else 0, bool(os.environ.get("GITHUB_ACT
 CHROME = any(Path(os.environ.get(v) or "none", "Google/Chrome/Application/chrome.exe").is_file() for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"))
 
 # The slowest first. Several run at once, so each has to keep to files of its own under the temp folder it is given.
-TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep", "soak_test.py call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3", "voice/rules.py paint", "voice/rules.py corrections", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py sessions", "agents_test.py on_it", "t3_test.py", "omp_test.py", "tern_test.py", "tk_dialog_test.py", "catchup_test.py", "pulls_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
+TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep", "soak_test.py call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3", "voice/rules.py paint", "voice/rules.py corrections", "injection_test.py", "untold_test.py", "unpressed_test.py", "hisorder_test.py", "mandate_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py sessions", "agents_test.py on_it", "t3_test.py", "omp_test.py", "tern_test.py", "tk_dialog_test.py", "catchup_test.py", "pulls_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
          "tunes_test.py plain", "playit_test.py", "ship_test.py", "song_test.py", "diffs_test.py", "download_choice_test.py", "clocklabels_test.py",
          "instant_test.py", "planner_scope_test.py", "narrate_test.py", "prompt_test.py",
          "pulse_test.py plain",
@@ -42,7 +42,7 @@ TESTS.append("shaped_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
 TESTS += ["rightperson_test.py words card orders", "rightperson_test.py several agents", "rightperson_test.py slow"]; STRICT.add("rightperson")          # with "table" every wording at every pause, about four minutes
-TESTS += ["recall_test.py meaning senders", "recall_test.py session", "recall_test.py name_first", *(f"recall_test.py pieces {n} 6" for n in range(6)), *(f"recall_test.py race {n} {n + 80}" for n in range(0, 320, 80))]; STRICT.add("recall")
+TESTS += ["recall_test.py meaning senders", "recall_test.py session", "recall_test.py name_first", "recall_test.py busy", *(f"recall_test.py pieces {n} 6" for n in range(6)), *(f"recall_test.py race {n} {n + 80}" for n in range(0, 320, 80))]; STRICT.add("recall")
 TESTS.append("scrub_test.py")
 LANGUAGE_GROUPS = ("", " nl pl sv da no fi cs sk hu ro tr ru uk", " el bg hr id vi ca he", " ar hi ja zh ko th")
 TESTS += ["wordsdeep_test.py" + codes for codes in LANGUAGE_GROUPS]; STRICT.add("wordsdeep")
@@ -70,7 +70,7 @@ TESTS.insert(9, "calendar_proof_test.py"); STRICT.add("calendar_proof")         
 TESTS.insert(9, "livetab_test.py"); STRICT.add("livetab")          # with "window" it opens a real Chrome
 TESTS.insert(17, "bulkrows_test.py")
 TESTS.insert(9, "sent_test.py"); STRICT.add("sent")
-TESTS[9:9] = ["driver_test.py", "bin_test.py", "letters_test.py"]; STRICT |= {"driver", "bin", "letters"}          # what the hands are told when the driver under them has changed, and that nothing is deleted past the Recycle Bin
+TESTS[9:9] = ["driver_test.py", "bin_test.py", "letters_test.py", "safety_speed_guards_test.py"]; STRICT |= {"driver", "bin", "letters", "safety_speed_guards"}          # what the hands are told when the driver under them has changed, and that nothing is deleted past the Recycle Bin
 ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Driver", "ears": "the speech model and clips from lab/voice/say.ps1", "flow": "Chrome and Cua Driver", "heldkeys": "Chrome and a hidden desktop", "follow": "Chrome and a hidden desktop", "guide": "Claude Code, Chrome and Cua Driver", "guide_words": "Chrome, and a PC that is not busy",
              "media": "ffmpeg", "strokes": "excalidraw.com in a Chrome", "app": "a hidden desktop", "bar": "a hidden desktop", "panel_look": "a hidden desktop", "film": "a hidden desktop", "asks_real": "Chrome and a hidden desktop", "envelope_real": "Chrome and a hidden desktop", "yes": "Chrome and a hidden desktop", "tidy": "a hidden desktop",
              "across": "Chrome and a hidden desktop", "alarm_bar": "a hidden desktop", "latecare_bar": "a hidden desktop", "gdocs": "Chrome and a hidden desktop", "bulk": "Chrome and a hidden desktop", "carry": "Chrome and a hidden desktop", "enter": "Chrome and a hidden desktop", "seeks": "Chrome and a hidden desktop", "firstlook": "Chrome and a hidden desktop", "cards": "Chrome and a hidden desktop", "settings": "Windows' own Settings and Cua Driver", "controls": "a hidden desktop", "electron": "Electron", "fresh": "Chrome and a hidden desktop", "round": "Chrome and a hidden desktop",
@@ -96,9 +96,12 @@ TESTS.append("reasons_test.py")
 TESTS.append("stirred_test.py")
 TESTS.append("staysin_test.py")
 TESTS.append("shell_test.py")
+TESTS.append("whichwindow_test.py")
 TESTS.append("trail_test.py"); STRICT.add("trail")
 TESTS.append("filework_test.py")
+TESTS.append("changed_files_test.py")
 TESTS.append("answersdeep_test.py")
+TESTS.append("whichpara_test.py")
 TESTS.append("stepback_test.py")
 TESTS += ["devaddons_test.py " + x for x in ("code snippets editor", "git", "trace", "review codefind", "build terminal pair", "hub ports together")]; STRICT.add("devaddons")
 ELSEWHERE["board"] = "excalidraw.com in a Chrome"
@@ -155,7 +158,7 @@ for t in ("tongue_test.py", "ends_test.py", "longtalk_test.py"): TESTS[TESTS.ind
 TESTS.append("longtalk_test.py rules en")
 TESTS.append("gathered_test.py")
 TESTS.append("start_test.py")
-TESTS[8:8] = ["renew_test.py words download look news stage signature leaving switch", "renew_test.py owners cut trouble git session"]; STRICT.add("renew")
+TESTS[8:8] = ["renew_test.py words download look news stage signature leaving", "renew_test.py switch", "renew_test.py owners cut trouble git session"]; STRICT.add("renew")
 TESTS.append("signing_test.py"); STRICT.add("signing")          # which jobs of a release run, and who gets at the secrets
 TESTS.append("key_test.py"); STRICT.add("key")
 TESTS.append("toolrisk_test.py"); STRICT.add("toolrisk")
@@ -216,6 +219,7 @@ TESTS += [
     "decimal_test.py", "effort_test.py", "forget_retry_test.py",
     "habitlocks_test.py", "memory_lock_test.py", "obs_restore_test.py",
     "obs_window_test.py", "skill_forget_test.py",
+    "savename_test.py", "filelines_test.py",
 ]
 PRIVATE = {"a path on somebody's PC": r"(?<![A-Za-z\\])[ABD-Zabd-z]:[\\/]{1,2}(?=\w)(?!folder)|(?i:[\\/]Users[\\/]+(?!Public\b|you\b|name\b)\w)|(?<![A-Za-z])/home/\w|/mnt/\w",
            "a key": (r"sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[\w-]{30,}|hf_[A-Za-z0-9]{20,}|eyJ[\w-]{15,}\.[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE"
@@ -232,6 +236,7 @@ KEY_HINT = re.compile(r"sk[-_]|rk_|pk_|whsec_|sb_secret_|fw_|gh[pousr]_|github_p
 TESTS.insert(8, "callers_test.py"); STRICT.add("callers")
 TEXT = {".py", ".md", ".toml", ".json", ".js", ".cjs", ".mjs", ".ts", ".luau", ".html", ".css", ".ps1", ".cmd", ".yml", ".txt", ".svg", ".java", ".cs", ""}
 TESTS.append("sums_test.py")
+TESTS.append("tradinghours_test.py")
 TESTS.append("bykeys_test.py")          # a window made of a list, and a scripted brain
 TESTS.append("gamefeed_test.py")
 TESTS.append("playtest_test.py")
@@ -349,6 +354,7 @@ TESTS.insert(1, "nearby_test.py")          # with "window" it clicks through the
 TESTS.append("ears_behind_test.py")          # a PC that reads more slowly than he talks
 TESTS.append("setup_questions_test.py")
 TESTS += ["barmic_test.py", "barmic_test.py nl pl sv da no fi cs sk hu", "barmic_test.py ro tr ru uk el bg hr id vi", "barmic_test.py ca he ar hi ja zh ko th"]          # the bar while the microphone is blocked, held or silent, in a Chrome without a window
+TESTS.append("barmic_input_test.py")          # choosing and testing microphones in Settings and the bar
 
 
 def name(test): return re.sub(r"_test$", "", Path(test.split()[0]).stem)
@@ -701,6 +707,10 @@ TESTS.append("dictabroad_test.py")
 TESTS.append("onward_test.py"); STRICT.add("onward")
 TESTS.append("facts_test.py"); STRICT.add("facts")
 TESTS.append("outline_test.py")
+TESTS.append("points_test.py")
+ELSEWHERE["wrappers"] = "a hundred programs that start at once; it takes minutes"
+TESTS.append("listwhole_test.py plain"); ELSEWHERE["listwhole_real"] = "Notepad, Chrome and a hidden desktop; Writer too where LibreOffice is. It breaks the writing off after each step"
+ELSEWHERE["newpoint"] = "Chrome and a hidden desktop"
 TESTS.append("mixed_test.py")
 TESTS.append("writing_safe_test.py"); STRICT.add("writing_safe")
 TESTS.append("marked_test.py")
@@ -854,9 +864,16 @@ TESTS.append("fast_voice_test.py")
 TESTS.append("rightthing_test.py")          # sentences on 209 kept pages: which thing is meant
 TESTS.append("noask_test.py")          # 120 ordinary requests: which may bring a question and which may not
 TESTS.append("spoken_files_test.py")
+TESTS.append("pictureproof_test.py")
+TESTS.append("ownway_test.py")
+TESTS += ["codeput_test.py", "termline_test.py"]
+TESTS += [f"lateread_test.py part {n} 4" for n in range(1, 5)]          # what he says behind a message that has not left, read late
 STRICT.add("agent_whole_request")
 TESTS.append("his_day_test.py")
 TESTS.append("codevalue_test.py")
+TESTS.append("codewindow_test.py")
+TESTS += ["codeedit_test.py", "codesafe_test.py", "agentorders_test.py"]
+TESTS.append("openfile_test.py")
 TESTS.append("deskwork_test.py")
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
     TESTS.append(suite + "_test.py")
@@ -940,11 +957,15 @@ def main(words):
         if quick: reading()
         else:
             compiled()
-            subprocess.run([sys.executable, "-c", "import comtypes.client as c; c.GetModule('UIAutomationCore.dll')"], capture_output=True, creationflags=HIDE)      # written once per PC; two tests that write it at once spoil it
+            subprocess.run([sys.executable, "-c", "import wrappers; wrappers.ready()"], cwd=SRC, capture_output=True, creationflags=HIDE)      # written once per PC; two tests that write it at once spoil it
             picked = share(TESTS, *part) if part else longest(t for t in TESTS if not words or name(t) in words)          # shared out before anything is left out: every machine has to come to the same
             if part: print(f"Share {part[0]} of {part[1]}: {len(picked)} of {len(TESTS)} tests", flush=True)
             if not CHROME and "sheet_test.py startup" in picked: picked.remove("sheet_test.py startup"); print("LOOK  no Chrome here, so lab/sheet_test.py was left out")
-            if not CHROME and not os.environ.get("TERPPILOT_CHROMIUM") and {"barmic_test.py", "first_bar_test.py"} & {x.split()[0] for x in picked}: picked = [x for x in picked if x.split()[0] not in ("barmic_test.py", "first_bar_test.py")]; print("LOOK  no Chrome here, so lab/barmic_test.py and lab/first_bar_test.py were left out")
+            if not CHROME and not os.environ.get("TERPPILOT_CHROMIUM"):
+                skipped = {"barmic_test.py", "barmic_input_test.py", "first_bar_test.py"} & {x.split()[0] for x in picked}
+                if skipped:
+                    picked = [x for x in picked if x.split()[0] not in skipped]
+                    for test in sorted(skipped): print(f"LOOK  no Chrome here, so lab/{test} was left out")
             if not shutil.which("node") and "mate_test.py" in picked: picked.remove("mate_test.py"); print("LOOK  no Node.js here, so lab/mate_test.py was left out")
             if CI and "bell_test.py" in picked: picked.remove("bell_test.py"); print("LOOK  nobody has tried yet whether Windows keeps timers for programs on GitHub's machines, so lab/bell_test.py was left out")
             failed = tests(picked, tmp, once, [reading] * reads, cost)

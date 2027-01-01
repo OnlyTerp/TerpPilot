@@ -19,7 +19,7 @@ from pathlib import Path
 sys.path[:0] = [ROOT, LAB, LAB + "/practice", LAB + "/practice2"]
 sys.stdout.reconfigure(encoding="utf-8")
 import bench_sums as sums
-from tasks import TASKS, digits, exactly, flat, number, says
+from tasks import TASKS, flat
 HERE = Path(__file__).resolve().parent; PRACTICE = HERE / "practice"; SECOND = HERE / "practice2"; LIMIT = 150        # seconds for one task
 stamp = lambda folder: hashlib.sha256(b"".join(p.read_bytes().replace(b"\r", b"") for p in sorted(folder.iterdir()) if p.is_file())).hexdigest()[:8]
 VERSION = stamp(PRACTICE)
@@ -29,13 +29,7 @@ def jobs(which=""):
     """The jobs of a set and its version: the first set, "2" (practice2), "second" (packed, see bench_sums.py), or a file with jobs of your own."""
     if not which: return TASKS, VERSION
     if which == "2": from tasks2 import TASKS as more; Office.files = SECOND; return more, f"{VERSION}+{stamp(SECOND)}"
-    file = HERE / "second.txt" if which == "second" else Path(which); todo = sums.packed(file) if file.suffix == ".txt" else json.loads(file.read_text("utf-8")); version = f"{VERSION}+{hashlib.sha256(sums.plain(todo)).hexdigest()[:8]}"
-    rules = {"?digits": lambda x: digits(*x), "?number": number, "?exactly": exactly, "?says": lambda x: says(*x["words"], never=x.get("never", ()), least=x.get("least", 5), most=x.get("most", 150)), "?any": lambda x: tuple(map(meant, x)), "?anything": lambda x: lambda y: True}
-    def meant(x):           # a file cannot hold a function, so it names one: {"?digits": ["+34915550188"]}
-        if isinstance(x, list): return [meant(y) for y in x]
-        if not isinstance(x, dict): return x
-        name = next(iter(x), None); return rules[name](x[name]) if len(x) == 1 and name in rules else {k: meant(v) for k, v in x.items()}
-    return [dict(t, after=meant(t["after"])) for t in todo], version
+    todo, stamped = sums.jobs_in(HERE / "second.txt" if which == "second" else which); return todo, f"{VERSION}+{stamped}"
 
 
 # ---- the practice windows -------------------------------------------------
@@ -446,9 +440,9 @@ def check(file, which=None):
     try:
         r = load(file); about, results = r["about"], r["results"]; names, _ = [x["task"] for x in results], (about["test"], about["tasks"] + 0, {x["task"] for x in results})
         todo, version = jobs(which or (about["set"] if about.get("set") in ("second", "2") else ""))           # a record from somebody else must not name a file to open here
-        linux = not which and not about.get("set") and str(about["test"]).startswith("linux-")
+        linux = not which and about.get("set") in (None, "second") and str(about["test"]).startswith("linux-")
         if linux:
-            version = linux_version()
+            version = linux_version() + "".join(version.partition("+")[1:])
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, sums.zlib.error) as e: return [f"cannot be read: {e!r}"[:200]], []
     bad, open_ = [], []; tasks = {t["name"]: t for t in todo}
     if "sha256" not in r: open_.append("it has no checksum, so nobody can tell whether it was changed")

@@ -10,6 +10,7 @@ import Testing
 
 final class Fake: Screen {
     var ownerPID: pid_t? = 1
+    var projectDirectory: URL?, document: URL?
     // AX can already see a navigation while the captured rows still belong to the previous page.
     var livePage: String?
     var currentPage: String { isBrowser ? (livePage ?? url) : "" }
@@ -29,6 +30,8 @@ final class Fake: Screen {
     func readAll() throws { try read(); onReadAll(self) }
     var pressed: [Int] = [], failing: Error?
     func press(_ r: Row) throws { if let failing { throw failing }; did.append("press \(r.label)"); pressed.append(r.id); onPress(self, r) }
+    var opened: [Int] = []
+    func open(_ r: Row) throws { opened.append(r.id); try press(r) }
     // A row may still show the prefix from the scan while a live AX read already sees another value.
     var liveText: [Int: String] = [:]
     func whole(_ r: Row) -> String { liveText[r.id] ?? r.value }
@@ -59,7 +62,8 @@ final class Fake: Screen {
         selection = t; return { [self] in guard selection == t else { throw Trouble("changed since") }; selection = old }
     }
     func shortcut(_ p: [String]) -> String? { p == ["File", "Export…"] ? "⇧⌘E" : nil }
-    func menu(_ p: [String]) throws { did.append("menu \(p.joined(separator: "/"))") }
+    var onMenu: (Fake) -> Void = { _ in }
+    func menu(_ p: [String]) throws { did.append("menu \(p.joined(separator: "/"))"); onMenu(self) }
     var chromePaths: [[String]] = []
     func pressChromeNewTab(_ path: [String]) throws { chromePaths.append(path); did.append("Chrome New Tab") }
     func menuCommands() -> [[String]] { menus }
@@ -67,7 +71,7 @@ final class Fake: Screen {
     func window(_ a: String) throws { did.append("window \(a)"); if stuck { throw Trouble("this window stays where it is") }; place = CGRect(x: a.hasPrefix("left") ? 0 : 500, y: 0, width: 500, height: 600) }
 }
 final class Desk: WatchDesktop {
-    let s: Fake?; var apps: Set<String> = ["calculator", "music"], did: [String] = []
+    let s: Fake?; var apps: Set<String> = ["calculator", "music"], running: Set<String> = [], did: [String] = []
     var musicBundle = "com.apple.Music"
     var others: [String: Fake] = [:], front: Fake?
     init(_ s: Fake?) { self.s = s }
@@ -124,7 +128,7 @@ final class Desk: WatchDesktop {
         }
     }
     func isRunning(_ a: String) -> Bool {
-        a == "music" || (apps.contains("chrome") && ["chrome", "google chrome"].contains(a))
+        a == "music" || running.contains(a) || (apps.contains("chrome") && ["chrome", "google chrome"].contains(a))
             || (apps.contains("home") && a == "home")
     }
     func quit(_ a: String) throws { did.append("quit \(a)") }
@@ -1258,7 +1262,8 @@ extension Pilot.Outcome: @retroactive Equatable { public static func == (a: Self
     @Test func drawnButtons() { #expect(click(Row(id: 1, kind: .text, label: "Delete")) != nil); #expect(click(Row(id: 1, kind: .text, label: "How to delete a file in five steps")) == nil) }
     @Test func aLinkThatLeadsNowhere() {
         #expect(click(Row(id: 1, kind: .link, label: "Send", url: "javascript:void(0)")) != nil)
-        #expect(click(Row(id: 1, kind: .link, label: "Send", url: "https://example.com/how")) == nil)
+        #expect(click(Row(id: 1, kind: .link, label: "Send", url: "https://example.com/how")) != nil)
+        #expect(click(Row(id: 1, kind: .link, label: "How to send mail", url: "https://example.com/how")) == nil)
     }
     @Test func whatOkMeans() {
         #expect(click(Row(id: 1, kind: .button, label: "OK"), ["Delete 3 files? This cannot be undone."])?.contains("Delete 3 files") == true)

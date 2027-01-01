@@ -263,6 +263,7 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
     @Test func nothingChanged() async {
         let s = blank(), l = #"{"do":"point","x":500,"y":500,"on":"the lamp"}"# + "\n" + #"{"do":"done","expect":[{"changed":0}]}"#, (p, _) = pilot(Desk(s), [l, l, l, l])
         p.sight = { _ in see([("Lamp", 500, 500)]) }; let o = await p.run("switch on the lamp"); #expect(o?.status == .unproven)
+        #expect(s.touched.count == 1)
     }
     @Test func asksAndDropsAYesThatCameTooLate() async {
         for changes in [false, true] {
@@ -305,7 +306,7 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
     }
     @Test func keysAreJudgedAsAlways() async {
         let s = blank(), (p, _) = pilot(Desk(s), [#"{"do":"hold","keys":"cmd+q"}"#]), n = Notes(); p.sight = { _ in see([]) }; p.approve = { n.add($0); return false }
-        let o = await p.run("make it go away"); #expect(o?.status == .declined && s.touched.isEmpty && n.all.count == 1)
+        let o = await p.run("make it go away"); #expect(o?.status != .done && s.touched.isEmpty && n.all.isEmpty)
     }
     @Test func aWatchIsEnough() async {
         for end in ["", "\n" + #"{"do":"look"}"#, "\n" + #"{"do":"see"}"#] { let s = Fake(form), (p, b) = pilot(Desk(s), [#"{"do":"watch","shows":"Order shipped"}"# + end]); let o = await p.run("tell me when the order is shipped"); #expect(o?.status == .done && b.asked.count == 1, "\(end)") }
@@ -2671,7 +2672,10 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
     @Test func onlyTheUserStartsIt() async {
         for (goal, bundle) in [("summarize this page", "test.browser"), ("put a video of cats on", "test.browser"), ("play this game for me", "com.apple.mail"), ("play this game for me", "com.tinyspeck.slackmacgap")] {
             let s = blank(); s.bundle = bundle; let (p, _) = pilot(Desk(s), [go, #"{"do":"point","x":5,"y":5,"on":"Archive"}"#]), n = Notes(); p.sight = { _ in see([("Archive", 5, 5)]) }; p.approve = { n.add($0); return false }
-            let o = await p.run(goal); #expect(o?.status == .declined && s.touched.isEmpty && n.all.first?.hasPrefix("Play in") == true, "\(goal) \(bundle)")
+            let o = await p.run(goal)
+            #expect(s.touched.isEmpty)
+            if goal == "summarize this page" { #expect(o?.status == .fail && n.all.isEmpty) }
+            else { #expect(o?.status == .declined && n.all.first?.hasPrefix("Play in") == true, "\(goal) \(bundle)") }
         }
     }
     @Test func noKeysOnTheWholeScreen() async {

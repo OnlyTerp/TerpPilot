@@ -22,6 +22,9 @@ from collections import Counter, deque
 from urllib.parse import urlsplit
 
 sys.coinit_flags = 0        # one shared COM apartment, so any thread may use what another one found
+import wrappers                                                         # noqa: E402
+
+U = wrappers.ready()["UIAutomationClient"]      # before anything else here loads comtypes
 import comtypes                                                         # noqa: E402
 import comtypes.client                                                  # noqa: E402
 
@@ -34,6 +37,7 @@ import letgo                                                            # noqa: 
 from letgo import clock as time                                          # noqa: E402
 import gaming                                                           # noqa: E402
 import native                                                           # noqa: E402
+import openfile                                                         # noqa: E402
 import overlay                                                          # noqa: E402
 import pc
 import privacy                                                          # noqa: E402
@@ -43,10 +47,6 @@ import words                                                            # noqa: 
 from fresh import Kept, changes, frame_of                               # noqa: E402
 from pilot import FIRST, SEARCHY, STRONG, Private, Stop, Window, reshaped, risky, wording        # noqa: E402
 from native import u, w                                                 # noqa: E402
-
-comtypes.client.GetModule("UIAutomationCore.dll")
-comtypes.client.GetModule("oleacc.dll")         # before simultaneous hit tests can generate the same Accessibility wrapper
-from comtypes.gen import UIAutomationClient as U                        # noqa: E402
 
 letgo.windows(U)
 
@@ -262,6 +262,7 @@ def held_keys():
     return any([native.since(k, "typing") for k in range(1, 255)])
 
 
+NO_KEY = 0xE8           # Windows has given this number to no key
 HERS = set()            # windows in the background whose page got the cursor by a press from here. It has it until he brings that window to the front
 
 
@@ -274,6 +275,12 @@ def carried(f, proves=True):
         with self.goes_on(more.get("box") or next((x for x in given[:1] if isinstance(x, dict)), None) or self.cursor(), proves):
             return f(self, *given, **more)
     return go
+
+
+def catch_up(hwnd):
+    """A browser still waits for the end of the last key he pressed there, if he let go of it in another window: alt+tab, or the ctrl+alt+K of our bar. When a page has kept that key for itself, as VS Code
+    does with alt, the next letter goes with it: "git status" arrived as "it status". So a key goes up that no keyboard has."""
+    u.SendMessageTimeoutW(w.HWND(hwnd), 0x101, NO_KEY, 1 | 3 << 30, 2, 800, c.byref(c.c_size_t()))
 
 
 class Astray(Stop):
@@ -725,11 +732,19 @@ def scrolling(el, page=None):
     return slide if slide and slide.CurrentVerticallyScrollable else None
 
 
+def scroll_percent(pattern):
+    """A position on this particular list. Windows gives -1 when it cannot scroll."""
+    try:
+        at = pattern.CurrentVerticalScrollPercent
+        return at if type(at) in (int, float) and 0 <= at <= 100 else None
+    except (comtypes.COMError, ValueError, AttributeError, OSError):
+        return None
+
+
 def depth(doc):
     """How far down a page is, 0 to 100, or nothing when it does not say."""
     try:
-        at = scrolling(doc).CurrentVerticalScrollPercent
-        return at if at >= 0 else None
+        return scroll_percent(scrolling(doc))
     except (comtypes.COMError, ValueError, AttributeError):
         return None
 
@@ -1516,6 +1531,10 @@ class Moved(Stop):
     """He went to another tab or box while something was typed. It ends there: tried once more, or in another way, it would land where he is now."""
 
 
+class UnverifiedScroll(Stop):
+    """The turn may have gone through. Sending another could skip a screenful."""
+
+
 class NoBar(Stop):
     """There is no address field here that takes an address. Nothing was opened, so it can go into a new tab."""
 
@@ -1806,7 +1825,7 @@ class Page(Window):
             for r in body:                      # where it was when he left, and not where it is now
                 r["focused"] = False
         self.unplaced = sum(r["at"] == (0, 0, 0, 0) for r in body)      # Firefox names the parts of a page before it says where they are, and announces neither
-        self.body = tidy(body)
+        self.body = openfile.without(self, tidy(body))
         if spins := [r for r in self.body if r["role"] == "Spinner"]:
             for r in self.body:
                 try:
@@ -1903,7 +1922,7 @@ class Page(Window):
             if not r["label"] and r["hint"]:
                 line += f" (called {q(r['hint'], 40)})"
             if r["value"] and r["role"] not in ("Hyperlink", "Image", "ListItem"):
-                line += f" = {q(str(r['value']), 300)}"
+                line += " = (a private file: its text stays on this PC)" if r["role"] == "Edit" and openfile.hides(self, r) else f" = {q(str(r['value']), 300)}"
             if r["selected"] is not None:
                 line += " (on)" if r["selected"] else " (off)" if r["role"] in ("CheckBox", "RadioButton", "Button") else ""
             elif r["role"] == "CheckBox":
@@ -1942,10 +1961,11 @@ class Page(Window):
                 break
         return "\n".join(lines + body) + self.about_painted()
 
-    def signature(self, step):
-        """What a yes covers here: this page, this control, and what has been typed. Not the video playing next to it."""
+    def signature(self, step, console=False):
+        """What a yes covers here: this page, this control, and what has been typed. Not the video playing next to it.
+        console: the cursor is in the terminal of VS Code, and its line is known from there. The box behind it empties itself as soon as he looks at the card, and every Enter was dropped for that."""
         r = self.rows.get(step.get("id")) or {}
-        return json.dumps([self.url, r.get("label"), r.get("role"), [(x["label"], x["value"]) for x in self.body if x["role"] == "Edit"]])
+        return json.dumps([self.url, r.get("label"), r.get("role"), [(x["label"], x["value"]) for x in self.body if x["role"] == "Edit" and not (console and x["focused"])]])
 
     @staticmethod
     def his(r):
@@ -3053,6 +3073,9 @@ class Page(Window):
                 for k in native.HANDS:
                     now[k] = 0x80 if k in keys else 0
                 u.SetKeyboardState(now)
+                if keys and not self.fox:       # with the first key that it looks at, it takes over what his keyboard did while it was not in front, and forgets ctrl: ctrl+c after a card wrote a "c"
+                    catch_up(self.at["window_id"])
+                    u.SetKeyboardState(now)
                 yield clear                     # it believed that already
             finally:
                 now[0x14] = caps
@@ -3637,6 +3660,51 @@ class Page(Window):
 
     @from_here
     @carried
+    def drawn(self, box, here=False):
+        """The points of the lists that this editor draws itself, as their words. In a box of letters there are none. here: only the one with the cursor in it, or nothing when it is in none."""
+        a = client()
+        try:
+            text = box["el"].GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
+            says = lambda e: re.sub(r"^\s*(?:[-*+\u2022\u25e6\u25aa]|\d{1,3}[.)])(?:\s+|$)", "", clean(text.RangeFromChild(e).GetText(-1))).strip()          # an empty point can say its number
+            if not here:
+                return [t for e in knobs.elements(box["el"], 50007) if (t := says(e))]
+            its = text.GetSelection()
+            e = its.Length and its.GetElement(0).GetEnclosingElement()
+            for _ in range(20):
+                if not e or a.CompareElements(e, box["el"]):
+                    break
+                if e.CurrentControlType == 50007:
+                    return says(e)
+                e = a.RawViewWalker.GetParentElement(e)
+        except (comtypes.COMError, ValueError, AttributeError):
+            pass
+        return None if here else []
+
+    def ready_for_point(self, box, there, to_end):
+        """Words are to become a point of a list that this editor draws. A line break of its own stays inside the point (shift+enter), and a bare enter sends in many chats, so it is not pressed here without being asked for.
+        there: the points now. to_end: the words go to the end of the box. Goes on only where the cursor is in a new, empty point."""
+        if to_end:
+            if not self.aim(box):
+                raise Stop("the text did not take the cursor, so nothing was typed")
+            self.chord("ctrl+end")
+            time.sleep(.15)
+        now = self.drawn(box, here=True)
+        if now and to_end:                          # some begin a new point with shift+enter, too
+            stood = self.all_of(box)
+            self.chord("shift+enter")
+            time.sleep(.15)
+            if self.drawn(box, here=True) == "":
+                return
+            self.key("backspace")
+            time.sleep(.1)
+            if self.all_of(box).rstrip() != stood.rstrip():
+                raise Stop("a line break went into the last point of the list, and it did not go away again. Look at the text")
+        if now is None:
+            raise Stop(f"nothing was typed: the cursor is in no list there, so the words would be no point of one. The last point in this text is {there[-1][:60]!r}. Click on it, press end, press enter, and then type the words")
+        if now:
+            how = "Here enter would send it, so say that it cannot be done" if effects.talks(box["label"]) else "The cursor is in that point. Press end, press enter, and then type the words"
+            raise Stop(f"nothing was typed: the words would only make the point {now[:60]!r} longer, and a line break in the text stays inside it. {how}")
+
     def add(self, r, value):
         """Type after what is already in the box."""
         had, seen, many, more = self.all_of(r), self.pictures(r), self.lines(r), value
@@ -3811,6 +3879,8 @@ class Page(Window):
         sure or self.aimed()
         self.stir()
         hwnd, out, taken, over, his = w.HWND(self.at["window_id"]), c.c_size_t(), self.hears(), self.had_stop(), self.fox
+        if taken and not his:
+            catch_up(self.at["window_id"])
         some, clear, n = 1 if his or stay or between or delivered else 8, False, 0
         while n < len(text):
             if self.quit() and not over:
@@ -4071,6 +4141,8 @@ class Page(Window):
     @carried
     def set(self, r, value):
         """Type into a box the way a person would, so the page notices. Replaces what was there."""
+        if openfile.fits(self) and self.monaco(r):
+            raise Stop(openfile.EDIT)           # nobody marks all of a file here to write over it: one letter of his in that moment would take the place of all of it
         if r["id"] in self.options:
             return self.choose(r, value)
         try:
@@ -4089,8 +4161,6 @@ class Page(Window):
             with contextlib.suppress(Stop):
                 return self.anew(r, value)
             self.aimed()
-        if self.monaco(r) and self.app.casefold() in ("code.exe", "code - insiders.exe", "cursor.exe", "windsurf.exe") and self.url.startswith("vscode-file://vscode-app/"):
-            return self.set_code(r, value)
         mine = self.aim(r)
         if self.lost(r):
             r = self.renewed(r)
@@ -4144,78 +4214,6 @@ class Page(Window):
             return self.put(r, value)
         if not want or want.casefold() not in now.casefold() or len(TWICE.findall(now)) > len(TWICE.findall(want)) or first and first.casefold() in now.casefold() and first.casefold() not in want.casefold():
             raise Stop(f"the box shows {now[:80]!r} instead of just what was typed")
-
-    def set_code(self, r, value):
-        """Replace a workbench buffer, not the input method's projection of it.
-        Simulated key-by-key typing in code adds indentation and closing braces."""
-        import borrow
-        el = r["el"]
-
-        def suggestion():
-            # A completion row can keep accessibility focus after the click.
-            # Dismiss only a suggestion belonging to this exact editor.
-            a = client()
-            parent = a.RawViewWalker.GetParentElement
-            owner, item = parent(parent(el)), self.has_it()
-            seen = False
-            for _ in range(8):
-                if not item:
-                    break
-                if a.CompareElements(item, owner):
-                    return seen
-                if "suggest-widget" in (item.CurrentClassName or "").split():
-                    seen = True
-                item = parent(item)
-            return False
-
-        def guard(dismiss=False):
-            if self.quit() and not self.had_stop():
-                raise Stop("he said stop")
-            if (not (suggestion() if dismiss else self.holds_cursor(r)) or el.CurrentIsPassword or self.named(r) != r["label"]
-                    or self.touched and self.touched() != self.touched_was):
-                raise Astray("the editor changed before I could finish")
-
-        def still_selected():
-            selection = pattern.GetSelection()
-            return selection.Length == 1 and selection.GetElement(0).GetText(-1) == selected
-
-        def replace():
-            guard()
-            if (not still_selected() or self.value_of(r) != r["value"]
-                    or value and (not clip.ours() or clip.text() != value)):
-                raise Stop("the clipboard or the editor changed before I could paste")
-
-        self.aim(r)
-        if not self.holds_cursor(r) and suggestion():
-            self.chord("escape", stay=lambda: guard(dismiss=True))
-        end = time.perf_counter() + .6
-        while not self.holds_cursor(r) and time.perf_counter() < end:
-            time.sleep(.02)
-        with borrow.Clip(self) as clip:
-            self.chord("ctrl+a", stay=guard)
-            selected = clip.copied(lambda: self.chord("ctrl+c", stay=guard), wait=1)
-            if clip.owed or selected is None or clean(selected.replace("\r\n", "\n")) != r["value"]:
-                raise Stop("I could not verify the whole file in the editor, so I left it alone")
-            selected = selected.replace("\r\n", "\n")
-            # Electron can answer Copy before its accessibility tree shows Select All.
-            pattern = el.GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
-            end = time.perf_counter() + .5
-            while not still_selected():
-                guard()
-                if time.perf_counter() >= end:
-                    raise Stop("I could not verify the selection in the editor")
-                time.sleep(.02)
-            if value:
-                clip.put(value)
-            self.chord("ctrl+v" if value else "backspace", stay=replace)
-            end = time.perf_counter() + 1.2
-            want = value.replace("\r\n", "\n")
-            while time.perf_counter() < end:
-                time.sleep(.03)
-                now = el.GetCurrentPropertyValue(VALUE) or ""
-                if now == want or want.endswith("\n") and now == want + "\n":
-                    return
-            raise Stop("I could not verify the new text in the editor")
 
     def anew(self, r, value):
         """Give a box its whole text at once. That needs no cursor."""
@@ -4979,39 +4977,100 @@ class Page(Window):
         """Does the page itself say that this is its top or its bottom?"""
         try:
             p = self.doc and scrolling(self.doc)
-            return bool(p and p.CurrentVerticallyScrollable) and (p.CurrentVerticalScrollPercent < .01 if where in ("up", "top") else p.CurrentVerticalScrollPercent > 99.9)
+            at = scroll_percent(p) if p and p.CurrentVerticallyScrollable else None
+            return at is not None and (at < .01 if where in ("up", "top") else at > 99.9)
         except (comtypes.COMError, AttributeError, ValueError):
             return False
 
     def scroll(self, where, row=None):
         """Scroll, and make sure something moved. With a row: the list that row is in."""
         gone = self.leaving()                   # for the tab he said it in, before it is read once more
-        still = self.read().canvas and self.glimpse() == self.glimpse()        # on a page that paints itself the picture tells, unless it moves anyway
-        mark = lambda: ([(r["id"], r["at"][1]) for r in self.read().body], still and self.glimpse())
-        before = mark()
-        bottom = where == "bottom" and row is None and self.doc and depth(self.doc) is not None
+        tab = self.open_tab() if getattr(self, "tabs", None) else None
+        up = where in ("up", "top")
+
+        def check_tab():
+            if gone() or tab is not None and self.open_tab() not in (None, tab):
+                raise Moved(ELSEWHERE)
+
+        def mark():
+            return [(r["id"], r["at"][1]) for r in self.read().body]
+
+        def sample():
+            if self.canvas == canvas:
+                image = self.glimpse()
+                if isinstance(image, bytes):     # on capture failure glimpse gives the time
+                    return image
+
         for last in (False, True):
-            self.wheel(where, row, gone)
+            before = mark()
+            if tab is None and getattr(self, "tabs", None):
+                tab = self.open_tab()           # the first read of this window may have found its tabs
+            check_tab()
+            canvas = self.canvas
+            first, second = (sample(), sample()) if canvas else (None, None)
+            lost = bool(canvas and (first is None or second is None))
+            picture = first if first == second else None      # ignore a picture that moves by itself
+            bottom = where == "bottom" and row is None and self.doc and depth(self.doc) is not None
+            sent = self.wheel(where, row, gone)
+            if sent:
+                pattern, start = sent
+                bottom = where == "bottom"
             end = time.perf_counter() + .6
-            while time.perf_counter() < end:
+            while True:
                 time.sleep(.06)
-                if mark() != before:
+                try:
+                    current = mark()
+                except comtypes.COMError:
+                    current = None
+                except Stop as e:
+                    if type(e) is not Stop or not isinstance(e.__context__, comtypes.COMError):
+                        raise                   # only a failed UIA read wrapped by once()
+                    current = None
+                moved = current is not None and current != before
+                if sent:
+                    at = scroll_percent(pattern)      # a list may reuse every row in place
+                    if at is None or start is None:
+                        lost = True
+                    elif at != start:
+                        forward = (at < start) == up
+                        moved = moved or forward
+                        lost = lost or not forward
+                if current is not None and not moved and picture is not None:
+                    now = sample()
+                    lost = lost or now is None
+                    moved = now is not None and now != picture
+                check_tab()
+                if current is None:
+                    lost = True
+                elif moved:
                     if bottom:
                         # A feed can append another screenful when its last row
                         # comes into view. Movement alone does not prove the end.
                         letgo.pause(.8)
-                        if gone():
-                            raise Moved(ELSEWHERE)
-                        at = depth(self.doc)
-                        if at is not None and at < 99.9:
+                        try:
+                            if tab is not None:
+                                self.glance()
+                            at = scroll_percent(pattern) if sent else depth(self.doc)
+                        except comtypes.COMError:
+                            at = None
+                        check_tab()
+                        if at is None:
+                            raise UnverifiedScroll("I scrolled down, but I couldn't verify that I reached the bottom.")
+                        if at < 99.9:
                             raise Stop("I scrolled down, but there is more below. This may be a feed that keeps loading")
                     return
-            if not last and row is None and self.at_end(where):
+                if time.perf_counter() >= end:
+                    break
+            if lost:
+                raise UnverifiedScroll("I tried to scroll, but I couldn't verify whether it moved.")
+            if sent:
+                there = row is None and (at < .01 if up else at > 99.9)
+            else:
+                there = row is None and self.at_end(where)
+            if there:
                 break
             if not last:                        # a page that is still loading misses the first turn
                 self.settle(3)
-                before = mark()
-        there = row is None and self.at_end(where)              # with a row it is about that list, and the page says nothing about it
         if there and where in ("top", "bottom"):
             return                              # it is there already, and that is what he wants
         raise Stop(f"this is already the {'top' if where == 'up' else 'bottom'}" if there else "it does not scroll any further that way")
@@ -5174,7 +5233,7 @@ class Page(Window):
         return None
 
     def wheel(self, where, row=None, gone=None):
-        """Ask the page itself, or the biggest part of it that scrolls. It works the same behind other windows. gone: from leaving(), asked for earlier."""
+        """Ask the page or one of its lists. Give back the pattern asked and where it started, or nothing for a wheel turn."""
         gone = gone or self.leaving()
         if where not in ("down", "up", "top", "bottom"):
             raise Stop("scroll up, down, top or bottom")
@@ -5191,11 +5250,17 @@ class Page(Window):
                 spots = [s for s in spots for b in [s.CurrentBoundingRectangle] if b.left <= mid[0] <= b.right and b.top <= mid[1] <= b.bottom][::-1]
             for spot in spots[:1]:
                 p = scrolling(spot, self.doc)
-                now, seen = p.CurrentVerticalScrollPercent, p.CurrentVerticalViewSize
+                now, seen = scroll_percent(p), p.CurrentVerticalViewSize
+                if now is None:
+                    break
                 page = 85 * seen / max(.5, 100 - seen)          # most of one screen, as a share of the whole way
                 if gone():
                     raise Moved(ELSEWHERE)
-                return p.SetScrollPercent(-1, dict(top=0, bottom=100, down=min(100, now + page), up=max(0, now - page))[where])
+                try:
+                    p.SetScrollPercent(-1, dict(top=0, bottom=100, down=min(100, now + page), up=max(0, now - page))[where])
+                except (comtypes.COMError, OSError):
+                    return p, None              # it may have arrived. Look for movement without sending the wheel as well
+                return p, now
         except (comtypes.COMError, ValueError, AttributeError):
             pass
         box = self.doc.CurrentBoundingRectangle if self.doc else None

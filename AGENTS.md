@@ -103,6 +103,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
 | `src/sums.py` | sums, units, dates and the time, answered without a model |
+| `src/tradinghours.py` | when the American stock exchanges are open, worked out from their calendar: a line for the brain with such a question only |
 | `src/begun.py` | which first parts of a longer request are done while the user still says the rest, and what becomes of them |
 | `src/tastes.py` | the user's own names for things, their pages, the apps and the browser they prefer, and who is in which app, read out of their notes |
 | `src/before.py` | "the coin from yesterday", "like last time", "the usual", "message Sam": what they did before, read out of the logs and the notes, and asked once where nobody knows |
@@ -124,6 +125,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/lastsaid.py` | what was dictated last, for "paste what I said" |
 | `src/asks.py` | rewriting marked text (`src/rewrite.py`): the orders that people say |
 | `src/plainly.py` | orders about marked text that need no model |
+| `src/whichpara.py` | which one "the second paragraph" is: the title, headings and empty lines do not count |
 | `src/facts.py` | does the new text still have the numbers, names and dates of the old one |
 | `src/placed.py` | what kind of place the marked text stands in, for the model |
 | `src/onward.py` | "even shorter", "the first version": going on without marking again |
@@ -134,7 +136,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/borrow.py` | using the clipboard for a moment and giving it back as it was |
 | `src/sight.py`, `src/eyes.py` | windows that paint themselves: text recognition, and boxes and icons in the picture |
 | `src/knobs.py`, `src/chords.py`, `src/strokes.py`, `src/carry.py`, `src/held.py` | menus, dates and sliders, shortcuts, dragging and drawing, real drag and drop, keys held down |
-| `src/terminal.py`, `src/java.py`, `src/jab.py`, `src/tk.py`, `src/gecko.py`, `src/deaf.py` | what needs a way of its own: terminals, Java programs, Tk programs, Firefox and its relatives, and programs that ignore keys or clicks in the background |
+| `src/terminal.py`, `src/termline.py`, `src/java.py`, `src/jab.py`, `src/tk.py`, `src/gecko.py`, `src/deaf.py` | what needs a way of its own: terminals, Java programs, Tk programs, Firefox and its relatives, and programs that ignore keys or clicks in the background |
 | `src/letgo.py` | a stop does not wait for a call that nobody can end, such as Windows describing a page of thousands of lines: that call is left behind, and nothing it does later counts |
 | `src/host.py`, `src/extras.py` | built-in abilities, and add-ons from others. `ADDONS` in the first lists the built-in ones: `draw` is `src/draw.py`. The rows below are mostly these |
 | `src/recipe.py` | an add-on without Python: sentences and steps in words, in its `addon.toml` |
@@ -147,6 +149,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/pc.py`, `src/when.py`, `src/bell.py`, `src/lists.py`, `src/weather.py`, `src/inbox.py` | sound and timers, clock times, ringing while closed, lists and notes, weather, notifications |
 | `src/habits.py`, `src/teach.py`, `src/lesson.py`, `src/pins.py`, `src/react.py`, `src/skills.py` | routines, watchers and schedules, learning by watching, lessons to share, notes that wait, pressing at the right moment, SKILL.md folders |
 | `src/rehearsal.py`, `src/ui/practice.html` | "let me practise": the first two minutes in a made-up chat. While it is open his words go there and nowhere else |
+| `src/wrappers.py` | what comtypes writes the first time to speak to Windows' accessibility, made by one program at a time and never half |
 | `src/jobs.py` | "what was I doing?": one list over the parts that have jobs, with go on and forget. It keeps nothing itself; `add` takes one more store |
 | `src/problems.py` | the problems the bar can name, and the one button that helps with each |
 | `src/late.py` | requests whose time went by, and what waits behind the one that is running |

@@ -490,6 +490,7 @@ snooze = ["(отложи|отложиш) [малко ](алармата|буди
 "leave the call" = ["(напусни|излез от) (разговора|срещата|обаждането)"]
 
 [bg.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Спрях да пиша и текстът вече не е както преди. Ctrl+Z може да го възстанови. Понякога трябва да натиснеш клавишите няколко пъти. Моля, провери текста."
 "Should I save it under another name?" = "Да го запазя ли под друго име?"
 "Which name should I use?" = "Кое име да използвам?"
 "Where should I save it instead?" = "Къде да го запазя вместо това?"
@@ -540,6 +541,8 @@ snooze = ["(отложи|отложиш) [малко ](алармата|буди
 "Should I type \"{}\" in {}?" = "Ще напиша \"{}\" в {}. Да го направя ли?"
 "It says: {} Should I press {}?" = "Там пише: {} Ще натисна {}. Да го направя ли?"
 "Should I press {}?" = "Ще натисна {}. Да го направя ли?"
+"The amount is on the page: look at it first." = "Сумата е на страницата: първо я погледни."
+"Look at the sums on the card." = "Погледни сумите на картата."
 "Should I open {}?" = "Ще отворя {}. Да го направя ли?"
 "This is not in your request: {}." = "Това го няма в заявката ти: {}."
 "{}. Should I?" = "{}. Да го направя ли?"
@@ -877,6 +880,8 @@ blank = "празно място"
 "Let the AI read even short requests while you speak, including words you take back?" = "Да чете ли ИИ и кратките молби, докато говориш, включително думите, които оттегляш?"
 
 [bg.cards]
+"Do something that you did not ask for" = "Да направя нещо, което не си поискал"
+"Mark as unread: {}" = "Отбелязване като непрочетено: {}"
 "Add \"{}\" to your calendar in {}" = "Добавяне на \"{}\" в календара ти в {}"
 "Move the event \"{}\"" = "Преместване на събитието \"{}\""
 "Move the event \"{}\" and tell {}" = "Преместване на събитието \"{}\" и уведомяване на {}"
@@ -1342,6 +1347,7 @@ over = ["(приключи|спри) теста", "стига въпроси", "
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Не успях да проверя резултата"
 "Check Audio output in Settings" = "Проверете аудиоизхода в настройките"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Запазеният микрофон не е наличен. Проверете аудиовхода в настройките."
 "Switch it on there, then press Talk" = "Включи го там, после натисни Говори"
 "That did not start. Try once more" = "Това не тръгна. Опитай още веднъж"
 "Your plan's voice is used up. Choose another one" = "Гласът от твоя план е изчерпан. Избери друг"

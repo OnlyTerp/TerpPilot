@@ -474,6 +474,7 @@ snooze = ["(відклади|відкласти|перенеси) (будиль�
 "leave the call" = ["(покинь|заверши) (дзвінок|зустріч)", "вийди (з дзвінка|із дзвінка|з зустрічі|із зустрічі)"]
 
 [uk.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Введення перервано, і текст уже не такий, як був. Можливо, Ctrl+Z поверне його до попереднього вигляду. Іноді потрібно натиснути кілька разів. Будь ласка, перевірте текст."
 "Should I save it under another name?" = "Зберегти під іншим ім'ям?"
 "Which name should I use?" = "Яке ім'я використати?"
 "Where should I save it instead?" = "Куди зберегти замість цього?"
@@ -524,6 +525,8 @@ snooze = ["(відклади|відкласти|перенеси) (будиль�
 "Should I type \"{}\" in {}?" = "Хочу ввести \"{}\" у {}. Зробити це?"
 "It says: {} Should I press {}?" = "Там написано: {} Хочу натиснути {}. Зробити це?"
 "Should I press {}?" = "Хочу натиснути {}. Зробити це?"
+"The amount is on the page: look at it first." = "Сума є на сторінці: спершу подивися на неї."
+"Look at the sums on the card." = "Подивися на суми на картці."
 "Should I open {}?" = "Хочу відкрити {}. Зробити це?"
 "This is not in your request: {}." = "Цього немає у твоєму запиті: {}."
 "{}. Should I?" = "{}. Зробити це?"
@@ -861,6 +864,8 @@ blank = "пропуск"
 "Let the AI read even short requests while you speak, including words you take back?" = "Дозволити ШІ читати й короткі прохання, поки ти говориш, разом зі словами, які ти забираєш назад?"
 
 [uk.cards]
+"Do something that you did not ask for" = "Зробити те, про що ти не просив"
+"Mark as unread: {}" = "Позначити як непрочитане: {}"
 "Add \"{}\" to your calendar in {}" = "Додати \"{}\" до твого календаря в {}"
 "Move the event \"{}\"" = "Перенести подію \"{}\""
 "Move the event \"{}\" and tell {}" = "Перенести подію \"{}\" і повідомити, кого: {}"
@@ -1333,6 +1338,7 @@ over = ["(закінчи|заверши) (тест|вікторину)", "дос
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Не вдалося перевірити результат"
 "Check Audio output in Settings" = "Перевірте виведення звуку в налаштуваннях"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Збережений мікрофон недоступний. Перевірте введення звуку в налаштуваннях."
 "Switch it on there, then press Talk" = "Увімкни його там, потім натисни «Говорити»"
 "That did not start. Try once more" = "Не запустилося. Спробуй ще раз"
 "Your plan's voice is used up. Choose another one" = "Голос твого тарифу вичерпано. Вибери інший"

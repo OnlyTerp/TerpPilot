@@ -88,7 +88,11 @@ check(f"made-up answers read {total} times, the same steps in every way of cutti
 check("many of them had a text that was given out while it came", streamed > 300, streamed)
 
 A, B, L = dict(do="click", id=3), dict(do="click", id=7), LONG * 3
+check("an empty finding can be written and read", read(brief(dict(do="tell", say="")))[0] == [dict(do="tell", say="")])
 for name, text, want in [
+    ("tell in prose leaves later steps alone", 'tell me more\ntell him later\ntell the user next\ntell "A."\nclick 3', [dict(do="tell", say="A."), A]),
+    ("quoted findings", 'tell:"A."\ntell\t“B.”\n{"do":"tell","say":"C."}', [dict(do="tell", say=t) for t in ("A.", "B.", "C.")]),
+    ("an unclosed finding is unreadable", 'tell "unfinished', [dict(do='unreadable tell "unfinished')]),
     ("Windows line ends", 'click 3\r\nset 5 "a"\r\n{"do":"click","id":7}\r\n', [A, dict(do="set", id=5, value="a"), B]),
     ("a list with dashes, stars and quotes in front", '- click 3\n* click 7\n> click 3\n`click 7`\n  click 3', [A, B, A, B, A]),
     ("curly quotes", "set 5 “a \"b\" c”\nanswer “Yes.”\nclick 3", [dict(do="set", id=5, value='a "b" c'), dict(do="answer", say="Yes."), A]),

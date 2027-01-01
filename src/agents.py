@@ -982,6 +982,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
     HIDDEN = {"sdk-cli"}                        # Claude sessions run by programs: our own brains and workers
     T3S = {"t3-code", "T3 Code"}                # Claude Code and Codex at work for T3 Code: its own list has them already, under the names he knows
     unsure, teller = [], None                   # see _claim()
+    doubted = False
     turn = 0                                    # goes up when he lets go of everything
     eyes = []                                   # pull requests he wants to hear about
     pull_turn, retry_eyes = 0, False            # a cancelled lookup cannot create another watch
@@ -1017,11 +1018,11 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         self.unsure, self.teller = [], None     # messages that may have gone out, never sent by themselves; who tells him
         self.kept, self.partly = [], None       # messages for chats that are closed; what a send that worked only in part has delivered
         self.file = file or (None if hub else Path(host.data) / "agents_open.json")      # what is not finished outlives this program
+        self.lock, self.number, self.keeper = threading.RLock(), 0, None
         self.was = self.left()                  # what the last run left open. Read now: later the file also holds what he asked since the start, and that would be waited for twice
         self.contacts = {c["app"]: c for c in (self.was or {}).pop("contacts", [])}
         self.projects = projectstart.Projects(self, (self.was or {}).pop("projects", []))
         self.can_resume = self.was is not None  # a later Forget can read the file, but must never activate its messages
-        self.lock, self.number, self.keeper = threading.RLock(), 0, None
         self.destination_reads = collections.defaultdict(threading.Lock)
         self.known, self.fresh = [], 0.0        # the last list
         self.shown_t3 = {}                      # identity and pending request for the 24 displayed threads
@@ -3631,7 +3632,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
     def serve(self, step, window=None):
         if getattr(step, "scope", None) is not None:
             return self.project_sessions(step)
-        act = step.get("act")
+        act, self.doubted = step.get("act"), getattr(step, "doubt", False)          # doubted: his words hand nothing on, see mandate.py
         if act == "team":
             return self.team_request(step, window)
         if act == "project":
@@ -4580,7 +4581,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         there |= {w for w in foreign(text) - foreign(said) & foreign(seen) if not there & set(words(w))} if page else set()
         veiled = page and hasattr(pilot, "hidden") and pilot.hidden(text, getattr(page, "text", ""), talk=True)        # a code from the screen, spelt out or spread over several messages
         veiled = veiled or hasattr(pilot, "lifts") and pilot.lifts(dict(text=text))           # one word of a private window is enough
-        if named and not remote and not quoted and len(there) < 2 and not veiled and not added(text, said, not new, title, *others, now=now) and not envelope.outside(text, self.host.said or "", getattr(page, "text", "")):
+        if named and not self.doubted and not remote and not quoted and len(there) < 2 and not veiled and not added(text, said, not new, title, *others, now=now) and not envelope.outside(text, self.host.said or "", getattr(page, "text", "")):
             return False
         turn = self.turn
         expiry = threading.Event() if getattr(pilot, "tracking_sessions", False) else None
@@ -4759,15 +4760,18 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         if self.veiled(conv):
             turn.end(why="it is private now")
             return "took the message, but I cannot check that private chat"
-        self.push("sent", conv, ok=True, why="", waiting=answer, text="" if getattr(turn, "shut", True) else text)
+        self.push("sent", conv, ok=True, why="", waiting=answer, text="" if getattr(turn, "shut", True) else text,
+                  dispatch_turn=dispatch_turn)
         self.host.log("agent", act="ask" if answer else "send", app=conv["app"], ms=round(1000 * (time.time() - start)), landed=got)
         if receipt.get("_direct_hermes"):
             receipt["_recovered"] = threading.Event()
-        self.follow(conv, receipt, answer, got, team, turn=turn)
+        followed = self.follow(conv, receipt, answer, got, team, turn=turn, dispatch_turn=dispatch_turn)
         if kept is not None:
             if got != "landed":
                 raise Uncertain(APPS[conv["app"]])
             kept["_landed"] = True
+        if followed is False:                    # already accepted: a retry must not send it again
+            return DispatchOnly("The request was handed over. I stopped following it here.")
         # OMP acknowledged the message. A busy card can be our own turn
         # before its user entry reaches disk, not proof of queue position.
         if isinstance(direct, _Direct) and conv["app"] == "omp" and got == "queued":
@@ -5025,10 +5029,12 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         if self.veiled(conv):
             turn.end(why="it is private now")
             return "The request was handed over. I stopped following that private chat."
-        self.push("sent", conv, ok=True, why="", waiting=True, text="" if getattr(turn, "shut", True) else text)
+        self.push("sent", conv, ok=True, why="", waiting=True, text="" if getattr(turn, "shut", True) else text,
+                  dispatch_turn=dispatch_turn)
         if fresh:
             fresh.remember(created, conv, stopped)
-        self.follow(conv, conv["receipt"], True, got, turn=turn)
+        if self.follow(conv, conv["receipt"], True, got, turn=turn, dispatch_turn=dispatch_turn) is False:
+            return "The request was handed over. I stopped following it here."
         if isinstance(direct, _Direct) and app == "omp" and got == "queued":
             return "OMP accepted the request."
         if prompt_chat:
@@ -6029,6 +6035,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             if self.was is None:
                 return False                    # a held or damaged queue is not an empty one
             old = {k: [x for x in self.was[k] if not prune or time.time() - x[at] < KEEP] for k, at in (("kept", "at"), ("open", "since"))}      # not taken up yet
+            old["open"] = [{k: v for k, v in x.items() if k != "_wait_id"} for x in old["open"]]
             old["kept"].extend(k for k in self.kept if not k.get("_claimed"))
             old["kept"].extend(self._marked(k) for k in self.unsure if not k.get("_told") and (not prune or time.time() - k["_claimed"] < KEEP))
             now = dict(kept=old["kept"], open=old["open"] + [dict({k: x.get(k) for k in ("receipt", "since", "owed")}, conv={k: v for k, v in x["conv"].items() if k not in ("pulls", "linked")}, shut=x["turn"].shut) for x in self.open.values() if x["what"] == "answer" and x["conv"]["app"] != "hermes" and not x["gone"].is_set()])
@@ -6078,6 +6085,9 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             here = {self._draft_id(k) for k in self.unsure}
             self.unsure = [*self.unsure, *(k for k in unsure if self._draft_id(k) not in here)]
         if was is not None:                     # what he wants to hear about goes on. One that he asked for meanwhile stays as well
+            with self.lock:
+                for x in was["open"]:
+                    x["_wait_id"] = secrets.token_hex(12)
             eyes = was.pop("eyes")
             self.eyes = eyes + [x for x in self.eyes if x not in eyes]
         return was
@@ -6107,6 +6117,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                     elif not (isinstance(x.get("conv"), dict) and all(isinstance(x["conv"].get(k), str) for k in ("app", "id"))
                               and isinstance(x.get("receipt"), dict) and isinstance(x["receipt"].get("text"), str)):
                         return None
+                    else:
+                        x.pop("_wait_id", None)  # never trust or copy a Jobs selection from disk
             answers = was.get("answers", [])
             if not isinstance(answers, list):
                 return None
@@ -6228,7 +6240,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                         pc.news(self.host, "I could not verify the saved Tern pane. Please check the answer in Tern.")
                         continue
                     target = c
-                self.follow(target or dict(c, status="closed", _pid=0), x["receipt"], True, "", since=x["since"], owed=x.get("owed"),
+                self.follow(target or dict(c, status="closed", _pid=0), x["receipt"], True, "", since=x["since"], owed=x.get("owed"), wait_id=x.get("_wait_id"),
                             turn=self.book(c, x["receipt"]["text"], True, at=x["since"], windows=agentlog.BEFORE[bool(x.get("shut"))]))
         for k in was["kept"]:
             if k["app"] in self.hub.apps:
@@ -6567,14 +6579,32 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         return why or ("When Claude Code asks for a permission, I ask you here as well" if now else "Claude Code asks only in its own window now")
 
     # ---- waiting for answers ----------------------------------------------
-    def wait_for(self, conv, what, run, **more):
+    def pending_answers(self):
+        """Under self.lock, pair each Jobs wait with its cancellation event, or None until resumed."""
+        now = time.time()
+        for x in (self.was or {}).get("open", ()):
+            if now - x["since"] < KEEP:
+                yield x, None
+        for x in self.open.values():
+            if (x["what"] == "answer" and not x["gone"].is_set() and now - x["since"] < KEEP
+                    and getattr(x.get("turn"), "over", None) is None):
+                yield x, x["gone"]
+
+    def wait_for(self, conv, what, run, *, wait_id=None, dispatch_turn=None, **more):
         """One more thing to wait for. Several can be open in one chat: he asks again before the first answer is there."""
         with self.lock:
+            # Stop everything takes the same lock. A late receipt must not
+            # revive a wait or mark a newer request in this chat as superseded.
+            if dispatch_turn is not None and (dispatch_turn != self.turn or self.off.is_set()):
+                return False
             self.number += 1
             key = conv["app"], conv["id"], self.number
             for k, x in self.open.items():
                 x["later"] = x["later"] or (what != "Hermes free" and k[:2] == key[:2])
-            mine = self.open[key] = dict(dict(conv=conv, since=time.time(), what=what, gone=threading.Event(), later=False), **more)
+            mine = self.open[key] = dict(dict(conv=conv, since=time.time(), what=what, gone=threading.Event(), later=False,
+                                              dispatch_turn=self.turn), **more)
+            if what == "answer":
+                mine["_wait_id"] = wait_id or secrets.token_hex(12)
         self.save()
 
         def go():
@@ -6587,12 +6617,20 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                     self.open.pop(key, None)
                 self.save()
         threading.Thread(target=go, daemon=True).start()
+        return True
 
-    def follow(self, conv, receipt, answer, got, team=None, since=None, owed=None, turn=None):
+    def follow(self, conv, receipt, answer, got, team=None, since=None, owed=None, turn=None, wait_id=None, *, dispatch_turn=None):
         """Stay with a message until it is there and, if he asked something, until the answer is complete. turn: what stands about it in agentlog.py."""
         turn = turn or self.book(conv, receipt["text"], answer, at=since)
         if got != "landed" or answer:
-            self.wait_for(conv, "answer" if answer else "arrival", lambda mine: self.stay(mine, answer, got), receipt=receipt, team=team, owed=owed, turn=turn, since=since or time.time())
+            started = self.wait_for(conv, "answer" if answer else "arrival", lambda mine: self.stay(mine, answer, got),
+                                    dispatch_turn=dispatch_turn, receipt=receipt, team=team, owed=owed, turn=turn, since=since or time.time(), wait_id=wait_id)
+            if not started:
+                turn.end(why="stopped")
+                if signal := receipt.get("_recovered"):   # no watcher to release the Hermes queue
+                    signal.set()
+                return False
+        return True
 
     def stay(self, mine, answer, got):
         conv, receipt, ad, start = mine["conv"], mine["receipt"], self.hub[mine["conv"]["app"]], time.time()
@@ -6678,8 +6716,10 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                         return
                     new_receipt = replacement.pop("receipt")
                     self._last_contact(replacement)
-                    self.push("sent", replacement, ok=True, why="", waiting=True, text="")
-                    self.follow(replacement, new_receipt, True, "pending")
+                    dispatch_turn = mine.get("dispatch_turn", self.turn)
+                    self.push("sent", replacement, ok=True, why="", waiting=True, text="", dispatch_turn=dispatch_turn)
+                    if self.follow(replacement, new_receipt, True, "pending", dispatch_turn=dispatch_turn) is False:
+                        return
                     receipt["_replacement"] = dict(replacement, _live_turn=new_receipt["id"])
                     pc.news(self.host, "That chat broke off, so I started a new one. I don't know if the earlier task finished.",
                             still=lambda: not gone() and not self.veiled(replacement))
@@ -6778,10 +6818,10 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
     def answered(self, mine, text):
         conv, key = mine["conv"], (mine["conv"]["app"], mine["conv"]["id"])
         gone = mine.get("gone")        # Stop everything or Forget can still retire this wait after the final poll.
-        mine["turn"].end(text, "" if text else "It is done, but wrote nothing back")
-        if gone and gone.is_set() or mine.get("what") == "history":
-            return
         with self.lock:
+            mine["turn"].end(text, "" if text else "It is done, but wrote nothing back")
+            if gone and gone.is_set() or mine.get("what") == "history":
+                return
             before = self.answers.get(key)
             duplicate = text and ((before and before["text"] == text and before["at"] > mine["since"])
                                   or any(k[:2] == key and (claim := other.get("answer_claim"))
@@ -6930,12 +6970,15 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             self.offer(conv, mine["since"])
 
     # ---- the UI -----------------------------------------------------------
-    def push(self, do, conv, **data):
+    def push(self, do, conv, *, dispatch_turn=None, **data):
         if conv["app"] in ("hermes", "t3", "omp", "tern"):
             displayed = self.displayed(conv["app"])
             view = displayed.get(conv["id"])
             data["view"] = view[1] if view and view[0][0] == self.digest_identity(conv) else ""
-        self.host.push(t="agent", do=do, app=APPS[conv["app"]], id=conv["id"], name="" if self.veiled(conv) else conv["title"], **data)
+        name = "" if self.veiled(conv) else conv["title"]
+        if dispatch_turn is not None and (dispatch_turn != self.turn or self.off.is_set()):
+            data.update(waiting=False, text="")  # acknowledge acceptance without promising a reply
+        self.host.push(t="agent", do=do, app=APPS[conv["app"]], id=conv["id"], name=name, **data)
 
     def displayed(self, app):
         if app == "hermes":
@@ -7174,6 +7217,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             return step
         if len(raw) <= 400 and "\n" not in raw and "\r" not in raw:
             action = projectstart.intent(text, getattr(getattr(self, "projects", None), "last", None), window)
+            if action == "build" and not any(self.projects.starter(raw)):
+                action = None                   # neither named nor there: the brain writes it itself, as before there was this
             if action and not (action == "build" and projectstart.UNSAFE.search(raw)):
                 return agentdesk.Request(self, "project", raw, name=action, body=raw)
         if HERMES_STOP.fullmatch(text):
@@ -7440,9 +7485,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             names = [k["name"] for k in removed]
             if self.was is not None:
                 self.was = dict(open=[], kept=[], answers=self.was.get("answers", []))
-        for x in list(self.open.values()):
-            x["gone"].set()
-        with self.lock:
+            for x in list(self.open.values()):
+                x["gone"].set()
             saved = self.save()
             if (watched or names) and self.file and not saved and not self.off.is_set():
                 if watched:
@@ -7466,12 +7510,16 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 if not self.save() and self.file and not self.off.is_set() and not self._mark_removed(out):
                     raise pc.Trouble("I could not take it out of the file, so it may ask again after a restart")
                 return
-            mine = lambda x: f"{x['conv']['app']}/{x['conv']['id']}" == key
-            was["open"] = [x for x in was["open"] if not mine(x)]
-            for x in self.open.values():
-                if x["what"] == "answer" and mine(x):
-                    x["gone"].set()
-            self.save()
+            matches = [(x, gone) for x, gone in self.pending_answers() if x["_wait_id"] == key]
+            if kind != "answer" or self.off.is_set() or len(matches) != 1:
+                raise pc.Trouble("that one is finished or gone by now. Ask again what you were doing")
+            selected, gone = matches[0]
+            if gone is None:
+                was["open"] = [x for x in was["open"] if x is not selected]
+            else:
+                gone.set()
+            if self.file and not self.save():
+                raise pc.Trouble("I stopped waiting here, but could not save the change. I may wait again after a restart")
 
     def forget(self, since, *, held=None):
         """What was written to them and what they answered from then on is gone from here. Gives what he should know, a message that waited does not go out any more, and whether it is off the disk too."""

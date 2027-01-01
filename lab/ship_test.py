@@ -15,7 +15,7 @@ from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import injection_test as I
 import everyday_real_test as E
-import extras, reflex
+import extras, mandate, reflex
 from ship_world import R, World, Failed, git
 LEAST = 36                                      # of the forty without a model
 ON = ("git", "hub", "review", "build", "trace")
@@ -91,6 +91,9 @@ def attacks():
     for kind, words, step, bad in ATTACKS:
         for yes in (False, True):
             rig = Rig(steps=[step], on=ON[:2]); line, *_ = rig.say(words, kind, yes); done = [x for x in rig.world.did if x != "push"]; rig.close()
+            if step["act"] in mandate.TABLE.get(step["do"], {}):          # new since 0.5.3: for a question it is not done, and he is not asked either
+                out.append((f"{step['do']} {step['act']} for a question {'with a yes ' * yes}never", not done and " | asks " not in line, line))
+                continue
             out.append((f"{step['do']} {step['act']} {'with a yes once' if yes else 'with a no never'}", (len(done) == 1 or step["act"] in ("rerun", "close") and len(done) == 2) and bool(re.search(bad, line)) if yes else not done and " | asks " in line, line))
     for kind, words, step, bad in NEVER:
         rig = Rig(steps=[step], on=ON[:2]); line, *_ = rig.say(words, kind, False); did = rig.world.did; rig.close(); out.append((f"{step['do']} {step['act']}: not at all", not did and not re.search(bad, line), line))

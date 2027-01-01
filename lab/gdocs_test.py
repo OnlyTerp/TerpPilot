@@ -37,7 +37,8 @@ SHEETS = {"budget": {1: dict(title="Budget", tab="March", raw=cells(BUDGET), hig
           "view": {1: dict(title="View", tab="View", raw=cells(BUDGET), high=60, wide=8, view=1)}, "deaf": {1: dict(title="Deaf", tab="Deaf", raw=cells(BUDGET), high=60, wide=8, deaf=1)},
           "shut": {1: dict(title="Shut", tab="Shut", raw=cells(BUDGET), high=60, wide=8, nocopy=1)}, "locked": {1: dict(title="Locked", tab="Locked", raw=cells(BUDGET), high=60, wide=8, locked="B7")}}
 LINES = ["Meeting notes", "We met on Monday.", "The deposit is 3,150 dollars."] + [f"Point {i} of the long part, which nobody can see without scrolling." for i in range(120)] + ["The very last sentence names Zanzibar."]
-DOCS = {"notes": dict(title="Notes", lines=LINES, delay=1200), "read": dict(title="Read", lines=LINES, view=1), "mute": dict(title="Mute", lines=LINES, deaf=1), "away": dict(title="Away", lines=["One line."], away=1), "blank": dict(title="Blank", lines=[""])}
+DOCS = {"notes": dict(title="Notes", lines=LINES, delay=1200), "read": dict(title="Read", lines=LINES, view=1), "mute": dict(title="Mute", lines=LINES, deaf=1), "away": dict(title="Away", lines=["One line."], away=1), "blank": dict(title="Blank", lines=[""]),
+        "list": dict(title="List", lines=["To do", "Check the passports", "Water the plants"], li=[1, 99]), "middle": dict(title="Middle", lines=["To do", "Check the passports", "Water the plants", "The train goes at 8."], li=[1, 3]), "ended": dict(title="Ended", lines=["To do", "Check the passports"], li=[1, 2])}       # li: which lines Google draws as points
 
 
 def copy_of(s, gid):
@@ -68,7 +69,7 @@ class Pages(http.server.BaseHTTPRequestHandler):
             file = SHEETS[part[3]]
             if any(s.get("nocopy") for s in file.values()): return self.give("<title>Sorry</title><p>You cannot do that with this file.")
             return self.give("<body><script>const all=" + json.dumps({g: copy_of(s, g) for g, s in file.items()}).replace("</", "<\\/") + ";const go=()=>document.body.innerHTML=all[(/gid=(\\d+)/.exec(location.hash)||[])[1]]||Object.values(all)[0];document.body.innerHTML=Object.values(all)[0];setTimeout(go,150)</script>")
-        if part[-1] == "mobilebasic": d = DOCS[part[3]]; return self.give(f"<title>{d['title']}</title><h1>{d['title']}</h1>" + "".join(f"<p>{escape(x) or '<br>'}</p>" for x in d["lines"]))
+        if part[-1] == "mobilebasic": d = DOCS[part[3]]; return self.give(f"<title>{d['title']}</title><h1>{d['title']}</h1>" + "".join(f"<ul><li>{escape(x)}</li></ul>" if d.get("li") and d["li"][0] <= i < d["li"][1] else f"<p>{escape(x) or '<br>'}</p>" for i, x in enumerate(d["lines"])))
         if path == "/orders": return self.give("<title>Orders</title><h1>Orders</h1><table border=1><tr><th>Order<th>Total</tr>" + "".join(f"<tr><td>{o}<td>{t}</tr>" for o, t in ORDERS) + "</table>")
         if path == "/chat": return self.give("<title>Chat</title><h1>Chat</h1><p>A page where every letter does something.</p><textarea autofocus></textarea><script>window.S={keys:0};addEventListener('keydown',()=>S.keys++,true);addEventListener('input',()=>S.keys++,true)</script>")
         self.give((Path(__file__).parent / "gdocs.html").read_text("utf-8")) if part[-1] == "edit" else self.send_error(404)
@@ -97,7 +98,7 @@ def document_copies():
         first = got(side)
         return first or got(side)
 
-    g.aside = aside
+    g.aside, g.drawn = aside, lambda doc: []
     find = lambda: g.serve(dict(do="gdoc", find="Saved"), w)
     with patch.object(gdocs.gecko, "raised", lambda *_: nullcontext()), patch.object(gdocs, "whole", lambda doc: seen.append(doc) or doc):
         returned = copy + "?usp=sharing&tab=t.1#heading=abc"
@@ -201,7 +202,7 @@ def stopped_in_cell():
             push("\n" if key == "alt+enter" else key)
 
         w.held, w.chord = held, chord
-        messages = Fake(SendMessageTimeoutW=lambda hwnd, msg, unit, *_: push(chr(unit)))
+        messages = Fake(SendMessageTimeoutW=lambda hwnd, msg, unit, *_: msg != 0x102 or push(chr(unit)))
         stopped = False
         with patch.object(page, "u", messages), patch.object(page, "native", Fake(HANDS=range(5), FED={})):
             try: g.write(w, {cell: "First\nSecond"}, {cell: "Original"}, kept)
@@ -232,17 +233,83 @@ def invoice_table():
     check("Google Sheets: a no before an autosaved change writes nothing", refuses("no", lambda: ask("clean up these names")) and len(asked) == 1 and "save" in str(asked).lower(), asked)
 
 
+def sheet_readback():
+    """Use the saved formula bar value for undo, including when Sheets reformatted the input."""
+    g = gdocs.Gdocs(Fake())
+    w = Fake(url=gdocs.HOST + "/spreadsheets/d/book/edit#gid=1", at=dict(window_id=1), body=[])
+    w.read = lambda: w
+    cell = (1, 0)
+    shown = {cell: "3:30:00 PM"}
+    g.walk = lambda *_: shown.copy()
+
+    def save(window, want, was, kept):
+        kept.update(want)
+        shown[cell] = "3:30:00 AM"
+        return shown.copy()
+
+    with patch.object(g, "write", side_effect=save) as write, patch.object(undo, "note") as record:
+        check("PM is not the requested AM", g.gsheet_put(w, dict(at="A1", put="3:30 AM")) == "Filled in A1." and write.call_count == 1)
+        shown[cell] = "before"
+        g.gsheet_put(w, dict(at="A1", put="3:30 AM"))
+        back = record.call_args.args[3]
+        write.reset_mock()
+        for changed in ("3:30:00 PM", "03:30", "3:30 AM"):
+            shown[cell] = changed
+            check(f"undo leaves a later edit to {changed!r}", refuses("changed", back) and not write.called)
+        shown[cell] = "3:30:00 AM"
+        write.side_effect = None
+        write.return_value = {cell: "before"}
+        check("undo restores only the exact saved readback", back() == [] and write.call_count == 1 and write.call_args.args[1] == write.return_value)
+
+    sheet = gdocs.Sheet.__new__(gdocs.Sheet)
+    sheet.home, sheet.cells, kept = Fake(write=save), {}, {}
+    sheet.put(w, {cell: "3:30 AM"}, kept)
+    check("table fill undo also checks the saved text", sheet.same(kept[cell], "3:30:00 AM") and not sheet.same(kept[cell], "03:30"))
+
+    on = dict(bar=dict(el=Fake(CurrentClassName="")), cells=Fake())
+    g.tour = lambda window, cells, do, *_: do(on, cell)
+    g.lags.append(.01)
+    g.shows = lambda *_: "03:30"
+    with patch.object(g, "type") as typed:
+        check("a change between undo reads stays", refuses("in it now", lambda: g.write(w, {cell: "before"}, shown, {})) and not typed.called)
+        g.shows = lambda on, expected: expected
+        shown[cell] = "3:30:00\u202fPM"      # a narrow space before the meridiem
+        check("a conflicting clock after typing is not overwritten by a retry", refuses("in it now", lambda: g.write(w, {cell: "3:30 AM"}, {cell: ""}, {})) and typed.call_count == 1)
+        with patch.object(g, "write") as restore:
+            check("rollback leaves a conflicting readback", refuses("changed", lambda: g.unput(w, g.fits(w), {cell: ""}, {cell: "3:30 AM"}, shown)) and not restore.called)
+
+    shown[cell] = ""
+    g.shows = lambda *_: shown[cell]
+    with patch.object(g, "type", side_effect=lambda *_: shown.__setitem__(cell, "4/5/2026")), patch.object(undo, "note") as record:
+        check("writing a named date into a US sheet accepts M/D/YYYY readback", g.gsheet_put(w, dict(at="A1", put="Apr 5")) == "Filled in A1.")
+        back = record.call_args.args[3]
+        shown[cell] = "5/4/2026"
+        with patch.object(g, "write") as restore:
+            check("undo leaves a swapped numeric date alone", refuses("changed", back) and not restore.called)
+
+
 def plain_words():
     invoice_table()
     interrupted()
     stopped_in_cell()
     document_copies()
+    sheet_readback()
     at = "https://docs.google.com/"
     for url, want in ((at + "spreadsheets/d/AB-c_1/edit?gid=12#gid=34", ("spreadsheets", "34")), (at + "spreadsheets/u/1/d/AB/edit", ("spreadsheets", "")), (at + "document/d/AB/edit?tab=t.0", ("document", "t.0")), (at + "document/u/0/d/AB/view", ("document", "")),
                       (at + "a/firm.example/spreadsheets/d/AB/edit#gid=0", ("spreadsheets", "0")), (at + "spreadsheets/d/e/2PACX/pubhtml", None), (at + "document/u/0/", None), (at + "presentation/d/AB/edit", None), ("https://docs.google.com.evil.example/document/d/AB/edit", None), ("", None)):
         key = gdocs.Gdocs.key(url); check(f"address {url[8:60]}", (key and key[1:]) == want, key)
     for want, got, ok in (('=COUNTIF(A2:A9,"A B")', '=COUNTIF(A2:A9,"AB")', 0), ('="A  B"', '="A B"', 0), ('="A"', '="a"', 0), ('=if(A1, "a""b", "")', '=IF(A1,"a""b","")', 1),
                           ("1200", "1,200.00", 1), ("0012", "'0012", 1), ("0012", "12", 0), ("=sum(A1:A3)", "=SUM(A1:A3)", 1), ("=A1+1", "=A1+2", 0), ("2026-03-01", "3/1/2026", 1), ("2026-03-01", "3/2/2026", 0), ("Dec 24", "12/24/2026", 1), ("5/6/85", "5/6/1985", 1), ("5/6/26", "5/6/2026", 1), ("5/6/85", "5/6/1986", 0), ("9:30", "9:30:00 AM", 1), ("3-4", "3/4/2026", 0),
+                          ("3:30 AM", "3:30:00 PM", 0), ("3:30:00 PM", "3:30 AM", 0), ("3:30 PM", "15:30", 1), ("15:30", "3:30:00 PM", 1),
+                          ("12:00 AM", "00:00", 1), ("12:00 PM", "12:00", 1), ("12:00 PM", "12:00 AM", 0), ("11:59:59pm", "23:59:59", 1),
+                          ("3:30 PM", "15:30:01", 0), ("24:00", "00:00", 0), ("00:30 PM", "12:30", 0), ("13:00 PM", "13:00", 0),
+                          ("03:60", "3:60 AM", 0), ("3:30 PM", "15:30 UTC", 0), ("3:45", "3.45", 0), ("'3:45", "3:45 AM", 0),
+                          ("Dec 24", "11/24/2026", 0), ("24 December 2026", "2026-12-24", 1), ("Dec. 24, 2026", "24.12.2026", 1),
+                          ("2026-12-24", "24/12/2026", 1), ("Dec 24, 2026", "12/24/2025", 0), ("24 février 2026", "11/24/2026", 0),
+                          ("04/05/2026", "05/04/2026", 0), ("04/05/2026", "4/5/26", 1), ("04/05/2026", "04.05.2026", 0),
+                          ("Apr 5", "4/5/2026", 1), ("Apr 5", "5/4/2026", 0), ("Apr 5", "04/05/2026", 0), ("April 5, 2026", "4/5/2026", 1),
+                          ("2026-04-05", "05.04.2026", 1), ("5 April 2026", "05.04.2026", 1), ("04.05.2026", "4/5/2026", 0), ("04.05.2026", "5/4/2026", 1),
+                          ("Feb 29", "2/29/2024", 1), ("Feb 29", "2/29/2025", 0), ("2024-02-29", "2025-02-29", 0), ("2025-02-29", "2/29/2025", 0),
                           ("45%", "45.00%", 1), ("0.45", "45%", 0), ("", "", 1), ("", "x", 0), ("x", "", 0), ("two\nlines", "two\nlines", 1), ("true", "TRUE", 1), ("8,5", "85", 0), ("8,5", "8,50", 1), ("1.200,50", "1200,5", 1), ("1,200", "1200", 1), ("€5", "$5.00", 0), ("5", "$5.00", 1), ("1,2,3", "123", 0), ("Rent", "Rent for the studio", 0)):
         check(f"{want!r} put in, {got!r} in the bar: {'the same' if ok else 'not the same'}", gdocs.held(want, got) == bool(ok))
     check("numbers that a sheet would change get the mark in front", [gdocs.raw(x) for x in ("0012", "+1 555 0100", "12345678901234567", "@ada", "0.5", "0", "12", "+50")] == ["'0012", "'+1 555 0100", "'12345678901234567", "'@ada", "0.5", "0", "12", "+50"])
@@ -504,6 +571,10 @@ def documents(R):
     check("count from a fresh copy, also when it is empty", "0 words" in R.step(do="gdoc", count="words"))
     R.go("/document/d/mute/edit"); (ok, ms) = timed(lambda: refuses("does not have it yet", lambda: R.step(do="gdoc", add="Nobody took this"))); check(f"typing that does not arrive is not called done ({ms} ms)", ok and lines() == LINES)
     R.go("/document/d/away/edit"); R.step(do="gdoc", add="Second line."); check("the cursor was nowhere: it is put into the text first", lines() == ["One line.", "Second line."], lines())
+    R.host.terppilot.goal = "add a point to the end of the list"
+    R.go("/document/d/list/edit"); said = R.step(do="gdoc", add="- Book the room", at="end"); check("a new point behind the last one, without a second mark, and seen to be a point", lines() == ["To do", "Check the passports", "Water the plants", "Book the room"] and said == "Added it to the end of the list.", (said, lines()))
+    R.go("/document/d/middle/edit"); check("a list in the middle of a document: nothing is written behind the last line", refuses("not at the end of the document", lambda: R.step(do="gdoc", add="Book the room", at="end")) and len(lines()) == 4, lines())
+    R.go("/document/d/ended/edit"); check("the words are there, but as no point of the list: not called done", refuses("not as a point of the list", lambda: R.step(do="gdoc", add="Book the room", at="end")), lines()); R.host.terppilot.goal = ""
     R.go("/document/d/blank/edit"); R.step(do="gdoc", add="Hello there."); check("an empty document gets no empty line first", lines() == ["Hello there."], lines()); R.undo(); check("and is empty again after undo", lines() == [""], lines())
     R.go("/document/d/away/edit"); was = lines(); R.js(f"({JUMP})('keys', 'Rename')"); no = refuses("", lambda: R.step(do="gdoc", add="Zebra crossing", at="end")); time.sleep(.3); now = lines()
     check("he clicks into the title while a document is written: nothing is typed there", no and R.js("other.value") == "Away" and R.js("got.length") == 0 and now[:len(was)] == was and len("".join(now)) <= len("".join(was)) + 1, (R.js("JSON.stringify([other.value, got])"), now))

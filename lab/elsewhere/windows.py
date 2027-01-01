@@ -101,15 +101,39 @@ def let_go(h):
     return fails(0, 6)()
 
 
+class Current:
+    """Without psutil we can vouch only for this process."""
+    def __init__(self, pid):
+        if not 0 < pid < 1 << 31: raise ValueError
+        if pid != os.getpid():
+            if os.name == "posix":          # signal zero only checks existence on POSIX
+                try: os.kill(pid, 0)
+                except PermissionError: pass
+            raise needs("kernel32.OpenProcess")
+        self.pid = pid
+
+    def exe(self): return os.path.realpath(sys.executable)
+    def is_running(self): return True
+    def status(self): return "running"
+
+
+def processes():
+    try: import psutil
+    except ModuleNotFoundError as e:
+        if e.name != "psutil": raise
+        return types.SimpleNamespace(Process=Current, NoSuchProcess=ProcessLookupError, Error=OSError)
+    return psutil
+
+
 def process(access, inherit, pid):
     """A program that runs, as it runs here."""
-    import psutil
+    psutil = processes()
     try: return hold(psutil.Process(number(pid)))
     except (psutil.NoSuchProcess, ValueError): return fails(0, 87)()
 
 
 def image(h, flags, out, size):
-    import psutil
+    psutil = processes()
     p = held(h, psutil.Process)
     if not p: return None
     try: at = p.exe()
@@ -127,7 +151,7 @@ class Token(collections.namedtuple("Token", "pid")): pass
 
 
 def token(h, access, out):
-    import psutil
+    psutil = processes()
     if number(h) == 0xFFFFFFFFFFFFFFFF or not held(h, psutil.Process): return None
     thing(out).value = hold(Token(held(h, psutil.Process).pid)); return 1
 
@@ -184,7 +208,7 @@ def wait_any(things, ms):
 
 
 def waitable(h):
-    import psutil
+    psutil = processes()
     x = HANDLES.get(number(h)); return Ended(x) if isinstance(x, psutil.Process) else x if isinstance(x, Event) else None
 
 
@@ -288,7 +312,7 @@ def place_of(key, how): return PLACES.get(number(key)) if number(how) == 0 else 
 
 def exit_code(h, out):
     """259 while it runs. What it ended with is known to nobody but who started it."""
-    import psutil
+    psutil = processes()
     x = held(h, psutil.Process)
     if not x or Ended(x).ready(): return None
     thing(out).value = 259; return 1
@@ -351,12 +375,12 @@ KNOWN = {
                "SetWinEventHook": lambda *a: hold("told of what windows do"), "UnhookWinEvent": let_go, "EnumDisplayMonitors": fails(), "OpenInputDesktop": lambda *a: hold("the desktop"), "CloseDesktop": let_go, "GetGUIThreadInfo": fails(0, 87), "GetSystemMetrics": fails(), "GetCursorPos": fails(0, 5), "GetPhysicalCursorPos": fails(0, 5), "GetLastInputInfo": idle, "OpenClipboard": fails(0, 5),
                "SetProcessDpiAwarenessContext": fails(0, 5), "SetProcessDPIAware": fails(), "VkKeyScanW": key_of, "MapVirtualKeyW": place_of, "RegisterClipboardFormatW": clip},
     "advapi32": {"OpenProcessToken": token, "GetTokenInformation": about, "GetSidSubAuthority": part, "GetSidSubAuthorityCount": parts}, "shell32": {"IsUserAnAdmin": fails(), "CommandLineToArgvW": split},
-    "kernel32": {"GetTickCount": lambda *a: tick() & 0xFFFFFFFF, "GetTickCount64": tick, "GetUserDefaultUILanguage": fails(0x409), "GetCurrentThreadId": lambda *a: threading.get_native_id(), "GetCurrentProcessId": lambda *a: os.getpid(), "GetLastError": lambda *a: getattr(LAST, "error", 0),
+    "kernel32": {"GetTickCount": lambda *a: tick() & 0xFFFFFFFF, "GetTickCount64": tick, "GetCurrentThreadId": lambda *a: threading.get_native_id(), "GetCurrentProcessId": lambda *a: os.getpid(), "GetLastError": lambda *a: getattr(LAST, "error", 0), "GetUserDefaultUILanguage": lambda *a: 0x409,
                  "SetLastError": lambda n: setattr(LAST, "error", number(n)) or 0, "Sleep": lambda ms: time.sleep(number(ms) / 1000) or 0, **dict.fromkeys("FreeConsole AttachConsole GetConsoleProcessList GetConsoleWindow".split(), fails(0, 6)), "OpenProcess": process, "CloseHandle": let_go, "GetLongPathNameW": long_name, "QueryFullProcessImageNameW": image, "WaitForSingleObject": wait, "WaitForMultipleObjects": wait_many, "CreateWaitableTimerW": lambda rights, stays, name: None if name else hold(Alarm(bool(number(stays)), False)), "SetWaitableTimer": alarm, "CancelWaitableTimer": no_alarm, "GetDriveTypeW": drive, "GetDynamicTimeZoneInformation": zone, "LocalFree": lambda h: 0 if let_go(h) else None, "GetCurrentThread": lambda: -2, "SetThreadPriority": fails(0, 5), "SetThreadExecutionState": fails(), "GetExitCodeProcess": exit_code, "CreateEventW": event,
                  "SetEvent": lambda h: held(h, Event) and held(h, Event).set(), "ResetEvent": lambda h: held(h, Event) and held(h, Event).set(False)},
     "winmm": {"timeBeginPeriod": fails(), "timeEndPeriod": fails()}, "dwmapi": {"DwmGetWindowAttribute": window(-2147024890)}, "shcore": {"SetProcessDpiAwareness": fails(-2147024891)}, "ole32": {"CoInitialize": fails(), "CoInitializeEx": fails(), "CoUninitialize": fails()},
 }
-PLAIN = {"GetTickCount", "GetTickCount64", "GetCurrentThreadId", "GetCurrentProcessId", "GetLastError", "SetLastError", "Sleep", "OpenProcess", "CloseHandle", "QueryFullProcessImageNameW", "WaitForSingleObject", "WaitForMultipleObjects", "CreateWaitableTimerW", "SetWaitableTimer", "CancelWaitableTimer", "CreateEventW", "SetEvent", "ResetEvent", "OpenProcessToken", "GetTokenInformation", "GetSidSubAuthority", "GetSidSubAuthorityCount", "RegisterClipboardFormatW"}          # the same everywhere: not worth a line
+PLAIN = {"GetTickCount", "GetUserDefaultUILanguage", "GetTickCount64", "GetCurrentThreadId", "GetCurrentProcessId", "GetLastError", "SetLastError", "Sleep", "OpenProcess", "CloseHandle", "QueryFullProcessImageNameW", "WaitForSingleObject", "WaitForMultipleObjects", "CreateWaitableTimerW", "SetWaitableTimer", "CancelWaitableTimer", "CreateEventW", "SetEvent", "ResetEvent", "OpenProcessToken", "GetTokenInformation", "GetSidSubAuthority", "GetSidSubAuthorityCount", "RegisterClipboardFormatW"}          # the same everywhere: not worth a line
 SYSTEM = set("user32 kernel32 gdi32 dwmapi shell32 advapi32 ole32 oleaut32 oleacc shcore shlwapi version wintrust crypt32 comdlg32 comctl32 iphlpapi userenv wtsapi32 psapi ntdll msftedit winmm uxtheme bcrypt winhttp powrprof propsys".split())
 
 

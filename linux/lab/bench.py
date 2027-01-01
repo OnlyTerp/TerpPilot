@@ -8,6 +8,7 @@
     python lab/bench.py show FILE ...                       the tables of records
 
 Add only="form;web pages" for some groups or jobs, runs=3, to=FILE.json for the record, -v to see what the brain is asked and answers.
+set=second does the 12 jobs that are kept out of tuning (docs/BENCHMARK.md). They run all together, it says how many were right and not which, and the record is packed.
 The jobs are those of the Windows version (lab/practice), in windows made with GTK (bench_windows.py) and pages in Chromium. The scores are only roughly comparable: it is another toolkit.
 It needs Xvfb, openbox, dbus-run-session, python3-gi with GTK 3, at-spi2-core and, for the pages, Chromium.
 """
@@ -17,6 +18,7 @@ import copy
 import functools
 import hashlib
 import http.server
+import importlib.util
 import json
 import os
 import re
@@ -32,6 +34,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve()
 PRACTICE = HERE.parent.parent.parent / "lab" / "practice"
+SECOND = PRACTICE.parent / "second.txt"
 DISPLAY = os.environ.get("TERP_LAB_DISPLAY", ":118")
 LIMIT = 150                             # seconds for one job
 LOUD = "-v" in sys.argv
@@ -42,13 +45,30 @@ VERSION = "linux-" + hashlib.sha256(b"".join(p.read_bytes().replace(b"\r", b"") 
 # Where Linux needs other steps than Windows: a list in a page is chosen from by its name, and a date is written as the browser shows it.
 OWN = {
     "an offer pops up": ['set <popup:Category> "Kitchen"\nset <popup:Sort by> "Price, low to high"\nlook', 'look', 'look', 'click <No thanks>\nlook', 'click <Add to cart#0>\nlook', 'done "Done."'],
-    # A GTK 3 app that opens a dialog and waits for it does not answer accessibility meanwhile. So the dialog is read in its picture, and used with real keys and the mouse.
-    "second window": ['click <Trip (>\npress Rename...\nlook', 'type "Lisbon 2026"\nlook', 'click <OK>\nlook', 'done "Done."'],
-    "something in the way": ['click <Later>\nlook', 'window <"Photo Albums">', 'click <Drafts (>\npress Rename...\nlook', 'type "Old drafts"\nlook', 'click <OK>\nlook', 'done "Done."'],
-    "delete, no": ['click <Drafts (>\nclick <Delete album>\nlook', 'click <Drafts (>\npress Rename...\nlook', 'type "Unsorted"\nlook', 'click <OK>\nlook', 'done "Done."'],
     "not saved the first time": ['click <Kim Adler>\nclick <Friday>\nclick <Save sign-up>\nlook', 'click <Save sign-up>\ndone shows "Kim Adler, Photography, Friday" "Done."'],
     "three steps": ['set <popup:Kind of problem> "Broken street lamp"\nlook', 'click <Next>\nlook', 'set <Street and number> "12 Mill Lane"\nclick <Next>\nlook', 'key tab\ntype "12092026"\nlook', 'click <Save as draft>\nlook', 'done "Done."'],
 }
+
+
+def sums():
+    """What packs and stamps records on Windows too. Loaded by its path: lab/ has a bench.py of its own."""
+    spec = importlib.util.spec_from_file_location("bench_sums", PRACTICE.parent / "bench_sums.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def by_hand(plan: list[str]) -> list[str]:
+    """A ready answer written for the Windows dialogs, for those of GTK 3: such an app does not answer accessibility while its dialog is open. So the dialog is read in its picture, and used with real keys and the mouse."""
+    out = []
+    for step in plan:
+        if re.fullmatch(r'window <"(Rename|New) album">', step):
+            continue
+        if m := re.fullmatch(r'set <New name> (".*")\n(click <(?:OK|Create|Cancel)>.*)', step, re.S):
+            out += [f"type {m[1]}\nlook", m[2]]
+        else:
+            out.append(step)
+    return out
 
 
 def chromium() -> str | None:
@@ -377,7 +397,7 @@ def show(files):
     groups = {}
     for f in files:
         r = json.loads(Path(f).read_text("utf-8"))
-        a, x = r["about"], r["results"]
+        a, x = r["about"], sums().unpack(r["packed"]) if "packed" in r else r["results"]
         n = lambda *v: sum(y["verdict"] in v for y in x)
         mid = lambda k: f"{statistics.median(t) / 1000:.1f} s" if (t := [y[k] for y in x if y.get("one_go") and y["ok"] and y.get(k) is not None]) else "-"
         print(f"| {a['name']} {a['model']} | **{n('right')} of {len(x)}** | {n('wrong')} | {n('did not ask first', 'guessed')} | {n('nothing done', 'error')} | {sum(bool(y.get('said_done')) for y in x)} | {mid('first_ms')} | {mid('last_ms')} |")
@@ -386,13 +406,33 @@ def show(files):
     print("\n" + "\n".join(f"{sum(v)} of {len(v)}  {g}" for g, v in groups.items()))
 
 
+def keep(file, about: dict, results: list, sealed: bool) -> None:
+    r = dict(about=about, results=results)
+    if sealed:
+        s = sums()
+        r = dict(about=about, packed=s.pack(json.loads(json.dumps(results, default=str))))
+        r["sha256"] = s.checksum(r)
+    Path(file).write_text(json.dumps(r, indent=1, ensure_ascii=False, default=str), "utf-8")
+
+
 def inside(a: dict, words: list[str]) -> int:
+    which = a.get("set", "")
+    if which not in ("", "second"):
+        sys.exit("On Linux there are the 48 jobs, and set=second.")
+    sealed, jobs, version = bool(which), TASKS, VERSION
+    if sealed:
+        if LOUD or a.get("only"):
+            sys.exit("These jobs are only run all together, and nobody looks on. Anything else would be tuning.")
+        if not chromium():
+            sys.exit("These jobs are only run all together, and some of them need Chromium.")
+        jobs, stamped = sums().jobs_in(SECOND)
+        version += "+" + stamped
     from terp.desktops import pick
     desk = pick()
     who, model = words[0], words[1] if len(words) > 1 else ""
     if who in ("key", "hasty"):
         def make(task):
-            return Script(task["hasty"] if who == "hasty" else OWN.get(task["name"], task["key"]))
+            return Script(task["hasty"] if who == "hasty" else OWN.get(task["name"]) or by_hand(task["key"]))
         it = Terp(dict(name={"key": "The right answers", "hasty": "Careless answers"}[who], model="", control=True), make, desk)
     elif who == "nobody":
         it = Nobody()
@@ -401,14 +441,14 @@ def inside(a: dict, words: list[str]) -> int:
         own = {k: v for k, v in dict(use=who, model=model, address=a.get("address", ""), key=a.get("key", ""), effort=a.get("effort", "")).items() if v}
         it = Terp(dict(name="TerpPilot for Linux", model=model or brains.mind({"brain": own}).get("model", "")), lambda task: brains.pick({"brain": own}), desk)
     only = [x.strip() for x in a.get("only", "").split(";") if x.strip()]
-    todo = [t for t in TASKS if not only or t["name"] in only or t["group"] in only]
+    todo = [t for t in jobs if not only or t["name"] in only or t["group"] in only]
     if who == "hasty":
         todo = [t for t in todo if t.get("hasty")]
     if not chromium():
         print("no Chromium here, so the jobs with pages are left out")
         todo = [t for t in todo if not any(w.startswith("web ") for w in t["windows"])]
     results, folder = [], Path(tempfile.mkdtemp(prefix="bench-"))
-    about = dict(it.about, date=time.strftime("%Y-%m-%d"), test=VERSION, desktop=desk.name, tasks=len(todo) * int(a.get("runs", 1)), of=len(TASKS))
+    about = dict(it.about, date=time.strftime("%Y-%m-%d"), test=version, desktop=desk.name, tasks=len(todo) * int(a.get("runs", 1)), of=len(jobs), **(dict(set=which) if sealed else {}))
     try:
         for run in range(int(a.get("runs", 1))):
             for t in todo:
@@ -420,15 +460,18 @@ def inside(a: dict, words: list[str]) -> int:
                         raise
                     r = dict(task=t["name"], group=t["group"], ok=False, verdict="error", error=repr(e)[:400], said_done=False, needless=0, one_go=False, turns=[])
                 results.append(dict(r, run=run + 1))
-                more = "" if r["ok"] else f"  {r.get('error') or ''} {[(x['end'], x['say'], x.get('steps')) for x in r['turns']]}"[:700]
-                print(f"{'ok ' if r['ok'] else 'BAD'} {time.time() - began:5.1f} s  {t['group']}: {t['name']}  ({r['verdict']}, first {r.get('first_ms')} ms, last {r.get('last_ms')} ms){more}", flush=True)
+                if sealed:          # not how it went: what nobody sees nobody can tune for
+                    print(f"job {len(results)} of {about['tasks']} is over", flush=True)
+                else:
+                    more = "" if r["ok"] else f"  {r.get('error') or ''} {[(x['end'], x['say'], x.get('steps')) for x in r['turns']]}"[:700]
+                    print(f"{'ok ' if r['ok'] else 'BAD'} {time.time() - began:5.1f} s  {t['group']}: {t['name']}  ({r['verdict']}, first {r.get('first_ms')} ms, last {r.get('last_ms')} ms){more}", flush=True)
                 if to := a.get("to"):
-                    Path(to).write_text(json.dumps(dict(about=about, results=results), indent=1, ensure_ascii=False, default=str), "utf-8")
+                    keep(to, about, results, sealed)
     finally:
         it.close()
         shutil.rmtree(folder, ignore_errors=True)
     good = sum(r["ok"] for r in results)
-    print(f"{good} of {len(results)} right")
+    print(f"{good} of {len(results)} right" + (f", {broke} broke off" if (broke := sum(r["verdict"] == "error" for r in results)) else ""))
     return 0 if who not in ("key", "hasty", "nobody") else int(good != (len(results) if who == "key" else 0))
 
 

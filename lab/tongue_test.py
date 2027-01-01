@@ -744,7 +744,7 @@ was, tongue.ALL = tongue.ALL, {}; none = tongue.Risky(pilot.STRONG.english, "ris
 
 # the lines of the first minutes: each one that the bar writes itself is translated, or stands here because it comes later; and each translation belongs to a line that there still is
 LATER = """Show|This one is real. Click your answer|Terp|TerpPilot, |Alt + O or Alt + S|Clear drawing|Waiting|Next: |Then: |Skip|Type instead|On hold|Say \u201cI\u2019m back\u201d|Step |That was quick. Read it first|To |Not in your request: |It says: |Files: |It is this one: |Selected: |Yes, do it|No, leave it|Answered over there|Left it
-It did not arrive|It needs you in the app before it can go on.|It is done, but wrote nothing back.|It stopped and needs you in the app.|It is done.|Background agent|Agent|Done.|It failed.|Open |Stop it|Open the result|Answer |Unmute|Mute|Rest the mouse on your answer|You are live|Somebody else can be heard|Say|Say yes or no|Say yes or no, or press |Tab|KeyY|KeyN|PageUp|PageDown|NotAllowedError|NotFoundError|NotReadableError
+It did not arrive|It needs you in the app before it can go on.|It is done, but wrote nothing back.|It stopped and needs you in the app.|It is done.|Background agent|Agent|Done.|It failed.|Open |Stop it|Open the result|Answer |Unmute|Mute|Rest the mouse on your answer|You are live|Somebody else can be heard|Say|Say yes or no|Say yes or no, or press |Tab|KeyY|KeyN|PageUp|PageDown|NotAllowedError|NotFoundError|NotReadableError|OverconstrainedError
 Muted. Unmute first|Silent is on|Enter|ArrowDown|ArrowUp|ArrowLeft|ArrowRight|Escape|AbortError|Error|Undo|Undo: |Your agents|What |Short commands only|No microphone here|Did not work|Your mouse was already here. Move it a little, then click again|Muted. Click to unmute|Waiting for the microphone|The same as saying \u201cundo that\u201d""".replace("\n", "|").split("|")
 src = Path(app.__file__).parent; unescaped = lambda t: re.sub(r"\\u([0-9a-f]{4})", lambda m: chr(int(m[1], 16)), t)
 page = unescaped((src / "ui/capsule.html").read_text("utf-8")); script = re.sub(r"/\*.*?\*/", "", page[page.index("<script>"):], flags=re.S)
@@ -757,6 +757,14 @@ for x in hints + [accounts.BILLED, chatgpt.OUT, chatgpt.BILLED, voice.OUT] + [vo
 code_ = " ".join(page.split()) + " ".join(re.sub(r'" \+ "', "", unescaped((src / f"{x}.py").read_text("utf-8"))) for x in ("app", "accounts", "chatgpt", "voice", "hello", "offer", "offline", "crewlook", "manyeyes"))
 for k in bar:
     for part in re.split(r"\{\}|, or (?=press|click)|(?= is missing)|, (?=for the voice)|(?<=model) (?=for hard)|\bOr (?=press|click)", k): ok(f"[xx.bar] {k!r}: nothing says {part!r} any more", part.strip(" .,\u201c\u201d") in code_)
+
+# Another thread can switch back to English between checking code and reading known(code).
+tongue.use("de"); real_plain = tongue.plain
+def flip_to_en(text):
+    tongue.use("en"); return real_plain(text)
+tongue.plain = flip_to_en
+try: ok("verdict survives a language switch mid-check", tongue.verdict("Ja.") is True)
+finally: tongue.plain = real_plain; tongue.use("en")
 
 # English is as it was
 for x in (["es"], {"a": 1}, None, 5): tongue.use(x); ok(f"{x!r} in the settings", tongue.code == "en")

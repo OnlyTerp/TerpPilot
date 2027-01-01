@@ -117,7 +117,7 @@ def the_glide():
     check("the app: nothing glides, these words are not spent", not ends("stop")); go(); check("the app: stop ends the glide at once", ends("stop") and ends("that's good") and ends("wait"))
     check("the app: a question comes first, and in a job stop means all of it", not ends("stop", pending=dict(yes=None)) and not ends("stop", active="a job")); glide.let_go()
     go(); nothing = lambda *a, **k: None; call = Fake(state="live", desktop=Fake(eager=True), host=Fake(), pending=None, no_head=nothing, dictation=Fake(on=False), held=0.0, voice=Fake(hang_up=nothing), ears=Fake(feed=nothing), instead=None, log=nothing, push=nothing, shut=nothing)
-    call.showing, call.speech_cut, call.wake, call.usual = threading.Lock(), 0, None, []
+    call.showing, call.speech_cut, call.transcript_revision, call.wake, call.usual = threading.Lock(), 0, 0, None, []
     call.drop_speech = types.MethodType(Session.drop_speech, call)
     Session.finish(call, "The connection dropped", kept=True)
     check("the app: a call that broke off ends the glide, for nobody hears his stop any more", not glide.on() and call.speech_cut == 1)

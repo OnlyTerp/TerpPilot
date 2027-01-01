@@ -285,6 +285,7 @@ snooze = ["(posposa|posposar|ajorna|ajornar|retarda) [l'alarma|el despertador]",
 "leave the call" = ["(surt|surt-te) de la (trucada|reunió)", "penja la trucada", "abandona la (trucada|reunió)"]
 
 [ca.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "He parat mentre escrivia i el text ja no és com abans. Pot ser que Ctrl+Z el recuperi. De vegades cal prémer les tecles més d’una vegada. Comprova el text, si us plau."
 "Should I save it under another name?" = "El deso amb un altre nom?"
 "Which name should I use?" = "Quin nom faig servir?"
 "Where should I save it instead?" = "On el deso en lloc d'això?"
@@ -335,6 +336,8 @@ snooze = ["(posposa|posposar|ajorna|ajornar|retarda) [l'alarma|el despertador]",
 "Should I type \"{}\" in {}?" = "Escriuré \"{}\" a {}. Ho faig?"
 "It says: {} Should I press {}?" = "Diu: {} Premeré {}. Ho faig?"
 "Should I press {}?" = "Premeré {}. Ho faig?"
+"The amount is on the page: look at it first." = "L'import és a la pàgina: mira'l primer."
+"Look at the sums on the card." = "Mira els imports a la targeta."
 "Should I open {}?" = "Obriré {}. Ho faig?"
 "This is not in your request: {}." = "Això no és a la teva petició: {}."
 "{}. Should I?" = "{}. Ho faig?"
@@ -672,6 +675,8 @@ blank = "buit"
 "Let the AI read even short requests while you speak, including words you take back?" = "Vols que la IA llegeixi també les peticions curtes mentre parles, incloses les paraules que retires?"
 
 [ca.cards]
+"Do something that you did not ask for" = "Fer una cosa que no has demanat"
+"Mark as unread: {}" = "Marcar com a no llegit: {}"
 "Add \"{}\" to your calendar in {}" = "Afegir \"{}\" al teu calendari a {}"
 "Move the event \"{}\"" = "Canviar d'hora l'esdeveniment \"{}\""
 "Move the event \"{}\" and tell {}" = "Canviar d'hora l'esdeveniment \"{}\" i avisar {}"
@@ -1145,6 +1150,7 @@ over = ["(acaba|atura) (el test|la prova)", "prou preguntes", "no més preguntes
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "No he pogut verificar el resultat"
 "Check Audio output in Settings" = "Comprova la sortida d’àudio a la configuració"
+"Saved microphone is unavailable. Check Audio input in Settings." = "El micròfon desat no està disponible. Comprova l’entrada d’àudio a la configuració."
 "Switch it on there, then press Talk" = "Activa'l allà i després prem Parla"
 "That did not start. Try once more" = "No s'ha iniciat. Torna-ho a provar"
 "Your plan's voice is used up. Choose another one" = "La veu del teu pla s'ha esgotat. Tria'n una altra"

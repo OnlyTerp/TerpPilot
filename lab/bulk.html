@@ -10,6 +10,52 @@ const POSTS=[['Maya','My cat learned to open the fridge'],['Theo','Shipping the 
 const feed=wordy=>{M.append(make('h1',{},'Feed'));POSTS.forEach(([w,t],i)=>{let on=w==='Hugo';const b=make('button'),paint=()=>{b.textContent=on?'Liked':'Like';wordy?b.setAttribute('aria-label',(on?'Liked ':'Like ')+w+"'s post"):b.setAttribute('aria-pressed',on)};
   b.onclick=()=>{on=!on;say((on?'like ':'unlike ')+w);paint()};paint();M.append(make('article',{},make('b',{},w),make('p',{},t),b,make('button',{onclick:()=>say('reply '+w)},'Reply')))})};
 const PAGES={
+ choices(){
+  const names=['Travel alerts','News digest','Offers','Tips'],row=(n,on)=>make('li',{},make('input',{type:'checkbox',value:n,'aria-label':n,...(on?{checked:''}:{})}),' '+n);
+  S.draw=(action='Save',mode='')=>{
+   S.log.length=0;
+   const list=make('ul',{id:'choices'},...names.map(n=>row(n,mode==='extra'&&n==='Tips')));
+   const button=make('button',{onclick:()=>{
+    const picked=Array.from(list.querySelectorAll('input:checked'));say(picked.map(c=>c.value));
+    if(mode==='error')return M.append(make('p',{role:'alert'},'Error: preferences could not be saved'));
+    if(mode==='lost')return picked.forEach(c=>c.checked=false);
+    if(mode==='redraw'||mode==='other')return list.replaceChildren(...names.map((n,i)=>row(mode==='other'?'Different '+n:n,i<3)));
+    if(action==='Archive')picked.forEach(c=>c.parentNode.remove());
+   }},action);
+   M.replaceChildren(make('h1',{},'Preferences'),make('div',{style:'display:flex;gap:70px'},
+    ...(mode==='filters'||mode==='extra'?[make('aside',{},make('h2',{},'Filters'),make('ul',{},row('Unread',true),row('Past week',false)),make('label',{},make('input',{type:'checkbox',checked:'','aria-label':'Remember me'}),' Remember me'))]:[]),
+    make('section',{},make('h2',{},'Mail'),list,button)))
+  };S.draw()
+ },
+ batch(){
+  S.draw=(action='Delete',mode='',names=['Station plan','July rota','Taxi bill','Keep this one'])=>{
+   const list=make('ul'),marked=()=>Array.from(list.querySelectorAll('input:checked')),button=make('button',{onclick:()=>{
+    const picked=marked();say(picked.map(c=>c.value));
+    if(mode==='idle'){M.append(make('p',{},'Request received'));return}
+    if(mode==='denied'){picked.forEach(c=>c.parentNode.lastChild.textContent=' Not flagged');return}
+    if(mode==='failed'){picked.forEach(c=>c.parentNode.lastChild.textContent=' Could not mark as read');return}
+    if(mode==='refresh'){list.hidden=true;setTimeout(()=>list.hidden=false,350);return}
+    if(mode==='cleared'){picked.forEach(c=>c.checked=false);return}
+    if(mode==='empty')button.remove();
+    picked.forEach((c,i)=>{if(mode==='partial'&&i)return;if(mode==='state')c.parentNode.lastChild.textContent=' Read';else c.parentNode.remove()})
+   }},action);
+   const update=()=>{
+    if(marked().length!==3)return;
+    if(mode==='different')button.textContent='Delete';
+    if(mode==='duplicate')M.append(make('button',{onclick:()=>say('other')},action));
+    if(mode==='more')M.append(make('button',{onclick:()=>say('all')},'Select all 1,240 messages'));
+    if(mode==='count')M.append(make('p',{},'4 messages selected'));
+    if(mode==='total')M.append(make('p',{},'Selected: 4'));
+    if(mode==='swap'){list.firstChild.firstChild.checked=false;list.lastChild.firstChild.checked=true}
+    button.disabled=mode==='disabled';
+    if(mode!=='missing'&&!button.isConnected)M.append(button)
+   };
+   names.forEach(n=>list.append(make('li',{},make('input',{type:'checkbox',value:n,'aria-label':n,onchange:update}),' '+n,make('span',{},mode==='state'?' Unread':''))));
+   if(mode==='empty')list.lastChild.remove();
+   button.disabled=true;S.log.length=0;M.replaceChildren(make('h1',{},'Items'),list);
+   if(!mode||mode==='early'){button.disabled=!mode;M.append(button)}
+  };S.draw()
+ },
  feed:()=>feed(true),plain:()=>feed(false),
  todo(){M.append(make('h1',{},'Today'));const u=make('ul');for(let i=1;i<=30;i++){const c=make('input',{type:'checkbox',id:'c'+i});c.checked=i%10===0;c.onchange=()=>say((c.checked?'tick ':'untick ')+i);u.append(make('li',{},c,make('label',{for:'c'+i,style:'display:inline'},'Task number '+i+['',' for the shop',' for home'][i%3])))}M.append(u,make('label',{},make('input',{type:'checkbox',onchange:()=>say('news')}),'Send me the newsletter'))},
  /* every press asks once more, and the list is drawn anew each time, so nothing that was found before is still there */

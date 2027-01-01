@@ -76,7 +76,10 @@ class Godot:
         return self.did(lambda: self.nodes.update({d["node"]: self.nodes.pop(d["to"])}), was=d["node"], now=d["to"])
     def on_remove(self, d): gone = {p: self.nodes.pop(p) for p in d["nodes"]}; return self.did(lambda: self.nodes.update(gone), gone=list(gone))
     def on_errors(self, d): return dict(errors=self.errors, playing=False)
-    def on_open(self, d): self.open_ = d; return dict(script=d["path"], line=d.get("line", -1), file=d["path"])
+    def on_open(self, d):
+        self.open_ = d
+        if d["path"].endswith(".tscn") and not d.get("show"): return dict(scene=d["path"])
+        return dict(script=d["path"], line=d.get("line", -1), file=d["path"])
     def on_action(self, d):
         had = d["name"] in self.actions; before = self.actions.get(d["name"], [])
         if d.get("back"): self.actions.pop(d["name"]) if not d.get("had") else self.actions.update({d["name"]: [x["key"] + " - Physical" for x in d["events"]]}); return dict(saved=True)
@@ -111,6 +114,11 @@ def tried(f, **k):
     except pc.Trouble as e: return e
 val = lambda node, name: god.nodes[node]["v"][name]["now"]
 # ---- his words, and what is not about the game
+for text in ("Rename this function to check_score", "In this script, add a check for an empty inventory",
+             "Change the return value here to 12"):
+    got = E.quick(text, front)
+    check(f"one script edit: {text}", got and got.get("act") == "edit", got)
+    check(f"no script elsewhere: {text}", E.quick(text, mail) is None)
 for text in ["Open YouTube.", "Open my email.", "Play some music.", "Set a timer for ten minutes.", "Rename this file to notes.", "Close this window.", "Make this window bigger", "Turn off the lights", "Move it to the left monitor", "Send this to Sam.", "Delete this line.", "Select all.", "Add an order for Ada", "What's wrong with my printer?", "Show me my downloads.", "Turn the volume down.", "Tell Sam the game is ready.", "Set the alarm to seven.", "Set the timer to ten minutes.", "Rename the folder to holiday.", "Copy that.", "Turn that thing off.", "Stop it."]:
     host.asked = text; got = E.quick(text, front); check(f"left alone: {text}", got is None, got)
 for text, act in {"Just run this scene.": "run", "Kill the game.": "stop", "Export it for Windows.": "export", "Take your helper out of this project": "leave", "Dupe this one.": "copy", "Put a collision shape on that, a circle.": "add"}.items():
@@ -124,6 +132,12 @@ for text, want in {"I need a sprite and a collision shape on this.": [dict(act="
                    "Make E the interact key.": [dict(act="key", name="interact", keys=[dict(key="E")])], "This guy's huge, make him half the size.": [dict(act="size", of="him", times=.5)], "Scoot this left like 50 pixels.": [dict(act="move", of="this", way="left", by=50)], "Show me where it broke.": [dict(act="error", go=True)],
                    "Drop another enemy in there.": [dict(act="add", kind="enemy", more=True)], "Run the player scene by itself.": [dict(act="run", scene="player")], "Let's see it run.": [dict(act="run")]}.items(): check(f"understood: {text}", enginewords.steps(text) == want, enginewords.steps(text))
 for text in ("What's the weather?", "What's his name?", "What is the capital of France?", "Tell me a joke", "I need a break and a coffee", "Give me five minutes"): host.asked = text; got = E.quick(text, front); check(f"left alone: {text}", got is None, got)
+for text in ("Check why the sprite is blurry at native resolution.", "What's the latest release of Godot?", "Show me how to add a camera.", "Copy this sentence to the document.", "Set texture scale of the background to two.", "Set the speed to blazing.", "Run it in the editor and tell me if the tests pass.", "Select the absent gate.", "What is the player's speed?"):
+    host.asked = text
+    check("no guess with a live helper: " + text, E.quick(text, front) is None and E.quick(text, hasty) is None)
+from unittest.mock import patch
+with patch.object(engine.Editor, "ask", side_effect=pc.Trouble("no answer")):
+    check("a stale marker isn't a helper", E.quick("Add a camera to this.", front) is None and E.quick("Add a camera to this.", hasty) is None)
 # ---- values
 check("a value of what is selected", ask("Set the speed to 300.")[1] == "Player: speed is 300, it was 220." and val("Player", "speed") == 300 and val("Enemy", "speed") == 60)
 check("undo that", (back(), val("Player", "speed"))[1] == 220, val("Player", "speed"))
@@ -162,7 +176,9 @@ except pc.Declined: told = "declined"
 check("removing asks, and a no is a no", told == "declined" and cards and "Coin2" in cards[0] and "Coin2" in god.nodes, (told, cards))
 yes[0] = True; ask("Get rid of that one.", chosen=["Coin2"]); check("after a yes it is gone, once", "Coin2" not in god.nodes and "Coin" in god.nodes and len(cards) == 2, cards)
 god.steps.append(lambda: None); r = back(); check("he did something himself since: undo leaves it", "Coin2" not in god.nodes, r)
-god.chosen = []; step, told = E.quick("Rename this to boss.", front), ""; check("nothing is selected: he hears it", step and "TROUBLE nothing is selected" in ask("Rename this to boss.")[1], step)
+god.chosen = []; step = E.quick("Rename this to boss.", front)
+why = tried(do, act="rename", of="this", to="boss")
+check("nothing selected: hand back without renaming, tell the planner why", step is None and isinstance(why, pc.Unmatched) and "nothing is selected" in str(why), (step, why))
 n = len(god.steps); check("undo that, when the last step there was his own", ask("Undo that.")[1] == "Took back: Rename Node." and len(god.steps) == n - 1)
 # ---- files
 check("the scene, not its script", ask("Open the pause menu.")[1] == "Opened pause_menu.tscn.")
@@ -206,14 +222,88 @@ def scanned(a, b):
 os.replace = scanned; told = ask("Import the dungeon tiles zip from my downloads.")[1]; os.replace = real; check("a virus scanner still reads what was unpacked: it waits a moment for that", not busy and "are in dungeon_tiles now" in told, (busy, told))
 check("a zip: nothing lands outside", [p.name for p in (ROOT / "dungeon_tiles").rglob("*") if p.is_file()] == ["a.png"] and not list(ROOT.parent.glob("evil*")) and not list(ROOT.parent.parent.glob("evil*")), [str(p) for p in (ROOT / "dungeon_tiles").rglob("*")])
 # ---- the helper itself
+with tempfile.TemporaryDirectory() as d:
+    project = Path(d) / "project.godot"
+    prefix = '\ufeff[application]\r\nconfig/description="Title\n[editor_plugins]\nenabled=PackedStringArray()"\n; ' + engine.PLUGIN
+    enabled = '\r\n[editor_plugins] ; active\r\n  enabled = PackedStringArray(\r\n "res://addons/a (1) [x]; \\"b\\"/plugin.cfg"'
+    tail = ') ; keep this\r\n[other]\nenabled=PackedStringArray()\n  '
+    before = (prefix + enabled + tail).encode()
+    project.write_bytes(before)
+    engine.put(project.parent); engine.put(project.parent)
+    check("parentheses, quotes and multiline settings survive installing twice", project.read_bytes() == (prefix + enabled + f', "{engine.PLUGIN}"' + tail).encode())
+    check("the copy is the exact project before installing", [f.read_bytes() for f in project.parent.glob("project.godot.*.bak")] == [before])
+    project.write_bytes(before := (prefix + enabled).encode())
+    try: engine.put(project.parent)
+    except pc.Trouble: check("unfinished plugin list left intact", project.read_bytes() == before)
+    else: check("should have refused an unfinished plugin list", False)
 raw = (ROOT / "project.godot").read_text(); engine.put(ROOT); engine.put(ROOT); now = (ROOT / "project.godot").read_text()
 check("switched on once, and the rest of the settings stays", now.count(engine.PLUGIN) == 1 and now.startswith(raw.rstrip()), now)
 (ROOT / "project.godot").write_bytes(b'[a]\r\n\r\n[editor_plugins]\r\n\r\nenabled=PackedStringArray("res://addons/his/plugin.cfg")\r\n'); engine.put(ROOT); now = (ROOT / "project.godot").read_bytes().decode()
 check("beside his own add-ons, with his line ends", f'PackedStringArray("res://addons/his/plugin.cfg", "{engine.PLUGIN}")\r\n' in now, now)
 (god.box / f"{Godot.PID}.here").unlink(); yes[0] = False; cards.clear(); E.now = None; before = (ROOT / "project.godot").read_bytes(); (ROOT / "project.godot").write_bytes(before.replace(engine.PLUGIN.encode(), b"x")); before = (ROOT / "project.godot").read_bytes()
-try: step = E.quick("Add a camera to this.", front); E.serve(step, front); told = "done"
-except pc.Declined as e: told = str(e)
+host.data = ROOT.parent / "pilot"
+for text in ("Select all.", "What is on my calendar?", "Set a timer for half an hour.", "Copy the link.", "Add a camera to this.", "Set the player's speed to 310.", "Run it in the editor and tell me if the tests pass.", "Change visible to false in title.tscn.", "Add a guard to this function."):
+    check("without a helper leave it to the planner: " + text, E.quick(text, front) is None and E.quick(text, hasty) is None)
+def planned(text):
+    host.asked = text
+    check("the planner gets " + text, E.quick(text, front) is None)
+    try: return do(**enginewords.steps(text)[0])
+    except pc.Trouble as why: return str(why)
+check("a read gives the contents, not just the folder", "var speed := 220" in planned("Read me the player script."))
+check("a script extension isn't the end of a sentence", E.quick("Open player.gd.", front) == dict(do="engine", act="open", name="player script"))
+check("a scene by its filename", E.quick("Open coin.tscn.", front) == dict(do="engine", act="open", name="coin scene"))
+script = ROOT / "scripts/player.gd"; old = b"extends Node\r\n@export var speed := 220.0 # walk\r\n"; script.write_bytes(old)
+check("read the saved value", "220" in planned("What is the speed in player.gd?"))
+told = planned("Set speed in the player script to 310.")
+check("change only the literal in his file", script.read_bytes() == old.replace(b"220", b"310"), told)
+if script.read_bytes() != old: back()
+check("undo the saved value", script.read_bytes() == old)
+w("scenes/title.tscn", '[gd_scene format=3]\n[node name="Title" type="Control"]\nvisible = true\n')
+told = planned("Change visible to false in title.tscn.")
+check("a saved scene value", engine.read(ROOT / "scenes/title.tscn").endswith("visible = false\n"), told)
+w("scenes/start.tscn", '[gd_scene format=3]\n[node name="Start" type="Label"]\ntext = "Ready"\n')
+planned('Set text in start.tscn to "Go Now".')
+check("quoted labels keep case", engine.read(ROOT / "scenes/start.tscn").endswith('text = "Go Now"\n'))
+w("more/player.gd", "var speed = 30\n")
+planned("Change speed in player.gd to 32.")
+check("two scripts, neither one guessed", script.read_bytes() == old and engine.read(ROOT / "more/player.gd") == "var speed = 30\n")
+(ROOT / "more/player.gd").unlink()
+host.asked = "What is the speed in player.gd?"
+tried(E.serve, step=dict(do="engine", act="set", file="player script", of="speed", to=17), window=front)
+check("a planner cannot turn a question into a write", script.read_bytes() == old)
+why = tried(do, act="set", of="speed", to=17)
+check("a missing file name never triggers an Inspector install", isinstance(why, pc.Unmatched) and not cards)
+tried(E.serve, step=dict(do="engine", act="error"), window=front)
+check("none of those need a helper, even without a log", not cards, cards)
+cards.clear()
+step = dict(do="engine", act="add", kind="camera", to="this")
+told = tried(E.serve, step=step, window=front)
+check("no returns control to the planner", isinstance(told, pc.WithoutHelper), told)
 check("without the helper it asks first, and a no changes nothing", len(cards) == 1 and "helper" in cards[0] and (ROOT / "project.godot").read_bytes() == before, (step, told, cards))
+why = tried(engine.Engine(host).serve, step=step, window=front)
+check("after a no, even across starts use the ordinary editor instead", len(cards) == 1 and isinstance(why, pc.Unmatched), (cards, why))
+check("after a no the project file search still works", "scripts" in planned("Where is the player script?"))
+w("scripts/player.gd", "var speed = 1 + 2\n")
+planned("Set speed in player.gd to 30.")
+check("expressions are not literals", engine.read(script) == "var speed = 1 + 2\n")
+w("scripts/player.gd", "var speed = 20\n")
+planned("Set speed in player.gd to 30.")
+w("scripts/player.gd", "var speed = 42\n")
+try: back()
+except undo.Left: pass
+check("undo never overwrites a subsequent edit", engine.read(script) == "var speed = 42\n")
+# Another project: a yes here must carry the same request through the restart.
+other = ROOT.parent / "other"; other.mkdir(); (other / "project.godot").write_text(raw)
+prior = engine.Editor("godot", other, "godot.exe", 10)
+started = engine.Editor("godot", other, "godot.exe", Godot.PID)
+started.box = god.box
+def restart(argv, **opts):
+    if engine.PLUGIN not in engine.read(other / "project.godot"): raise AssertionError("restart without the helper")
+    (god.box / f"{Godot.PID}.here").write_text("{}")
+yes[0] = True
+with patch.object(engine, "editors", return_value=[started]), patch.object(E, "near", return_value=prior), patch.object(engine.psutil, "pid_exists", return_value=False), patch.object(engine.subprocess, "Popen", restart):
+    E.serve(dict(do="engine", act="add", kind="camera", name="new view", to="root"), front)
+check("an offer is per project, and yes continues the original request", len(cards) == 2 and "NewView" in god.nodes and "small helper" in cards[-1], cards)
 check("the helper runs nothing that comes in", not re.search(r"\b(?:Expression|str_to_var|source_code|OS\.execute|create_process|shell_open|TCPServer|HTTPRequest)\b", engine.HELPER.read_text("utf-8")))
 # ---- Unity and Unreal, from the logs their makers document
 log = ROOT.parent / "local/Unity/Editor"; log.mkdir(parents=True); os.environ["LOCALAPPDATA"] = str(ROOT.parent / "local")

@@ -296,6 +296,7 @@ snooze = ["(tunda|snooze) [alarm|alarmnya|dulu|sebentar|bentar][ ya]", "(bangunk
 "leave the call" = ["(keluar dari|tinggalkan) (panggilan|rapat|telepon)"]
 
 [id.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Saya berhenti saat menulis dan teksnya tidak lagi seperti semula. Ctrl+Z mungkin bisa mengembalikannya. Terkadang tombolnya perlu ditekan beberapa kali. Tolong periksa teksnya."
 "Should I save it under another name?" = "Haruskah saya simpan dengan nama lain?"
 "Which name should I use?" = "Nama apa yang harus saya pakai?"
 "Where should I save it instead?" = "Di mana saya harus menyimpannya?"
@@ -346,6 +347,8 @@ snooze = ["(tunda|snooze) [alarm|alarmnya|dulu|sebentar|bentar][ ya]", "(bangunk
 "Should I type \"{}\" in {}?" = "Saya akan mengetik \"{}\" di {}. Saya lakukan sekarang?"
 "It says: {} Should I press {}?" = "Di situ tertulis: {} Saya akan menekan {}. Saya lakukan sekarang?"
 "Should I press {}?" = "Saya akan menekan {}. Saya lakukan sekarang?"
+"The amount is on the page: look at it first." = "Jumlahnya ada di halaman: lihat dulu."
+"Look at the sums on the card." = "Lihat jumlahnya di kartu."
 "Should I open {}?" = "Saya akan membuka {}. Saya lakukan sekarang?"
 "This is not in your request: {}." = "Ini tidak ada dalam permintaanmu: {}."
 "{}. Should I?" = "{}. Saya lakukan sekarang?"
@@ -683,6 +686,8 @@ blank = "titik-titik"
 "Let the AI read even short requests while you speak, including words you take back?" = "Biarkan AI membaca permintaan pendek juga saat kamu bicara, termasuk kata-kata yang kamu tarik kembali?"
 
 [id.cards]
+"Do something that you did not ask for" = "Melakukan sesuatu yang tidak kamu minta"
+"Mark as unread: {}" = "Tandai belum dibaca: {}"
 "Add \"{}\" to your calendar in {}" = "Tambahkan \"{}\" ke kalendermu di {}"
 "Move the event \"{}\"" = "Pindahkan acara \"{}\""
 "Move the event \"{}\" and tell {}" = "Pindahkan acara \"{}\" dan beri tahu {}"
@@ -1154,6 +1159,7 @@ over = ["(akhiri|hentikan) (tes|kuis)", "tidak ada pertanyaan lagi", "cukup pert
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Saya tidak bisa memastikan hasilnya"
 "Check Audio output in Settings" = "Periksa keluaran audio di pengaturan"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Mikrofon tersimpan tidak tersedia. Periksa masukan audio di Setelan."
 "Switch it on there, then press Talk" = "Nyalakan di sana, lalu tekan Bicara"
 "That did not start. Try once more" = "Itu tidak mulai. Coba sekali lagi"
 "Your plan's voice is used up. Choose another one" = "Suara paketmu habis. Pilih yang lain"

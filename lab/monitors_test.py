@@ -16,6 +16,10 @@ def says(f, *a):
     except (ValueError, IndexError, pc.Trouble) as e: return str(e)
 
 
+for branch in ("the main branch", "branch left", "right branch", "the primary git branch", "git checkout main"):
+    check(f"{branch} is not a monitor", monitors.word(branch) is None and monitors.another(branch))
+
+
 # ---- screens nobody here has: x, y, wide, high, scale. The first one is the main one --------------------------------------
 FHD, QHD, UHD, WIDE, TALL, LAPTOP = (1920, 1080, 1.0), (2560, 1440, 1.0), (3840, 2160, 1.5), (3440, 1440, 1.0), (1080, 1920, 1.0), (2880, 1800, 2.0)
 LAYOUTS = {                     # name: (screens, {(on, word): the right one, or words of the refusal})

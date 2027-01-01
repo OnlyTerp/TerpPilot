@@ -112,7 +112,8 @@ private func applesDue(_ t: String) -> String? { ApplesWhen.heard(Words.joined(t
         #expect(ApplesKnack.html("a <b> & \"c\"\n\nd") == "<div>a &lt;b&gt; &amp; &quot;c&quot;</div><div><br></div><div>d</div>")
         #expect(ApplesKnack.page("<i>x</i>", "") == "<div><h1>&lt;i&gt;x&lt;/i&gt;</h1></div>")
         #expect(ApplesKnack.html("a\u{0}b\r\nc") == "<div>ab</div><div>c</div>")
-        #expect(ApplesKnack.holds(ApplesKnack.bare("<div>old</div>" + ApplesKnack.html("5 < 6 & \"so on\"\nmore")), "5 < 6 & \"so on\"\nmore"))
+        #expect(ApplesKnack.holds(ApplesKnack.bare("<div>old</div>" + ApplesKnack.html("5 < 6 & \"so on\"\nmore")), "old 5 < 6 & \"so on\"\nmore"))
+        #expect(!ApplesKnack.holds("old", "old old"))
         #expect(!ApplesKnack.holds("old", "new"))
     }
 

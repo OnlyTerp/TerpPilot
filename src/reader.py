@@ -22,16 +22,18 @@ import brain as brains
 import helper
 import gaming
 import native
+import openfile
 import sent
 import spare
 import words
 import parts
+import privacy
 import pagelist
 import reflex
 from pilot import SHELL_WINDOW, Stop
 from listen import sentences, whole
 from outside import PRIVATE as SAFES          # password managers
-from pc import Trouble
+from pc import Trouble, Unmatched
 
 U = page.U
 MOST = 128_000                              # letters that go to the model at once, 30 to 50 full pages. It fits into one conversation, with some questions after it
@@ -50,6 +52,9 @@ ORDER = re.compile(r"\b(?:send|reply|delete|buy|order|paste|copy|save|remind|tra
 STOPS = set("the this that what when where which who why how and for you your are was were does did can could would should get have has had with from into about there here page say says tell mean means "
             "document pdf file text not its it's all any out one see show".split())
 NOTHING = "NOT THERE:"
+CALENDAR = re.compile(r"(?i)calend[ae]r|kalender|agenda|schedule|calendrier")
+NEXT = re.compile(r"(?i)(?:go to |show )?(?:the )?(?:next|following|n\u00e4chste\w*|siguiente|suivant\w*|pr\u00f3xim\w*|successiv\w*)(?: (?:week|month|day|days|period|year|page|woche|monat|tag|semana|mes|mois|semaine|settimana|mese))?|[>\u203a\u2192\u25b6]")
+ORDERED = "THIS IS AN ORDER"                # about the open file of a code editor: he wants it changed, or to be somewhere in it, and an answer would only tell him where
 # What others wrote under a video or an article. Many pages fetch it only once somebody scrolls there, and until then nothing but the word stands there.
 OTHERS = re.compile(r"(?i)\b(?:comment(?:s|ers?|ators?)?|kommentar\w*|comentari\w+|commentaires?|commenti|reactions?|(?:people|viewers|everyone|everybody|folks|fans|others|they)(?:['’]re| are| all)* (?:say(?:ing)?|think(?:ing)?|feel(?:ing)?|writ(?:e|ing)|reply(?:ing)?)|(?:people|viewers|fans)(?:['’]s)? (?:opinions?|thoughts))\b")
 UNDER = re.compile(r"(?i)\W*(?:(?P<n>[\d.,\u202f\xa0]+) ?(?:k|m|tsd\.?|mio\.?|mil)? ?)?(?:comments?|kommentare?|comentarios?|coment[áa]rios?|commentaires?|commenti)\W*(?P<of>\(?[\d.,]+\)?)?\W*")
@@ -121,6 +126,7 @@ class Read:
     def __init__(self, title="", text="", near="", key=None):
         self.title, self.text, self.near, self.key = title, text, near, key
         self.gaps, self.pages, self.thin = [], 0, False
+        self.file, self.note = None, ""             # the open file of a code editor; what he hears behind every answer from it
 
 
 def tidy(text):
@@ -241,7 +247,7 @@ def ago(seconds):
 
 
 class Reader:
-    DO = {"page"}
+    DO = {"page", "openfile"}
     SHORT = '''page: {"do":"page","ask":"how big is the deposit"} answers from ALL of the page, PDF, document or log. {"do":"page","about":"error"} "what is this error", also "sum", "marked", "change" (what is new). Never scroll for an answer. No say.'''
     WHEN = re.compile(r"(?i)\b(?:(?:this|that|the) error|sum\b.*\bup|summar\w+|chang\w+ since|explain\b.*\b(?:marked|selected))\b")          # his words that need all of PROMPT at once
     PROMPT = '''{"do":"page","ask":"how big is the deposit"}    answers from ALL of the page, PDF, document, log or error in this window, and says it itself. "about":"error" for an error and its fix, "sum" to sum it up, "marked" for the marked text, "change" for what is new since he last looked. To work with it, "find":"deposit, rent" instead of ask: you get what stands there, then look. Never scroll or search for an answer. Then done, no "say" and no expect.'''
@@ -290,6 +296,28 @@ class Reader:
                 got.gaps.append("only what shows in the picture of the window")
         got.thin = window.blind or len(got.text) < (120 if web else 1)
         return got
+
+    @staticmethod
+    def code(got, window, whole=True):
+        """The open file of a code editor as it is, with its line numbers: the window has only a part of a longer one, and without the spaces in front of its lines.
+        whole: False leaves it as the window has it, and only takes out what is private."""
+        file = openfile.of(window)
+        if file and file.private:
+            if file.row.get("focused"):
+                raise Trouble(f"{file.name} is a private file. What is in it stays on this PC, so I do not read it to a model")
+            inside = {tidy(x) for x in page.written(file.row["el"], -1).split("\n")} - {""}
+            got.text = "\n".join(x for x in got.text.split("\n") if not any(y in x for y in inside if len(y) > 3))
+            got.near = "\n".join(x for x in got.near.split("\n") if not any(y in x for y in inside if len(y) > 3))
+            return
+        if not file or not whole or not file.text.strip():
+            return
+        rest, line = got.text.replace(tidy(file.shown), ""), file.line or 1
+        parts = [file.state()]
+        if not file.whole and file.text != file.shown:
+            parts.append(f"What shows around the cursor right now, with changes that are not saved:\n{privacy.sure(file.shown)}\n\nThe saved copy, without them:")
+        got.text = "\n".join(parts + [file.numbered() if file.whole or file.text != file.shown else privacy.sure(file.text), "", "The rest of the window:", rest])
+        got.near = file.state() + ("\n" + file.numbered(max(1, line - 25), line + 25) if file.whole and file.line else "")
+        got.file, got.note, got.thin = file, file.missing(), False
 
     def under(self, window, turn):
         """Brings in what others wrote below, where the page has only the word for it so far, and goes back to where he was. Once it is there it stays."""
@@ -507,7 +535,7 @@ class Reader:
     @staticmethod
     def ranked(got, window, ask):
         """Don't let a recommendation in the margin compete with the page's list."""
-        if (not getattr(window, "doc", None) or got.pages or got.gaps
+        if (not getattr(window, "doc", None) or got.pages or got.gaps or got.file
                 or not re.search(r"(?i)\b(most|least|fewest|highest|lowest|largest|smallest|biggest|cheapest|best|worst|top)\b", ask)
                 or re.search(r"(?i)\b(side ?bar|aside|side list|margin|whole page|entire page|header|footer|navigation)\b", ask)):
             return
@@ -520,6 +548,8 @@ class Reader:
         self.outcome, about, ask = "", str(step.get("about") or ""), str(step.get("ask") or self.host.said).strip()
         if window is None:
             raise Trouble("there is no window in front to read")
+        if step["do"] == "openfile":
+            return self.go_to(step["line"], window) if step.get("line") else self.change_code(window)
         self.turn += 1
         self.job = self.host.s.active
         turn = self.turn
@@ -529,6 +559,7 @@ class Reader:
             try:
                 OTHERS.search(str(step["find"])) and self.under(window, turn)
                 got = self.read(window)
+                self.code(got, window)
                 self.ranked(got, window, f"{ask} {step['find']}")
             except comtypes.COMError:
                 raise Trouble("the window closed, or does not answer")
@@ -544,6 +575,35 @@ class Reader:
             self.fixing = 0
             raise
 
+    def go_to(self, line, window):
+        """The cursor to a line of the open file."""
+        import codewindow
+        file = openfile.of(window.read()) if openfile.fits(window) else None
+        if not file:
+            raise Trouble("openfile works only in the file that is open in VS Code")
+        if isinstance(line, bool) or not str(line).isdigit() or not 0 < int(line) <= (file.text.count("\n") + 1 if file.whole else 10 ** 6):
+            raise Trouble("there is no such line in this file")
+        self.UNSEEN = False
+        codewindow.Editor(self.host.terppilot, window).go(int(line))
+        return f"The cursor is in line {line} of {file.name}."
+
+    def change_code(self, window):
+        """One change in the open file of VS Code. What to change are his own words and never those of the planner: the step only says that they are about this file."""
+        import codewindow
+        if not openfile.fits(window):
+            raise Trouble("openfile works only in the file that is open in VS Code")
+        self.UNSEEN = False
+        me = self.host.terppilot
+        editor, me.by_hand = codewindow.Editor(me, window.read()), None
+        done = codewindow.change(me, editor)
+        if not done and me.by_hand:
+            raise Trouble("nothing was changed: the editor did not let me mark that place. Do it with the keys: go to the place, mark what goes, and type what comes there")
+        status, say, _ = done or ("fail", "his words fit no single place in this file, or the cursor is not in it", 0)
+        if status != "done":
+            raise Trouble((f"this change needs an answer from him: {say}" if status == "ask" else say).rstrip(".") +
+                          ". Whatever else he asked for and does not need this change, do that first, each once. Then ask him what to change, or say that it was not done")
+        return say
+
     @staticmethod
     def passages(got, find, most=5500):
         """The lines of the whole page with these words in them, in the order of the page, or all of a short one. What has no room is not left out in silence."""
@@ -555,7 +615,10 @@ class Reader:
         if len(text) <= most or not want:
             return text[:most] + ("\n(The rest is not listed.)" if len(text) > most else "") + gaps
         lines = [p for x in text.splitlines() for p in ([x] if len(x) <= 700 else re.findall(r"\S.{0,600}(?!\S)|\S{1,600}", x))]        # a log or a file can be one line from end to end
-        hits = {w: [n for n, x in enumerate(lines) if w in x.casefold()] for w in want}
+        low = [x.casefold() for x in lines]
+        if getattr(got, "file", None):              # "closing balance limit" is CLOSING_BALANCE_LIMIT there, or closingBalanceLimit
+            low = [x + "\n" + re.sub(r"(?<=[a-z\d])(?=[A-Z])|_", " ", line).casefold() for x, line in zip(low, lines)]
+        hits = {w: [n for n, x in enumerate(low) if w in x] for w in want}
         out, room, left = {}, most, 0
         for n in dict.fromkeys(ns[i] for i in range(len(lines)) for ns in hits.values() if i < len(ns)):          # each word in turn, so that a frequent one does not take all the room
             if room < 40:
@@ -625,6 +688,7 @@ class Reader:
             self.under(window, turn)
             self.still(turn)
         got, text, marked = self.read(window), "", ""
+        self.code(got, window, about != "change")
         if about == "marked" or about in ("sum", "") and re.search(r"\b(?:this|that|it)\b", ask) and not re.search(rf"\b(?:{THING}|whole)\b", ask):
             marked = self.marked(window)
         self.still(turn)
@@ -659,6 +723,16 @@ class Reader:
             text = f"He marked this:\n{marked[:20_000]}\n\nWhat stands around it:\n{got.text[max(0, at - 1200):at + len(marked[:20_000]) + 1200] if at >= 0 else got.near[:2000]}"
         self.respond(got, ask, about, text, window, turn)
 
+    answered = 0, ""            # the last answer from a page or a file, and when: "fix it" is about what it found
+    paged = None, 0             # the request for which a calendar was read, and how often it was not there
+
+    @staticmethod
+    def onward(got, window):
+        """What a calendar calls its way to the next week or month, or nothing. It shows one at a time, and what is not in that one is not missing."""
+        if not hasattr(window, "tap") or not CALENDAR.search(f"{got.title} {getattr(window, 'url', '')} {got.text[:3000]}"):
+            return ""
+        return next((r["label"] for r in window.body if r.get("role") in ("Button", "Hyperlink") and NEXT.fullmatch((r.get("label") or "").strip())), "")
+
     def room(self, start=True):
         """start: False when another model answers. Then this one is not started, which takes seconds and a question to it, only to hear how much it takes."""
         mind = self.host.brain("read")
@@ -675,6 +749,7 @@ class Reader:
         rows = window.describe()
         try:
             got = self.read(window, 2)
+            self.code(got, window)
             text, part = pick(got.text, ask, got.near, self.room(False))
         except Exception:                       # only ever a help: what shows is there already
             return rows[:20_000]
@@ -683,7 +758,7 @@ class Reader:
         return rows[:6000] + "\n\nAll that it says, also further down:\n" + text + "".join(f"\n(You have {g}.)" for g in got.gaps + ["only the parts that fit the question"] * (part < 1))
 
     def respond(self, got, ask, about, text, window, turn):
-        gaps, long = list(got.gaps), False
+        gaps, long, text_given = list(got.gaps), False, bool(text)
         if not text:
             text, part = pick(got.text, ask + (" error failed exception fatal denied refused" if about == "error" else ""), got.near, self.room(), about == "sum")
             long = part < 1
@@ -699,15 +774,23 @@ class Reader:
         again = lambda: mind.real is not None and not mind.lock.locked() and not mind.real.gone() and self.known == (mind.real, text)      # else it may get a new conversation, which has read nothing
         ask_with = lambda look: self.question(got, ask, about, text, look, gaps, long, again())
         out, none, spoken = about == "sum" and not look and self.lent(self.question(got, ask, about, text, look, gaps, long, False), turn) or (None, None, None)
+        onward = about in ("", "ask") and self.onward(got, window)
         if out is None:
-            out, none, spoken = self.write(ask_with(look), turn, self.picture(window) if look else None, more)
+            out, none, spoken = self.write(ask_with(look), turn, self.picture(window) if look else None, more or bool(onward))
             self.known = mind.real, text
+        if got.file and out.upper().startswith(ORDERED):
+            raise Trouble('nothing was done yet: he did not ask, he wants the file changed or to be at a place in it. A change: {"do":"openfile"}. A place: {"do":"openfile","line":its line number}')
         if none and more:          # the text does not have it, but a picture on the page might
             gaps.append("the pictures on it only as far as they show")
             out, none, spoken = self.write(ask_with(True), turn, self.picture(window), False)
+        if none and onward:
+            goal, times = self.host.said, self.paged[1] + 1 if self.paged[0] == self.host.said else 1
+            self.paged = goal, times
+            if times < 4:
+                raise Unmatched(f"it does not stand in the part of the calendar that shows now, and nothing was said to him yet. If what he means can lie in another week or month, press {onward!r} or the way back and ask again with page. Only if it cannot, tell him that it is not there")
         if gaps and (none or about in ("sum", "change")):
             out += f" I read {', and '.join(gaps[:2])}."
-        self.tell(out, spoken)
+        self.tell(f"{out} {got.note}" if got.note and not text_given else out, spoken)
 
     def question(self, got, ask, about, text, look, gaps, long, again):
         talk = "" if about == "sum" or ABROAD.fullmatch(ask) else "\n".join(self.host.talk()[-4:])         # these two are about all of the page. With a song he asked for before, the answer was that the page names none
@@ -723,6 +806,7 @@ class Reader:
                  ". Then, only if it helps him, at most two short sentences more. ") +
                 "Plain talk: no list, no heading, no symbols, no address, no \"the text says\". " + ("Name the page it stands on. " if got.pages and about not in ("sum", "change") else "") +
                 ("" if about == "error" else "Use only what stands above and guess nothing. ") + MARKET_HELP.get(about, "") +
+                (f"His own words were: {json.dumps(self.host.said or ask, ensure_ascii=False)}. If they are no question but tell you to change this file, or to go or take him to a place in it, answer only: {ORDERED}. " if got.file else "") +
                 f"If the answer is not in it, begin with {NOTHING} and say in one sentence what " + ("you did not find in the parts you read" if long else "it does not say") + (" or what you cannot make out." if look else "."))
 
     lender = "read"             # whose conversation the open question is in
@@ -780,6 +864,7 @@ class Reader:
     def tell(self, text, spoken=""):
         """The whole answer. What is not said yet follows when the voice is done with the first sentence."""
         self.outcome, rest = text, text.removeprefix(spoken).strip()
+        self.answered = time.monotonic(), text
         if not spoken or self.host.s.mode:          # quiet: all of it stands in the bar
             self.say(text)
         elif rest:
@@ -833,6 +918,8 @@ class Reader:
         return 0 < self.fixing == self.turn and bool(FIX.fullmatch(text))
 
     def told(self, step):
+        if step["do"] == "openfile":
+            return "Go to the line" if step.get("line") else "Change the open file"
         return dict(error="Read the error", marked="Read what you marked", change="Compared it with your last look", sum="Read all of it").get(step.get("about"), "Read all of it")
 
     def around(self):

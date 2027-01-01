@@ -2,7 +2,11 @@
 from here import ROOT
 import importlib
 import json
+from pathlib import Path
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 from types import SimpleNamespace as Box
 from unittest.mock import patch
@@ -59,6 +63,9 @@ class Studio:
                 data = json.loads(prefix.split("[==[", 1)[1].rsplit("]==]", 1)[0])
                 if data["act"] == "preview":
                     text = "TP:selection:" + ",".join(self.selection)
+                elif data["act"] == "buffer":
+                    text = "TP:" + json.dumps(dict(file="ServerScriptService.Round", text=self.source,
+                                                  line=1, document="draft", selection=""))
                 elif data["act"] == "excerpt":
                     text = "TP:line:" + self.source
                 else:
@@ -98,6 +105,44 @@ class Voice(unittest.TestCase):
         step = self.part.quick(text, self.window)
         self.assertTrue(step, text)
         return self.part.serve(step, self.window)
+
+    def test_script_edit_is_not_an_explorer_rename(self):
+        self.yes = True
+        self.say("focus on this")
+        before = len(self.run.calls)
+        self.yes = False
+        with self.assertRaises(pc.Declined):
+            self.say("Rename this function to awardPoints")
+        self.assertIn("script", self.cards[-1][0].lower())
+        self.assertNotIn("execute_luau", self.run.calls[before:])
+        with self.assertRaises(pc.Trouble):
+            self.part.serve(dict(words="Rename this function to awardPoints"), self.window)
+        self.assertNotIn("execute_luau", self.run.calls[before:])
+
+    def test_talking_about_fix_is_not_an_edit(self):
+        for said in ('Fix it in the sense of "fix" as in "fix a bug report" format, not the code',
+                     'Change the label but leave the script alone',
+                     'Fix as in fix the function signature'):
+            self.assertIsNone(self.part.quick(said, self.window), said)
+
+    def test_no_script_proposal_returns_to_planner_without_a_write(self):
+        self.yes = True
+        with patch("codepatch.plan", return_value=None):
+            with self.assertRaises(pc.Unmatched):
+                self.say("Add a check here for an empty list")
+        self.assertFalse(self.run.writes)
+
+    def test_unchanged_studio_document_is_not_an_edit(self):
+        self.yes = True
+        self.run.source = "local function price() return 88 end"
+        with patch("codepatch.plan", return_value=("price", "cost", "Renamed price.")):
+            with self.assertRaisesRegex(pc.Trouble, "verify"):
+                self.say("Rename this function to cost")
+        self.assertEqual(len(self.run.writes), 1)
+        self.assertEqual(self.run.writes[0]["before"]["text"], self.run.source)
+        self.assertIn("price", self.cards[-1][1])
+        self.assertIn("cost", self.cards[-1][1])
+        self.assertFalse(self.part.quick("Rename this function across all scripts", self.window))
 
     def test_build_is_one_direct_request_and_needs_its_own_yes(self):
         text = ("In this empty place build an obby with five jumps that get harder, a checkpoint in the middle "
@@ -318,6 +363,67 @@ class Voice(unittest.TestCase):
         self.say("insert a local script in this")
         self.assertEqual(self.run.writes[-1]["kind"], "LocalScript")
 
+    def test_properties_are_set_together_and_only_known_ones(self):
+        self.yes = True
+        self.say("Make it neon and anchor it, then turn off collisions")
+        self.assertEqual(len(self.run.writes), 1)
+        self.assertEqual(self.run.writes[-1]["properties"], dict(Material="Neon", Anchored=True, CanCollide=False))
+        self.say("paint this blue")
+        self.assertEqual((self.run.writes[-1]["key"], self.run.writes[-1]["value"]), ("Color", "#0000FF"))
+        self.say("half as transparent")
+        self.assertEqual(self.run.writes[-1]["value"], "half")
+        self.say("make these half transparent")
+        self.assertEqual(self.run.writes[-1]["value"], .5)
+        self.run.result = "properties:Material Neon"
+        self.assertIn("Material Neon", self.say("read the properties of this part"))
+        self.run.result = "unchanged"
+        count = len(self.owner.past.done)
+        self.assertIn("already", self.say("make it neon"))
+        self.assertEqual(len(self.owner.past.done), count)
+        for order in ("make this neon and publish", "collisions off for these except one", "set transparency to -25 percent", "don't make this neon",
+                      "turn collisions off for Ted", "make it glass and wood"):
+            self.assertIsNone(self.part.quick(order, self.window), order)
+        self.host.order = self.host.goal = "read this dialog"
+        with self.assertRaises(pc.Trouble):
+            self.part.serve(dict(do="roblox", words="make it neon"), self.window)
+
+    def test_a_question_about_a_value_reads_the_property(self):
+        self.yes = True
+        def reply(*rows, count=1, name="Ramp", kind="Part"):
+            self.run.result = "values:" + json.dumps(dict(count=count, name=name, **{"class": kind}, rows=[
+                dict(key=key, total=sum(n for _, n in values), values=[dict(value=v, count=n) for v, n in values]) for key, values in rows]))
+        reply(("Size", [("4,1,2", 1)]))
+        for order in ("How big is this part?", "What's the size of this?", "what size is it"):
+            self.assertIn("4 wide, 1 tall and 2 deep", self.say(order))
+            self.assertEqual(self.run.writes[-1], dict(act="values", keys="Size"))
+        reply(("Color", [("Bright red#c4281c", 1)]), ("Material", [("SmoothPlastic", 1)]))
+        self.assertIn("bright red", said := self.say("What color and material is this?"))
+        self.assertIn("smooth plastic", said)
+        reply(("Anchored", [("true", 2), ("false", 1)]), count=3)
+        self.assertEqual(self.say("Are these anchored?"), "Of the 3 selected, 2 are anchored, 1 is not anchored.")
+        self.assertIn("2 are anchored", self.say("Are these all anchored?"))
+        self.assertIn("1 is not anchored", self.say("Is anything in this model not anchored?"))
+        reply(("CanCollide", [("false", 1)]), name="Lobby Door")
+        self.assertIn("Lobby Door has collisions off", self.say("Can players walk through the part Lobby Door?"))
+        self.assertEqual(self.run.writes[-1]["name"], "Lobby Door")
+        self.assertFalse(self.owner.past.done or self.keys)
+        for miss in ("none", "property"):
+            self.run.result = miss
+            with self.assertRaises(pc.Unmatched):
+                self.say("how transparent is the Lobby Door part")
+        self.run.result = "missing"
+        with self.assertRaisesRegex(pc.Trouble, "Select the right object"):
+            self.say("how big is this")
+        self.host.order = self.host.goal = "is the thing I clicked see through?"
+        reply(("Transparency", [("0.5", 1)]))
+        self.assertIn("50 percent transparent", self.part.serve(dict(do="roblox", words="how transparent is this"), self.window))
+        for order in ("how big is the moon", "what color is my logo", "what's the size of this file", "how big should this be", "what color is the sky",
+                      "is this good", "how big is this and publish it", "make this big", "what is the name of that song", "is this tutorial visible"):
+            self.assertNotEqual((self.part.quick(order, self.window) or {}).get("act"), "values", order)
+        self.run.playing = True
+        with self.assertRaisesRegex(pc.Trouble, "Stop the test first"):
+            self.say("how big is this")
+
     def test_error_and_approval_in_real_agent_path(self):
         import agents_test
         agents, h, apps = agents_test.made("have Codex fix it", yes=False)
@@ -388,6 +494,20 @@ class Voice(unittest.TestCase):
         self.assertEqual(len(self.cards), 3)
         self.assertFalse(self.run.writes)
 
+    def test_without_the_connection_the_window_is_worked(self):
+        """Most people have not set it up. What they ask for is not refused then, and nothing was pressed or asked yet."""
+        self.host.addons["servers"].all = {}
+        for said in ("how big is this", "anchor these", "make this bigger", "set transparency to 50 percent", "rename this to Lava", "find Lobby Door"):
+            with self.assertRaises(pc.Unmatched, msg=said):
+                self.say(said)
+        self.assertEqual((self.keys, self.cards, self.run.calls), ([], [], []))
+        self.assertNotIn("how big is this", self.part.around())
+        with self.assertRaisesRegex(pc.Trouble, "Connect Studio"):
+            self.say("have Codex fix this error")
+        with self.assertRaises(pc.Declined):
+            self.say("publish the game")
+        self.assertEqual((len(self.cards), self.keys), (1, []))
+
     def test_no_blind_fallback_after_an_uncertain_write(self):
         self.yes = True
         self.run.result = "failed"
@@ -403,6 +523,17 @@ class Voice(unittest.TestCase):
         self.run.ready = offline
         self.say("stop the test")
         self.assertEqual(self.keys, ["ctrl+g", "shift+f5"])
+
+
+class StudioSelection(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("luau"), "requires the Luau CLI")
+    def test_recording_and_readback(self):
+        import roblox
+        fixture = Path(__file__).with_name("studio_selection.luau").read_text("utf-8")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "selection.luau"
+            path.write_text(fixture.replace("-- OPERATIONS", roblox.operations()), "utf-8")
+            subprocess.run([shutil.which("luau"), str(path)], check=True, cwd=folder, timeout=10)
 
 
 class Keys(unittest.TestCase):

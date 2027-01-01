@@ -343,6 +343,16 @@ class Recovery(unittest.TestCase):
         self.assertEqual(value, "")
         self.assertIn("nothing is different since", plans[2])
 
+    def test_a_new_list_of_files_has_new_numbers(self):
+        w = Practice("Open the last file I saved")
+        ladder, first, sent, now = unstick.Ladder(), dict(do="sys", act="file", n=1, how="open"), dict(do="click", id=4), Fake(window=w, pressed=None)
+        ladder.fell(first, now, False)
+        ladder.fell(sent, now, True)
+        self.assertIn("nothing is different since", ladder.held(first, now))
+        ladder.listed()
+        self.assertEqual(ladder.held(first, now), "")
+        self.assertIn("may have gone through already", ladder.held(sent, now))
+
     def test_what_may_be_sent_already_stays_held_after_other_steps(self):
         w = Practice("Arrange the layout")
         ladder, step, now = unstick.Ladder(), dict(do="click", id=4), Fake(window=w, pressed=None)

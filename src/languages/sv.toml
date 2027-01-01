@@ -277,6 +277,7 @@ snooze = ["(snooza|snooze) [larmet|alarmet]", "(väck|väcka|påminn|påminna) m
 "leave the call" = ["lämna (samtalet|mötet)"]
 
 [sv.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Jag slutade mitt i skrivandet och texten är inte som förut. Ctrl+Z kanske kan återställa den. Ibland behöver du trycka flera gånger. Kontrollera texten."
 "Should I save it under another name?" = "Ska jag spara det under ett annat namn?"
 "Which name should I use?" = "Vilket namn ska jag använda?"
 "Where should I save it instead?" = "Var ska jag spara det i stället?"
@@ -327,6 +328,8 @@ snooze = ["(snooza|snooze) [larmet|alarmet]", "(väck|väcka|påminn|påminna) m
 "Should I type \"{}\" in {}?" = "Jag är redo att skriva \"{}\" i {}. Ska jag göra det?"
 "It says: {} Should I press {}?" = "Det står: {} Jag är redo att trycka på {}. Ska jag göra det?"
 "Should I press {}?" = "Jag är redo att trycka på {}. Ska jag göra det?"
+"The amount is on the page: look at it first." = "Beloppet står på sidan: Titta på det först."
+"Look at the sums on the card." = "Titta på beloppen på kortet."
 "Should I open {}?" = "Jag är redo att öppna {}. Ska jag göra det?"
 "This is not in your request: {}." = "Det här ingår inte i det du bad om: {}."
 "{}. Should I?" = "{}. Ska jag göra det?"
@@ -664,6 +667,8 @@ blank = "lucka"
 "Let the AI read even short requests while you speak, including words you take back?" = "Ska AI:n läsa även korta önskemål medan du talar, också ord som du tar tillbaka?"
 
 [sv.cards]
+"Do something that you did not ask for" = "Göra något du inte bett om"
+"Mark as unread: {}" = "Markera som oläst: {}"
 "Add \"{}\" to your calendar in {}" = "Lägga till \"{}\" i din kalender i {}"
 "Move the event \"{}\"" = "Flytta händelsen \"{}\""
 "Move the event \"{}\" and tell {}" = "Flytta händelsen \"{}\" och meddela {}"
@@ -1132,6 +1137,7 @@ over = ["(avsluta|stoppa) (provet|testet|quizet)", "inga fler frågor"]
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Jag kunde inte bekräfta resultatet"
 "Check Audio output in Settings" = "Kontrollera ljudutgången i inställningarna"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Den sparade mikrofonen är inte tillgänglig. Kontrollera ljudingången i inställningarna."
 "Switch it on there, then press Talk" = "Slå på det där och tryck sedan på Prata"
 "That did not start. Try once more" = "Det startade inte. Försök en gång till"
 "Your plan's voice is used up. Choose another one" = "Din plans röst är slut. Välj en annan"

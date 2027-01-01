@@ -292,7 +292,7 @@ def interrupted():
         win = box.window = Fake(fox=fox, at=dict(window_id=1), held=held, stir=lambda: None, hears=lambda: True, lit=lambda *a, **k: False, disturbed=lambda: False, made_it=lambda *a: True,
                                 had_stop=lambda: False, quit=lambda: False, ripe=lambda: None, aimed=lambda: None)
         win.chars = lambda *args, **kw: page.Page.chars(win, *args, **kw)
-        fake = Fake(SendMessageTimeoutW=lambda hwnd, msg, unit, *a: sent.append(chr(unit)) or True)
+        fake = Fake(SendMessageTimeoutW=lambda hwnd, msg, unit, *a: msg != 0x102 or sent.append(chr(unit)) or True)
         with patch.object(page, "u", fake), patch.object(page.native, "FED", {}), patch.object(dictate.undo, "until", lambda f, *args: f()):
             try:
                 box.writer((part, original) if original else None, None)("x" * 161)

@@ -16,10 +16,10 @@ HANDS = {"click", "point", "menu", "key", "set", "type"}
 KEPT = {"list", "remember", "forget", "timer", "habit", "draw", "sketch", "pin", "saved", "undo"}            # his own notes and marks here: they reach nobody, and undo brings them back
 OUT = dict(pay=r"pay|buy|purchase|order|checkout", publish=r"publish|post|tweet|upload|release|deploy", push=r"push", merge=r"merge", overwrite=r"overwrite|replace")
 OUT = {k: re.compile(rf"\b(?:{v})\b") for k, v in OUT.items()}
-LABELS = dict(buy="pay", post="publish", overwrite="overwrite", send="send", hand="send", delete="delete")          # what effects.py calls it on a control
+LABELS = dict(buy="pay", pay="pay", post="publish", overwrite="overwrite", send="send", hand="send", delete="delete")          # what effects.py calls it on a control
 LEFT = dict(pay="pay for anything", publish="publish anything", push="push anything", merge="merge anything", send="send anything", delete="delete anything", overwrite="replace anything")
 # Steps that change his work: what is done with it afterwards depends on them.
-WORK = {"cells", "doc", "gsheet", "gdoc", "pdf", "pick", "git", "hub", "build", "media", "tool", "code", "editor", "engine", "roblox", "blender", "mail", "event", "chat", "fill", "terminal", "loop", "retouch"}
+WORK = {"cells", "doc", "gsheet", "gdoc", "pdf", "pick", "git", "hub", "build", "media", "tool", "code", "openfile", "editor", "engine", "roblox", "blender", "mail", "event", "chat", "fill", "terminal", "loop", "retouch"}
 FILES = {"file", "tidy", "copy", "paste", "shot", "screenshot", "record", "undo"}
 READS = {"git": {"", "status", "branch", "branches", "log", "who", "stashes", "conflicts", "projects", "diff"}, "hub": {"", "waiting", "list", "checks", "read"}, "build": {"wait", "status", "failed", "error"},
          "mail": {"find", "read"}, "chat": {"read", "unread", "find"}, "event": {"read", "find"}, "editor": {"references", "definition"}}
@@ -60,7 +60,7 @@ def outward(step, window, what=""):
         rows = getattr(window, "rows", None) or {}
         path = step.get("path")
         labels = [(rows.get(step.get("id")) or {}).get("label") if do in ("click", "point") else "", step.get("target"), path if isinstance(path, str) else path[-1] if path else ""]
-        return out | {LABELS[k] for x in filter(None, labels) if (k := effects.effect(x)) in LABELS}
+        return out | {LABELS[k] for x in filter(None, labels) if (k := effects.effect(x) or effects.settles(x)) in LABELS}
     way = " ".join(str(step.get(k) or "") for k in ("do", "act", "how")).replace("_", " ").casefold()
     out |= {k for k, rule in OUT.items() if rule.search(way)}
     return out | {k for k in ("send", "push", "publish") if step.get(k) is True}
@@ -114,8 +114,15 @@ def run_kind(step):
         return do
 
 
+def untouched(error):
+    """An add-on's own refusal before it began, see NotMine in addons/git."""
+    while error and not getattr(error, "untouched", False):
+        error = error.__cause__ or error.__context__
+    return bool(error)
+
+
 def broke(me, step, error):
-    if kind := run_kind(step):
+    if not untouched(error) and (kind := run_kind(step)):
         # Not finding a project or reaching a service is not evidence that a check exited red.
         uncertain = kind in CHECKS or kind == "git" and acts(step) in READS["git"] and not getattr(error, "returncode", None)
         received(me, step, (kind, "unknown" if uncertain else "failed", 0), None)

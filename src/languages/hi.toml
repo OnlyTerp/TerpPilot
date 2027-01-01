@@ -366,6 +366,7 @@ snooze = ["(स्नूज़|स्नूज) [करो|कर दो|की�
 "leave the call" = ["कॉल छोड़ो", "कॉल छोड़ दो", "कॉल छोड़ें", "कॉल से निकलो", "मीटिंग छोड़ो", "मीटिंग छोड़ दो", "मीटिंग छोड़ें", "मीटिंग से निकलो", "मीटिंग काटो", "मीटिंग काट दो"]
 
 [hi.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "लिखते समय काम रुक गया और अब पाठ पहले जैसा नहीं है। Ctrl+Z दबाने से यह वापस आ सकता है। कभी-कभी इसे कई बार दबाना पड़ता है। कृपया पाठ जाँच लें।"
 "Should I save it under another name?" = "क्या इसे किसी और नाम से सेव करूँ?"
 "Which name should I use?" = "कौन सा नाम इस्तेमाल करूँ?"
 "Where should I save it instead?" = "इसकी जगह इसे कहाँ सेव करूँ?"
@@ -416,6 +417,8 @@ snooze = ["(स्नूज़|स्नूज) [करो|कर दो|की�
 "Should I type \"{}\" in {}?" = "\"{}\" लिखना है, {} में. क्या मैं यह करूँ?"
 "It says: {} Should I press {}?" = "लिखा है: {} अब {} दबाना है. क्या मैं यह करूँ?"
 "Should I press {}?" = "{} दबाना है. क्या मैं यह करूँ?"
+"The amount is on the page: look at it first." = "रकम पेज पर है: पहले उसे देख लीजिए."
+"Look at the sums on the card." = "कार्ड पर रकमें देखिए."
 "Should I open {}?" = "{} खोलना है. क्या मैं यह करूँ?"
 "This is not in your request: {}." = "यह आपके अनुरोध में नहीं है: {}."
 "{}. Should I?" = "{}. क्या मैं यह करूँ?"
@@ -753,6 +756,8 @@ blank = "खाली जगह"
 "Let the AI read even short requests while you speak, including words you take back?" = "क्या AI आपके बोलते समय छोटे अनुरोध भी पढ़े, वे शब्द भी जो आप वापस लेते हैं?"
 
 [hi.cards]
+"Do something that you did not ask for" = "कुछ ऐसा करना जो आपने नहीं कहा"
+"Mark as unread: {}" = "बिना पढ़ा चिह्नित करें: {}"
 "Add \"{}\" to your calendar in {}" = "\"{}\" को आपके कैलेंडर में जोड़ना, {} में"
 "Move the event \"{}\"" = "इवेंट \"{}\" का समय बदलना"
 "Move the event \"{}\" and tell {}" = "इवेंट \"{}\" का समय बदलना और {} को बताना"
@@ -1221,6 +1226,7 @@ over = ["टेस्ट खत्म करो", "और सवाल नही
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "मैं नतीजे की पुष्टि नहीं कर सका"
 "Check Audio output in Settings" = "सेटिंग्स में ऑडियो आउटपुट जाँचें"
+"Saved microphone is unavailable. Check Audio input in Settings." = "सहेजा गया माइक उपलब्ध नहीं है। सेटिंग्स में ऑडियो इनपुट जाँचें।"
 "Switch it on there, then press Talk" = "उसे वहाँ चालू करें, फिर बात करें दबाएं"
 "That did not start. Try once more" = "वह शुरू नहीं हुआ। एक बार फिर कोशिश करें"
 "Your plan's voice is used up. Choose another one" = "आपके प्लान की आवाज़ खत्म हो गई। दूसरी चुनें"

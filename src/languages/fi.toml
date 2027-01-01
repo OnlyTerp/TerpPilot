@@ -253,6 +253,7 @@ snooze = ["torkku", "torkuta", "torkutus", "torkutustoiminto", "(herätä|muistu
 "leave the call" = ["poistu (puhelusta|kokouksesta)"]
 
 [fi.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Lopetin kirjoittamisen kesken, eikä teksti ole enää ennallaan. Ctrl+Z saattaa palauttaa sen. Joskus näppäimiä pitää painaa useita kertoja. Tarkista teksti."
 "Should I save it under another name?" = "Tallennanko sen toisella nimellä?"
 "Which name should I use?" = "Mitä nimeä käytän?"
 "Where should I save it instead?" = "Minne tallennan sen sen sijaan?"
@@ -303,6 +304,8 @@ snooze = ["torkku", "torkuta", "torkutus", "torkutustoiminto", "(herätä|muistu
 "Should I type \"{}\" in {}?" = "Kirjoittaisin \"{}\", ohjelmana {}. Teenkö sen?"
 "It says: {} Should I press {}?" = "Siinä lukee: {} Painaisin painiketta {}. Teenkö sen?"
 "Should I press {}?" = "Painaisin painiketta {}. Teenkö sen?"
+"The amount is on the page: look at it first." = "Summa on sivulla: katso se ensin."
+"Look at the sums on the card." = "Katso summat kortilta."
 "Should I open {}?" = "Avaisin tämän: {}. Teenkö sen?"
 "This is not in your request: {}." = "Tätä ei ole pyynnössäsi: {}."
 "{}. Should I?" = "{}. Teenkö sen?"
@@ -688,6 +691,8 @@ never = ["älä", "älkää", "ei", "en", "et", "eikä", "ilman", "miten", "kuin
 spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista (valinta|valinnat)", "poista kaikki valinnat", "(poista|tyhjennä) suodattimet", "tyhjennä (haku|hakukenttä|hakuehdot)", "estä mainokset", "estä mainos", "estä (ponnahdusikkunat|seuranta)", "poistu sivulta", "poistu koko näytöstä", "poistu koko näytön tilasta", "jätä kommentti", "lähetetyt viestit", "poistetut kohteet"]
 
 [fi.cards]
+"Do something that you did not ask for" = "Tehdä jotain, mitä et pyytänyt"
+"Mark as unread: {}" = "Merkitse lukemattomaksi: {}"
 "Add \"{}\" to your calendar in {}" = "Lisäisin tämän: \"{}\", kalenteriisi ohjelmassa {}"
 "Move the event \"{}\"" = "Siirtäisin tapahtuman \"{}\""
 "Move the event \"{}\" and tell {}" = "Siirtäisin tapahtuman \"{}\" ja ilmoittaisin siitä, saajana {}"
@@ -1160,6 +1165,7 @@ over = ["(lopeta|päätä) (koe|testi|visa)", "ei enää kysymyksiä"]
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "En voinut vahvistaa tulosta"
 "Check Audio output in Settings" = "Tarkista äänilähtö asetuksista"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Tallennettu mikrofoni ei ole käytettävissä. Tarkista äänitulo asetuksista."
 "Switch it on there, then press Talk" = "Ota se käyttöön siellä ja paina sitten Puhu"
 "That did not start. Try once more" = "Se ei käynnistynyt. Yritä vielä kerran"
 "Your plan's voice is used up. Choose another one" = "Tilauksesi ääni on käytetty. Valitse toinen"

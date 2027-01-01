@@ -123,7 +123,8 @@ def anchors(rows, here):
             key = latest.get(key, key)
             old = links.get(key)
             # its picture, its name and its time lead to the same place: the name counts, and it stands where the first of them stood
-            if old and n - old[-1] < 40 and len({x["value"] for x in rows[old[-1] + 1:n] if x["role"] == "Hyperlink" and x["value"] != url and abs(x["at"][0] - rows[old[-1]]["at"][0]) <= 5}) < 2:
+            # A second link in a sidebar must not move the original result to the top.
+            if old and n - old[-1] < 40 and r["at"][3] >= rows[old[0]]["at"][1] - 40 and len({x["value"] for x in rows[old[-1] + 1:n] if x["role"] == "Hyperlink" and x["value"] != url and abs(x["at"][0] - rows[old[-1]]["at"][0]) <= 5}) < 2:
                 old.append(n)
                 continue
             if old:
@@ -139,7 +140,7 @@ def anchors(rows, here):
     form = shapes({rows[n]["value"] for ns in links.values() for n in ns}, here)
     for key, ns in links.items():
         picture = lambda n: any(rows[m]["role"] == "Image" and pages.inside(rows[m]["at"], rows[n]["at"]) for m in range(n + 1, min(len(rows), n + 3)))
-        best = max(ns, key=lambda n: (not nameless(rows[n]["label"]) and not re.match(r"https?://", rows[n]["label"]), "#" not in rows[n]["value"], not picture(n), min(len(rows[n]["label"]), 10) if not nameless(rows[n]["label"]) else 0, -n))
+        best = max(ns, key=lambda n: (not nameless(rows[n]["label"]) and not re.match(r"https?://", rows[n]["label"]), "#" not in rows[n]["value"], not picture(n), not re.fullmatch(r"v?\d+(?:\.\d+)+", rows[n]["label"]), min(len(rows[n]["label"]), 10) if not nameless(rows[n]["label"]) else 0, -n))
         url = rows[best]["value"]
         rows[best]["top"] = min(rows[n]["at"][1] for n in ns), min(rows[n]["at"][0] for n in ns)
         kinds.setdefault(("link", *form[url]), []).append((best, rows[best]))
@@ -904,6 +905,30 @@ def called_so(groups, page, noun):
     return hits[0] if hits else None
 
 
+PAID = re.compile(r"(?i)://(?:ads?|adclick)\.|[?&](?:ad|sponsored|promoted)=(?:1|true)(?:[&#]|$)|/aclk\?|/sspa/")
+
+
+def uncertain(rows, g, groups, n, named):
+    """Don't count across a break or guess which card a loose badge belongs to."""
+    if not named and MORE_LIKE.search(g.head) and any(o.left < g.left - 120 and not MORE_LIKE.search(o.head) and abs(begin_of(o.things) - begin_of(g.things)) < 60 for o in groups):
+        return True                         # a long sidebar beside a short row of results
+    prefix = g.things[:n + 1] if n >= 0 else g.things[n:]
+    if any(t.ad or PAID.search(t.to) for t in prefix):
+        return True
+    for r in rows:
+        if not r.get("at") or not real(r) or not r["label"] or len(r["label"]) > 60:
+            continue
+        label = r["label"].strip().casefold()
+        if not (sponsored(label) or label in ("pinned", "people also ask")):
+            continue
+        x, y, right, bottom = r["at"]
+        for t in prefix:
+            top, left = t.row.get("top") or (t.row["at"][1], t.row["at"][0])
+            if left < right + 8 and x < t.row["at"][2] and top - 36 <= bottom and y < t.row["at"][3]:
+                return True
+    return False
+
+
 def choose(rows, here, n=None, by=None, side="", head="", noun="", title="", low=None, word=""):
     """The one thing he means, as a Thing. Raises Unsure where that is not certain."""
     groups = lists(rows, here)
@@ -924,6 +949,8 @@ def choose(rows, here, n=None, by=None, side="", head="", noun="", title="", low
             raise Unsure("he does not see that list yet")
         g = bare_of_adverts(other)
     if known(rows, here) is None:
+        if not by and uncertain(rows, g, groups, n, side or head or noun):
+            raise Unsure("I cannot tell which ones to count")
         if why := next(doubts(rows, here, groups, g, len(g.things) if by else n, bool(head)), None):
             raise Unsure(why)
     if by:
@@ -950,7 +977,7 @@ def part(thing, name, rows):
 ORDER = {**reflex.FIRSTS, "4th": 3, "5th": 4, "sixth": 5, "seventh": 6, "eighth": 7, "ninth": 8, "tenth": 9}
 NOUN = (r"(?:one|video|vid|clip|film|movie|episode|stream|song|track|short|result|hit|link|post|tweet|thread|story|article|headline|item|product|listing|offer|deal|ad|job|flight|trip|hotel|stay|room|house|car|recipe|game|book|show|mail|email|e mail|"
         r"version|release|build|lesson|course|match|token|coin|pair|entry|option|card|question|answer|issue|topic|picture|event|repo|repository|category|categorie|project|playlist|album|pull request|merge request|work item|blog post|bug report)s?")
-VERB = r"(?:open(?: up)?|click(?: on)?|press|tap(?: on)?|hit|play|watch|select|pick|choose|put on|start|show me|go to|take me to|bring up|pull up|listen to|read)"
+VERB = r"(?:open(?: up)?|click(?: on)?|press|tap(?: on)?|hit|play|watch|select|pick|choose|put on|start|show me|go to|take me to|bring up|pull up|listen to)"
 FIRST = rf"(?:the |that )?(?:very )?(?P<n>{'|'.join(sorted(ORDER, key=len, reverse=True))})"
 BY = [(by, re.compile(rf"(?:the |that )?(?:{rule})")) for by, rule in (
     ("new", rf"(?:newest|latest|most recent)(?: {NOUN})?"), ("old", rf"oldest(?: {NOUN})?"), ("price", rf"(?:cheapest|lowest priced|least expensive)(?: {NOUN})?"), ("dear", rf"(?:most expensive|priciest|dearest)(?: {NOUN})?"),
@@ -970,6 +997,30 @@ NEXT_TO = re.compile(rf"(?:{VERB}) (?:the |my )?(?P<part>.+?) (?P<way>next to|be
 TALK = re.compile(r"^(?:it|that|this|them|these|those) \||\| (?:me|us|you|now|later|free|good|real|sure|once|a (?:bit|while|moment|minute|second)|from|again|one more|\w+ more time|(?:this|that) \w+,? (?:it|i|we|he|she|they|my|because))\b")
 COLOUR = re.compile(rf"(?:{VERB}) (?:the |that )?(?:big |small |little |large )?(?P<colour>red|green|blue|orange|purple|yellow)(?: (?P<kind>button|link|one|icon|thing|circle|square))")
 SHUT = re.compile(r"(?:close|dismiss|get rid of|shut|x out|clear|hide)(?: out(?: of)?)? (?:that|this|it|that thing|this thing|that box|this box|that window there)(?: (?:thing|box|message|notice|ad|bar|banner|strip))?|(?:make|get) (?:that|this|it)(?: thing)? (?:go away|out of (?:the|my) way)|x (?:that|this|it) out")
+# "Show me" and "pull up" are an order only for one thing. With a span of time, several things or something that is written on it, he asks what is there
+LOOKS = re.compile(r"(?:show me|pull up|bring up)\b")
+PRESSES = re.compile(r"(?:click|press|tap|hit|select|pick|choose)\b")
+TIME = (r"(?:(?:the )?rest of )?(?:(?:the|this|next|last|past|coming|every|all) )*(?:day|week|weekend|month|quarter|year|morning|afternoon|evening|night|today|tonight|tomorrow|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day|"
+        r"january|february|march|april|june|july|august|september|october|november|december)s?")
+SPAN_OF = re.compile(rf"{TIME}(?: (?:of|after|from|starting|to|until) .+)?")
+WRITTEN = (r"(?:sender|date|amount|price|cost|total|sum|subject|author|address|phone number|status|size|deadline|rating|score|length|duration|time|name|title)s?")
+SEVERAL = re.compile(rf"(?:the |that )?(?:{'|'.join(k for k in ORDER)}|newest|latest|most recent|oldest|cheapest|(?:most|least|best|highest|top) [a-z]+) (?:(?:two|three|four|five|six|ten|\d+|few)\b.*|(?!.* with the ){NOUN.removesuffix('s?')}s)(?: .*)?")
+UNNAMED = re.compile(r"(?:a|an|some|something|anything|this|these|those|me|top (?:two|three|four|five|ten|\d+))\b|.*\b(?:bookmark\w*|i)\b")
+WIDE = re.compile(r"\b(?:across|pages|(?:every|each|next|other) (?:page|site|tab)|sites|compared?)\b")          # more than what this page shows
+# How it is to be opened is no name of a list
+HOW = re.compile(r"(?P<rest>.+?),? (?:(?P<tab>(?:in|into) (?:a |an |its )?(?:new|separate|another|own|different|fresh) tab)|(?P<window>(?:in|into) (?:a |an |its )?(?:new|separate|another|own|different|private|incognito) window))?(?: ?(?P<behind>in the background))?")
+
+
+def asks(said):
+    """Is it about what is written there, about several things or about a span of time? That is for the model, and nothing is pressed to find it out."""
+    bare = re.sub(rf"^{VERB} ", "", said)
+    if SEVERAL.fullmatch(bare) or WIDE.search(bare):
+        return True
+    if LOOKS.match(said):
+        return bool(re.search(rf"\b(?:{TIME}|{WRITTEN})\b", bare)) or bool(PART.fullmatch(said) or NEXT_TO.fullmatch(said))
+    return False
+
+
 KIND = dict(button={"Button", "SplitButton"}, link={"Hyperlink"}, icon={"Button", "SplitButton", "Hyperlink", "Icon"})
 PLAYS = re.compile(r"(?:play|watch|put on|listen to)\b")
 
@@ -983,11 +1034,18 @@ def meant(said):
         return dict(shut=True)
     if m := COLOUR.fullmatch(said):
         return dict(colour=m["colour"], **({"kind": m["kind"]} if m["kind"] in KIND else {}))
+    if (m := HOW.fullmatch(said)) and (m["tab"] or m["window"] or m["behind"]):
+        step = meant(m["rest"]) if not m["window"] else None          # a window of its own is for the model
+        return dict(step, how="behind" if m["behind"] else "tab") if step and not step.keys() & {"shut", "colour", "how"} and not PLAYS.match(said) else None
+    if asks(said):
+        return None
     if got := thing(said):
         return got
     for rule in WHICH:
         if (m := rule.fullmatch(said)) and (got := thing(m["what"])):
             g = m.groupdict()
+            if re.match(r"an? ", g.get("head") or ""):         # no list is called "a ..."
+                return None
             return dict(got, **({"side": g["side"]} if g.get("side") else {"head": g["head"]}))
     if (m := PART.fullmatch(said)) and (got := thing(m["of"])) and not thing(m["part"]):
         return dict(got, part=m["part"], **({"kind": m["kind"]} if m["kind"] else {}))
@@ -995,7 +1053,9 @@ def meant(said):
         if m["way"] == "on" and not re.search(r" (?:button|link|icon)$", m["part"]):
             return None
         if len(m["part"].split()) > 5 or TALK.search(f'{m["part"]} | {m["of"]}'):
-            return None                         # "read it over one more time", "hit subscribe for me, my hands are full", "hit like on this video, it saved my day": no name of anything on the page
+            return None                         # "hit it over one more time", "hit subscribe for me, my hands are full", "hit like on this video, it saved my day": no name of anything on the page
+        if m["way"] == "for" and (not PRESSES.match(said) or SPAN_OF.fullmatch(m["of"]) or re.search(r"\band\b", said) or UNNAMED.match(m["part"])):
+            return None                         # "click Edit for Leo" is a button beside him. "Open the pull request for the login fix" is a thing called so, and "my calendar for next week" no button at all
         part, kind = m["part"], ""
         if k := re.search(r"(?:^| )(button|link|icon)$", part):
             part, kind = part[:k.start()], k[1]
@@ -1266,7 +1326,7 @@ class Pagelist:
             row = self.which(step, page)
         except (pages.comtypes.COMError, ValueError, StopIteration):
             raise Unsure("the page changed while I read it") from None
-        self.press(page, row, bool(step.get("shut")))
+        self.press(page, row, bool(step.get("shut")), step.get("how") or "")
 
     def which(self, step, page):
         self.named = False
@@ -1285,7 +1345,7 @@ class Pagelist:
         self.named = not g.alike and (not hit.row["label"] or letters(hit.row["label"]) == letters(hit.title))
         return hit.row
 
-    def press(self, page, row, closing=False):
+    def press(self, page, row, closing=False, how=""):
         """In view, still the same, and only what opens, closes, shows or plays something. All else, and all that would need his yes, is for the model, which knows what he asked for."""
         import surf
         me = self.host.terppilot
@@ -1300,8 +1360,25 @@ class Pagelist:
             raise Unsure("that moved")
         if not harmless(now, self.named, closing) or me.risk(dict(do="click", id=now["id"]), page):
             raise Unsure("that does more than show something")
+        if how:
+            return self.beside(page, now, how)
         me.act(dict(do="click", id=now["id"]), page)
         self.outcome = f"Opened {words.shown(now['label'])[:80]}." if now["role"] == "Hyperlink" and now["label"] else f"Pressed {words.shown(now['label'])[:60]}." if now["label"] else "Pressed it."
+
+    def beside(self, page, row, how):
+        """In a tab of its own, as trail.py does it with several. "behind": and he stays where he is."""
+        import sent
+        import undo
+        me, desk, was = self.host.terppilot, self.host.desktop, undo.spot(page)
+        if row["role"] != "Hyperlink" or sent.veiled(page.at["window_id"]) or how == "behind" and not (was and was[1]):
+            raise Unsure("that cannot be opened in a tab of its own from here")
+        me.check()
+        me.window = desk.go(str(row["value"]), False, None)          # without a window: always a new tab, also on the same site
+        if how == "behind":
+            me.window = desk.tab(None, was[1], page, stay=False)
+        else:
+            undo.went(me, desk, was)
+        self.outcome = f"Opened {words.shown(row['label'])[:80] or 'it'} in a new tab{' in the background' * (how == 'behind')}."
 
     def around(self):
         return ""

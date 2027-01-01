@@ -192,7 +192,7 @@ def save_checked():
     from unittest.mock import patch
     with TemporaryDirectory() as folder:
         here, p = Path(folder), pickers.Pickers(Fake(approve=lambda *a: True))
-        p.open, p.showing, p.confirm = lambda *a: Fake(box=1, type=2), lambda b: here, lambda *a: None
+        p.open, p.showing, p.confirm = lambda *a: Fake(at=1, box=1, type=2), lambda b: here, lambda *a: None
         with patch.object(pickers, "text", lambda h: "Untitled" if h == 1 else "Text (*.txt)"), patch.object(pickers, "until", lambda f, *a: f()):
             save = lambda: p.save(dict(name="plan"), None)
             (here / "plan draft.txt").write_text("draft")

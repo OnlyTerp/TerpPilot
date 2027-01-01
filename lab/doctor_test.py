@@ -269,9 +269,21 @@ def leaves():
     check("remove.cmd knows every speech model that setup brings", len(names) > 5 and all(x in script for x in names.values()), [n for n, x in names.items() if x not in script])
 
 
+def numbers():
+    """A version can have four numbers, as an address has. It stays in a report, and addresses do not."""
+    import parts
+    for own in ("0.5.3.1", "1.2.3.4", "0.5.3"):
+        with Swap(parts, version=lambda: own):
+            for text in ("TerpPilot {}, git 075eb71", "TerpPilot {}: it did not start", "I came from 0.5.3 to {}.", "TerpPilot-{}.zip", "'version': '{}'"):
+                said = d.clean(text.format(own)); check(f"this one's own version stays: {text.format(own)}", said == text.format(own), said)
+            for text in ("the server 192.168.1.20 is away", "it is at 192.168.1.20.", "10.0.0.1", "10.0.0.1:47615", "0.5.3.1:47615", "http://0.5.3.1/x", "http://10.0.0.1:47615/x", "1.2.3.40", "172.16.254.1, 8.8.8.8"):
+                said = d.clean(text); check(f"  an address does not: {text}", not re.search(r"\d+\.\d+\.\d+", said) and "<address>" in said, said)
+    with Swap(parts, version=lambda: "0.5.4"): check("the small version before this one stays as well", d.clean("0.5.3.1 was here before") == "0.5.3.1 was here before", d.clean("0.5.3.1 was here before"))
+
+
 if __name__ == "__main__":
     want = sys.argv[1:]
-    for part in (first, unseen, patience, together, hearing, leaves):
+    for part in (first, unseen, patience, together, hearing, leaves, numbers):
         if not want or part.__name__ in want:
             part()
     print(f"\n{good} of {good + bad}")

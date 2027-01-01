@@ -507,8 +507,8 @@ public enum Dictation {
             var whole = ""
             for p in pieces { whole += (whole.isEmpty || !foreign && alone.values.contains(p) ? "" : " ") + p }
             var t = foreign ? whole.replacingOccurrences(of: #" *\n *"#, with: "\n", options: .regularExpression).trimmingCharacters(in: CharacterSet(charactersIn: " ")) : Dictation.written(whole)
-            if t.isEmpty { return "" }
             if !many { t = t.replacingOccurrences(of: #"\s*\n\s*"#, with: " ", options: .regularExpression).trimmed }
+            if t.isEmpty { return "" }
             guard let had else {
                 if let language { t = vocabulary.apply(t, for: language) }
                 return t.hasSuffix("\n") ? t : t + " "
@@ -519,7 +519,7 @@ public enum Dictation {
             if let language { t = vocabulary.apply(t, for: language) }
             // One sentence in a box of one line, such as a search or a name, has no full stop.
             if !many, had.isEmpty, t.hasSuffix("."), Pat(#"[.!?](?=\s|$)"#).all(t).count == 1 { t.removeLast() }
-            guard let c = had.last, !c.isWhitespace, !",.;:!?)…\n".contains(t.first!) else { return t }
+            guard let c = had.last, !c.isWhitespace, let first = t.first, !",.;:!?)…\n".contains(first) else { return t }
             let opens = "([{‘/@#".contains(c) || c == "\"" && quotes % 2 == 1 || c == "'" && (had.count == 1 || had.dropLast().last == " ")
             return opens ? t : " " + t
         }

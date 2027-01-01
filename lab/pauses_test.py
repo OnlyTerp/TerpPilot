@@ -48,7 +48,7 @@ class Call:
         s.push, s.log, s.terppilot, s.desktop = (lambda **m: None), (lambda k, **f: c.log.append((c.now(), k, f))), c.terppilot, Fake(current=lambda: window, describe=lambda w: "")
         s.habit = turns.Habit(); s.voice = Fake(say=lambda t: None, know=lambda t: None, hush=lambda: False, go_on=lambda: None, kind=kind, sure=True); s.alone = kind == "local"
         s.jobs, s.pending, s.answered, s.active, s.state, s.epoch, s.goals, s.thinker = queue.Queue(), None, 0.0, None, "live", 1, 0, None
-        s.ears = Fake(talking=False, since=0.0, level=.08, peak=.08, model=ears or None); s.lane, s.asking, s.outcome, s.asked = threading.RLock(), threading.Lock(), None, (0.0, 0.0)
+        s.ears = Fake(talking=False, since=0.0, level=.08, peak=.08, model=ears or None, hears_now=lambda: (s.ears.talking, time.perf_counter())); s.lane, s.asking, s.outcome, s.asked = threading.RLock(), threading.Lock(), None, (0.0, 0.0)
         s.host = Fake(stop=lambda: None, busy=lambda: False, heard=lambda t: None, noted=lambda g, r: None, shown=0, doing=lambda t: False, addons={}, around=lambda: "", owner=lambda do: None)
         s.quiet, s.moved, s.file, s.last, s.tell_front, s.head, s.mode, s.opened = None, 0, None, None, lambda: None, None, "", 0.0
         s.forget(); c.zero = time.perf_counter(); s.near = .08; c.ears = ears

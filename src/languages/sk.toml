@@ -319,6 +319,7 @@ snooze = ["(odlož|odložte|odložiť|posuň|posuňte) [ten ]budík [na neskôr|
 "leave the call" = ["opusti hovor", "opusti stretnutie", "ukonči stretnutie", "zlož hovor"]
 
 [sk.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Písanie sa prerušilo a text už nie je ako predtým. Ctrl+Z ho možno obnoví. Niekedy treba klávesy stlačiť viackrát. Skontroluj, prosím, text."
 "Should I save it under another name?" = "Mám to uložiť pod iným menom?"
 "Which name should I use?" = "Aké meno mám použiť?"
 "Where should I save it instead?" = "Kam to mám namiesto toho uložiť?"
@@ -369,6 +370,8 @@ snooze = ["(odlož|odložte|odložiť|posuň|posuňte) [ten ]budík [na neskôr|
 "Should I type \"{}\" in {}?" = "Chystám sa napísať \"{}\" v okne {}. Mám to urobiť?"
 "It says: {} Should I press {}?" = "Píše sa tam: {} Chystám sa stlačiť {}. Mám to urobiť?"
 "Should I press {}?" = "Chystám sa stlačiť {}. Mám to urobiť?"
+"The amount is on the page: look at it first." = "Suma je na stránke: najprv sa na ňu pozri."
+"Look at the sums on the card." = "Pozri sa na sumy na karte."
 "Should I open {}?" = "Chystám sa otvoriť {}. Mám to urobiť?"
 "This is not in your request: {}." = "Toto v tvojej požiadavke nie je: {}."
 "{}. Should I?" = "{}. Mám to urobiť?"
@@ -706,6 +709,8 @@ blank = "medzera"
 "Let the AI read even short requests while you speak, including words you take back?" = "Má AI čítať aj krátke požiadavky, kým hovoríš, vrátane slov, ktoré vezmeš späť?"
 
 [sk.cards]
+"Do something that you did not ask for" = "Urobiť niečo, o čo si nežiadal"
+"Mark as unread: {}" = "Označiť ako neprečítané: {}"
 "Add \"{}\" to your calendar in {}" = "Pridať \"{}\" do tvojho kalendára v {}"
 "Move the event \"{}\"" = "Presunúť udalosť \"{}\""
 "Move the event \"{}\" and tell {}" = "Presunúť udalosť \"{}\" a dať vedieť, komu: {}"
@@ -1170,6 +1175,7 @@ over = ["(ukonči|skonči) (test|kvíz)", "už žiadne otázky", "dosť otázok"
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Výsledok sa nepodarilo overiť"
 "Check Audio output in Settings" = "Skontrolujte výstup zvuku v nastaveniach"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Uložený mikrofón nie je dostupný. Skontrolujte vstup zvuku v nastaveniach."
 "Switch it on there, then press Talk" = "Zapni to tam a potom stlač Hovoriť"
 "That did not start. Try once more" = "To sa nespustilo. Skús to ešte raz"
 "Your plan's voice is used up. Choose another one" = "Hlas tvojho plánu je vyčerpaný. Vyber iný"

@@ -99,7 +99,8 @@ struct LayoutsKnack: Knack {
     private static let only = Rule(verb + " (.+?)(?: over)?"), centered = Rule("(?:center|centre) (.+)")
     private static let size = Rule("make (.+?)(?: (?:a (?:little |tiny )?bit|a little|slightly|some|even|(much|a lot|way)))? (bigger|larger|smaller|wider|broader|narrower|taller|higher|shorter)(?: again)?|(enlarge|widen|shrink) (.+)")
     private static let filling = Rule("fill \(onScreen) with (.+)|make (.+?) fill \(onScreen)|make (.+?) fill (?:the|my|this) (?:whole |entire )?\(shown)|maximi[sz]e (.+?) (?:on|to|onto) \(onScreen)|fill (?:the|my|this) (?:whole |entire )?\(shown) with (.+)")
-    private static let itself = Rule("(?:this|that|the|my|the current|the front)(?: (?:whole|entire|app))? window|window|this app"), pointed: Set<String> = ["this", "it", "that", "this one", "that one"]
+    private static let foreground = #"(?:(?:the|my|this|that) )?(?:(?:currently )?(?:current|active|front|frontmost|focused|selected|foreground) window|window (?:in focus|in front(?: of me)?|in the foreground|(?:i'm|i am|we're) (?:using|in|working (?:in|on))|i have (?:active|focused|selected|open)|(?:that's|that is|which is|that i have) (?:currently )?(?:active|focused|in front|in focus|selected)))"#
+    private static let itself = Rule(#"\#(foreground)|(?:this|that|the|my|the current|the front)(?: (?:whole|entire|app))? window|window|this app"#), pointed: Set<String> = ["this", "it", "that", "this one", "that one"]
     private static let named = Rule("(?:(the|my) )?(.+?)( window|'s window| app)?"), vague = Rule(#"^(?:this|that|it|these|those|an?|all|every\w*|me|him|her|them|us|some|your|his|their|our|more|two|both)\b"#)
 
     /// Whose window it is: "" for the one in front. Nothing if it is no window. `sure`: no doubt that a window is meant.
@@ -107,12 +108,25 @@ struct LayoutsKnack: Knack {
         if itself.full(t) != nil { return ("", true) }
         // "Move it to the top left corner" may be about a shape in a drawing.
         if pointed.contains(t) { return screen || strong || t.hasPrefix("this") ? ("", screen || strong) : nil }
-        guard let m = named.full(t), let n = m[2], !vague.has(n), n.split(separator: " ").count <= 4 else { return nil }
+        guard let m = named.full(t), let n = m[2], !vague.has(n), !n.contains("window "), n.split(separator: " ").count <= 4 else { return nil }
         if m[1] == "the", m[3] == nil, !screen { return nil }
         return (n, false)
     }
 
+    // “Active” and “current” name the foreground window, never an app.
+    private static let frontHalf = Rule(#"(?:put|move|place|snap|dock|stick|tile|shift|resize|position|fit|pin|make|arrange|set|slide|stretch) (?:\#(foreground)|(?:my |the |this )?window(?= .*half)) (?:over )?(?:(?:to|in|into|on|onto|across|so it|so that it) )?(?:(?:fill|fills|take up|takes up|occupy|occupies|cover|covers|fit|span|spans) )?(?:just |only )?(?:the )?(left|right)(?: hand)?(?: half| side)?(?: of (?:the |my |this )?(?:screen|display|monitor|desktop))?"#)
+    static let sides = ["left", "right"].map { side in
+        WordSense(side, ["tile this window on the \(side) half", "\(side) half active window", "move the window to the \(side) side of the screen"],
+            ignore: "the my this of to on onto into in so that it just only over active current foreground front frontmost focused screen display monitor desktop please",
+            omit: #"in front of me|(?:that )?(?:i'm|i am) (?:working in|using|in|looking at)|(?:that's|that is|which is) in front|(?:to )?(?:fill|fills|occupy|occupies|take up|takes up|cover|covers)"#,
+            groups: [("move", "tile|move|place|put|snap|dock|shift|position|arrange|resize|fit|make|set|slide"), ("half", "(?:hand )?(?:half|side)")])
+    }
     static func placing(_ said: String) -> [String: String]? {
+        if let side = frontHalf.full(said)?[1] { return ["do": "place", "at": side + " half"] }
+        if said.contains("window"), let side = WordSense.match(said, sides) {
+            if let spots = Reflexes.arrange(said), spots.count == 1, Reflexes.itself.contains(spots[0].name) { return nil }
+            return ["do": "place", "at": side + " half"]
+        }
         var step = ["do": "place"], rest = said, screen = false, mentioned = false
         func done(_ who: String, _ strong: Bool) -> [String: String]? {
             guard let w = whose(who, screen: screen || mentioned, strong: strong) else { return nil }

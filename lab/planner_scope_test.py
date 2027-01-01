@@ -49,6 +49,33 @@ class SearchScope(unittest.TestCase):
         self.talk.extend(("user: " + goal, "assistant: " + result["say"]))
         return result["status"]
 
+    def test_switch_answer_is_only_for_the_tab_offered(self):
+        page = self.page
+        other = dict(id=21, label="Map", selected=False, role="TabItem")
+        page.tabs.append(other)
+
+        def select(row):
+            for t in page.tabs:
+                t["selected"] = t["id"] == row["id"]
+            page.did.append(row["label"])
+        page.click = select
+
+        def offer():
+            self.assertEqual(self.request("Can I see my other page here?",
+                                          [dict(do="ask", say="Should I switch to the Map tab?")]), "ask")
+
+        offer()
+        other["id"] = 22
+        self.request("Yes, switch it.", [ASK])
+        offer()
+        self.request("Yes, switch it and send it.", [ASK])
+        self.assertFalse(page.did)
+        offer()
+        self.assertEqual(self.request("Yes, switch it.", [ASK]), "done")
+        self.assertEqual(page.did, ["Map"])
+        self.assertFalse(self.out)
+        self.assertTrue(other["selected"])
+
     def test_egress(self):
         for step in (GO, dict(do="think", needs="web"), dict(do="sitesearch", text="Orchid"),
                      dict(do="type", text="Orchid"), dict(do="set", id=1, value="Orchid"), dict(do="key", keys="enter")):
@@ -157,6 +184,35 @@ class SearchScope(unittest.TestCase):
         self.assertEqual(self.request("Search Meadow", [GO]), "ask")
         self.assertFalse(self.out + self.page.did)
 
+    def test_app_name_is_not_a_search_job(self):
+        self.editor()
+        def missing(*args, **kwargs):
+            raise pilot.AppChanged("no installed app is called 'Meadow'")
+        self.desk.open = missing
+        self.assertEqual(self.request("Show the app I was using earlier", [dict(do="open", app="Meadow", say="Opened.")]), "ask")
+        self.assertEqual(self.request("Google Chat", [GO]), "ask")
+        self.assertEqual(self.request("Meadow Editor", [GO]), "ask")
+        self.assertFalse(self.out)
+        self.assertEqual(self.request("Change the Build box to Release and leave it there.",
+                                      [dict(do="set", id=2, value="Release"),
+                                       dict(do="answer", say="Build reads Release.")]), "answer")
+        self.assertEqual(self.page.rows[2]["value"], "Release")
+
+    def test_app_choice_can_continue_the_original_job(self):
+        self.editor()
+        self.assertEqual(self.request("Note which application we use in the Build box",
+                                      [dict(do="ask", say="Which app should I use?")]), "ask")
+        self.assertEqual(self.request("Teams", [dict(do="set", id=2, value="Teams"),
+                                                 dict(do="answer", say="Build reads Teams.")]), "answer")
+        self.assertEqual(self.page.rows[2]["value"], "Teams")
+
+    def test_local_search_after_app_question_is_about_files(self):
+        self.assertEqual(self.request("Open my chat app", [dict(do="ask", say="Which app should I open?")]), "ask")
+        self.assertEqual(self.request(PRIVATE, [GO]), "ask")
+        self.assertIn("local folder", self.talk[-1])
+        self.assertEqual(self.request("the blue one", [GO]), "ask")
+        self.assertFalse(self.out)
+
     def test_document_reply(self):
         self.assertEqual(self.request("Open a local document", [dict(do="ask", say="Which document?")]), "ask")
         for name in ("Google Weekly Notes.pdf", "Google for Education", "Search Summer Plans.pdf"):
@@ -166,6 +222,34 @@ class SearchScope(unittest.TestCase):
         self.assertEqual(self.out, ["https://www.google.com/search?q=Google+Messages"])
         self.assertEqual(self.request("Google tulips", [GO]), "done")
         self.assertEqual(self.out[-1], "https://www.google.com/search?q=tulips")
+
+    def editor(self):
+        self.page = rig.Native(dict(role="Edit", label="Project"), dict(role="Edit", label="Build"),
+                               app="Editor.exe", title="Project settings", url="")
+        self.job.hands = rig.Driver(self.page)
+        self.desk.current = lambda: self.page
+
+    def test_folder_answer_resumes_both_edits(self):
+        self.editor()
+        ask = dict(do="ask", say="Which folder is demo-cli in?")
+        self.assertEqual(self.request("Set Project to the demo-cli folder and Build to Debug.", [ask]), "ask")
+        self.request("It's on my desktop, demo-cli", [dict(do="set", id=1, value="Desktop/demo-cli"),
+                                                     dict(do="set", id=2, value="Debug"),
+                                                     dict(do="done", expect=[dict(id=2, value="Debug")])])
+        self.assertEqual([r["value"] for r in self.page.body], ["Desktop/demo-cli", "Debug"])
+
+    def test_folder_answer_does_not_turn_the_next_answer_into_a_search(self):
+        self.editor()
+        self.assertEqual(self.request("Set Project to the file and Build to the build name.", [ASK]), "ask")
+        self.assertEqual(self.request("the blue one", [dict(do="ask", say="What name for Build?")]), "ask")
+        self.request("Meadow", [dict(do="set", id=2, value="Meadow"), dict(do="answer", say="Ready.")])
+        self.assertEqual(self.page.rows[2]["value"], "Meadow")
+
+    def test_search_reply_still_cannot_edit_a_local_field(self):
+        self.editor()
+        self.assertEqual(self.request("Find my notes about Orchid", [ASK]), "ask")
+        self.assertEqual(self.request("the blue one", [dict(do="set", id=2, value="Meadow")]), "ask")
+        self.assertEqual(self.page.rows[2]["value"], "")
 
     def test_local_reply_correction(self):
         self.assertEqual(self.request(PRIVATE, [ASK]), "ask")

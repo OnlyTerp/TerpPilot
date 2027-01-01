@@ -122,12 +122,6 @@ internal object Describe {
     /** Fit whole JSON strings. Prefer a matching name or the focused box, then preserve screen order. */
     fun list(page: Seen, goal: String, room: Int): Listing {
         val s = veiled(page)
-        val want = Words.clean(goal).filter { it.length > 2 }.toSet()
-        fun weight(r: Row): Int {
-            val match = Words.clean(r.label.cut(300) + " " + r.hint.cut(300) + " " + r.value.cut(300)).any { it in want }
-            return (if (match) 8 else 0) + (if (s.focus == r.id) 4 else 0) +
-                (if (r.kind.holdsText) 3 else if (r.kind.pressable) 2 else 0) + (if (r.selected == true) 1 else 0)
-        }
         val header = buildString {
             append("Screen ").append(s.title.cut(180).json).append(" in ").append(s.app.cut(90).json)
             if (s.url.isNotEmpty()) append("\nAddress ").append(s.url.cut(300).json)
@@ -141,23 +135,54 @@ internal object Describe {
         val lines = s.rows.associate { r ->
             r.id to ("\n" + r.line(if (room > 20000) 1500 else 300) + if (s.focus == r.id) " (focused)" else "")
         }
-        val keep = mutableSetOf<Int>()
         var left = room - header.length
-        if (lines.values.sumOf { it.length } > left) left -= omitted.length
-        for ((row, _) in s.rows.map { it to weight(it) }.sortedByDescending { it.second }) {
-            val size = lines.getValue(row.id).length
-            if (row.id !in keep && size <= left) { keep.add(row.id); left -= size }
+        if (lines.values.sumOf { it.length } <= left)
+            return Listing(lines.values.joinToString("", prefix = header), lines.keys, masked = s != page)
+
+        left -= omitted.length
+        val want = Words.clean(goal).filter { it.length > 2 }.toSet()
+        fun weight(r: Row): Int {
+            val match = want.isNotEmpty() && Words.clean(r.label.cut(300) + " " + r.hint.cut(300) + " " + r.value.cut(300)).any { it in want }
+            return (if (match) 8 else 0) + (if (s.focus == r.id) 4 else 0) +
+                (if (r.kind.holdsText) 3 else if (r.kind.pressable) 2 else 0) + (if (r.selected == true) 1 else 0)
+        }
+        // Ties stay in screen order. A repeated id gets its best chance but takes room only once.
+        val buckets = Array(17) { mutableListOf<Int>() }
+        for (row in s.rows) buckets[weight(row)].add(row.id)
+        val keep = mutableSetOf<Int>()
+        for (score in buckets.indices.reversed()) for (id in buckets[score]) {
+            val size = lines.getValue(id).length
+            if (size <= left && keep.add(id)) left -= size
         }
         return Listing(buildString {
             append(header)
-            for (id in lines.keys) if (id in keep) append(lines.getValue(id))
-            if (keep.size < lines.size) append(omitted)
+            for ((id, line) in lines) if (id in keep) append(line)
+            append(omitted)
         }, keep, masked = s != page)
     }
 
-    /** A short update is unambiguous only when the header, order and ids stay the same. */
+    // Only complete headings and ordinary Row.line output. Omission notices and password rows never match.
+    private const val quoted = """"(?:[^"\\\r\n]|\\.)*+""""
+    private val heading = Regex("""Screen $quoted in $quoted(?:\nAddress $quoted)?(?:\nDialog $quoted)?(?:\nSelected text $quoted)?""")
+    private val control = Regex("""\[([1-9][0-9]*)] (?:${Kind.entries.joinToString("|") { it.word }}) $quoted""" +
+        """(?:(?: = | hint )$quoted)?(?: \((?:on|off|selected)\))?(?: \(disabled\))?(?: \(focused\))?""")
+
+    private fun appended(old: String, new: String): String? {
+        val intro = "Same screen, with these controls added at the end"
+        if (intro.length + (new.length - old.length) >= new.length / 2 ||
+            '\r' in new || HIDDEN in new || !heading.matches(old.substringBefore("\n["))) return null
+        val ids = mutableSetOf<Int>()
+        for (line in new.lineSequence().dropWhile { !it.startsWith('[') }) {
+            val id = control.matchEntire(line)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+            if (!ids.add(id)) return null
+        }
+        return intro + new.substring(old.length)
+    }
+
+    /** A short update keeps the header, order and ids of all existing rows. */
     fun changes(old: String, new: String): String? {
         if (new == old) return "(exactly as before)"
+        if (new.startsWith("\n[", old.length) && new.startsWith(old)) return appended(old, new)
         val before = old.lines()
         val after = new.lines()
         if (before.size != after.size) return null
@@ -172,8 +197,11 @@ internal object Describe {
     /** Every check must hold, and at least one must have become true. */
     fun proved(checks: List<Step>, before: Seen, after: Seen): Boolean {
         if (checks.size !in 1..3 || before.partial || after.partial) return false
+        val sameWindow = before.pack == after.pack && before.key == after.key
         var fresh = false
         for (c in checks) {
+            // Another window can reuse a row number or simply lack the old text.
+            if (!sameWindow && ("id" in c.raw || "changed" in c.raw || "gone" in c.raw)) return false
             if (c.raw.keys == setOf("changed")) {
                 val id = c.int("changed") ?: return false
                 if (id == 0) {

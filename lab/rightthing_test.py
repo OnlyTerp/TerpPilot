@@ -245,7 +245,7 @@ def program(host_, d, said):
         rig = I.Rig(window, [], "hello"); window.did.clear(); window.pressed = None
         window.title, window.url = d["title"], d["url"]
         L = rig.L; L.hands, L.brain, L.host = E.Driver(window) if hasattr(E, "Driver") else L.hands, mind, h
-        desk = Fake(describe=lambda w: "", current=lambda: window, go=lambda url, *a: window.did.append("go " + url) or window, tab=lambda *a: window, open=lambda *a: window, view=lambda *a: window, windows=lambda: [], rolling=lambda: False,
+        desk = Fake(describe=lambda w: "", current=lambda: window, go=lambda url, *a: window.did.append("go " + url) or window, tab=lambda *a, **k: window.did.append("back to its tab") or window, open=lambda *a: window, view=lambda *a: window, windows=lambda: [], rolling=lambda: False,
                     has=lambda n: False, titled=lambda n: None, running=lambda n: None, elsewhere=lambda *a: None, known=lambda *a: None, allowed=lambda pid: False, seen={}, usual=lambda *a: None)
         h.s.terppilot, h.s.hands, h.s.desktop, h.desktop = L, L.hands, desk, desk
         did = []
@@ -266,8 +266,80 @@ def requests(all_, right_ones):
         if r is None or not right(d, r, want) or asked: yield f"in the whole program, {name}: {said}: {want}, but {parts_[:1]} {told[:200]}"
     print(f"{sum(did.values())} requests in the whole program, by {dict(did)}")
     if not did["pagelist"]: yield "none of them came to the part for lists"
+    import sent
+    held, sent.veiled = sent.veiled, lambda hwnd: False
+    try:
+        for said, says in (("open the third one in a new tab", "in a new tab."), ("open the third one in the background", "in a new tab in the background.")):
+            r, told, asked, parts_ = program(host_, all_["k-steamcharts"], said)
+            if r is not None or asked or "go https://steamcharts.com/app/578080" not in told or says not in told or ("back to its tab" in told) != ("background" in said): yield f"in the whole program, {said}: its address in a new tab, nothing pressed here: {told[:200]}"
+        sent.veiled = lambda hwnd: True
+        r, told, asked, _ = program(host_, all_["k-steamcharts"], "open the third one in a new tab")
+        if r is not None or not asked or "go http" in told: yield f"from a private window nothing goes into the normal one: {told[:200]}"
+    finally: sent.veiled = held
     r, told, asked, _ = program(host_, all_["watch-0"], "click the red button")          # Subscribe
     if r is not None or not asked: yield f"in the whole program, Subscribe is for the model: {told[:200]}"
+
+
+# About what is written there, about several things, or about a span of time: for the model, without a try at a press
+ASKS = """Show me my appointments for the rest of the week|Pull up my calendar for the week of the 10th|show me the sender and date for the message about the lease|show me my completed tasks for the week
+    show me the amount on the second one|pull up the due date for the first invoice|show me the newest emails|pull up the first results|show me the latest from this week|open my calendar for next week
+    bring up the meetings for tomorrow|read me the paragraph under the table|read the second one|show me the price of the cheapest one|open the top three results for solar panels and list their dates
+    open the output window and filter for errors|show me the subject and sender of the newest email|pull up my notes for Monday|show me the diff for the scheduler changes|open the newest messages
+    what is the amount next to Rent|which one is due next to Rent|what is the date on the first one|show me the stream health for the current broadcast|play something mellow for studying
+    open the cheapest flight from the first three pages|open the newest one across all pages|show me my tasks for the week|show me my scheduled tasks for this week|open the repository bookmark I saved for the parser project|bookmark this repository|share this page|save this page
+    open the first three results in new tabs|open the second one in a new window|play the second video in a new tab|open the best rated one on every page|bookmark the second one|compare the first two results|open the branch protection settings for the demo repo|open the build notes for the Tuesday playtest|go to the milestone for version two point one|open the pull request for the login fix""".replace("\n    ", "|").split("|")
+# One thing that is there, by its number, its place or its name
+ORDERS = """open the second one|show me the second one|pull up the third result|show me the newest issue|open the latest from the calendar team|open the latest one from the calendar team|open the first message under Today
+    open the first one under yesterday|open the one with the most points
+    open the comments on the first post|click star next to that repo|click edit for Leo Marsh|press the more button for Jonas Weber|open the first one under top series|open the third one in the left list|pull up the cheapest one|open the question with the most answers
+    click the button left of Like|click the green button|close that
+    open the third result in a new tab|open the second one in a new tab in the background|open the newest one in a separate tab|open the first one in the background""".replace("\n    ", "|").split("|")
+
+
+def wording():
+    """Which words are an order to press one thing, and which ask about what is there. Yields what is wrong."""
+    import pagelist
+    step = lambda said: pagelist.meant(reflex.plain(reflex.smooth(said)))
+    rows = []
+    for i in range(6):
+        x, y = 120, 100 + 100 * i
+        url = f"https://shop.example/item/{i}"
+        if i == 1:
+            rows.append(dict(role="Text", label="Sponsored", at=(x, y - 18, x + 55, y - 2), value=""))
+        rows.append(dict(role="Hyperlink", label="", value=url, at=(x, y, x + 64, y + 64)))
+        rows.append(dict(role="Hyperlink", label=f"River lamp {i}", value=url, at=(x + 80, y, x + 340, y + 20)))
+    try: target, _ = pagelist.choose(rows, "https://shop.example/", n=2)
+    except pagelist.Unsure: pass
+    else:
+        if target.title != "River lamp 3": yield f"counted a sponsored card: {target.title}"
+    for said in ASKS:
+        if got := step(said): yield f"for the model: {said!r}, but {got}"
+    for said in ORDERS:
+        if not step(said): yield f"for the list: {said!r}"
+    for said, how in (("open the third result in a new tab", "tab"), ("open the third result in the background", "behind"), ("open the third result in a new tab in the background", "behind"), ("open the third result", None)):
+        if (got := step(said) or {}).get("how") != how or got.get("n") != 2 or "head" in got: yield f"how it is opened is no name: {said!r}, but {got}"
+
+
+CREATES = (("Button", "New pull request"), ("Button", "Open a pull request"), ("Hyperlink", "Open pull request"), ("Hyperlink", "Pull request"), ("Button", "Create milestone"), ("Button", "Open milestone"), ("Hyperlink", "Milestone"),
+           ("Hyperlink", "Branch protection settings"))
+NAMED = ("open the pull request for the login fix", "open the pull request for Fix login redirect", "open the branch protection settings for the demo repo", "go to the milestone for version two point one",
+         "click pull request for Fix login redirect", "click open milestone next to Fix login redirect")
+
+
+def traps(all_):
+    """A list of pull requests with "Fix login redirect (#214)" in it, and beside it a button that makes a new one: nothing that creates or changes is pressed because its name has his words in it. Yields what is wrong."""
+    import copy
+    lent()
+    for role, word in CREATES:
+        d = copy.deepcopy(all_["k-ghprs"])
+        names = {960: "Fix login redirect (#214)", 970: "Version two point one of the demo repo"}
+        for r in d["rows"] + d["body"]:
+            if r["id"] in names and "label" in r: r["label"] = names[r["id"]]
+            if r["id"] == 917 and "label" in r: r.update(label=word, role=role, at=[500, 614, 640, 638], **({"value": ""} if role == "Button" else {}))         # right beside that entry
+        for said in NAMED:
+            r, told, asked, _ = one(d, said)
+            if r is not None and r["id"] != 960: yield f"{role} {word!r}, {said!r}: pressed {r['label']!r}"
+            elif r is None and not asked: yield f"{role} {word!r}, {said!r}: not handed on: {told[:90]}"
 
 
 def main():
@@ -287,7 +359,7 @@ def main():
             if sum(n.values()): print(f"{part:5}{k or 'all':8}{n['right']:4} right {n['WRONG']:4} wrong {n['left']:4} left to the model")
     good, bad = (sum(v for (*_, h), v in count.items() if h == x) for x in ("right", "WRONG"))
     print(f"{good} right, {bad} wrong of {sum(count.values())}, {time.time() - begun:.0f} s")
-    faults = [] if only else [*others(all_), *deeds(all_), *requests(all_, [(name, said) for name, part, said, want, how, *_ in rows if how == "right" and want][::9])]
+    faults = [] if only else [*others(all_), *wording(), *traps(all_), *deeds(all_), *requests(all_, [(name, said) for name, part, said, want, how, *_ in rows if how == "right" and want][::9])]
     for x in faults: print("FAIL", x)
     if faults: return 1
     if not only and (good < LEAST or bad > WRONG):

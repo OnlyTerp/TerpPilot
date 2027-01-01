@@ -320,6 +320,7 @@ snooze = ["[조금 |좀 ](이따가|있다가|나중에) 다시 (알려|깨워|�
 "leave the call" = ["(통화|회의)에서 (나가|나가 줘|나가기)", "통화 끊어 줘", "전화 끊어 줘", "전화 종료"]
 
 [ko.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "입력 도중에 멈춰서 글이 원래와 달라졌어요. Ctrl+Z를 누르면 원래대로 돌아갈 수도 있어요. 여러 번 눌러야 할 때도 있어요. 글을 확인해 주세요."
 "Should I save it under another name?" = "다른 이름으로 저장할까요?"
 "Which name should I use?" = "어떤 이름을 쓸까요?"
 "Where should I save it instead?" = "대신 어디에 저장할까요?"
@@ -370,6 +371,8 @@ snooze = ["[조금 |좀 ](이따가|있다가|나중에) 다시 (알려|깨워|�
 "Should I type \"{}\" in {}?" = "\"{}\" 이 내용을 {} 창에 입력하려고 해요. 할까요, 말까요?"
 "It says: {} Should I press {}?" = "이렇게 나와 있어요: {} 여기서 {} 누르려고 해요. 할까요, 말까요?"
 "Should I press {}?" = "{} 누르려고 해요. 할까요, 말까요?"
+"The amount is on the page: look at it first." = "금액은 페이지에 있어요. 먼저 확인해 주세요."
+"Look at the sums on the card." = "카드에 있는 금액들을 확인해 주세요."
 "Should I open {}?" = "{} 열려고 해요. 할까요, 말까요?"
 "This is not in your request: {}." = "이건 부탁하신 내용에 없어요: {}."
 "{}. Should I?" = "{}. 할까요, 말까요?"
@@ -707,6 +710,8 @@ blank = "빈칸"
 "Let the AI read even short requests while you speak, including words you take back?" = "말하는 동안 짧은 요청도, 취소한 말까지 AI가 읽게 할까요?"
 
 [ko.cards]
+"Do something that you did not ask for" = "요청하지 않은 일 하기"
+"Mark as unread: {}" = "읽지 않음으로 표시: {}"
 "Add \"{}\" to your calendar in {}" = "\"{}\" 일정을 캘린더에 추가하기, 앱: {}"
 "Move the event \"{}\"" = "일정 \"{}\" 옮기기"
 "Move the event \"{}\" and tell {}" = "일정 \"{}\" 옮기고 {}에게 알리기"
@@ -1176,6 +1181,7 @@ over = ["(테스트|퀴즈) 끝내 줘", "질문은 이제 그만", "문제 그�
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "결과를 확인할 수 없었어요"
 "Check Audio output in Settings" = "설정에서 오디오 출력을 확인하세요"
+"Saved microphone is unavailable. Check Audio input in Settings." = "저장된 마이크를 사용할 수 없습니다. 설정에서 오디오 입력을 확인하세요."
 "Switch it on there, then press Talk" = "거기서 켜고 말하기를 누르세요"
 "That did not start. Try once more" = "시작되지 않았습니다. 한 번 더 해 보세요"
 "Your plan's voice is used up. Choose another one" = "요금제의 음성을 다 썼습니다. 다른 것을 고르세요"

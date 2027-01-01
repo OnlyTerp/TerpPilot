@@ -1,7 +1,10 @@
 """Spoken requests through the add-on loader. No Blender, windows or user data needed."""
+import os
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(next(p / "kit" for p in Path(__file__).resolve().parents if (p / "kit" / "practice.py").is_file())))
 from practice import load
@@ -18,6 +21,14 @@ def exchange(at, command):
     return dict(say="Read from Blender", mark="test" if command["action"] == "move" else "")
 
 
+host.order = "Add a cone."
+with tempfile.TemporaryDirectory() as empty, patch.dict(os.environ, LOCALAPPDATA=empty):       # no helper in this Blender: handed on, not failed
+    try:
+        addon.real.serve(addon.quick("Add a cone.", window), window)
+    except RuntimeError as e:
+        assert e.untouched, e
+    else:
+        raise AssertionError("it has no helper to do that with")
 addon.real.exchange = exchange
 
 
@@ -48,12 +59,19 @@ assert ask("export this as an FBX for Unity")["format"] == "fbx"
 assert ask("what's wrong with this mesh?")["action"] == "inspect"
 assert addon.way_back({"do": "blender"}) == {}
 assert ask("undo all of it in one go")["action"] == "undo"
+assert ask("Blender, undo all the voice edits.") == dict(action="undo")
+assert ask("Create a UV sphere at the 3D cursor.") == dict(action="add", shape="uv sphere")
+assert ask("Add a cone.") == dict(action="add", shape="cone")
+assert ask("Show the front view.") == dict(action="view", side="front")
+assert ask("Switch to top view.") == dict(action="view", side="top")
 assert back.get("mark"), back
 count = len(seen)
 for phrase in ("move it up two", "Blender, make it green", "rename this to Tree"):
     assert not addon.quick(phrase, other) and not addon.quick(phrase, None)
 for phrase in ("delete this", "send the export to Pat", "move it up two then publish", "move it up 2 or 3",
                "select the top face", "select that edge", "select those vertices",
+               "add a cube at the origin", "add a plane and save", "add a cone modifier", "switch to the front camera",
+               "add a script", "show the top view then delete this", "add a sphere to the list",
                "don't rotate this", "scale it by 0", "scale it by -1", "move it on X by nan", "select all",
                "bevel it with 900000 segments", "rename it to ../file", "export this to C:/stuff", "run this Python"):
     assert not addon.quick(phrase, window), phrase

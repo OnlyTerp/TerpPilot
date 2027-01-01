@@ -128,16 +128,16 @@ def mixed():
     folder, photo, paper = r"C:\reports\Taxes", r"C:\in\photo.png", r"D:\folder\paper.pdf"
     dest = lambda p: os.path.join(folder, os.path.basename(p))
 
-    def attempt(paths, here=True, yes=True, stop=False, fail=None, folder=folder):
-        result = SimpleNamespace(cards=[], calls=[], copies=[], step={}, error=None)
+    def attempt(paths, here=True, yes=True, stop=False, fail=None, folder=folder, said="drag paper to Taxes", hold=()):
+        result = SimpleNamespace(cards=[], calls=[], copies=[], step=dict(hold=list(hold)) if hold else {}, error=None)
         files = system.System.__new__(system.System)
         hand = strokes.Strokes.__new__(strokes.Strokes)
         hand.halt, files.store_lock, files.kept, files.home = False, threading.RLock(), dict(done=[]), None
-        def approve(what, *, many, literal_lines):
-            assert literal_lines
+        def approve(what, *, many=(), literal_lines=False):
+            assert literal_lines or not many
             result.cards.append((what, many))
             return yes
-        hand.host = files.host = SimpleNamespace(system=files, said="drag paper to Taxes", approve=approve)
+        hand.host = files.host = SimpleNamespace(system=files, said=said, approve=approve)
         def transfer(p, to, move, did, new, stopped):
             result.calls.append((p, to, move))
             if p == fail:
@@ -183,6 +183,11 @@ def mixed():
         r = attempt(pair, fail=pair[0])
         check("a failed first transfer counts as zero", r.calls == calls[:1] and "0 of 2 finished (0 moved, 0 copied)" in str(r.error)
               and not r.copies and r.history == (replaced if pair[0] == photo else []), r.error)
+    for said, hold, move in (("copy the photo into Taxes", (), False), ("put a copy of it in Taxes", ["ctrl"], False), ("drag the photo to Taxes", ["ctrl"], False), ("Kopiere das Foto nach Taxes", ["control"], False),
+                             ("move the photo to Taxes", (), True), ("drag the copy to Taxes", (), True), ("put the photo in Taxes", (), True), ("put the copy into Taxes", (), True)):
+        r = attempt([photo], here=False, said=said, hold=hold)
+        check(f"one file on the same drive, {'moved' if move else 'copied, and the first one stays'}: {said} {hold}", not r.error and r.calls == [(photo, dest(photo), move)]
+              and r.cards == [(f"{'Move' if move else 'Copy'} photo.png to Taxes", ())], (r.error, r.calls, r.cards))
     for name, target in ((r"C:\in\Q4  2026.png", folder), ("C:\\in\\Q4\u202e2026.png", folder),
                          (photo, r"C:\work  reports\Taxes")):
         r = attempt([paper, name], folder=target)

@@ -72,6 +72,23 @@ def like(a, b):
     return bool(a and b) and (f"{a} ".startswith(b + " ") or f"{b} ".startswith(a + " "))
 
 
+ABOUT = re.compile(r"(?i)\b(?:explain(?:ed|s|ing)?|explanation|reviews?|reviewed|reaction|reacts?|tutorial|how to|behind the|making of|trailer)\b")
+
+
+def playlist_row(row, wanted):
+    """A video about a named playlist isn't the playlist, even if every search word matches."""
+    title = words.clean(row["label"])
+    if title[:len(wanted)] != wanted:
+        return False
+    rest = title[len(wanted):]
+    if rest and rest[0] == "playlist":
+        rest = rest[1:]
+    elif not re.search(r"[?&]list=[\w-]+", row.get("value") or ""):
+        return False
+    # Search links often include the channel and duration after the name.
+    return not rest or rest[0] == "by" or rest[0].isdigit()
+
+
 def wish(text):
     """What he wants to hear: dict(what, on, some). Nothing unless it is certain that this is about music."""
     text = text.removesuffix(" in the background")          # it always is
@@ -265,6 +282,15 @@ class Tunes:
             if not self.plays(page, row, title, before, loud, stops):
                 sign = any(SIGN.search(r["label"]) for r in page.steady().body)
                 raise (Miss if sign else Trouble)(f"{place.name} found {title!r} but does not play it" + (". You are not signed in there" if sign else ""))
+            # The tab's sound indicator can linger after a pause. A different paused player is irrelevant, but not
+            # a pause on this very track. While a video loads, Windows calls it paused for a moment.
+            now = {}
+            def paused():
+                now.clear()
+                now.update(pc.playing())
+                return now.get("playing") is False and bool(now.get("title")) and like(now["title"], title)
+            if not self.until(lambda: not paused(), 2.5):
+                raise Trouble(f"{place.name} opened {title!r}, but Windows says it isn't playing")
         except Halt:
             self.quietly("pause")               # it may just have begun
             raise
@@ -277,7 +303,6 @@ class Tunes:
             deck.fresh_start()
         except Trouble as e:                    # it plays all the same
             self.host.log("note", text=f"music: {e}"[:200])
-        now = pc.playing()
         song = now.get("title") if now.get("playing") else ""
         self.where = f"{title[:80]} on {place.name}"
         self.last = Fake(what=what, on=name, some=some, had=[*had, title], at=time.time(), job=self.host.terppilot.past.last, tab=spot.last if tabs else None, song=song, name=self.where)
@@ -316,9 +341,14 @@ class Tunes:
     def first(self, page, name, had, wait, what="", some=True):
         """The first one he has not had yet, or the one that fits best what he named. A wide advert can fill all that is visible, so after a moment it looks further down."""
         found, down = [], [time.perf_counter() + 2.5]
+        playlist = name == "youtube" and not (some and re.fullmatch(rf"(?i)(?:an? |the )?(?:[\w']+ ){{0,3}}{GENRE}(?: {KIND})*", what)) and re.fullmatch(r"(?i)(?:(?:the|my|a) )?(.+) playlist", what)
+        wanted = words.clean(playlist[1]) if playlist else None
 
         def look():
             new = [r for r in self.songs(page, name) if self.title(r) not in had]
+            if wanted:                          # the playlist itself, else what has all of its name and is not somebody talking about it
+                near = [r for r in new if set(wanted) <= set(words.clean(r["label"])) and not ABOUT.search(r["label"])]
+                new = [r for r in near if playlist_row(r, wanted)] or near
             if not new and time.perf_counter() > down[0]:
                 down[0] += 1
                 page.wheel("down")

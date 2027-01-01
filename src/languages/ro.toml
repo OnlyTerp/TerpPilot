@@ -298,6 +298,7 @@ snooze = ["(amână|amâni|amânați) [alarma|puțin|un pic]", "(amintește-mi|a
 "leave the call" = ["(ieși din|părăsește) (apel|întâlnire|apelul|întâlnirea)"]
 
 [ro.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "M-am oprit în timp ce scriam, iar textul nu mai este ca înainte. Este posibil ca Ctrl+Z să îl readucă la forma inițială. Uneori trebuie să apeși de mai multe ori. Te rog să verifici textul."
 "Should I save it under another name?" = "Să-l salvez sub alt nume?"
 "Which name should I use?" = "Ce nume să folosesc?"
 "Where should I save it instead?" = "Unde să-l salvez în schimb?"
@@ -348,6 +349,8 @@ snooze = ["(amână|amâni|amânați) [alarma|puțin|un pic]", "(amintește-mi|a
 "Should I type \"{}\" in {}?" = "Aș scrie \"{}\" în {}. Să fac asta?"
 "It says: {} Should I press {}?" = "Scrie: {} Aș apăsa pe {}. Să fac asta?"
 "Should I press {}?" = "Aș apăsa pe {}. Să fac asta?"
+"The amount is on the page: look at it first." = "Suma este pe pagină: uită-te întâi la ea."
+"Look at the sums on the card." = "Uită-te la sumele de pe card."
 "Should I open {}?" = "Aș deschide {}. Să fac asta?"
 "This is not in your request: {}." = "Asta nu apare în cererea ta: {}."
 "{}. Should I?" = "{}. Să fac asta?"
@@ -793,6 +796,8 @@ never = ["nu", "n-ai", "n-o", "nu-l", "nu-i", "niciodată", "niciodata", "nici",
 spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati", "utilizatorii blocați", "utilizatorii blocaţi", "utilizatorii blocati", "prieteni blocați", "prieteni blocaţi", "prieteni blocati", "expeditori blocați", "expeditori blocaţi", "expeditori blocati", "expeditorii blocați", "expeditorii blocaţi", "expeditorii blocati", "membri blocați", "membri blocaţi", "membri blocati", "abonați blocați", "abonaţi blocaţi", "abonati blocati", "transfer nou", "blochează reclamele", "blocheaza reclamele", "blochează anunțurile", "blochează anunţurile", "blocheaza anunturile", "blochează cookie-urile", "blocheaza cookie-urile", "blochează ferestrele pop-up", "blocheaza ferestrele pop-up", "blocați reclamele", "blocaţi reclamele", "blocati reclamele", "blocați anunțurile", "blocaţi anunţurile", "blocati anunturile", "blocați cookie-urile", "blocaţi cookie-urile", "blocati cookie-urile", "blocați ferestrele pop-up", "blocaţi ferestrele pop-up", "blocati ferestrele pop-up", "părăsește pagina", "părăseşte pagina", "paraseste pagina", "părăsește această pagină", "părăseşte această pagină", "paraseste aceasta pagina", "părăsește site-ul", "părăseşte site-ul", "paraseste site-ul", "părăsiți pagina", "părăsiţi pagina", "parasiti pagina", "părăsiți această pagină", "părăsiţi această pagină", "parasiti aceasta pagina", "părăsiți site-ul", "părăsiţi site-ul", "parasiti site-ul", "șterge formatarea", "şterge formatarea", "sterge formatarea", "șterge filtrele", "şterge filtrele", "sterge filtrele", "șterge filtrul", "şterge filtrul", "sterge filtrul", "șterge căutarea", "şterge căutarea", "sterge cautarea", "ștergeți formatarea", "ştergeţi formatarea", "stergeti formatarea", "ștergeți filtrele", "ştergeţi filtrele", "stergeti filtrele", "ștergeți filtrul", "ştergeţi filtrul", "stergeti filtrul", "ștergeți căutarea", "ştergeţi căutarea", "stergeti cautarea", "plăți", "plăţi"]
 
 [ro.cards]
+"Do something that you did not ask for" = "Să fac ceva ce nu ai cerut"
+"Mark as unread: {}" = "Marchează ca necitit: {}"
 "Add \"{}\" to your calendar in {}" = "Adăugare: \"{}\", în calendarul tău din {}"
 "Move the event \"{}\"" = "Mutarea evenimentului \"{}\""
 "Move the event \"{}\" and tell {}" = "Mutarea evenimentului \"{}\" și anunțarea acestora: {}"
@@ -1268,6 +1273,7 @@ over = ["(termină|încheie) (testul|quizul)", "gata cu întrebările"]
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Nu am putut verifica rezultatul"
 "Check Audio output in Settings" = "Verifică ieșirea audio în setări"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Microfonul salvat nu este disponibil. Verifică intrarea audio în setări."
 "Switch it on there, then press Talk" = "Pornește-l acolo, apoi apasă Vorbește"
 "That did not start. Try once more" = "Nu a pornit. Încearcă încă o dată"
 "Your plan's voice is used up. Choose another one" = "Vocea din planul tău s-a consumat. Alege alta"

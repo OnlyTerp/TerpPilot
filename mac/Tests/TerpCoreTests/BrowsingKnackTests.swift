@@ -757,11 +757,11 @@ private final class TabServices: Services {
         #expect(result?.status == .done)
     }
 
-    @Test(arguments: ["opened", "German", "unchanged", "old selected", "other title", "ambiguous", "page only",
+    @Test(arguments: ["opened", "both empty", "German", "unchanged", "old selected", "other title", "ambiguous", "page only",
                       "partial", "other window", "no title", "remapped", "history", "failed command"])
     func aHiddenSafariTabNeedsTheOriginalPageAndANewSelection(_ mode: String) async {
         let safari = browser([(.text, "Editing")]), desktop = Handoff(safari), service = TabServices()
-        safari.title = mode == "no title" ? "" : "Invoice"
+        safari.title = mode == "no title" ? "" : mode == "both empty" ? "Start Page" : "Invoice"
         safari.commands["cmd+t"] = mode == "remapped" ? "File/Close Window" : "File/New Tab"
         if mode == "German" || mode == "history" {
             safari.menus = [["Ablage", "Neuer Tab"], ["Verlauf", "Neuer Tab"]]
@@ -773,7 +773,7 @@ private final class TabServices: Services {
             if mode == "other window" { desktop.desk.front = desktop.notes }
             safari.partial = mode == "partial"
             safari.title = "Start Page"
-            let old = mode == "other title" ? "Mail" : "Invoice"
+            let old = mode == "other title" ? "Mail" : mode == "both empty" ? "Start Page" : "Invoice"
             safari.rows += [Row(id: 4, kind: .tab, label: old, selected: mode == "old selected", web: mode == "page only"),
                             Row(id: 5, kind: .tab, label: mode == "ambiguous" ? old : "Start Page", selected: mode != "old selected", web: mode == "page only")]
         }
@@ -781,7 +781,7 @@ private final class TabServices: Services {
         let tab = #"{"do":"pc","act":"new tab"}"#
         let first = [#"{"do":"click","id":3}"#, tab, #"{"do":"open","app":"Notes"}"#]
         let done = #"{"do":"done","expect":["All Notes",{"changed":0}]}"#
-        let opened = mode == "opened" || mode == "German"
+        let opened = ["opened", "both empty", "German"].contains(mode)
         let (p, _) = buttonPlan(desktop, [first.joined(separator: "\n"), opened ? done : tab], service)
         var clock = ContinuousClock.now
         p.chromeNow = { clock = clock.advanced(by: .seconds(2)); return clock }
@@ -1348,7 +1348,10 @@ private final class TabServices: Services {
         #expect(throws: Pass.self) { try browse("tab", s, text: "memory usage") }
         #expect(throws: Pass.self) { try browse("tab", s, text: "voice") }
     }
-    @Test func counted() throws { #expect(try browse("count tabs", tabs()).contains("4 tabs")); #expect(try browse("count tabs", browser([])).contains("just this one")) }
+    @Test func counted() throws {
+        #expect(try browse("count tabs", tabs()).contains("4 tabs"))
+        #expect(throws: Trouble.self) { try browse("count tabs", browser([])) }
+    }
     @Test func theMenu() throws {
         let s = browser([(.text, "Page")]), all = [["File", "New Private Window"], ["History", "Reopen Last Closed Tab"], ["Bookmarks", "Add Bookmark…"], ["View", "Zoom In"], ["View", "Zoom Out"], ["View", "Actual Size"]]
         s.menus = all; var back: [() throws -> Void] = []

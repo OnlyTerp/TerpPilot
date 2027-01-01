@@ -652,10 +652,15 @@ class Job:
         return HEADLESS[self.who][0] if not self.conv else self.who
 
 
+# "Delete the git branch old-login" is one line in his terminal. "Add a commit button" is work on the code
+GIT_JOB = re.compile(rf"{LEAD}(?:git \w+|(?:delete|remove|drop|create|make|rename|switch|check ?out|commit|stash|push|pull|merge|rebase|revert|undo|discard|fetch|unstage|stage|list|show|clean up)\b(?: \S+){{0,4}}? (?:git|branch(?:es)?|commits?|stash(?:es)?|staged|untracked|my changes|these changes))\b")
+CODE_JOB = re.compile(r"(?:\w+ ){0,3}(?:a|an|the|some|another) (?:\w+ )?(?:button|page|screen|menu|function|feature|class|script|command|form|dialog|test|endpoint)s?\b")
+
+
 class Playtest:
     DO = {"loop"}
     PROMPT = """
-    His own game, site or program is wrong or should be different: never edit its code yourself.
+    His own game, site or program is wrong or should change: never edit more than the open file.
     {"do":"loop","act":"fix","text":"his words"}  hands it to his coding agent and runs it again. act run, back, why, status, stop
     """
     # The rest is told while his project is in front or an agent is at work on it, see around(). Every request would have to carry it otherwise
@@ -732,7 +737,7 @@ class Playtest:
                 self.ports[port] = got[0]
                 return Place(got[0], "web", hwnd, pid, got[1], url)
             return Place(self.ports[port], "web", hwnd, 0, (), url) if port in self.ports and not pid else None
-        if url:
+        if url and not (app.casefold() == "code.exe" and url.startswith("vscode-file://vscode-app/")):
             folder = pointfix.preview(url)
             return Place(folder, "web", hwnd, url=url) if folder else None
         if EDITORS.match(app) or TERMINALS.match(app):
@@ -778,7 +783,7 @@ class Playtest:
             return Place(folder)
         if self.recent():
             return Place(self.at.folder, url=self.at.url)
-        raise Trouble("I do not know which project you mean. Bring its window or its editor to the front, or tell me the folder")
+        raise Trouble("I cannot change a project until I can identify its folder.")
 
     # ---- running it ---------------------------------------------------------------------
     def way(self, place, line=""):
@@ -792,8 +797,11 @@ class Playtest:
         key = self.command(place.folder, way)
         if key in self.asked:
             return
-        does = f". It does this: {clean(way.does)}" if way.does else ""
-        if not self.host.approve(f"Start the project in {place.folder} with {clean(way.shown)}{does[:300]}", place.name):
+        does = clean(way.does) if way.does else ""
+        if len(does) > 500:
+            does = f"{does[:240]} ... (too long to show here: {len(does):,} characters, and it ends with:) ... {does[-240:]}"
+        does = f". It does this: {does}" if does else ""
+        if not self.host.approve(f"Start the project in {place.folder} with {clean(way.shown)}{does}", place.name):
             raise pc.Declined("Then I did not start it.")
         self.asked.add(key)
 
@@ -997,10 +1005,18 @@ class Playtest:
             return
         order = [want] if want else [k for k in HEADLESS if k not in self.out]
         job.who = next((k for k in order if k in HEADLESS and accounts.find(HEADLESS[k][1])), "")
+        if not job.who and not self.named(step):
+            job.who = next((k for k in HEADLESS if k not in self.out and accounts.find(HEADLESS[k][1])), "")
+            if not job.who:                     # nothing was done yet, so the brain does it itself, as without this part
+                raise pc.Unmatched("I cannot make this project change because I found no coding agent. It has to be done in the window in front, with its own controls or one command at a time")
         if not job.who:
             called = HEADLESS[want][0] if want in HEADLESS else "Antigravity" if want == "agy" else ""
-            raise Trouble(f"{called} has no chat open in {job.root}, and I found no {HEADLESS[want][1] if want in HEADLESS else 'way to start it'} on this PC" if want else
-                          f"I found no coding agent. Open Claude Code, Codex or another one in {job.root}, or install one that runs in a terminal")
+            raise Trouble(f"{called} has no chat open in {job.root}, and I found no {HEADLESS[want][1] if want in HEADLESS else 'way to start it'} on this PC")
+
+    def agentless(self):
+        """No chat of his and no program that could do it. Then the work stays with the window in front."""
+        agents = getattr(self.host, "addons", {}).get("agents")
+        return not (any(k not in self.out and accounts.find(h[1]) for k, h in HEADLESS.items()) or any(a.get("ok") and a.get("rows") for a in list(getattr(agents, "known", None) or ())))
 
     def words(self, step):
         """His own words. What the planner made of them only when he said it in pieces."""
@@ -1021,6 +1037,8 @@ class Playtest:
         place, words = place or self.where(step, window), words or self.words(step)
         if not words:
             raise Trouble("what should be different in it?")
+        if place.kind == "term" and GIT_JOB.match(t := plain(words)) and not (CODE_JOB.match(t) or FIX.search(t) or self.named(step)):
+            raise pc.Unmatched("That is a Git command, not a change to the code. Type it in the terminal in front")
         self.touch(place)
         self.tidy()
         own = self.home / f"job-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}"
@@ -1434,6 +1452,10 @@ class Playtest:
         t = plain(text)
         if not t or len(t) > 600:
             return None
+        if (getattr(window, "app", "") or "").casefold().startswith(("godot", "robloxstudio")):
+            import codepatch
+            if codepatch.script(text):
+                return None
         if hit := pointfix.quick(self, t, window):
             return hit
         busy = bool(self.job and self.job.state == "working")
@@ -1497,7 +1519,9 @@ class Playtest:
             place = None
         if place:
             what = dict(app="is his own program", web="is a page of his own project, running on this PC", code="shows his own project", term="is at work in his own project")[place.kind]
-            out.append(f"The window in front {what}: {place.name}. What he finds wrong in it or wants different there goes to his coding agent with loop fix; you do not press or edit anything for that.")
+            how = ("No coding agent is on this PC, so never use loop fix. Do it yourself in this window." if self.agentless() else
+                   "Changes to the project go to his coding agent with loop fix, not a series of presses. A small edit in the open file is not a project change.")
+            out.append(f"The window in front {what}: {place.name}. {how}" + " A command or a Git job is typed in the terminal, never handed to an agent." * (place.kind == "term"))
         if self.job:
             out.append(f"loop: {self.job.called} is {'at work on' if self.job.state == 'working' else 'through with'} \"{clean(self.job.words)[:120]}\" in {self.job.place.name}.")
         return "\n".join([*out, self.DETAILS] if out else out)

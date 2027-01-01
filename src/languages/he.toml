@@ -437,6 +437,7 @@ snooze = ["נודניק", "(הזכר|הזכירי|תזכיר|תזכירי|להז
 "leave the call" = ["(צא|צאי|תצא|תצאי) (מהשיחה|מהפגישה)"]
 
 [he.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "עצרתי באמצע הכתיבה והטקסט כבר לא כפי שהיה. ייתכן שלחיצה על Ctrl+Z תשחזר אותו. לפעמים צריך ללחוץ כמה פעמים. נא לבדוק את הטקסט."
 "Should I save it under another name?" = "לשמור את זה בשם אחר?"
 "Which name should I use?" = "באיזה שם להשתמש?"
 "Where should I save it instead?" = "לאן לשמור את זה במקום?"
@@ -487,6 +488,8 @@ snooze = ["נודניק", "(הזכר|הזכירי|תזכיר|תזכירי|להז
 "Should I type \"{}\" in {}?" = "אקליד \"{}\" ב-{}. לעשות את זה?"
 "It says: {} Should I press {}?" = "כתוב שם: {} אלחץ על {}. לעשות את זה?"
 "Should I press {}?" = "אלחץ על {}. לעשות את זה?"
+"The amount is on the page: look at it first." = "הסכום נמצא בדף: תסתכל עליו קודם."
+"Look at the sums on the card." = "תסתכל על הסכומים בכרטיס."
 "Should I open {}?" = "אפתח את {}. לעשות את זה?"
 "This is not in your request: {}." = "זה לא היה בבקשה שלכם: {}."
 "{}. Should I?" = "{}. לעשות את זה?"
@@ -824,6 +827,8 @@ blank = "חסר"
 "Let the AI read even short requests while you speak, including words you take back?" = "לאפשר לבינה המלאכותית לקרוא גם בקשות קצרות בזמן הדיבור, כולל מילים שחזרת בך מהן?"
 
 [he.cards]
+"Do something that you did not ask for" = "לעשות משהו שלא ביקשת"
+"Mark as unread: {}" = "סימון כלא נקרא: {}"
 "Add \"{}\" to your calendar in {}" = "להוסיף את \"{}\" ליומן שלך ב-{}"
 "Move the event \"{}\"" = "להזיז את האירוע \"{}\""
 "Move the event \"{}\" and tell {}" = "להזיז את האירוע \"{}\" ולהודיע ל-{}"
@@ -1300,6 +1305,7 @@ over = ["(סיים|תסיים) את המבחן", "אין יותר שאלות", "
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "לא הצלחתי לאמת את התוצאה"
 "Check Audio output in Settings" = "בדקו את פלט השמע בהגדרות"
+"Saved microphone is unavailable. Check Audio input in Settings." = "המיקרופון השמור אינו זמין. בדקו את קלט השמע בהגדרות."
 "Switch it on there, then press Talk" = "להפעיל שם, ואז ללחוץ על דיבור"
 "That did not start. Try once more" = "זה לא התחיל. אפשר לנסות שוב"
 "Your plan's voice is used up. Choose another one" = "הקול בתוכנית שלך נגמר. צריך לבחור אחר"

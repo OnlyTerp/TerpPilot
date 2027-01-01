@@ -291,6 +291,7 @@ snooze = ["(lát nữa|chút nữa|tí nữa) (nhắc|báo|gọi) lại", "(nh�
 "leave the call" = ["(rời|thoát khỏi|rời khỏi) (cuộc gọi|cuộc họp)"]
 
 [vi.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Tôi đã dừng giữa lúc viết và văn bản không còn như trước. Nhấn Ctrl+Z có thể khôi phục văn bản. Đôi khi bạn phải nhấn vài lần. Vui lòng kiểm tra lại văn bản."
 "Should I save it under another name?" = "Lưu dưới tên khác nhé?"
 "Which name should I use?" = "Dùng tên nào?"
 "Where should I save it instead?" = "Lưu ở đâu thay vào đó?"
@@ -341,6 +342,8 @@ snooze = ["(lát nữa|chút nữa|tí nữa) (nhắc|báo|gọi) lại", "(nh�
 "Should I type \"{}\" in {}?" = "Tôi sẽ gõ \"{}\" trong {}. Tôi làm nhé?"
 "It says: {} Should I press {}?" = "Ở đó ghi: {} Tôi sẽ bấm {}. Tôi làm nhé?"
 "Should I press {}?" = "Tôi sẽ bấm {}. Tôi làm nhé?"
+"The amount is on the page: look at it first." = "Số tiền có trên trang: hãy xem trước."
+"Look at the sums on the card." = "Hãy xem các số tiền trên thẻ."
 "Should I open {}?" = "Tôi sẽ mở {}. Tôi làm nhé?"
 "This is not in your request: {}." = "Việc này không có trong yêu cầu của bạn: {}."
 "{}. Should I?" = "{}. Tôi làm nhé?"
@@ -678,6 +681,8 @@ blank = "chỗ trống"
 "Let the AI read even short requests while you speak, including words you take back?" = "Cho AI đọc cả những yêu cầu ngắn khi bạn đang nói, kể cả lời bạn rút lại?"
 
 [vi.cards]
+"Do something that you did not ask for" = "Làm việc mà bạn không yêu cầu"
+"Mark as unread: {}" = "Đánh dấu chưa đọc: {}"
 "Add \"{}\" to your calendar in {}" = "Thêm \"{}\" vào lịch của bạn trong {}"
 "Move the event \"{}\"" = "Dời sự kiện \"{}\""
 "Move the event \"{}\" and tell {}" = "Dời sự kiện \"{}\" và báo cho {}"
@@ -1141,6 +1146,7 @@ over = ["(kết thúc|dừng) bài kiểm tra", "không hỏi nữa", "đủ câ
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Tôi không thể xác nhận kết quả"
 "Check Audio output in Settings" = "Kiểm tra đầu ra âm thanh trong phần cài đặt"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Micro đã lưu không khả dụng. Kiểm tra đầu vào âm thanh trong phần cài đặt."
 "Switch it on there, then press Talk" = "Bật ở đó, rồi bấm Nói"
 "That did not start. Try once more" = "Chưa khởi động được. Thử lại lần nữa"
 "Your plan's voice is used up. Choose another one" = "Giọng trong gói của bạn đã hết. Chọn giọng khác"

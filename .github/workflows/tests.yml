@@ -74,6 +74,7 @@ jobs:
           python-version: '3.11'
       - run: grep -hE '^(aiohttp|playwright|pyflakes)[<>=]' requirements.txt lab/requirements.txt > "$RUNNER_TEMP/reading.txt" && pip install -r "$RUNNER_TEMP/reading.txt"          # the others are for Windows
       - run: python lab/check.py quick
+      - run: python lab/elsewhere_test.py
       - run: python lab/elsewhere.py lab/docs_test.py          # with a stand-in for Windows
   tests:                      # one answer for all of it
     needs: [changed, shares, files]

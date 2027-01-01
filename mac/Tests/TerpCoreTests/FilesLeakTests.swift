@@ -25,12 +25,14 @@ import Testing
     @Test func moreThanWasSaid() throws {
         let k = FilesKnack(hand: hand()); picked = [try file("a.pdf")]
         let folder: [String: Any] = ["do": "files", "act": "folder", "name": "Taxes", "with": "selected"]
-        #expect(ask(k, folder, "make a folder called Taxes on my desktop")?.contains("move “a.pdf”") == true); #expect(ask(k, folder, "put these in a folder called Taxes") == nil)
+        #expect(ask(k, folder, "make a folder called Taxes on my desktop")?.contains("move “a.pdf”") == true)
+        #expect(ask(k, folder, "put these in a folder called Taxes")?.contains("move “a.pdf”") == true)
         let all: [String: Any] = ["do": "files", "act": "eject", "all": true]
         #expect(ask(k, all, "eject the usb stick") == "Eject all disks"); #expect(ask(k, all, "eject all disks") == nil)
         #expect(ask(k, ["do": "files", "act": "eject"], "remove the second paragraph") != nil); #expect(ask(k, ["do": "files", "act": "eject"], "remove the usb stick") == nil); #expect(ask(k, ["do": "files", "act": "eject", "name": "backup two"], "safely remove backup two") == nil)
         let behind: [String: Any] = ["do": "files", "act": "rename", "name": "Background", "finder": true]
-        #expect(ask(k, behind, "rename this layer to background")?.contains("a.pdf") == true); #expect(ask(k, behind, "rename this in the finder to background") == nil)
+        #expect(ask(k, behind, "rename this layer to background")?.contains("a.pdf") == true)
+        #expect(ask(k, behind, "rename this in the finder to background")?.contains("a.pdf") == true)
         #expect(ask(k, ["do": "files", "act": "open"], "show me the weather") != nil); #expect(ask(k, ["do": "files", "act": "open"], "open the pdf i just got") == nil)
     }
     @Test func theYesIsForTheseFilesOnly() throws {
@@ -40,7 +42,18 @@ import Testing
         picked = [b]; #expect(throws: Trouble.self) { try k.serve(step, m) }; #expect(text(b) == "two")
         // A question that was answered with no does not stand in the way of the next request.
         picked = [a]; _ = k.question(step, spoken: "read this page"); picked = [b]; let own = Step(["do": "files", "act": "rename", "name": "c"])
-        #expect(k.question(own, spoken: "rename this to c") == nil); _ = try k.serve(own, m); #expect(text(root.path + "/ada/Documents/c.pdf") == "two")
+        #expect(k.question(own, spoken: "rename this to c")?.contains("b.pdf") == true)
+        _ = try k.serve(own, m); #expect(text(root.path + "/ada/Documents/c.pdf") == "two")
+    }
+    @Test func noLateSelectionAfterAnEmptyReview() throws {
+        let k = FilesKnack(hand: hand()), m = Moment(store: temporary()), path = try file("later.pdf")
+        for step in [Step(["do":"files", "act":"rename", "name":"New"]), Step(["do":"files", "act":"folder", "name":"New", "with":"selected"])] {
+            picked = []
+            #expect(k.question(step, spoken: "move the selected file") == nil)
+            picked = [path]
+            #expect(throws: Trouble.self) { try k.serve(step, m) }
+            #expect(text(path) == "x")
+        }
     }
     @Test func anotherFileUnderTheSameName() throws {
         let k = FilesKnack(hand: hand()), a = try file("a.pdf", "old"), step = Step(["do": "files", "act": "trash"]); picked = [a]

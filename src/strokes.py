@@ -43,7 +43,7 @@ import undo
 import words
 from borrow import Clip, QUIET
 from brain import Refused
-from pilot import BoardChanged, DragCorrected, Halt, HIS, RIGHT, RISKY_KEYS, RISKY_LINK, Stop, called, in_view, risky, runs, secret, whole
+from pilot import BoardChanged, DragCorrected, Halt, HIS, RIGHT, RISKY_KEYS, RISKY_LINK, Stop, called, in_view, read_as, risky, runs, secret, whole
 from native import k, kind, popups, stretch, u, untouched, w
 from pc import Declined, Trouble
 
@@ -59,6 +59,11 @@ DRAW = re.compile(r"(?:(?:ok(?:ay)?|yo|hey|now|alright|cool|so|and|then|please|t
                   r"(?: (?:in|on|inside)(?: of)? (?:here|excalidraw|this board|the board|the canvas))? (?:of|about|for|on|showing|that shows|that explains|explaining|to show|to explain|with|comparing|(?=how |why |what |where |when ))? ?(?P<what>.+?)"
                   r"(?: (?:in|on) (?:here|excalidraw|this board|the board))?(?: (?:please|for me|real quick|bro|man))*", re.I)
 LEAN = re.compile(r"\b(?:this|that(?! (?:shows|explains|goes|comes))|these|those|it|its|we|us|our|my|mine|i|here|above|below|earlier|before that|just|last|previous|same|screen|page|tab|article|video|conversation|then|after that|also|first)\b", re.I)
+
+# What he ordered for a file that is dragged into a folder. "The copy" is a file as well
+COPIES = re.compile(r"(?i)(?<!the )(?<!this )(?<!that )(?<!my )(?<!old )(?<!other )\b(?:copy|copies|copying|duplicate)\b")
+TWICE = re.compile(r"(?i)\b(?:double|twice|two times|doppel\w*|zweimal|doble|dos veces|deux fois)\b")          # he wants two presses himself
+MOVES = re.compile(r"(?i)\b(?:mov(?:e|es|ing)|drag|cut)\b")
 
 # Keys that make sense held down, as they are said. A letter alone could be any word, so it needs "key", "down" or a time.
 KEYS = {"space": "space", "spacebar": "space", "space bar": "space", "shift": "shift", "control": "ctrl", "ctrl": "ctrl"} | {x: y for y in ("left", "right", "up", "down") for x in (f"{y} arrow", f"arrow {y}")}
@@ -1248,8 +1253,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         """Firefox: is another tab in front by now? Every other browser tells it by the window that is pressed in."""
         return window.leaving() if getattr(window, "fox", False) else lambda: False
 
-    def find(self, window, v):
-        """A control's number, words on the page, or a point: where that is on the screen, and the control if it is one."""
+    def find(self, window, v, drawn=False):
+        """A control's number, words on the page, or a point: where that is on the screen, and the control if it is one. drawn: a scene in Godot's list will do, which only stands there as painted words."""
         if isinstance(v, (list, tuple)) and len(v) == 2:
             r = w.RECT()
             c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(window.at["window_id"]), 9, c.byref(r), 16)        # without its invisible border
@@ -1277,6 +1282,9 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                     raise Trouble("the window changed while I was looking at it")
                 spot = window.point(row)
             return spot, row
+        if drawn and row.get("seen") and window.app.casefold().startswith("godot") and re.fullmatch(r"(?i)[^\\/:]+\.t?scn", (row.get("label") or "").strip()):        # what any other painted name opens, nobody knows
+            x0, y0, x1, y1 = row["at"]
+            return ((x0 + x1) / 2, (y0 + y1) / 2), row
         f = row.get("frame")
         if not f:
             raise Trouble(f"I cannot tell where {row.get('label')!r} is")
@@ -1956,7 +1964,9 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         raise Trouble(f"I do not see a file {what!r} in an open folder window")
 
     def filed(self, paths, to, here, step=None):
-        """What dragging from one folder window to another does: moved on the same drive, copied to another one."""
+        """What dragging from one folder window to another does: moved on the same drive, copied to another one, or when he said copy or the step holds ctrl."""
+        said, hold = str(getattr(getattr(self.host, "terppilot", None), "goal", "") or getattr(self.host, "said", "") or ""), str((step or {}).get("hold") or "").casefold()
+        copy = "ctrl" in hold or "control" in hold or bool(COPIES.search(said) and not MOVES.search(said))
         s, want = self.host.system, to.strip().casefold()
         beside = {d for p in paths if here and want and os.path.isdir(d := os.path.join(os.path.dirname(p), to.strip()))}
         near = beside or {p for _, p, _ in carry.folders() if want in (os.path.basename(p).casefold(), p.casefold())}
@@ -1974,7 +1984,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             # The card removes invisible marks and collapses whitespace.
             raise Trouble("I cannot show those paths exactly for approval, so I left the files in place")
         drive = os.path.splitdrive(folder)[0].casefold()
-        plan = [(p, os.path.join(folder, os.path.basename(p)), os.path.splitdrive(p)[0].casefold() == drive) for p in paths]
+        plan = [(p, os.path.join(folder, os.path.basename(p)), not copy and os.path.splitdrive(p)[0].casefold() == drive) for p in paths]
         if len({os.path.normcase(dest) for _, dest, _ in plan}) != len(plan):
             raise Trouble("two files would have the same name there, so I left them in place")
         moves = sum(move for _, _, move in plan)
@@ -1992,7 +2002,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         else:
             what = f"{'Move' if moves else 'Copy'} {names} to {os.path.basename(folder) or folder}"
             if here:
-                s.allowed("move", what)
+                s.allowed("copy" if copy else "move", what)
             elif not self.host.approve(what):       # he may have meant a place on the page
                 raise Declined("the user said no, so nothing was moved")
         new, moved = {}, 0
@@ -2312,18 +2322,18 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             return None
         raise Trouble(f"what is marked is {got[:60]!r}")
 
-    def aim(self, window, at, had=None):
+    def aim(self, window, at, had=None, drawn=False):
         """Where a press on this arrives, the control, and who gets it: the browser, or in a normal window the part that lies there."""
         if at is None:
             raise Trouble('"at" is missing: which control')
         had = (had or window.rows.get(at)) if isinstance(at, int) else None
         page = hasattr(window, "tap")
-        window.steady() if page else window.read()
+        window.steady() if page else window.look() if drawn and had and had.get("seen") else window.read()
         if had and page and at not in window.rows:
             raise Trouble("that control is gone")
         if had and not page:                    # there all numbers move when a line is added
             at = self.host.terppilot.still(dict(do="click", id=at), window, (had["role"], had.get("label")))["id"]
-        spot, row = self.find(window, at)
+        spot, row = self.find(window, at, drawn)
         if had and called(row) != called(had):
             raise Trouble(f"that control now says {called(row)!r}")
         if row and row.get("enabled") is False:
@@ -2336,7 +2346,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                     if not row:
                         raise Trouble("that control is gone")
             return spot, row, (row or {}).get("win") or window.at["window_id"]
-        if row and not in_view(row, window.rows, sure=True):
+        if row and not row.get("seen") and not in_view(row, window.rows, sure=True):          # what was read from the picture just now is in view
             el = knobs.element(window, row)
             p = knobs.pattern(el, 10017, knobs.uia()[1].IUIAutomationScrollItemPattern) if el else None
             if p:
@@ -2356,18 +2366,20 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
 
     def gate(self, window, at, act, had=None):
         """aim, and his yes if that needs one. Gives where, on what, and a pen for it."""
-        spot, row, hwnd = self.aim(window, at, had)
+        spot, row, hwnd = self.aim(window, at, had, act == "double")
         there = [row] * bool(row) + self.under(window, spot)
         if act in ("right", "middle") and any(runs(window, r) for r in there or [None]):       # there both paste
             raise Trouble(RIGHT)
         if hasattr(window, "his") and any(window.his(r) for r in there) or act == "hold" and robot(window):         # "Press and hold to confirm that you are human"
             raise Trouble(HIS)
         asked, what = act != "hover" and self.asked(window, spot, spot), None
+        said = " ".join(str(x or "") for x in (getattr(self.host.terppilot, "goal", ""), getattr(self.host, "said", ""))).strip()
+        self.one_press = bool(act == "double" and asked and row and row["role"] in ("Button", "SplitButton", "MenuItem", "Hyperlink") and said and not TWICE.search(said))       # the brain's double click, not his: his yes was for one payment and not for two
         if act == "double" and not asked and (what := self.opens(window, there)):
             if not self.ask(what, "A double click opens it"):
                 raise Declined("he did not say yes, so nothing was opened")
             asked = what
-        if asked and (self.aim(window, at, row if isinstance(at, int) else None)[0] != spot or asked is what and self.opens(window, self.under(window, spot)) != what):
+        if asked and (self.aim(window, at, row if isinstance(at, int) else None, act == "double")[0] != spot or asked is what and self.opens(window, self.under(window, spot)) != what):
             raise Trouble("the window changed while he was asked, so nothing was moved or pressed")
         pen = self.pen(window)
         if hwnd != window.at["window_id"]:
@@ -2381,7 +2393,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         """A double click in a list of files opens one, and a program then runs: that is asked about, as when it is opened by its name. A folder window can hide the ending, so the file itself counts there."""
         if hasattr(window, "tap"):
             return None                         # a page cannot start one
-        names = [r["label"] for r in rows if r["role"] in ("ListItem", "DataItem", "Text") and r.get("label")]
+        names = [x for r in rows if (r["role"] in ("ListItem", "DataItem", "Text") or r.get("seen")) and r.get("label") for x in dict.fromkeys((r["label"], read_as(r) if r.get("seen") else r["label"]))]          # what is painted can pass for a button
         if kind(window.at["window_id"]) not in ("CabinetWClass", "Progman", "WorkerW"):
             return next((f"Run {x}" for x in names if os.path.splitext(x)[1] and system.starts(x)), None)
         for name in names[-1:]:                 # the whole entry, not one of its columns
@@ -2432,12 +2444,13 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             if going is not None:
                 return going
         elif act == "double" and not page:      # the first click only selects or takes the keyboard. What counts is what the second one does
-            pen.press(x, y)
-            time.sleep(.05)
-            same = self.unchanged(window)
-            pen.press(x, y, after=1)
+            if not self.one_press:
+                pen.press(x, y)
+                time.sleep(.05)
+                same = self.unchanged(window)
+            pen.press(x, y, after=0 if self.one_press else 1)
         else:
-            pen.press(x, y, "middle" if act == "middle" else "left", 2 if act == "double" else 1)
+            pen.press(x, y, "middle" if act == "middle" else "left", 2 if act == "double" and not self.one_press else 1)
             time.sleep(.12)
             if act == "middle" and page:        # on plain text it makes the page scroll with the mouse, and the next press would only end that. Any key does too, in Firefox only Escape
                 if not pages.fox(pen.hwnd):
@@ -2447,7 +2460,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         if tabs() == open_ and (still := same()) and tabs() == open_:       # a new tab can take most of a second
             if still == "itself":               # a ring around it, or what it was pressed for
                 return f"I {dict(middle='middle-clicked', hold='held')[act]} {name}. Only {name} itself looks different now, nothing else changed"
-            raise Trouble(f"I {dict(double='double-clicked', middle='middle-clicked', hold='held')[act]} {name}, but nothing in the window changed")
+            raise Trouble(f"I {dict(double='pressed' if self.one_press else 'double-clicked', middle='middle-clicked', hold='held')[act]} {name}, but nothing in the window changed")
 
     # ---- held down
     def seconds(self, step):

@@ -1201,6 +1201,19 @@ def bare(title):
     return re.sub(r"^\(\d+\+?\) ", "", title)
 
 
+# A spoken answer to our own navigation question, never an approval verdict.
+SWITCH_YES = re.compile(r"(?i)(?:yes|yeah|yep|sure|ok(?:ay)?),? (?:please )?switch (?:it|tabs|over|to (?:it|that))(?: please)?[.!]?")
+
+
+def offered_tab(question, page):
+    """Only a single named, already open tab. No links, app launches or add-on commands."""
+    m = re.fullmatch(r"(?i)(?:should I|shall I|do you want me to) switch (?:over )?to (?:the )?([\w .'-]+) tab\?", question)
+    if m and hasattr(page, "tap"):
+        hits = [t for t in page.tabs if t["label"].casefold() == m[1].casefold()]
+        if len(hits) == 1 and not hits[0]["selected"]:
+            return hits[0]
+
+
 def tab_for(want, tabs, recent={}, sure=False):
     """The one open tab of that site, or whose title starts or ends with those words. With several of a known site, the one he looked at last; sure: then none, unless he is in one."""
     rule = SITES.get(want)

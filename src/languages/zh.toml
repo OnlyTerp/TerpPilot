@@ -313,6 +313,7 @@ snooze = ["贪睡", "再睡一会[儿]", "再睡一會[儿]", "再让我睡一�
 "leave the call" = ["(离开|退出|離開)(通话|通話|会议|會議)", "挂断電話", "挂断通话", "挂断通話", "掛斷电话", "掛斷通话", "掛斷通話"]
 
 [zh.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "我在写入过程中停了下来，文字已经和原来不一样了。按 Ctrl+Z 或许能恢复原文，有时需要按好几次。请检查一下文字。"
 "Should I save it under another name?" = "要用别的名字保存吗？"
 "Which name should I use?" = "用哪个名字？"
 "Where should I save it instead?" = "那要保存到哪里？"
@@ -363,6 +364,8 @@ snooze = ["贪睡", "再睡一会[儿]", "再睡一會[儿]", "再让我睡一�
 "Should I type \"{}\" in {}?" = "准备把“{}”输入到 {}. 要我这样做吗？"
 "It says: {} Should I press {}?" = "上面写着：{} 接下来要按“{}”. 要我这样做吗？"
 "Should I press {}?" = "准备按“{}”. 要我这样做吗？"
+"The amount is on the page: look at it first." = "金额在页面上：请先看一下。"
+"Look at the sums on the card." = "请看卡片上的金额。"
 "Should I open {}?" = "准备打开 {}. 要我这样做吗？"
 "This is not in your request: {}." = "这不在你的要求里：{}。"
 "{}. Should I?" = "{}. 要我这样做吗？"
@@ -700,6 +703,8 @@ blank = "空格"
 "Let the AI read even short requests while you speak, including words you take back?" = "让 AI 在你说话时也读取简短的请求，包括你收回的话吗？"
 
 [zh.cards]
+"Do something that you did not ask for" = "做一件你没有要求的事"
+"Mark as unread: {}" = "标为未读：{}"
 "Add \"{}\" to your calendar in {}" = "把 \"{}\" 添加到你在 {} 中的日历"
 "Move the event \"{}\"" = "更改日程 \"{}\" 的时间"
 "Move the event \"{}\" and tell {}" = "更改日程 \"{}\" 的时间并通知 {}"
@@ -1207,6 +1212,7 @@ over = ["(结束|停止)(测试|测验)", "不要再问了", "问题够多了"]
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "我无法验证结果"
 "Check Audio output in Settings" = "请在设置中检查音频输出"
+"Saved microphone is unavailable. Check Audio input in Settings." = "保存的麦克风不可用。请在设置中检查音频输入。"
 "Switch it on there, then press Talk" = "在那里打开它，然后按“说话”"
 "That did not start. Try once more" = "没能启动。再试一次"
 "Your plan's voice is used up. Choose another one" = "套餐的语音用完了。换一个吧"

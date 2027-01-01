@@ -235,6 +235,7 @@ snooze = ["snooze", "slumre", "(minn|minne) meg på det [igjen ]senere", "(vekk|
 "leave the call" = ["forlat (samtalen|møtet)"]
 
 [no.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Jeg stoppet midt i skrivingen, og teksten er ikke som før. Ctrl+Z kan kanskje gjenopprette den. Noen ganger må du trykke flere ganger. Sjekk teksten."
 "Should I save it under another name?" = "Skal jeg lagre det under et annet navn?"
 "Which name should I use?" = "Hvilket navn skal jeg bruke?"
 "Where should I save it instead?" = "Hvor skal jeg lagre det i stedet?"
@@ -285,6 +286,8 @@ snooze = ["snooze", "slumre", "(minn|minne) meg på det [igjen ]senere", "(vekk|
 "Should I type \"{}\" in {}?" = "Jeg vil skrive \"{}\" i {}. Skal jeg gjøre det?"
 "It says: {} Should I press {}?" = "Der står det: {} Jeg vil trykke på {}. Skal jeg gjøre det?"
 "Should I press {}?" = "Jeg vil trykke på {}. Skal jeg gjøre det?"
+"The amount is on the page: look at it first." = "Beløpet står på siden: Se på det først."
+"Look at the sums on the card." = "Se på beløpene på kortet."
 "Should I open {}?" = "Jeg vil åpne {}. Skal jeg gjøre det?"
 "This is not in your request: {}." = "Dette er ikke noe du har bedt om: {}."
 "{}. Should I?" = "{}. Skal jeg gjøre det?"
@@ -671,6 +674,8 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"Do something that you did not ask for" = "Gjøre noe du ikke har bedt om"
+"Mark as unread: {}" = "Merk som ulest: {}"
 "Add \"{}\" to your calendar in {}" = "Legge til \"{}\" i kalenderen din i {}"
 "Move the event \"{}\"" = "Flytte hendelsen \"{}\""
 "Move the event \"{}\" and tell {}" = "Flytte hendelsen \"{}\" og gi beskjed til {}"
@@ -1141,6 +1146,7 @@ over = ["(avslutt|stopp) (prøven|testen|quizen)", "ingen flere spørsmål"]
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Jeg kunne ikke bekrefte resultatet"
 "Check Audio output in Settings" = "Sjekk lydutgangen i innstillingene"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Den lagrede mikrofonen er ikke tilgjengelig. Sjekk lydinngangen i innstillingene."
 "Switch it on there, then press Talk" = "Slå det på der, og trykk så på Snakk"
 "That did not start. Try once more" = "Det startet ikke. Prøv en gang til"
 "Your plan's voice is used up. Choose another one" = "Stemmen i abonnementet er brukt opp. Velg en annen"

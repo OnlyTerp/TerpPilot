@@ -217,6 +217,16 @@ object Shade {
     private val hidden = Regex("""(?i)\b(?:(?:content|preview|message|details|notification|text) (?:is )?hidden|hidden (?:content|preview|message)|unlock to (?:view|read|see)|sensitive content)\b""")
     private val sentence = Regex("""(?<=[.!?。！？])(?:\s+|$)""")
 
+    internal fun canNarrate(page: Seen) = page.pack != SYSTEM && !page.partial &&
+        page.hidden == 0 && page.rows.none { it.secret }
+
+    // Check the entire finding before clipping it for display or speech.
+    internal fun canNarrate(text: String): Boolean {
+        val flat = text.flat
+        return !containsSecret(text) && !containsSecret(flat) &&
+            !numbers.containsMatchIn(flat) && Describe.hideCodes(flat) == flat
+    }
+
     private fun preview(n: Notice, app: AppInfo): Line {
         // Check the entire card before clipping. A code cue may straddle the title and the message.
         val body = "${app.name} ${n.title} ${n.text}".flat
