@@ -246,6 +246,16 @@ def main():
     for heard in ("Write the invoice in digits.", "Type the report as numbers.", "Type noon as words."):
         check("not a number to write: " + heard, figures.command(heard), None)
     check("values", [figures.value(x) for x in ("twelve hundred", "one hundred and five thousand", "two million three hundred thousand and six", "one thousand two thousand", "twenty fifteen", "zero")], [1200, 105000, 2300006, None, None, 0])
+    # direct figures() checks: invalid calendar dates with years and unparseable version parts
+    check("age non-leap Feb 29 2026 stays", figures.figures("February twenty ninth twenty twenty six"), "February twenty ninth twenty twenty six")
+    check("age leap Feb 29 2024 parses", figures.figures("February twenty ninth twenty twenty four"), "February 29, 2024")
+    check("age invalid April 31 2026 stays", figures.figures("April thirty first twenty twenty six"), "April thirty first twenty twenty six")
+    check("age March the third 2026 parses", figures.figures("March the third twenty twenty six"), "March 3, 2026")
+    check("age non-leap date does not abort later figures", figures.figures("Her birthday is February twenty ninth twenty twenty six and she spent twenty five dollars."), "Her birthday is February twenty ninth twenty twenty six and she spent $25.")
+    ver_bad = figures.figures("version twenty fifteen point three")
+    check("version unparseable part never emits None", "None" not in ver_bad and ver_bad == "version twenty fifteen point three", True)
+    check("version three point two point one", figures.figures("version three point two point one"), "version 3.2.1")
+    check("version three dot two", figures.figures("version three dot two"), "version 3.2")
     long = " ".join([*FIGURES, *STAYS])[:1200]; took = min((lambda t: (written(long), time.perf_counter() - t)[1])(time.perf_counter()) for _ in range(9)); print(f"      {1000 * took:.1f} ms for {len(long)} letters full of numbers"); check("quick enough to run while they speak", took < .1)
     print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.stdout.flush(); os._exit(bool(bad))
 
