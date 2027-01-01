@@ -852,6 +852,17 @@ class Pilot(
             }
         }
 
+        fun remappedAfterKeyboard(old: Seen?, page: Seen?, expected: Row): Row? {
+            if (old == null || page == null || expected.secret || page.rows.any { it.secret }) return null
+            if (expected.label.isBlank() && expected.code.isBlank()) return null
+            fun Row.sameControl() = !secret && kind == expected.kind && label == expected.label && code == expected.code
+            if (old.rows.count { it.sameControl() } != 1 || page.rows.count { it.sameControl() } != 1) return null
+            if (old.rows.singleOrNull { it.copy(id = expected.id, box = expected.box) == expected } != expected) return null
+            val candidate = page.rows.singleOrNull { it.copy(id = expected.id, box = expected.box) == expected } ?: return null
+            if (!candidate.sameControl()) return null
+            return candidate.takeIf { besideTheSame(old, page, expected, it, 0L) }
+        }
+
         suspend fun permit(step: Step, w: Window, q: Question, box: Box?, again: Boolean) {
             try {
                 confirm(q, box, again)
@@ -876,7 +887,8 @@ class Pilot(
             approved = true
         }
 
-        suspend fun act(step: Step, restoring: Boolean = false, latePress: ((Seen) -> Boolean)? = null) {
+        suspend fun act(initial: Step, restoring: Boolean = false, latePress: ((Seen) -> Boolean)? = null) {
+            var step = initial
             currentCoroutineContext().ensureActive()
             if (usedModel || step.act != "app") validate(step)
             activeStepAct = step.act
@@ -931,30 +943,49 @@ class Pilot(
 
             // Android's tree excludes the part under the keyboard. CLOSE_KEYBOARD is a no-op when hidden.
             var closedKeyboard = false
-            if (step.act in presses && expected != null &&
-                (typed != null || w.seen?.row(w.seen.focus)?.kind?.holdsText == true) &&
+            val needsTarget = step.act in presses || byId && step.act in setOf("set", "paste")
+            if (needsTarget && expected != null &&
+                (typed != null || w.seen?.row(w.seen.focus)?.kind?.holdsText == true || w.screen?.keyboardOpen == true) &&
                 (w.seen?.row(expected.id) == null || expected.box.bottom >= w.seen.height / 2)) {
                 val close = Step("do" to "key", "keys" to "close keyboard")
                 val keyboard = authorized(close, w, null).screen ?: throw Trouble(changedLine)
                 runInterruptible { keyboard.key(PhoneKey.CLOSE_KEYBOARD) }
                 closedKeyboard = true
                 w = look()
+                for (attempt in 0 until 5) {
+                    val seen = w.seen
+                    val ready = w.screen?.keyboardOpen != true && seen != null && seen.samePage(shown) && !seen.partial &&
+                        (seen.row(expected.id)?.let { it.copy(box = expected.box) == expected } == true ||
+                            remappedAfterKeyboard(shown, seen, expected) != null)
+                    if (ready) break
+                    delay(80)
+                    w = look()
+                }
                 if (w.seen?.samePage(shown) != true || w.seen.partial) throw Trouble(changedLine)
             }
             var page = w.seen
             val atCursor = step.act == "type" || step.act == "paste" && !byId || step.act == "key" && PhoneKey.of(step.need("keys")) == PhoneKey.ENTER
             var row = when {
-                byId -> page?.row(step.id) ?: throw Trouble(changedLine)
+                byId -> page?.row(step.id)
                 atCursor -> page?.row(page.focus)
                 else -> null
             }
-            if (byId && expected != null && row != expected) {
-                val shifted = closedKeyboard && row != null && shown != null && page != null &&
-                    row.copy(box = expected.box) == expected &&
-                    shown!!.rows.count { it.kind == row.kind && it.label == row.label && it.code == row.code } ==
-                    page.rows.count { it.kind == row.kind && it.label == row.label && it.code == row.code } &&
-                    besideTheSame(shown!!, page, row, 0L)
-                if (!shifted) throw Trouble(changedLine)
+            if (byId) {
+                if (expected != null && row != expected) {
+                    val current = row
+                    val shifted = closedKeyboard && current != null && shown != null && page != null &&
+                        current.copy(box = expected.box) == expected &&
+                        shown!!.rows.count { it.kind == current.kind && it.label == current.label && it.code == current.code } ==
+                        page.rows.count { it.kind == current.kind && it.label == current.label && it.code == current.code } &&
+                        besideTheSame(shown!!, page, current, 0L)
+                    if (!shifted) {
+                        val remapped = if (closedKeyboard) remappedAfterKeyboard(shown, page, expected) else null
+                        if (remapped != null) {
+                            row = remapped
+                            step = step.atRow(remapped)
+                        } else throw Trouble(changedLine)
+                    }
+                } else if (row == null) throw Trouble(changedLine)
             }
             if (atCursor && shown != null && (shown?.row(shown?.focus) != row || page?.selection != shown?.selection))
                 throw Trouble(changedLine)
@@ -1185,7 +1216,8 @@ class Pilot(
                     }
                     throw Trouble(Line(Line.Key.SCREEN_SAYS_CHECK, complaintArg(it, 300)))
                 }
-                if (usedModel && !restoring && after != null && (!page.samePage(after) || write && after.row(row!!.id) == null)) {
+                if (usedModel && !restoring && after != null &&
+                    (!page.samePage(after) || write && after.row(row!!.id) == null || closedKeyboard && expected != null && row?.id != expected.id)) {
                     // A fresh look is needed for any new controls on this page.
                     ids = emptySet()
                 } else if (!usedModel || restoring) shown = after
