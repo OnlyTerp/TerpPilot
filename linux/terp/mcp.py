@@ -98,14 +98,17 @@ class Server:
 
     def serve(self, lines: Any) -> None:
         for line in lines:
-            if len(line) > ipc.MOST or not line.strip():
+            if not line.strip():
                 continue
             try:
                 m = json.loads(line)
             except (ValueError, RecursionError):
                 self.send(dict(id=None, error=dict(code=-32700, message="That is no JSON")))
                 continue
-            if isinstance(m, dict) and isinstance(m.get("method"), str):
+            if len(line) > ipc.MOST:            # nothing of it runs, but whoever asked would wait for ever
+                if isinstance(m, dict) and isinstance(m.get("id"), (str, int)):
+                    self.send(dict(id=m["id"], error=dict(code=-32600, message="That is too long for one request")))
+            elif isinstance(m, dict) and isinstance(m.get("method"), str):
                 self.take(m)
         self.end()
 
