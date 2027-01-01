@@ -126,6 +126,63 @@ class HisMic(Tap):
 SAID = {}
 
 
+def flush():
+    """Stop mid-phrase, before a pause would have sent the words to the reader."""
+    import callnotes
+    from unittest.mock import patch
+
+    def run(mic="", pc="", muted=False, finish=False):
+        host = Fake(data=Path(home), addons={}, s=Fake(ears=Fake(model=1, talking=False)),
+                    talk=lambda: [], push=lambda **k: None)
+        c = callnotes.Callnotes(host)
+        c.take = t = callnotes.Take("Zoom")
+        c.flush, c.flushed = threading.Event(), threading.Event()
+        c.open_mic = lambda: None
+        c.muted = lambda: muted
+        reads = []
+        def heard(model, sound, names):
+            side = "mic" if sound[0] < 0 else "pc"
+            reads.append(side)
+            return [(0, mic if side == "mic" else pc)]
+        for side, text, level in (("mic", mic, -.4), ("pc", pc, .4)):
+            if text:
+                t.feed(side, np.full(RATE // 2, level, np.float32), t.at, c.reader(side))
+                assert t.sides[side].bit and not t.raw
+
+        # Run exactly one pass through the real flush branch, synchronously.
+        part = Fake(generation=0, ring=Fake(n=0, since=lambda at: (np.empty(0, np.float32), at)))
+        c.who_is_there = lambda t: c.shut.set()
+        def catch_up():
+            c.flush.set()
+            c.follow(t, part)
+            assert c.flushed.is_set()
+        c.catch_up = catch_up
+        with patch.object(callnotes, "heard", heard), patch.object(c, "to_me", wraps=c.to_me) as to_me:
+            result = c.finish() if finish else c.catch_up()
+            if mic and pc:
+                check("each track is read once and only the mic is filtered",
+                      sorted(reads) == ["mic", "pc"] and [args[0] for args, _ in to_me.call_args_list] == [mic], reads)
+        return [(x["v"], x["text"]) for x in t.raw], result
+
+    with tempfile.TemporaryDirectory() as home:
+        mine, theirs = "I'll book the room.", "See you on Friday."
+        check("a muted last phrase stays out", not run(mic=mine, muted=True)[0])
+        check("a last question for TerpPilot stays out", not run(mic="Terp, what did Sam say?")[0])
+        check("his last words are his", run(mic=mine)[0] == [(0, mine)])
+        check("his mute leaves the PC's last words alone", run(pc=theirs, muted=True)[0] == [(-1, theirs)])
+        rows, result = run(mic=mine, muted=True, finish=True)
+        check("only a muted phrase when he stops", not rows and "I heard nobody speak" in result, result)
+        check("both last phrases are kept", sorted(run(mic=mine, pc=theirs)[0]) == [(-1, theirs), (0, mine)])
+
+    t = callnotes.Take()
+    def plain(sound):
+        return [(0, "one reader")] if sound.size else []
+    for side in t.sides:
+        t.feed(side, tone(400, .5, RATE), t.at, plain)
+    t.over(plain)
+    check("a plain reader still gets sound from both tracks", sorted((x["v"], x["text"]) for x in t.raw) == [(-1, "one reader"), (0, "one reader")])
+
+
 def program():
     import app, callnotes, ears, host, listen, meetings_test as mt, parts, pc, silent, voiceprint
     pitch = lambda x: int(round(np.abs(np.fft.rfft(x * np.hanning(len(x)), 16000)).argmax() / 10) * 10)
@@ -271,5 +328,5 @@ if __name__ == "__main__":
         import callnotes
         for f in map(Path, sys.argv[2:]): t = callnotes.Take.of(json.loads(f.read_text("utf-8"))); lines, names, got = t.look(); print(f.name, json.dumps(score(CALLS[f.name.split(".")[0]], got["tasks"], got["decided"], names), ensure_ascii=False))
         sys.exit()
-    for part in [globals()[x] for x in sys.argv[1:] if x != "lines"] or (rules, by_model, voices, shares, asides, program): print("-----", part.__name__); part()
+    for part in [globals()[x] for x in sys.argv[1:] if x != "lines"] or (rules, by_model, voices, shares, asides, flush, program): print("-----", part.__name__); part()
     print("FAILED: " + ", ".join(bad) if bad else "callnotes: all good", flush=True); sys.stdout.flush(); os._exit(bool(bad))
