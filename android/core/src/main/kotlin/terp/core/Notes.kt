@@ -129,6 +129,7 @@ class Routines(private val store: Store) {
     }
 
     fun find(said: String): Routine? {
+        if (Reflexes.hasQuestionMark(said)) return null
         val words = Words.joined(said)
         val bare = bare(said)
         val list = all
@@ -148,7 +149,12 @@ class Routines(private val store: Store) {
         fun taken(name: String) = listOf(name, Words.joined(name)).any { Trust.answer(it) != null || Reflexes.read(it, null, emptyList()) == Move.Stop }
 
         /** What a button asks for that runs the routine [name]. With "run" before it, an older one called "Stop now" is no order to stop, and "Mai" is no answer. */
-        fun request(name: String) = if (taken(name)) "run $name" else name
+        fun request(name: String) = when {
+            // Supply both optional parts so bare() keeps even a name like "My tea routine?" intact.
+            Reflexes.hasQuestionMark(name) -> "run my ${Words.joined(name)} routine"
+            taken(name) -> "run $name"
+            else -> name
+        }
     }
 }
 

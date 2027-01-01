@@ -197,8 +197,10 @@ object Reflexes {
 
     // App and button matching discard punctuation. Check the original request before dispatch or splitting.
     private val questionMark = Regex("[?？؟﹖⁇⁈⁉‽❓❔]")
+    internal fun hasQuestionMark(said: String) = questionMark.containsMatchIn(said)
+
     private fun actionQuestion(said: String) =
-        questionMark.containsMatchIn(said) && Words.wantsWords(questionMark.replace(said, "?"))
+        hasQuestionMark(said) && Words.wantsWords(questionMark.replace(said, "?"))
 
     // "Where can I change Bluetooth? Show me." ends in a direction. "Show me?" does not.
     private fun settingsFollowUp(said: String) =
@@ -375,7 +377,7 @@ object Reflexes {
 
     /** Resolve only this answer: one of the names in the question, or only its maker. Anything else is a request of its own. */
     private fun named(reply: String, options: List<AppInfo>, current: List<AppInfo>): AppInfo? {
-        if (reply.length > 320 || questionMark.containsMatchIn(reply) || ".." in reply || '…' in reply) return null
+        if (reply.length > 320 || hasQuestionMark(reply) || ".." in reply || '…' in reply) return null
         if (reply.trim().firstOrNull() in listOf('"', '“', '‘', '\'')) return null
         val text = plain(reply)
         val s = text.lowercase()
