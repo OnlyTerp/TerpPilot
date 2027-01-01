@@ -13,7 +13,7 @@ class Steps(private val onStep: (Step) -> Unit) {
     private var quotedAt = 0
     private var escaped = false
     private var tag = ""
-    private var thoughts = 0
+    private val thoughtStack = mutableListOf<String>()
     private var fresh = true
     private enum class ListContent { NONE, EMPTY, STEPS, OTHER }
     private var list = ListContent.NONE
@@ -50,7 +50,7 @@ class Steps(private val onStep: (Step) -> Unit) {
     @Synchronized
     fun end() {
         if (over) return
-        if (body.isNotEmpty() || tag.isNotEmpty() && thoughts == 0 && list == ListContent.STEPS) bad()
+        if (body.isNotEmpty() || tag.isNotEmpty() && thoughtStack.isEmpty() && list == ListContent.STEPS) bad()
         over = true
     }
 
@@ -64,25 +64,28 @@ class Steps(private val onStep: (Step) -> Unit) {
 
     private fun thinking(c: Char): Boolean {
         if (c == '<') {
-            if (tag.isNotEmpty() && thoughts == 0 && prose()) return true
+            if (tag.isNotEmpty() && thoughtStack.isEmpty() && prose()) return true
             tag = "<"
             return true
         }
         if (tag.isNotEmpty()) {
             tag += c.lowercaseChar()
-            when {
-                tag == "<think>" -> thoughts++
-                tag == "</think>" -> if (thoughts > 0) thoughts-- else { bad(); return true }
-                "<think>".startsWith(tag) || "</think>".startsWith(tag) -> return true
-                else -> {
-                    tag = ""
-                    return if (thoughts > 0) true else prose()
-                }
+            thoughtOpen[tag]?.let { name ->
+                tag = ""
+                if (thoughtStack.size >= 64) { bad(); return true }
+                thoughtStack.add(name)
+                return true
             }
+            thoughtClose[tag]?.let { name ->
+                tag = ""
+                if (thoughtStack.lastOrNull() == name) thoughtStack.removeAt(thoughtStack.lastIndex) else bad()
+                return true
+            }
+            if (thoughtTags.any { it.startsWith(tag) }) return true
             tag = ""
-            return true
+            return if (thoughtStack.isNotEmpty()) true else prose()
         }
-        return thoughts > 0
+        return thoughtStack.isNotEmpty()
     }
 
     private fun read(c: Char) {
@@ -175,10 +178,15 @@ class Steps(private val onStep: (Step) -> Unit) {
         over = true
         body.clear()
         open.clear()
+        thoughtStack.clear()
+        tag = ""
         onStep(Step("do" to "unreadable"))
     }
 
     private companion object {
+        val thoughtOpen = mapOf("<think>" to "think", "<thinking>" to "thinking", "<thought>" to "thought")
+        val thoughtClose = mapOf("</think>" to "think", "</thinking>" to "thinking", "</thought>" to "thought")
+        val thoughtTags = thoughtOpen.keys + thoughtClose.keys
         val endings = setOf(
             "look", "see", "done", "answer", "think", "ask", "fail",
             "open", "go", "message", "dial", "event", "navigate", "settings"
