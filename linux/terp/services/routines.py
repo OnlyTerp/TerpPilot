@@ -15,6 +15,7 @@ from .store import Store
 MOST, GOALS, LONG, ALL = 100, 12, 300, 30        # routines, goals of one, letters of a goal, goals of one run with everything it names
 TAKEN = set("stop cancel yes no okay ok yeah yep nope sure undo never mind nevermind wait done bye goodbye quit help mute unmute dictation dictate quiet mode".split()) | {"never mind", "quiet mode", "start dictation"}
 RUN = re.compile(r"^(?:please )?(?:(?:run|start|do|begin|launch|activate) (?:the |my )?|(?:it's|its|it is) )|(?: routine)?(?: please)?$")
+VERB = re.compile(RUN.pattern.replace("(?:the |my )?", ""))
 
 
 @dataclass
@@ -22,6 +23,11 @@ class Routine:
     name: str
     goals: list[str]
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
+
+
+def names(said: str) -> tuple[str, ...]:
+    """What "start my day" may mean, the fullest name first: "my day", then "day"."""
+    return said, VERB.sub("", said), RUN.sub("", said)
 
 
 def taken(name: str) -> bool:
@@ -58,9 +64,7 @@ class Routines:
         """The one that goes by these words: "stream mode", "start my stream mode"."""
         if words.mentioned(text):
             return None
-        said = plain(text)
-        bare = RUN.sub("", said)
-        return next((r for w in (said, bare) if w for r in self.all() if r.name == w), None)
+        return next((r for w in names(plain(text)) if w for r in self.all() if r.name == w), None)
 
     def expand(self, routine: Routine | str) -> list[str]:
         """Its goals, with those of the routines that they name in their place. Raises Trouble rather than going round for ever."""
@@ -74,8 +78,7 @@ class Routines:
             raise Trouble(f"{quote(r.name)} would start itself again and again")
         out: list[str] = []
         for g in r.goals:
-            said = plain(g)
-            other = None if words.mentioned(g) else known.get(said) or known.get(RUN.sub("", said))
+            other = None if words.mentioned(g) else next((known[w] for w in names(plain(g)) if w in known), None)
             out += self._expand(other, known, (*inside, r.name)) if other else [g]
             if len(out) > ALL:
                 raise Trouble(f"that would be more than {ALL} things in a row")
