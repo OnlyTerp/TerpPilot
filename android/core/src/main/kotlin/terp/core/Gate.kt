@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.net.URI
 import java.net.URLDecoder
 import java.text.Normalizer
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Decisions are made here. Screen text can add a reason to ask, never give permission. */
@@ -451,8 +452,13 @@ object Gate {
     private val date = Regex("""\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./]\d{2,4}|(?:19|20)\d\d ?[-/] ?(?:19|20)\d\d""")
     private val phoneLike = Regex("""(?<![\p{L}\d.,:/$€£¥#-])[+(]?\d[\d ()./-]{5,}\d(?![\p{L}\d%]|[.,:/]\d)""")
     private val apart = Regex("""\D+""")
+    // “27.4698, 153.0251” is a place on a map. Only a pair within the limits of latitude and longitude counts. A leading “+” stays a telephone number.
+    private val coordinates = Regex("""(?<![\p{L}\p{N}.,:/+-])(-?[0-9]{1,2}\.[0-9]{4,8})(?: *, *| +)(-?[0-9]{1,3}\.[0-9]{4,8})(?![\p{L}\p{N}%]|[./-][0-9])""")
+    private fun withoutCoordinates(text: String) = coordinates.replace(text) {
+        if (abs(it.groupValues[1].toDouble()) <= 90 && abs(it.groupValues[2].toDouble()) <= 180) " ; " else it.value
+    }
     private fun telephone(name: String) = numbers(name).isNotEmpty()
-    internal fun numbers(name: String) = phoneLike.findAll(date.replace(name, " ; ")).filter {
+    internal fun numbers(name: String) = phoneLike.findAll(date.replace(withoutCoordinates(name), " ; ")).filter {
         val groups = it.value.split(apart).filter(String::isNotEmpty)
         val count = groups.sumOf(String::length)
         count in 7..15 && when {
