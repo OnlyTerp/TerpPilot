@@ -91,11 +91,20 @@ def private():
 
 
 def said():
+    for text, answers in (("what did i approve", "yes"), ("what have i approved", "yes"), ("what did i allow", "yes"),
+                          ("what did i decline", "no"), ("what did i refuse", "no"), ("what did i turn down", "no")):
+        step = receipts.quick(text)
+        check(text, step == dict(answers=answers, span="today"), step)
+    for span in ("today", "yesterday", "this week"):
+        step = receipts.quick("what did i approve " + span)
+        check(f"explicit span {span}", step == dict(answers="yes", span=span), step)
+    check("an invoice question is not about receipts", receipts.quick("what did i approve for the invoice") is None)
+
     s = Asker(); host = Fake(s=s, data=OUT, private=lambda: setattr(s, "hush", True), addons={}, busy=lambda: False); s.host = host; n = narrate.Narrate(host); s.secrets, s.rest, s.lastly = (), None, ""
     q = lambda text: n.quick(text, None) or {}
-    for text, want in (("What did I say yes to today?", ("yes", "today")), ("what did I say yes to", ("yes", "today")), ("Hey Terp, what have I said yes to this week?", ("yes", "this week")), ("What did I say no to yesterday?", ("no", "yesterday")), ("what did I approve today", ("yes", "today")), ("Show me what I said yes and no to today", ("both", "today"))):
+    for text, want in (("What did I say yes to today?", ("yes", "today")), ("what did I say yes to", ("yes", "today")), ("Hey Terp, what have I said yes to this week?", ("yes", "this week")), ("What did I say no to yesterday?", ("no", "yesterday")), ("what did I approve", ("yes", "today")), ("what did I approve today", ("yes", "today")), ("Show me what I said yes and no to today", ("both", "today"))):
         step = q(text); check(f"for here: {text}", (step.get("act"), step.get("answers"), step.get("span")) == ("asked", *want) if want else not step, step)
-    for text in ("what did I say", "what did you say yes to", "what did I say yes to in the meeting", "what did I approve", "say yes to Sam", "what did she say yes to today", "what did I agree to in the contract", "what did I say to Priya today", "what did I turn down the volume to"):
+    for text in ("what did I say", "what did you say yes to", "what did I say yes to in the meeting", "what did I approve on github", "say yes to Sam", "what did she say yes to today", "what did I agree to in the contract", "what did I say to Priya today", "what did I turn down the volume to"):
         check(f"not for here: {text}", q(text).get("act") != "asked", q(text))
     for i, name in enumerate(("Ada", "Bo", "Cy", "Di")): s.ask(f'Send "hi" to {name}', "", i != 1); s.log("step", text=f"Clicked Send for {name}", ok=True, ms=1); s.request("send it")
     text = n.serve(q("What did I say yes to today?"), None); print("      ", text)

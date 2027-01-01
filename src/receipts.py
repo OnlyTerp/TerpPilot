@@ -22,7 +22,7 @@ OVER = {"gone", "too late", "later", ""}          # it went away, or stepped bac
 SPAN = r"(?: (?P<span>today|yesterday|this week|so far|so far today|earlier|earlier today))?"
 ASK = re.compile(r"(?:tell me |show me |list )?what (?:all |else )?(?:(?:did|have) )?i (?:just )?(?:"
                  r"(?:say|said|answer|answered|click|clicked) (?P<way>yes (?:or|and) no|yes|no) to"
-                 r"|(?P<yes>approve|approved|allow|allowed)(?= )|(?P<no>refuse|refused|decline|declined|turn down|turned down)(?= ))" + SPAN)
+                 r"|(?P<yes>approve|approved|allow|allowed)(?= |$)|(?P<no>refuse|refused|decline|declined|turn down|turned down)(?= |$))" + SPAN)
 
 
 # ---- reading the logs ----
