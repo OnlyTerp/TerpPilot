@@ -175,6 +175,11 @@ class Pilot(
         val open = mutableMapOf<JsonObject, Int>()
         val unended = Step("do" to "look")
         var failedProof = false
+        /** The last "done" whose checks found no proof, as long as no step ran after it. */
+        var unproved: Step? = null
+        /** The planner has judged a picture already, and no step ran since. */
+        var pictured = false
+        var planner: Brain? = null
         /** Something on a page was pressed or written, or a page was opened that has to show it. */
         var touched = false
         /** The last step was a timer, a note or the volume, and it said itself what came of it. */
@@ -232,12 +237,7 @@ class Pilot(
         } catch (_: Declined) {
             finish(Status.DECLINED, declinedForm ?: Line(if (englishLines.isEmpty()) Line.Key.DECLINED_ALONE else Line.Key.DECLINED_STOPPED))
         } catch (e: Unsure) {
-            val line = Line(Line.Key.UNPROVEN_CHECK, e.line ?: e.message ?: uncertainLine)
-            val step = doubt?.let { Line(Line.Key.STEP_TRIED, it) }
-            if (step == null) finish(Status.UNPROVEN, line) else {
-                shownLines.add(says(step))
-                finish(Status.UNPROVEN, says(line) + "\n" + says(step), says(line), "$line $step")
-            }
+            uncertain(e)
         } catch (e: Trouble) {
             when {
                 e.lines != null -> finish(Status.FAIL, e.lines.joinToString(" ", transform = says), english = e.lines.joinToString(" ", transform = Line::toString))
@@ -251,6 +251,20 @@ class Pilot(
             throw e
         } catch (_: Exception) {
             broken(Line(Line.Key.SOMETHING_WENT_WRONG))
+        }
+
+        suspend fun uncertain(e: Unsure): Outcome {
+            val act = activeStepAct
+            // No picture of the page tells whether a timer or a note was kept.
+            if (act == null || act in actions || act in going) try {
+                visibly()?.let { return it }
+            } catch (_: Halt) {
+                return finish(Status.STOPPED, "", "", "")
+            }
+            val line = Line(Line.Key.UNPROVEN_CHECK, e.line ?: e.message ?: uncertainLine)
+            val step = doubt?.let { Line(Line.Key.STEP_TRIED, it) } ?: return finish(Status.UNPROVEN, line)
+            shownLines.add(says(step))
+            return finish(Status.UNPROVEN, says(line) + "\n" + says(step), says(line), "$line $step")
         }
 
         /** "Try again" alone would do twice what is done already, so that comes first. */
@@ -1133,6 +1147,8 @@ class Pilot(
                 else -> null
             }
             performed.add(stepLine.toString())
+            unproved = null
+            pictured = false
             if (step.act !in setOf("scroll", "wait", "mark")) progressSteps++
             englishLines.add(came.english)
             if (step.act in leading) touched = true
@@ -1400,6 +1416,7 @@ class Pilot(
 
         suspend fun plan(): Outcome {
             val planner = model(brain)
+            this.planner = planner
             var problem = ""
             var previous = ""
             var see = false
@@ -1466,6 +1483,7 @@ class Pilot(
                                 if (undone == null && complaint == null && (!touched || confirmed && Words.wantsWords(goal)) && englishResults.isNotEmpty())
                                     return if (end.say.isNotBlank() && Words.wantsWords(goal)) finish(Status.ANSWER, end.say) else localResult()
                                 failedProof = true
+                                unproved = end
                                 throw Trouble(Line(Line.Key.CHECKS_NO_RESULT))
                             }
                             return if (end.say.isBlank() || renewed) finish(Status.DONE, shownLines.last(), shownLines.last(), englishLines.last())
@@ -1518,8 +1536,9 @@ class Pilot(
             return unproven()
         }
 
-        fun unproven(): Outcome {
+        suspend fun unproven(): Outcome {
             if (allowed != null) return finish(Status.FAIL, Asks.NO_ANSWER_LINE)
+            if (unproved != null) visibly()?.let { return it }
             val c = complaint
             // What the phone itself confirmed is told, or somebody starts the same timer again.
             if (c == null && englishResults.isNotEmpty()) {
@@ -1529,6 +1548,51 @@ class Pilot(
             }
             return if (c == null) finish(Status.UNPROVEN, uncertainLine)
                 else finish(Status.UNPROVEN, Line(Line.Key.UNCERTAIN_SCREEN_SAYS, complaintArg(c, 200)))
+        }
+
+        /** Nothing that can be read proved the result, so the planner judges one new picture of it. Its reply can only end the request:
+         * no step in it ever runs. Null if there is no such picture or it settles nothing. Then the result stays unproven. */
+        suspend fun visibly(): Outcome? {
+            val model = planner?.takeIf { it.sees } ?: return null
+            if (pictured || allowed != null || complaint != null || before == null && doubt == null || later.fresh || later.paused) return null
+            // Files leaves the old page behind the drawer, so it keeps its own check.
+            if (usedFiles && requestedFolder() != null) return null
+            pictured = true
+            val earlier = listOfNotNull(before, shown)
+            fun clear(page: Seen?) = page != null && !page.partial && !Vaults.credentials(page.url) && page.rows.none { it.secret } &&
+                earlier.all { Describe.complaint(it, page) == null }
+            val end = try {
+                // A page that may not be shown, or that says what went wrong, is not even captured.
+                if (!clear(look().seen)) return null
+                view(model, true)
+                val photo = picture
+                if (photo == null || !clear(shown)) return null
+                emit(Event.Thinking)
+                val question = Prompts.visual(later.all, performed.takeLast(12) + listOfNotNull(doubt?.toString()),
+                    unproved?.raw?.get("expect")?.toString().orEmpty())
+                val reply = StringBuilder()
+                stream(model, question, photo, later.bell) { reply.append(it) }
+                // The page or the user can have said something else meanwhile.
+                if (later.fresh || later.paused || !clear(look().seen)) return null
+                verdict(reply.toString()) ?: return null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Halt) {
+                throw e
+            } catch (_: Exception) {
+                return null
+            }
+            val last = doubt
+            if (end.act == "fail") {
+                if (last != null) shownLines.add(says(Line(Line.Key.STEP_TRIED, last)))
+                return if (end.say.isBlank()) finish(Status.FAIL, Line(Line.Key.COULD_NOT_DO)) else finish(Status.FAIL, end.say)
+            }
+            if (last != null) {
+                shownLines.add(says(last))
+                englishLines.add(last.toString())
+            }
+            return if (end.say.isBlank()) finish(Status.DONE, shownLines.last(), shownLines.last(), englishLines.last())
+                else finish(Status.DONE, end.say)
         }
 
         suspend fun tried(step: Step) {
@@ -1623,6 +1687,24 @@ class Pilot(
             if (full.isEmpty()) throw Down(silentLine)
             return finish(Status.ANSWER, full, answer.remaining())
         }
+    }
+
+    /** The only thing in a reply that may judge and not act: one done or one fail. Null for any other step, for more than one and for what can't be read. */
+    private fun verdict(reply: String): Step? {
+        // The reader leaves a wrapped list at its first ending, and what came after it would go unnoticed.
+        if (wrappedSteps.containsMatchIn(reply)) return null
+        val found = mutableListOf<Step>()
+        fun reader() = Steps { found.add(it) }
+        var steps = reader()
+        for (c in reply) {
+            val count = found.size
+            steps.add(c.toString())
+            if (found.size > 1) return null
+            // It also stops after an ending, so a new one reads the rest.
+            if (found.size > count) steps = reader()
+        }
+        steps.end()
+        return found.singleOrNull()?.takeIf { it.act == "done" || it.act == "fail" }
     }
 
     /** Consume on the pilot's coroutine. A slow approval never holds up reading the reply. */
@@ -1749,6 +1831,7 @@ class Pilot(
 
     private companion object {
         val files = setOf("com.android.documentsui", "com.google.android.documentsui")
+        val wrappedSteps = Regex("""\bsteps["']?\s*:\s*\[""")
         val routeFields = setOf("do", "to", "how", "say")
         val travelModes = setOf("drive", "walk", "bike", "transit")
         val timerFields = setOf("do", "seconds", "minutes", "for", "say")
