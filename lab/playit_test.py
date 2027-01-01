@@ -334,6 +334,14 @@ def lists():
     T = lambda url, *rows: [(x.title, x.by, x.long) for x in playit.things(Page(*rows).body, url)]
     check("a search page that hides where its links lead", T("https://www.google.com/search?q=x", link("Settings", G + "a"), link("Paper Lanterns [Video] YouTube \u00b7 Harbour Lights 22.3M+ views \u00b7 5 years ago", G + "b"), link("Cold Morn (2021) by Mira Vale on SomeDb. Play on SomeDb. 2:36", G + "c")) == [("Paper Lanterns [Video]", "Harbour Lights", 0), ("Cold Morn (2021)", "Mira Vale", 156)])
     check("one that writes the length behind it", T("https://www.bing.com/videos/search?q=x", link("Paper Lanterns from YouTube \u00b7 Duration: 2 minutes 4 seconds \u00b7 1.4M views", "https://www.bing.com/videos/riverview/relatedvideo?q=x&&mid=89BE")) == [("Paper Lanterns", "", 124)])
+    choices = playit.things([*film("aaaaaaaaaaa", "Demo Duration: 15 minutes, 30 seconds - 400 views"),
+                             *film("bbbbbbbbbbb", "Demo Duration: 15 minutes - 400 views")], AT)
+    check("the extra seconds take the first result over fifteen minutes", choices[0].long == 930 and playit.best(choices, "demo") is choices[1], choices)
+    check("duration before views, with or without a comma", playit.seconds("Demo Duration: 3 minutes, 2 seconds - 400 views") == playit.seconds("Demo Duration: 3 minutes 2 seconds - 400 views") == 182)
+    check("hours, minutes and seconds before views", playit.seconds("Demo Duration: 1 hour, 2 minutes, 3 seconds - 400 views") == 3723)
+    check("minutes and seconds at the end", playit.seconds("Demo 3 minutes, 2 seconds") == 182)
+    check("clock time at the end", playit.seconds("Demo 3:02") == 182)
+    check("views alone give no duration", playit.seconds("Demo - 400 views") == 0)
     check("links without a name", T("https://duckduckgo.com/?q=x", link("", TUBE + "watch?v=aaaaaaaaaaa"), text("2:09"), text("Paper Lanterns (Official)"), dict(role="Button", label="Menu"), link("", TUBE + "watch?v=bbbbbbbbbbb"), text("Cold Morn live")) == [("Paper Lanterns (Official)", "", 0), ("Cold Morn live", "", 0)])
     check("the channels at the edge of the page are no results", T("https://www.twitch.tv/search?term=x", side("harbour", 200), side("tides", 260), link("miravale painting lanterns Art Live 300 viewers", "https://www.twitch.tv/miravale", at=(300, 200, 900, 400))) == [("miravale painting lanterns Art Live 300 viewers", "", 0)])
     check("pages about the site are no tracks", T("https://soundcloud.com/for-artists", link("Artist Resources", "https://soundcloud.com/for-artists/resources"), link("READ MORE", "https://soundcloud.com/for-artists/report")) == [])
