@@ -766,6 +766,8 @@ _OTHER_ADDRESS = re.compile(
     rf"|(?:[,;.!?–—] *|\b(?:and|then|while|but|also|plus) +|& +)"
     rf"(?:(?:and|then|also|please) +)*{_DIRECT_NAME}\b +(?:also +)?to +"
     rf"(?!(?:the|an?|each|my|their|our|your|its|another|{_RECIPIENT})\b)[a-z]"
+    # "read it and then ask OMP to fix it" is work for the one he called. Behind a break it is his own next order: ", and tell Hermes to compare them"
+    rf"|[,;.!?–—] *(?:(?:and|then|also|please) +)*(?:ask|tell|have) +{_DIRECT_NAME}\b +(?:also +)?(?:to +)?[a-z]"
     rf"|(?:[;.!?] +|[–—] *| +--? +)(?:(?:and|then|also|please) +)*(?:(?:ask|tell|have) +)?{_DIRECT_NAME}\b[,:!] +\S"
     rf"|^{_RECIPIENT}(?=$|[,;:!?]| (?:or|and|instead|please)\b)"
     rf"|\bhey[ ,]+(?:(?:ask|use|tell) )?{_RECIPIENT}"

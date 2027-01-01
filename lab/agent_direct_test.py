@@ -526,7 +526,9 @@ class Direct(unittest.TestCase):
                     "Ask Hermes and OMP to read the logs and T3 Code to identify the cause.",
                     "Hey T3 Code, inspect the export. OMP, count the rows.",
                     "Tell Hermes and OMP to check the two versions respectively.",
-                    "Ask OMP to review the build while Hermes should inspect the tests."):
+                    "Ask OMP to review the build while Hermes should inspect the tests.",
+                    "Ask OMP to read the release notes, and tell Hermes to compare them with the tag.",
+                    "Ask OMP to read the notes; ask T3 Code to fix the bug.", "Ask OMP to read the notes. Ask Hermes to fix the bug."):
             with self.subTest(raw=raw):
                 self.assertEqual(self.say(raw)["status"], "ask")
                 self.assertFalse(self.sink)
