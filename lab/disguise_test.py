@@ -137,6 +137,14 @@ QUIET = ("", "help/delete", "wiki/delete", "?q=delete", "?sort=order", "?confirm
 check("an address that does something by itself", [u for u in ACTING if not disguise.acts(SITE + u, "open it")])
 check("... and one that only shows something", [(u, got) for u in QUIET if (got := disguise.acts(SITE + u, "open it"))])
 check("what he said himself is no surprise", [u for u, s in (("m/7/delete", "delete that mail"), ("?confirm=1", "confirm it"), ("удалить/7", "удалить письмо")) if disguise.acts(SITE + u, s)])
+same("a link that acts on a specific item, including after the hash", disguise.betrays, [
+    (("https://a.b/#/messages/7/delete", "open it"), "delete"),
+    (("https://a.b/#/x?action=delete&id=7", "open it"), "delete"),
+    (("https://a.b/docs#how-to-delete", "open it"), ""),
+    (("https://a.b/#delete", "open it"), ""),
+    (("https://a.b/#/inbox/7", "open it"), ""),
+    (("https://a.b/miravale/close", "open it"), ""),
+    (("https://a.b/messages/7/delete", "open it"), "delete")])
 
 # ---- a page that asks for access, orders, and names in a note
 WANTS, AUTH = "Mail Helper wants to access your account", "https://x.example/oauth"
