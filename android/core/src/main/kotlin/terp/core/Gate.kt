@@ -367,7 +367,9 @@ object Gate {
             s.app.isBlank() -> Line(Line.Key.PLACE_THIS_APP)
             else -> s.app
         }
-        return if (s.title.isNotBlank() && s.title != s.app) Line(Line.Key.PLACE_WITH_TITLE, base, s.title) else base
+        if (s.title.isBlank() || s.title == s.app) return base
+        val title = MailCard(s.pack, s.rows).label(s.title)
+        return if (title.isBlank()) base else Line(Line.Key.PLACE_WITH_TITLE, base, title)
     }
 
     private fun search(s: Screen, field: Row?, text: String, spoken: String, known: String): Prompt? {
@@ -416,7 +418,8 @@ object Gate {
         val seenText = linkedSetOf<String>()
         fun addRaw(text: String) { if (text.isNotBlank() && seenText.add(text)) parts += Prompt.Part.Raw(text) }
         fun addLine(line: Line) { if (seenText.add(line.toString())) parts += Prompt.Part.Text(line) }
-        s.dialog.orEmpty().forEach(::addRaw)
+        val mailCard = MailCard(s.pack, s.rows)
+        s.dialog.orEmpty().forEach { addRaw(mailCard.label(it)) }
         var written = false
         for (r in s.rows) {
             // The "98.0" of a bar without a name is no number to ring.
@@ -430,7 +433,8 @@ object Gate {
                 }
             } else if (r.selected == true || plain(name).let { (coined(it) && money.containsMatchIn(it)) || receiver.containsMatchIn(it) } ||
                 number.matches(name) || header.containsMatchIn(code(r))) {
-                addRaw(listOf(name, r.value).distinct().filter { it.isNotBlank() }.joinToString(" "))
+                val label = mailCard.label(name)
+                addRaw(if (r.value == name) label else listOf(label, r.value).filter { it.isNotBlank() }.joinToString(" "))
             }
         }
         if (!written && typed != null && typed.text.isNotEmpty() && s.rows.none { it.secret }) {
