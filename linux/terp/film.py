@@ -123,11 +123,15 @@ def do(step: Step, s: Screen, read: Callable, rest: Callable[[float], None], ser
         if keys := keys_by(by):
             press(keys)
         else:                                               # far: one step wakes the clock of the video, and from there it is a moment
-            press(["left" if by < 0 else "right"])
-            rest(.3)
-            at = now()
+            at = before
             if at is None:
-                raise far
+                press(["left" if by < 0 else "right"])
+                rest(.3)
+                at = now()
+                if at is None:
+                    raise far
+                # The key that exposed the clock already moved it five seconds.
+                at += 5 if by < 0 else -5
             if long is not None and at + by > long:
                 raise Trouble(f"the video is only {lasting(long)} long")
             press(keys_to(max(0, int(at) + by), long))
