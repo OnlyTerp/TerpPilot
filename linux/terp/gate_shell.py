@@ -75,8 +75,9 @@ def _until(s: str, i: int, close: str, opened: str = "") -> int:
 class _Reader:
     """Cuts a command into words and signs. `inner`: what stood in $(...) and the like. `vars`: what was set on the way."""
 
-    def __init__(self, text: str, vars: dict[str, str]):
+    def __init__(self, text: str, vars: dict[str, str], deep: bool = False):
         self.s, self.vars, self.inner, self.bodies = text, vars, [], []
+        self.deep = deep                # also what is filled in inside a sum, a here-document or ${x:-...}
 
     def dollar(self, i: int, quoted: bool) -> tuple[str, int]:
         s = self.s
@@ -85,8 +86,13 @@ class _Reader:
             end = s.find("))", i)
             if end < 0:
                 raise _Bad
-            self.inner += re.findall(r"\$\(([^()]*)\)", s[i + 3:end])
-            return MARK, end + 2
+            if not self.deep:
+                self.inner += re.findall(r"\$\(([^()]*)\)", s[i + 3:end])
+                return MARK, end + 2
+            end = _until(s, i + 3, ")", "(")
+            if s.startswith("))", end):
+                self.expands(s[i + 3:end])
+                return MARK, end + 2                # else it is a command that begins with a bracket
         if n == "(":
             end = _until(s, i + 2, ")", "(")
             self.inner.append(s[i + 2:end])
@@ -119,8 +125,29 @@ class _Reader:
         m = re.fullmatch(r"\s*(?:echo|printf)\s+(?:-\w+\s+)?[\"']?([\w./~ -]*)[\"']?\s*", inner)
         return m[1].strip() if m else MARK
 
+    def expands(self, text: str) -> None:
+        """Keeps the commands in a text that is none itself but is filled in like one."""
+        r, i = _Reader(text, self.vars, True), 0
+        while i < len(text):
+            if text[i] == "$":
+                _, i = r.dollar(i, True)
+            elif text[i] == "`":
+                j = _until(text, i + 1, "`")
+                r.inner.append(text[i + 1:j].replace("\\`", "`"))
+                i = j + 1
+            else:
+                i += 2 if text[i] == "\\" else 1
+        self.inner += r.inner
+
     def value(self, t: str) -> str:
         m = re.match(r"[!#]?(\w+|[@*#?$!-])", t)
+        given = re.match(r":?[-=+](.*)", t[m.end():], re.S) if m and self.deep else None
+        if given:                                   # what stands there instead is read like the rest of the command
+            r = _Reader(given[1], self.vars, True)
+            instead = r.whole()
+            self.inner += r.inner
+        elif self.deep:
+            self.expands(t)
         if not m:
             return MARK
         name, rest = m[1], t[m.end():]
@@ -131,6 +158,8 @@ class _Reader:
             return MARK
         if known is None and name in ("HOME", "PWD", "USER", "LOGNAME", "OLDPWD"):
             known = {"HOME": "~", "PWD": self.vars.get("PWD", "~")}.get(name, os.environ.get("USER") or "user" if "O" not in name[:1] else MARK)
+        if given:
+            return known if known and "+" not in rest[:2] else instead
         if d := re.match(r":?[-=+](.*)", rest, re.S):
             return known if known and "+" not in rest[:2] else _Reader(d[1], self.vars).whole()
         if rest and not re.match(r":?\?", rest):
@@ -201,7 +230,7 @@ class _Reader:
                 m = re.compile(r"<<-?\s*(['\"\\]?)([\w.-]+)['\"]?").match(s, i)
                 if not m:
                     raise _Bad
-                pending.append(m[2])
+                pending.append((m[2], bool(m[1])))
                 i = m.end()
             elif c == "#" and cur is None:
                 j = s.find("\n", i)
@@ -213,11 +242,13 @@ class _Reader:
                 end()
                 out.append(("o", "\n"))
                 i += 1
-                for name in pending:
+                for name, plain in pending:
                     m = re.compile(rf"(.*?)^\t*{re.escape(name)}[ \t]*(?:\n|\Z)", re.S | re.M).match(s, i)
                     if not m:
                         raise _Bad
                     self.bodies.append(m[1])
+                    if self.deep and not plain:     # without quotes around its name the shell fills it in, and runs what is in it
+                        self.expands(m[1])
                     i = m.end()
                 pending = []
             elif c in "&|;<>()\n" and (op := next((o for o in _OPS if s.startswith(o, i)), None)):
@@ -418,7 +449,8 @@ def _inner(name: str, plain: list[str]) -> list[str]:
 
 
 class _Look:
-    def __init__(self, admin: bool):
+    def __init__(self, admin: bool, deep: bool = False):
+        self.deep = deep
         self.admin, self.vars, self.at, self.depth, self.count = admin, {}, _HOME, 0, 0
         self.unknown = False            # rm is given what another command prints
 
@@ -441,7 +473,7 @@ class _Look:
             return BOMB
         if re.search(r"while\s+(?:true|:|\[ 1 \])\s*;\s*do\s+(?:\$0|\S+)\s*&\s*done", command):
             return BOMB
-        r = _Reader(command, self.vars)
+        r = _Reader(command, self.vars, self.deep)
         try:
             # A variable has to be known before what follows is read. One that is set twice is tried with each of its values.
             sets: dict[str, list[str]] = {}
@@ -829,7 +861,10 @@ def _all(command: str, admin: bool) -> str | None:
     if len(t) > 20000:
         return "it is too long to be looked through"
     try:
-        return _Look(admin).text(t)
+        why = _Look(admin).text(t)
+        if why in (WRECK, DISK, BOMB) or why and admin:
+            return why
+        return _Look(admin, True).text(t) or why    # a second look can only add a reason
     except (RecursionError, IndexError):
         return OPEN
 
