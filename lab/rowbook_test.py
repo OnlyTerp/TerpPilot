@@ -98,6 +98,9 @@ other = new(); (other / rowbook.BOOK).write_bytes(whole); rowbook.Book(other, fo
 
 at = lambda n, **more: rowbook.where(Fake(url=f"https://x.example/orders/{n}/edit"), True, HEADS, "Save", **more)
 check("a form that gets a new number with every save is still that form, where numbers do not count", at(57, numbers=False) == at(58, numbers=False) and at(57) != at(58))
+inside = lambda n, **more: rowbook.where(Fake(url=f"https://x.example/app#/orders/{n}"), True, HEADS, "Save", **more)
+check("also where the page keeps its address behind a #", inside("57/edit", numbers=False) == inside("58/edit", numbers=False) and inside("57/edit") != inside("58/edit"))
+check("and another page behind the # is still another form", inside("57/edit", numbers=False) != inside("57/notes", numbers=False))
 
 # ---- the same row twice, and the step once more
 import rest
