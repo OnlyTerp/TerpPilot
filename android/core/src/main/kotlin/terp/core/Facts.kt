@@ -257,12 +257,14 @@ internal object Facts {
             val chosen = rows.filter { it.selected == true && it.kind != Kind.TAB && !it.kind.holdsText }
             val here = if (twins) listOf(beside(target)) else emptyList()
             return when (deed) {
-                Deed.SEND, Deed.POST -> chosen.map { it.name } + rows.filter { r ->
-                    val label = Gate.plain(r.label)
-                    !r.kind.holdsText && r.label.isNotBlank() && !Verbs.harmless(label, Tongue.ENGLISH) && (attached.containsMatchIn(label) && (r.kind != Kind.BUTTON || file.containsMatchIn(r.label)) || attachedCode.containsMatchIn(Gate.code(r)) ||
-                        // Without a text the picture or the file is the message. In an open chat it can also be an old one.
-                        bare && (messages.isEmpty() || messages.any { "caption" in Gate.plain(it.label + " " + it.hint) }) && (file.containsMatchIn(r.label) || r.kind == Kind.IMAGE && picture.containsMatchIn(label)))
-                }.map { it.label }
+                Deed.SEND, Deed.POST -> chosen.map { it.name } +
+                    listOfNotNull(if (deed == Deed.SEND && bare) sentThing() else null) +
+                    rows.filter { r ->
+                        val label = Gate.plain(r.label)
+                        !r.kind.holdsText && r.label.isNotBlank() && !Verbs.harmless(label, Tongue.ENGLISH) && (attached.containsMatchIn(label) && (r.kind != Kind.BUTTON || file.containsMatchIn(r.label)) || attachedCode.containsMatchIn(Gate.code(r)) ||
+                            // Without a text the picture or the file is the message. In an open chat it can also be an old one.
+                            bare && (messages.isEmpty() || messages.any { "caption" in Gate.plain(it.label + " " + it.hint) }) && (file.containsMatchIn(r.label) || r.kind == Kind.IMAGE && picture.containsMatchIn(label)))
+                    }.map { it.label }
                 Deed.SHARE -> rows.filter { previewCode.containsMatchIn(Gate.code(it)) }.map { it.label }
                 Deed.DELETE -> listOf(Deeds.rest(deed, name)) + here + chosen.map { it.name }
                 Deed.INSTALL -> here
@@ -272,6 +274,13 @@ internal object Facts {
                 Deed.PRESS -> chosen.map { it.name }
                 else -> emptyList()
             }.filter { it.isNotBlank() }.distinct()
+        }
+
+        private fun sentThing(): String? {
+            sendCount.matchEntire(word)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }?.let { n ->
+                return if (n == 1) "1 item" else "$n items"
+            }
+            return sendThing.matchEntire(word)?.groupValues?.get(1)
         }
 
         private fun forever() = (says + name).map(Gate::plain).any { line -> gone.any { it in line } }
@@ -343,6 +352,8 @@ internal object Facts {
     private val previewCode = Regex("""\b(?:content preview \w+|headline|preview text|preview title)\b""")
     private val file = Regex("""\S\.(?:pdf|jpe?g|png|gif|webp|heic|mp[34]|mov|m4a|docx?|xlsx?|pptx?|txt|zip|csv|apk)\b""", RegexOption.IGNORE_CASE)
     private val picture = Regex("""\b(?:photo|picture|image|video|gif|sticker|screenshot|foto|bild|imagen|imagem|immagine)\b""")
+    private val sendCount = Regex("""(?:re)?send \(?(\d+)\)?""")
+    private val sendThing = Regex("""(?:(?:re)?send(?: (?:an?|the|this|my|your))?|share(?: (?:my|your))?) (\d+ (?:photos?|videos?|images?|items?|files?)|photos?|videos?|images?|files?|gifs?|stickers?|contacts?|voice message|audio message|(?:current |live )?location)""")
 
     private val times = Regex("""\d ?[×x] ?\p{L}|\p{L} ?[×x] ?\d""")
     private val sentences = Regex("""[.!?;] +""")
