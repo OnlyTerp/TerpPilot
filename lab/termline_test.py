@@ -250,7 +250,7 @@ class LastLine(unittest.TestCase):
 
 class LateCursor(unittest.TestCase):
     """A terminal that was just opened has the cursor a moment later. What was typed right behind it was judged as text for the file, and "mkdir dist" stood in the terminal without a question."""
-    def work(self, steps, comes):
+    def work(self, steps, comes, wait=.5):
         """comes: after so many looks at the window the cursor is in the terminal, or out of it if that is below 0. "asked": only when it is decided already whether to ask."""
         window = injection_test.Page(dict(role='Edit', label='Editor content', focused=True), dict(role='Edit', label='Terminal 1, powershell'), app='Code.exe', url='', title='a.py - shop - Visual Studio Code')
         window.write = lambda text, *a: window.did.append('typed ' + text)
@@ -276,12 +276,12 @@ class LateCursor(unittest.TestCase):
             return what
         window.read = read
         with patch.object(pilot.TerpPilot, 'risk', late), patch.object(termline, 'shells', lambda w: []), patch.object(termline, 'look', lambda w, among=None: {}), \
-                patch.object(termline, 'SHOWN', .5), patch.object(termline, 'ARRIVES', .5), patch.object(pilot.codeput, 'whole', lambda *a: False):
+                patch.object(termline, 'SHOWN', wait), patch.object(termline, 'ARRIVES', wait), patch.object(pilot.codeput, 'whole', lambda *a: False):
             return window, injection_test.Rig(window, steps, 'put this in and run it')
 
     def test_he_is_asked_when_the_cursor_comes_a_moment_later(self):
         for keys in ('ctrl+`', 'ctrl+shift+`', 'ctrl+j'):
-            window, rig = self.work([dict(do='key', keys=keys), dict(do='type', text='mkdir dist\n')], 4)
+            window, rig = self.work([dict(do='key', keys=keys), dict(do='type', text='mkdir dist\n')], 4, wait=60)          # it comes by the looks, however slow the PC is
             self.assertEqual([str(what) for what, _ in rig.asked], ['Run "mkdir dist" in Code.exe'], keys)
             self.assertEqual(window.did, ['key ' + keys])           # he said no
 
