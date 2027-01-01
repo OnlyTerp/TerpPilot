@@ -297,17 +297,52 @@ class Surf:
 
     def further(self, page, text, most, exact=False):
         """A page that loads more when its end comes up: go on until the words come, or nothing more does. Then back to where he was."""
+        errors = (comtypes.COMError, ValueError, AttributeError, ZeroDivisionError)
         try:
             p = pages.scrolling(page.doc)
             now = lambda: (p.CurrentVerticalScrollPercent, p.CurrentVerticalViewSize)
             start, view = now()
-            if start < 0:
+            if start < 0 or view <= 0:
                 return []
-            end, tries = time.perf_counter() + most, 0
-            while time.perf_counter() < end and tries < TRIES:
+            url = getattr(page, "url", None)
+        except errors:
+            return []
+
+        def same_provider():
+            current = pages.scrolling(page.doc)
+            if current is p:
+                return True
+            # A fresh COM wrapper can still point to the original provider.
+            if isinstance(p, comtypes.IUnknown) and isinstance(current, comtypes.IUnknown):
+                return current.QueryInterface(comtypes.IUnknown) == p.QueryInterface(comtypes.IUnknown)
+            return isinstance(p, pages.Slide) and isinstance(current, pages.Slide) and current.el is p.el
+
+        def restore(interrupted=False):
+            try:
+                if interrupted and (not url or page.url != url or not same_provider()):
+                    return
+                now_view = now()[1]             # the same place is a smaller share of a longer page
+                if 0 < now_view < 100:
+                    p.SetScrollPercent(-1, max(0, min(100, start * (100 - view) / view * now_view / max(.5, 100 - now_view))))
+            except errors:
+                pass
+
+        end, tries = time.perf_counter() + most, 0
+        while time.perf_counter() < end and tries < TRIES:
+            try:
                 self.check()
+            except BaseException as stopped:
+                if not tries:
+                    raise
+                try:
+                    restore(interrupted=True)
+                finally:
+                    raise stopped              # even an unexpected provider failure must not replace Stop
+            try:
                 tries += 1
                 size = now()[1]                 # the next rows can arrive during the scroll itself
+                if size <= 0:
+                    return []
                 p.SetScrollPercent(-1, 100)
                 wait = time.perf_counter() + 1.6
                 while now()[1] >= size - .001 and time.perf_counter() < wait:
@@ -317,10 +352,9 @@ class Surf:
                 hits = places(page, text, exact)
                 if hits:
                     return hits
-            now_view = now()[1]                 # the same place is a smaller share of a longer page
-            p.SetScrollPercent(-1, max(0, min(100, start * (100 - view) / view * now_view / max(.5, 100 - now_view))))
-        except (comtypes.COMError, ValueError, AttributeError, ZeroDivisionError):
-            pass
+            except errors:
+                return []
+        restore()
         return []
 
     # ---- tabs -------------------------------------------------------------

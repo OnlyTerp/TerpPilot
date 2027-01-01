@@ -101,19 +101,64 @@ def words_alone():
     with patch.object(surf, "time", Clock()):
         loading_tab()
         new_tab()
-    # The next rows may be there already when the page first answers after a scroll.
-    scroll = types.SimpleNamespace(CurrentVerticalScrollPercent=0, CurrentVerticalViewSize=50)
-    scroll.SetScrollPercent = lambda x, y: setattr(scroll, "CurrentVerticalViewSize", 25)
-    real = surf.pages.scrolling, surf.places
-    surf.pages.scrolling, surf.places = lambda doc: scroll, lambda p, text, exact=False: [text] if scroll.CurrentVerticalViewSize == 25 else []
-    try:
-        s.check = lambda: None
-        check("words in rows loaded at once", s.further(types.SimpleNamespace(doc=1), "lighthouse", 3) == ["lighthouse"])
-    finally: surf.pages.scrolling, surf.places = real
+        further()
     phrases()
     with patch.object(surf, "time", Clock()):
         changing_notice()
         redraw()
+
+
+def further():
+    def search(view=50, after=25, stop=None, found=False, start=60):
+        calls, halt = [], pilot.Halt()
+        page = types.SimpleNamespace(doc=1, url="https://a.example/")
+        scroll = types.SimpleNamespace(CurrentVerticalScrollPercent=start, CurrentVerticalViewSize=view)
+
+        def move(x, y):
+            calls.append((x, y))
+            if len(calls) == 1:
+                scroll.CurrentVerticalViewSize = after
+            elif stop == "restore failed":
+                raise ValueError("no longer scrollable")
+            elif stop == "provider failed":
+                raise RuntimeError("unexpected provider failure")
+
+        def poll():
+            if stop and (calls or stop == "before"):
+                if stop == "url":
+                    page.url = "https://b.example/"
+                if stop == "provider":
+                    page.doc = 2
+                if stop == "whole page":
+                    scroll.CurrentVerticalViewSize = 100
+                raise halt
+
+        scroll.SetScrollPercent = move
+        s = surf.Surf(types.SimpleNamespace(terppilot=types.SimpleNamespace(check=poll)))
+        with patch.object(surf.pages, "scrolling", lambda doc: scroll if doc == 1 else types.SimpleNamespace(**vars(scroll))), \
+             patch.object(surf, "places", lambda p, text, exact: [text] if found and scroll.CurrentVerticalViewSize == 25 else []), \
+             patch.object(surf, "TRIES", 2 if stop else 1):
+            try:
+                return s.further(page, "lighthouse", 3), calls
+            except pilot.Halt as e:
+                return e is halt, calls
+
+    bottom = [(-1, 100)]
+    back = bottom + [(-1, 20)]       # 60% with half the page visible becomes 20% with a quarter visible
+    check("words in rows loaded at once stay in view", search(found=True) == (["lighthouse"], bottom))
+    check("no scroll with an invalid starting position", search(start=-1) == ([], []))
+    for view in (0, -1):
+        check(f"no scroll with view size {view}", search(view=view) == ([], []))
+        check(f"no restore with view size {view}", search(after=view) == ([], bottom))
+    check("nothing found on a longer page goes back", search() == ([], back))
+    check("stop before scrolling leaves the page alone", search(stop="before") == (True, []))
+    check("stop after scrolling goes back once", search(stop="same") == (True, back))
+    for failure in ("restore failed", "provider failed"):
+        check(f"{failure} still passes on stop", search(stop=failure) == (True, back))
+    for changed in ("url", "provider"):
+        check(f"stop leaves a changed {changed} alone", search(stop=changed) == (True, bottom))
+    check("stop with a lost view size leaves the page alone", search(stop="same", after=0) == (True, bottom))
+    check("stop when the whole page fits leaves it alone", search(stop="whole page") == (True, bottom))
 
 
 def changing_notice():
