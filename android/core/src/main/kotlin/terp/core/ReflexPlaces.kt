@@ -34,10 +34,11 @@ internal object ReflexPlaces {
     private val first = Regex("(?:search|look)(?: up)? (?:on |in )?($WHERE) for (.+)", RegexOption.IGNORE_CASE)
     private val last = Regex("(?:search(?: for)?|look up|look for) (.+?) +(?:on|in|using) +($WHERE)", RegexOption.IGNORE_CASE)
     private val web = Regex("(?:search for|google|web search for) (.+)", RegexOption.IGNORE_CASE)
-    // A bare maker reply can outlive the installed app. Keep longer searches like "google phone repair".
+    // Guard bare maker replies and app commands, but keep searches like "google phone repair".
     private val googleApp = Regex(
         "^google (?:(?:maps|play(?: store)?|docs|photos|drive|sheets|slides|calendar|home|mail|translate|assistant|chrome|meet)(?: |$)" +
-            "|(?:messages|calculator|contacts|phone)$)", RegexOption.IGNORE_CASE
+            "|(?:messages|calculator|contacts|phone)(?:$| (?:please )?(?:search|find|look up|look for|show|open)\\b))",
+        RegexOption.IGNORE_CASE
     )
     // "Within a mile" is part of the query. "Within a folder" changes where we may search.
     private const val AMOUNT = """(?:\d+(?:\.\d+)?[ -]?|(?:one|two|three|four|five|six|seven|eight|nine|ten)[ -])"""
