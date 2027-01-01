@@ -24,7 +24,7 @@ class ChatListRowPreviewTest {
             "Unread, Mia, Did you buy groceries?, 2m",
             "Priya Shah, You: Did you delete the old draft? · 10:42",
             "Sam Lee, Please pay for tickets tomorrow, 10:42, Unread",
-            "Jordan, Order confirmed for Friday, Yesterday",
+            "Jordan, Did you place the order for Friday?, Yesterday",
         )
         for ((app, pack, title) in listOf(
             Triple("Messenger", "com.facebook.orca", "Chats"),
