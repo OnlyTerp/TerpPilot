@@ -101,6 +101,7 @@ def words_alone():
     with patch.object(surf, "time", Clock()):
         loading_tab()
         new_tab()
+        visibility()
     # The next rows may be there already when the page first answers after a scroll.
     scroll = types.SimpleNamespace(CurrentVerticalScrollPercent=0, CurrentVerticalViewSize=50)
     scroll.SetScrollPercent = lambda x, y: setattr(scroll, "CurrentVerticalViewSize", 25)
@@ -262,8 +263,10 @@ def phrases():
     S, real = surf.pages, (surf.pages.client, surf.pages.rows_of, surf.pages.Known)
     name = types.SimpleNamespace(CreatePropertyConditionEx=lambda prop, what, how: what.casefold(), CreateAndCondition=lambda what, kinds: what, kinds="", wanted=None)
     s = surf.Surf(types.SimpleNamespace()); win = types.SimpleNamespace(tap=1, app="chrome.exe", at=dict(window_id=1))
-    def look(ask, *pieces, step=None):
+    def look(ask, *pieces, step=None, elements=()):
         rows = [dict(label=x[0], role="Text", is_password=False, at=x[1], n=n, el=types.SimpleNamespace(CurrentAriaProperties="")) for n, x in enumerate((x, (0, 24 * n, 150, 24 * n + 18)) if isinstance(x, str) else x for n, x in enumerate(pieces))]
+        for row, el in zip(rows, elements):
+            row["el"] = el
         step = step or s.quick(ask, win); page = types.SimpleNamespace(at=win.at, doc=types.SimpleNamespace(FindAllBuildCache=lambda deep, what, wanted: [dict(r) for r in rows if what in r["label"].casefold()]))
         S.client, S.rows_of, S.Known = lambda: name, lambda found, *_: found, types.SimpleNamespace(of=lambda _: None)
         try: return [r["n"] for r in surf.places(page, step["text"], *[True] * bool(step.get("exact")))]
@@ -276,6 +279,21 @@ def phrases():
                          ("find gate 5 on this page", "Gate 50"), ("find 5 tickets on this page", "15 tickets"), ("find no lessons on this page", "Piano lessons"), ("find yes or no on this page", "Yes or nothing")):
         got = look(ask, *pieces); check(f"not those words: {ask!r} in {[x if isinstance(x, str) else x[0] for x in pieces]}", got == [], got)
     a, b, c = line(60, 50, 80)
+    far = (500, 0, 550, 18)
+    for what, pieces, expected in (
+            ("separate columns", [("gift", a), ("card", far)], []),
+            ("backwards", [("gift", b), ("card", a)], []),
+            ("different lines", [("gift", a), ("card", (60, 24, 110, 42))], []),
+            ("stacked words", ["gift", "card"], []),
+            ("neighbouring pieces", [("gift", a), ("card", b)], [0])):
+        got = look("find gift card on this page", *pieces)
+        check("split search: " + what, got == expected, got)
+    for what, middle, end, expected in (
+            ("a choice of links", [far, b], c, [0]),
+            ("last two backwards", [c], b, []),
+            ("two disconnected pairs", [b, far], (550, 0, 620, 18), [])):
+        got = look("find gift card today on this page", ("gift", a), *(("card", box) for box in middle), ("today", end))
+        check("split search: " + what, got == expected, got)
     for ask, want, *pieces in (("find the phrase no refunds available in this document", [1], "Refunds available", "Sorry, no refunds available today"), ("find the phrase no refunds available on this page", [0], "No refunds, available or not"), ("find the phrase no refunds available on this page", [0], ("There are no", a), ("refunds", b), ("available now", c)),
                                ("find the phrase no refunds available on this page", [0], ("There are no", a), ("refunds", b), ("refunds", b), ("available now", c)), ("find the phrase no refunds available on this page", [0], ("A long text of three lines that ends with no", (0, 0, 400, 66)), ("refunds available", (120, 48, 260, 66))),
                                ("find the phrase no no refunds on this page", [0], ("no no", a), ("no refunds", b)), ("find the phrase slow slow train on this page", [1], "Slow train", "slow slow train"), ("find gift card today on this page", [0], "gift card", "today"),
@@ -305,8 +323,32 @@ def phrases():
     got = look("find the phrase no refunds available on this page", ("No", a), ("refunds", b), ("available", c), "No refunds available")
     check("a full match does not hide one split by a link", got == [3, 0], got)
     for many in (79, 80, 200): got = look("find oasis on this page", *["Cross the oasis"] * many, "Oasis"); check(f"exactly his words come first, also behind {many} others", got[0] == many and len(got) == many + 1, got[:3])
+    class Gone:
+        def __getattr__(self, name):
+            raise surf.comtypes.COMError(-2147220991, "gone", (None,) * 5)
+    missing_role = Gone()
+    missing_role.CurrentAriaProperties = "level=2"
+    plain = types.SimpleNamespace(CurrentAriaProperties="")
+    heading = types.SimpleNamespace(CurrentAriaProperties="level=2", CurrentAriaRole="heading")
+    got = look("find oasis on this page", *["Oasis"] * 4, elements=[plain, Gone(), missing_role, heading])
+    check("rank the remaining headings when either ARIA read fails", got == [3, 0], got)
+    got = look("find oasis on this page", "Oasis", "Oasis", elements=[Gone(), missing_role])
+    check("all matches vanished", got == [], got)
+    try: look("find oasis on this page", "Oasis", elements=[object()])
+    except AttributeError: check("unrelated heading errors propagate", True)
+    else: check("unrelated heading errors propagate", False)
     s.last = surf.Last(1, "", "no refunds available", 0, time.time(), True); check("and the next one is looked for the same way", s.quick("next one", win).get("exact") is True and look("next one", "Refunds available") == [])
     for ask in ("find the words about refund policy on this page", "find the section on refund policy on this page", "search this page for the word deposit"): check(f"not word for word: {ask!r}", "exact" not in s.quick(ask, win))
+
+
+def visibility():
+    el = types.SimpleNamespace(GetCurrentPattern=lambda _: None, CurrentIsOffscreen=False)
+    visible = (12, 8, 72, 26)
+    for box, expected in (((12, 8, 12, 26), "hidden"), ((12, 8, 72, 8), "hidden"), (visible, visible)):
+        with patch.object(surf.pages, "box_of", return_value=box):
+            try: got = surf.seen(None, dict(el=el))
+            except surf.Trouble: got = "hidden"
+        check(f"only a visible area counts: {box}", got == expected, got)
 
 
 def loading_tab():
