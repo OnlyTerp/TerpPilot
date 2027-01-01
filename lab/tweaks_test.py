@@ -199,6 +199,19 @@ try:
             if Tweaks(S.host).kept: return print("     ", text)
         return True
     check("a damaged file does not keep it from starting", broken)
+    def loads(text, kept):
+        """A file like that at the start: only whole entries stay, and "what did you change" still has an answer."""
+        start(); S.sys.file.write_text(text, "utf-8"); t = Tweaks(S.host)
+        return (t.kept == kept and "Windows settings" in t.listed()) or print("     ", text, t.kept)
+    check("a row that is no value with its kind is dropped, and the list still works", lambda: loads('{"endings": [[1, 2]]}', {}))
+    check("two letters are not taken for a value and its kind", lambda: loads('{"endings": [["ab", 0]]}', {}))
+    check("how much of the way was there is a whole number, nothing else", lambda: all(loads(x, {}) for x in ('{"endings": [[null, true]]}', '{"endings": [[[1, 2], "bad"]]}', '{"endings": [[null, -1]]}')))
+    check("a list as the file, or names where the rows belong: nothing is kept", lambda: all(loads(x, {}) for x in ("[1, 2, 3]", '{"endings": {"a": [1, 2]}}', '{"endings": {"ab": [1, 2]}}')))
+    def whole():
+        for text, kept, was in (('{"endings": [[[1, 4], 5]]}', [[[1, 4], 5]], [((1, 4), 5)]), ('{"endings": [[null, 3]]}', [[None, 3]], [(None, 3)])):
+            if not loads(text, {"endings": kept}) or Tweaks(S.host).before("endings") != was: return False
+        return loads('{"menu": 3, "endings": [[null, 3]]}', {"endings": [[None, 3]]})
+    check("a whole entry stays as it was, also next to a damaged one", whole)
 
     def held():
         start(); go("show file endings"); real_read = Path.read_text

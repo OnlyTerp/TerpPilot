@@ -203,6 +203,18 @@ def names(ids):
     return every[0] if len(every) == 1 else ", ".join(every[:-1]) + " and " + every[-1]
 
 
+def _kept_row(entry):
+    """Is it what state() gives for one value, as JSON has it: [[value, kind] or null, how much of the way was there]?"""
+    if not isinstance(entry, list) or len(entry) != 2:
+        return False
+    val, had = entry
+    if type(had) is not int or had < 0:
+        return False
+    if val is None:
+        return True
+    return isinstance(val, list) and len(val) == 2 and type(val[0]) in (int, str) and type(val[1]) is int
+
+
 class Tweaks:
     DO, WHOLE = {"tweak"}, True             # his words as they are: "no more tips" must not lose its "no"
     PROMPT = '''{"do":"tweak","what":"ads in Start","to":"off"}  or tips, file endings, right-click menu, Start on the left; on, back'''
@@ -214,7 +226,9 @@ class Tweaks:
     def load(self):
         self.kept, self.shut = {}, False
         try:
-            self.kept = {k: v for k, v in json.loads(self.file.read_text("utf-8")).items() if k in SET and len(v) == len(SET[k]["rows"]) and all(len(x) == 2 for x in v)}
+            data = json.loads(self.file.read_text("utf-8"))
+            if isinstance(data, dict):
+                self.kept = {k: v for k, v in data.items() if k in SET and isinstance(v, list) and len(v) == len(SET[k]["rows"]) and all(_kept_row(x) for x in v)}
         except (ValueError, TypeError, AttributeError, FileNotFoundError):
             pass
         except OSError:
