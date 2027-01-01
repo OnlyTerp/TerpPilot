@@ -158,10 +158,10 @@ def mounts() -> list[str]:
     return out
 
 
-def bins() -> list[Path]:
-    """Every trash of this user. One that belongs to somebody else, or is a link to elsewhere, is left alone."""
+def bins(*more: Path) -> list[Path]:
+    """Every trash of this user. One that belongs to somebody else, or is a link to elsewhere, is left alone. `more`: disks to look at besides the usual ones."""
     me, out = os.getuid(), []
-    for t in [_home_trash()] + [Path(m) / n for m in mounts() for n in (f".Trash-{me}", f".Trash/{me}")]:
+    for t in [_home_trash()] + [Path(m) / n for m in (*mounts(), *more) for n in (f".Trash-{me}", f".Trash/{me}")]:
         try:
             s = os.lstat(t)
         except OSError:
@@ -235,7 +235,9 @@ def trash(path: str | Path) -> Callable[[], None]:
         raise Trouble("that file is not there")
     if p == Path.home() or p in Path.home().parents or os.path.ismount(p):
         raise Trouble("I don't put that in the trash. It is a whole disk or home folder")
-    before = {i for t in bins() for i in _inside(t, "info")}
+    real = Path(os.path.realpath(p.parent)) / p.name           # ~/Documents may be a link to another disk. What is trashed there is written down with the place on that disk
+    disk_ = next(d for d in real.parents if os.path.ismount(d))
+    before = {i for t in bins(disk_) for i in _inside(t, "info")}
     try:
         Gio.File.new_for_path(str(p)).trash(None)
     except GLib.Error as e:
@@ -246,7 +248,7 @@ def trash(path: str | Path) -> Callable[[], None]:
         raise Trouble("that could not be put in the trash") from None
     if os.path.lexists(p):
         raise Trouble("that is still where it was")
-    new = [i for t in bins() for i in _inside(t, "info") if i not in before and _origin(i, t) == p]
+    new = [i for t in bins(disk_) for i in _inside(t, "info") if i not in before and _origin(i, t) in (p, real)]
 
     def back() -> None:
         if os.path.lexists(p):
