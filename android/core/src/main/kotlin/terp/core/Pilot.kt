@@ -1425,6 +1425,7 @@ class Pilot(
                 val update = if (planner.near && currentTurn > 0 && problem.isEmpty()) Describe.changes(previous, text) ?: text else text
                 previous = text
                 later.read()
+                val askedAdded = later.added
                 val question = runInterruptible { prompt() } + allowed?.let(Asks::rule).orEmpty() + problem + "\n" + update
                 val previousLook = lastLook
                 lastLook = null
@@ -1489,7 +1490,7 @@ class Pilot(
                             val origin = shown
                             tried(end)
                             gone = place to englishLines.size
-                            if (end.say.isNotBlank() && !failedProof && before == null && later.added.isEmpty() && arrived(goal, end)) {
+                            if (end.say.isNotBlank() && !failedProof && before == null && later.added == askedAdded && arrived(goal, end)) {
                                 return finish(Status.DONE, shownLines.last(), shownLines.last(), englishLines.last())
                             }
                             // A later done must prove a change from before navigation.
