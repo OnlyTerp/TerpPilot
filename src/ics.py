@@ -62,10 +62,16 @@ class Windows(Zone):
     dll, lock = None, threading.Lock()
 
     def __init__(self, name):
-        if Windows.dll is None:
-            Windows.dll = d = c.WinDLL("icu.dll")
-            d.ucal_open.restype, d.ucal_open.argtypes = c.c_void_p, [c.c_wchar_p, c.c_int32, c.c_char_p, c.c_int, c.c_void_p]
-            d.ucal_setMillis.argtypes, d.ucal_get.argtypes = [c.c_void_p, c.c_double, c.c_void_p], [c.c_void_p, c.c_int, c.c_void_p]
+        with Windows.lock:
+            if Windows.dll is None:
+                d = c.WinDLL("icu.dll")
+                d.ucal_getTimeZoneIDForWindowsID.restype, d.ucal_getTimeZoneIDForWindowsID.argtypes = c.c_int32, [c.c_wchar_p, c.c_int32, c.c_char_p, c.c_wchar_p, c.c_int32, c.POINTER(c.c_int32)]
+                d.ucal_getCanonicalTimeZoneID.restype, d.ucal_getCanonicalTimeZoneID.argtypes = c.c_int32, [c.c_wchar_p, c.c_int32, c.c_wchar_p, c.c_int32, c.POINTER(c.c_byte), c.POINTER(c.c_int32)]
+                d.ucal_open.restype, d.ucal_open.argtypes = c.c_void_p, [c.c_wchar_p, c.c_int32, c.c_char_p, c.c_int, c.POINTER(c.c_int32)]
+                d.ucal_close.restype, d.ucal_close.argtypes = None, [c.c_void_p]
+                d.ucal_setMillis.restype, d.ucal_setMillis.argtypes = None, [c.c_void_p, c.c_double, c.POINTER(c.c_int32)]
+                d.ucal_get.restype, d.ucal_get.argtypes = c.c_int32, [c.c_void_p, c.c_int, c.POINTER(c.c_int32)]
+                Windows.dll = d                     # no half-described library is visible to another thread
         wrong, out, real = c.c_int(0), c.create_unicode_buffer(128), c.c_byte(0)
         if self.dll.ucal_getTimeZoneIDForWindowsID(c.c_wchar_p(name), -1, None, out, 128, c.byref(wrong)) > 0 and wrong.value <= 0:
             name = out.value
@@ -73,7 +79,15 @@ class Windows(Zone):
         self.dll.ucal_getCanonicalTimeZoneID(c.c_wchar_p(name), -1, out, 128, c.byref(real), c.byref(wrong))
         if wrong.value > 0 or not real.value:
             raise LookupError(name)
-        self.at = self.dll.ucal_open(name, -1, b"en", 0, c.byref(wrong))
+        wrong.value = 0
+        at = self.dll.ucal_open(name, -1, b"en", 0, c.byref(wrong))
+        if wrong.value > 0:
+            if at:
+                self.dll.ucal_close(at)
+            raise LookupError(name)
+        if not at:
+            raise LookupError(name)
+        self.at = at
 
     def offset(self, at):
         wrong = c.c_int(0)

@@ -231,6 +231,17 @@ try:
     H.meanwhile = lambda: len(H.cards) == 1 and setattr(B, "n", 215); r = do("empty the recycle bin"); H.meanwhile = None; check("something more came in while he thought: asked again with the new number", ["214" in H.cards[0][0], "215" in H.cards[1][0], len(H.cards)] == [True, True, 2] and B.emptied == 1 and "is empty" in r, (H.cards, r))
     check("empty already: no question", "already" in do("empty the recycle bin") and not H.cards and B.emptied == 1); B.n = 9; B.keeps = 2; r = do("empty the recycle bin"); check("what stayed is said", "7 things are gone, but 2 stayed" in r, r); B.n = B.keeps = 5; check("nothing went: said as that", refuses(lambda: do("empty the recycle bin"), "did not empty"))
     n = B.emptied; H.meanwhile = C.stop; check("stop while it asks: nothing goes", refuses(lambda: do("empty the recycle bin"), "stopped") and B.emptied == n); H.meanwhile = None; H.yes = False; check("a brain that asks for it needs his yes as well", refuses(lambda: do("clean up", act="empty bin"), "said no") and B.emptied == n and H.cards); H.yes = True
+    class Hung:
+        def __init__(self, target, daemon=None): self.joins = 0
+        def start(self): pass
+        def join(self, timeout=None):
+            self.joins += 1
+            if self.joins == 1: C.stop()
+        def is_alive(self): return True
+    B.n, B.keeps, n = 6, 6, B.emptied; real, chores.threading = chores.threading, types.SimpleNamespace(Thread=Hung)
+    try: stopped = refuses(lambda: do("empty the recycle bin"), "stopped")
+    finally: chores.threading = real
+    check("stop while Windows is emptying the bin: it answers instead of sitting out the wait", stopped and B.emptied == n, stopped)
     check("the real ones refuse in a test", refuses(chores.Bin().empty, "a test never") and refuses(lambda: chores.Radios().switch(3, True), "a test never"))
     check("the real one counts, and says it in whole numbers", (lambda x: len(x) == 2 and all(isinstance(n, int) for n in x))(chores.Bin().look()))          # it only asks Windows how many things there are
 

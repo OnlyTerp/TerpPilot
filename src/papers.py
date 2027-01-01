@@ -21,6 +21,7 @@ import threading
 import time
 import zipfile
 
+import openfile
 import privacy
 import tidy
 import words
@@ -67,6 +68,16 @@ CLOUD, BUSY = "it is only in the cloud", "another program is using it"
 stem = lambda path: os.path.splitext(os.path.basename(path))[0]
 tokens = lambda text: re.findall(r"[^\W_]+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text).casefold())
 root = lambda word: word[:-1] if len(word) > 4 and word.endswith("s") else word         # "invoices" is also in a file called invoice
+cleaned = lambda name: re.sub(r"[_.-]", " ", name)                                      # chase_statement is Chase, for a box and for the private list alike
+_SECRETLY = r"(?:secrets?|credentials?|passw(?:or)?ds?|passphrases?|tokens?|(?:api|private|access|secret)[-_ ]?(?:keys?|tokens?))"
+_SECRET_PLACE = r"(?:\.env(?:[._-][\w-]+)*|\.ssh|\.aws|\.git|\.netrc|\.npmrc|\.pypirc|id_(?:rsa|dsa|ed25519|ecdsa)(?:[._-][\w-]+)*)"
+PRIVATE_PART = re.compile(rf"(?i)^(?:{_SECRETLY}|{_SECRET_PLACE})(?:\.\w+)?$")
+PRIVATE_NAMES = re.compile(rf"(?im)^(?:{_SECRETLY}|{_SECRET_PLACE})(?:\.\w+)?$")
+
+
+def private_part(name):
+    """Is this whole part of a path itself a secret by openfile's rule? "Token economy" and "Secretary" are document titles, not secrets."""
+    return bool(PRIVATE_PART.fullmatch(name) and openfile.private(name))
 
 
 def flat(text):
@@ -507,6 +518,8 @@ def safe(text):
     if "://" in text or re.search(r"\S{8}", text):
         text, _ = headers(text)
         text = privacy.KEYS.sub(privacy.GONE, text)
+    if privacy.HINT.search(text):
+        text = privacy.SETS.sub(lambda m: (m[1] or m[2]) + privacy.GONE, text)
     return privacy.SOCIAL.sub(privacy.GONE, privacy.CARD.sub(lambda m: privacy.GONE if privacy.luhn(m[0]) else m[0], text))
 
 
@@ -559,16 +572,19 @@ class Shelf:
     """The text of his documents on disk, searched by words. A copy that can be thrown away at any time: it is made again from the files."""
 
     def __init__(self, path):
-        self.path, self.lock, self.db, self.left = path, threading.RLock(), None, None
+        self.path, self.lock, self.db, self.left, self.generation = path, threading.RLock(), None, None, 0
 
-    def open(self):
+    def open(self, generation=None):
         import sqlite3                          # not at the start of the program, only for the first question
         with self.lock:
+            if generation is not None and generation != self.generation:
+                return None                     # a reading from before everything was thrown away
             if self.db is None:
                 try:
                     self.start(sqlite3)
                 except sqlite3.DatabaseError:   # damaged, or from another version
-                    self.drop()
+                    self.close()
+                    self.path.unlink(missing_ok=True)
                     self.start(sqlite3)
             return self.db
 
@@ -618,6 +634,7 @@ class Shelf:
         with self.lock:
             self.close()
             self.path.unlink(missing_ok=True)
+            self.generation += 1
 
     def close(self):
         with self.lock:
@@ -625,9 +642,10 @@ class Shelf:
                 self.db.close()
                 self.db = None
 
-    def files(self):
+    def files(self, generation=None):
         with self.lock:
-            return {p: File(*x) for p, *x in self.open().execute("select path, size, time, tries, letters, note from files")}
+            db = self.open(generation)
+            return {} if db is None else {p: File(*x) for p, *x in db.execute("select path, size, time, tries, letters, note from files")}
 
     def empty(self, path):
         row = self.db.execute("select first, last from files where path=?", (path,)).fetchone()
@@ -644,10 +662,12 @@ class Shelf:
             self.db.execute("commit")
             self.wipe()
 
-    def take(self, path, size, t):
+    def take(self, path, size, t, generation=None):
         """Reads one file and gives how many letters it has. That is written down before it begins: a file that takes the whole program down with it is tried twice, not for ever."""
         with self.lock:
-            mine = self.open()
+            mine = self.open(generation)
+            if mine is None:
+                return 0
             mine.execute("insert into files(path, size, time, tries, note) values(?, ?, ?, 1, 'something in it is odd') on conflict(path) do update set tries=tries+1, size=excluded.size, time=excluded.time", (path, size, t))
         try:
             got, note = bits(read(path, cut := [])), "".join(cut)
@@ -721,8 +741,9 @@ class Papers(Reader):
                 continue
             kinds = KINDS - LOOSE if work(d) else KINDS
             rows = [r for r in rows if r[1] in kinds and r[2] and not r[0].startswith("~$")]
-            every = "\n".join(r[0] for r in rows)
-            odd, low = privacy.BOX.search(re.sub(r"[_.-]", " ", every)), privacy.flat(every)
+            raw = "\n".join(r[0] for r in rows)
+            every = cleaned(raw)
+            odd, low = privacy.BOX.search(every) or PRIVATE_NAMES.search(raw), privacy.flat(every)
             odd = odd or any(plain in low for _, plain, *_ in privacy.names.tests)      # one look at all of a folder's names, because one by one takes seconds with 30,000 files
             for name, _, size, _, changed in rows:
                 if not (odd and self.secret(name)):
@@ -730,9 +751,10 @@ class Papers(Reader):
         return out
 
     def secret(self, path):
-        """Is it called after passwords, or on his private list? The folders it lies in count too, but not what is above his usual ones."""
+        """Is it called after passwords or keys, or on his private list? The folders it lies in count too, but not what is above his usual ones."""
         top = next((r for r in self.host.system.files.roots if (path + "\\").startswith(r.rstrip("\\") + "\\")), os.path.dirname(os.path.dirname(path)))
-        return any(privacy.BOX.search(re.sub(r"[_.-]", " ", x)) or privacy.names.all() and privacy.names.hides(title=re.sub(r"\.\w+$", "", x)) for x in path[len(top):].split("\\") if x)
+        hidden = privacy.names.all() and privacy.names.hides
+        return any(private_part(x) or privacy.BOX.search(plain := cleaned(x)) or hidden and hidden(title=plain) for x in path[len(top):].split("\\") if x)
 
     def look_round(self, want, turn, wait=WAIT):
         """Brings the shelf up to date, first what sounds like the question, then the newest. Gives what is there now: {path: File}."""
@@ -744,8 +766,11 @@ class Papers(Reader):
         todo.sort(key=lambda p: (-fits[p], -now[p][1]))
         with self.gate:
             self.todo, self.spare = collections.deque((p, *now[p]) for p in todo), 0
-            if todo and not (self.reading and self.reading.is_alive()):
-                self.reading = threading.Thread(target=self.work, daemon=True)
+            at_it = self.reading
+            if todo and not (at_it and at_it.is_alive() and getattr(at_it, "generation", None) == self.shelf.generation):
+                generation = self.shelf.generation
+                self.reading = threading.Thread(target=self.work, args=(generation,), daemon=True)
+                self.reading.generation = generation
                 self.reading.start()
         self.calm, end = False, time.perf_counter() + wait
         try:
@@ -756,20 +781,22 @@ class Papers(Reader):
             self.calm = True                    # the rest goes on slowly behind him
         return {p: f for p, f in self.shelf.files().items() if p in now}
 
-    def work(self):
-        size = sum(f.letters for f in self.shelf.files().values())
+    def work(self, generation):
+        size = sum(f.letters for f in self.shelf.files(generation).values())
         while True:
             with self.gate:
-                if size > SHELF:
+                stale = generation != self.shelf.generation
+                if not stale and size > SHELF:
                     self.spare = len(self.todo)
                     self.todo.clear()
-                if not self.todo or self.shut.is_set():
-                    self.reading = None
+                if stale or not self.todo or self.shut.is_set():
+                    if self.reading is threading.current_thread():
+                        self.reading = None
                     return
                 job = self.todo.popleft()
             began = time.perf_counter()
             try:
-                size += self.shelf.take(*job)
+                size += self.shelf.take(*job, generation=generation)
                 if not self.todo:
                     self.shelf.wipe()
             except Exception as e:              # one odd file must not end the reading of the others
@@ -1093,7 +1120,8 @@ class Papers(Reader):
             at_it = self.reading
         if at_it:
             at_it.join(10)                      # else the file it is at would begin a new copy
-        self.shelf.drop()
+        with self.gate:
+            self.shelf.drop()
 
     def close(self):
         self.shut.set()
