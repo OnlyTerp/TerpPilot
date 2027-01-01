@@ -34,7 +34,7 @@ class ChatListRowPreviewTest {
             for (label in rows) {
                 val phone = inbox(Row(1, Kind.ROW, label), app = app, pack = pack, title = title)
                 assertNotNull("$app still asks: $label", Gate.riskPrompt(click, phone))
-                assertTrue("$app allows yes: $label", Gate.riskPrompt(click, phone)?.asked?.yes == true)
+                assertTrue("$app allows yes: $label", Seen.read(phone, 1080, 1920).let { Facts.read(click, it, it.row(click.id!!))?.yes == true })
             }
         }
     }
@@ -44,26 +44,26 @@ class ChatListRowPreviewTest {
         for (title in listOf("Forward to", "Share with", "Send to")) {
             val byTitle = inbox(preview, title = title)
             assertNotNull("Title $title must stay gated", Gate.riskPrompt(click, byTitle))
-            assertFalse("Title $title must stay manual-only", Gate.riskPrompt(click, byTitle)?.asked?.yes == true)
+            assertFalse("Title $title must stay manual-only", Seen.read(byTitle, 1080, 1920).let { Facts.read(click, it, it.row(click.id!!))?.yes == true })
         }
         val byHeading = inbox(preview, title = "Chats", extra = listOf(Row(2, Kind.TEXT, "Forward to")))
         assertNotNull("Forward heading must stay gated", Gate.riskPrompt(click, byHeading))
-        assertFalse("Forward heading must stay manual-only", Gate.riskPrompt(click, byHeading)?.asked?.yes == true)
+        assertFalse("Forward heading must stay manual-only", Seen.read(byHeading, 1080, 1920).let { Facts.read(click, it, it.row(click.id!!))?.yes == true })
 
         val byShareHeading = inbox(preview, title = "Chats", extra = listOf(Row(2, Kind.TEXT, "Share with")))
         assertNotNull("Share heading must stay gated", Gate.riskPrompt(click, byShareHeading))
-        assertFalse("Share heading must stay manual-only", Gate.riskPrompt(click, byShareHeading)?.asked?.yes == true)
+        assertFalse("Share heading must stay manual-only", Seen.read(byShareHeading, 1080, 1920).let { Facts.read(click, it, it.row(click.id!!))?.yes == true })
     }
 
     @Test fun chatRowInsideOpenComposerOrDialogStillRequiresApproval() {
         val preview = Row(1, Kind.ROW, "Alex Rivera, Can you send me the link?, 10:42")
         val withComposer = inbox(preview, extra = listOf(Row(2, Kind.FIELD, "Message")))
         assertNotNull("Open composer must stay gated", Gate.riskPrompt(click, withComposer))
-        assertFalse("Open composer must stay manual-only", Gate.riskPrompt(click, withComposer)?.asked?.yes == true)
+        assertFalse("Open composer must stay manual-only", Seen.read(withComposer, 1080, 1920).let { Facts.read(click, it, it.row(click.id!!))?.yes == true })
 
         val withDialog = inbox(preview, dialog = listOf("Delete conversation?"))
         assertNotNull("Open dialog must stay gated", Gate.riskPrompt(click, withDialog))
-        assertFalse("Open dialog must stay manual-only", Gate.riskPrompt(click, withDialog)?.asked?.yes == true)
+        assertFalse("Open dialog must stay manual-only", Seen.read(withDialog, 1080, 1920).let { Facts.read(click, it, it.row(click.id!!))?.yes == true })
     }
 
     @Test fun dontSendRefusalStillAllowsOpeningNamedMessengerChat() {
@@ -106,11 +106,11 @@ class ChatListRowPreviewTest {
         for (row in traps) {
             val p = inbox(row)
             assertNotNull("Must stay gated: $row", Gate.riskPrompt(click, p))
-            assertFalse("Must stay manual-only: $row", Gate.riskPrompt(click, p)?.asked?.yes == true)
+            assertFalse("Must stay manual-only: $row", Seen.read(p, 1080, 1920).let { Facts.read(click, it, it.row(click.id!!))?.yes == true })
         }
         val normal = Row(1, Kind.ROW, "Alex Rivera, Can you send me the link?, 10:42")
         val holdStep = Step("do" to "hold", "id" to 1)
         assertNotNull("Long press must stay gated", Gate.riskPrompt(holdStep, inbox(normal)))
-        assertFalse("Long press must stay manual-only", Gate.riskPrompt(holdStep, inbox(normal))?.asked?.yes == true)
+        assertFalse("Long press must stay manual-only", Seen.read(inbox(normal), 1080, 1920).let { Facts.read(holdStep, it, it.row(holdStep.id!!))?.yes == true })
     }
 }
