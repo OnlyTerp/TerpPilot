@@ -94,8 +94,13 @@ def sums():
     check("no further", m((0, 0, 800, 800), area, "up", 1 / 8) == (0, 0, 800, 800) == m((0, 0, 800, 800), area, "down", 1 / 8)); check("half off the screen is not pulled back", m((-50, 0, 700, 600), area, "left", 1 / 8) == (-50, 0, 700, 600))
     c = windowing.calls
     for app, title, want in (("chrome.exe", "(3) Inbox - Gmail - Google Chrome", ("Chrome", "Inbox - Gmail")), ("msedge.exe", "News and 3 more pages - Personal - Microsoft\u200b Edge", ("Edge", "News")), ("WINWORD.EXE", "Budget.docx - Word", ("Word", "Budget.docx")), ("EXCEL.EXE", "Excel", ("Excel", "")),
-                             ("Code.exe", "app.py - site - Visual Studio Code", ("Visual Studio Code", "app.py - site")), ("ApplicationFrameHost.exe", "Bluetooth - Settings", ("Settings", "Bluetooth")), ("ApplicationFrameHost.exe", "Calculator", ("Calculator", "")), ("explorer.exe", "Downloads", ("File Explorer", "Downloads")), ("firefox.exe", "Weather \u2014 Mozilla Firefox", ("Firefox", "Weather"))):
+                             ("Code.exe", "app.py - site - Visual Studio Code", ("Visual Studio Code", "app.py - site")), ("ApplicationFrameHost.exe", "Bluetooth - Settings", ("Settings", "Bluetooth")), ("ApplicationFrameHost.exe", "Calculator", ("Calculator", "")), ("explorer.exe", "Downloads", ("File Explorer", "Downloads")), ("firefox.exe", "Weather \u2014 Mozilla Firefox", ("Firefox", "Weather")),
+                             ("ms-teams.exe", "Chat | Anna | Microsoft Teams", ("Teams", "Chat | Anna")), ("ms-teams.exe", "Microsoft Teams", ("Teams", "")), ("olk.exe", "Mail - Anna - Outlook", ("Outlook", "Mail - Anna")), ("OUTLOOK.EXE", "Inbox - Anna - Outlook", ("Outlook", "Inbox - Anna")), ("WhatsApp.Root.exe", "WhatsApp", ("WhatsApp", "")),
+                             ("mspaint.exe", "Plan - Paint", ("Paint", "Plan")), ("devenv.exe", "Site - Microsoft Visual Studio", ("Visual Studio", "Site")), ("WindowsTerminal.exe", "PowerShell", ("Terminal", "PowerShell"))):
         check(f"called: {title}", c(app, title) == want, c(app, title))
+    fits = windowing.Windowing.fits
+    check("close all the Teams windows finds them by that name", fits("teams", "ms-teams.exe") and fits("outlook", "olk.exe") and fits("outlook", "OUTLOOK.EXE") and fits("whatsapp", "WhatsApp.Root.exe") and fits("paint", "mspaint.exe"))
+    check("  and nothing else", not fits("teams", "teamspeak.exe") and not fits("code", "devenv.exe") and not fits("visual studio", "Code.exe") and not fits("", "olk.exe") and not fits("outlook", ""))
     for said, want in {"Google Chrome - 2 running windows": "Google Chrome", "Inbox - Outlook - 1 running window": "Outlook", "File Explorer pinned": "File Explorer", "Microsoft Edge - 1 running window pinned": "Microsoft Edge", "Editor - 1 ge\u00f6ffnetes Fenster": "Editor", "Discord": "Discord"}.items(): check(f"on the taskbar: {said}", windowing.buttons(said) == want, windowing.buttons(said))
 
 

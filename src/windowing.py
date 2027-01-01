@@ -37,6 +37,7 @@ LIKE = dict(larger="bigger", enlarge="bigger", grow="bigger", shrink="smaller", 
 BROWSERS = reflex.BROWSERS | {"firefox.exe"}
 MENU = {"startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe", "searchui.exe", "shellexperiencehost.exe"}      # who shows the Start menu, from one Windows to the next
 SECRET = "a private window"
+CALLED = {"ms-teams": "Teams", "olk": "Outlook", "whatsapp.root": "WhatsApp", "mspaint": "Paint", "devenv": "Visual Studio", "windowsterminal": "Terminal"}         # whose file has another name than the program
 
 THE = r"(?:(?:the|this|that|my|the current) )?window"
 MUCH = r"(?:just )?(a (?:little|tiny|little tiny)(?: bit)?|a bit|a touch|slightly|a lot|much|way)"
@@ -98,6 +99,11 @@ def moved(box, area, way, step):
     return tuple(out)
 
 
+def called(exe):
+    """The name everybody knows, where the file has another one, or nothing."""
+    return CALLED.get(exe.casefold().removesuffix(".exe"), "")
+
+
 def near(a, b, most=3):
     return all(abs(x - y) <= most for x, y in zip(a, b))
 
@@ -105,18 +111,18 @@ def near(a, b, most=3):
 def calls(app, title):
     """A window in a few words: (its program, what is in it). "Inbox - Gmail - Google Chrome" is Chrome, and in it "Inbox - Gmail"."""
     title = re.sub(r"[\u200b-\u200f]", "", title or "").strip()
-    exe, store = system.simple(app), app.casefold() == "applicationframehost.exe"
+    exe, store, own = system.simple(app), app.casefold() == "applicationframehost.exe", called(app)
     m = re.match(r"(.*\S)\s[-|\u2013\u2014]\s(.+)$", title)
     end = system.simple(m[2]) if m else ""
-    if m and (store or end and (end.endswith(exe) or system.ALIAS.get(end) == exe)):
+    if m and (store or end and (end.endswith(exe) or system.ALIAS.get(end) == exe or own and end.endswith(system.simple(own)))):
         name, title = re.sub(r"^(?:Google|Microsoft|Mozilla) ", "", m[2]), m[1]
     else:
-        name = title if store else system.nice(app)
+        name = title if store else own or system.nice(app)
     name = name.capitalize() if name.isupper() and len(name) > 4 else name
     if app.casefold() in BROWSERS:
         title = re.sub(r" and \d+ more pages?$", "", re.sub(r" - (?:Personal|Work|Profile \d+)$", "", title))
     title = undo.short(reflex.bare(page.tab_name(title)), 60)
-    return name, "" if system.simple(title) == system.simple(name) else title
+    return name, "" if system.simple(title) in (system.simple(name), "microsoft " + system.simple(name)) else title
 
 
 def buttons(text):
@@ -184,8 +190,8 @@ class Windowing:
 
     @staticmethod
     def fits(name, exe):
-        want, exe = system.simple(name), system.simple(exe)
-        return bool(want and exe) and (exe in (want, system.ALIAS.get(want)) or system.simple(system.nice(exe)) == want)
+        want, own, exe = system.simple(name), system.simple(called(exe)), system.simple(exe)
+        return bool(want and exe) and (own == want or exe in (want, system.ALIAS.get(want)) or system.simple(system.nice(exe)) == want)
 
     def told(self, step):
         to = step.get("to")
