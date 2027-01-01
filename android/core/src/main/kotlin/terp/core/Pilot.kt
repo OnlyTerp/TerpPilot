@@ -741,15 +741,13 @@ class Pilot(
                 Gate.Prompt(acc.parts + prompt.parts, action)
             }
             val startFacts = Facts.read(step, seen, seen.row(target?.id), context)
-            val endFacts = destination?.let { Facts.read(step, seen, seen.row(it.id), context) }
-            val facts = when {
-                endFacts == null -> startFacts
-                target == null -> endFacts
-                startFacts == null -> endFacts
-                !endFacts.yes && startFacts.yes -> endFacts
-                startFacts.deed == Asked.Deed.PRESS && endFacts.deed != Asked.Deed.PRESS -> endFacts
-                else -> startFacts
+            // A swipe alone never says what the control at its end does. Where a tap there would be clear, such as Delete, the question is about that.
+            val endFacts = destination?.let { seen.row(it.id) }?.let { row ->
+                val tapped = Facts.read(Step("do" to "point"), seen, row, context)
+                if (tapped == null || tapped.deed == Asked.Deed.PRESS) Facts.read(step, seen, row, context) else tapped.copy(how = Asked.How.SWIPE)
             }
+            // A start that gets no yes is not made up for by a clear end.
+            val facts = if (endFacts == null || startFacts?.yes == false) startFacts else endFacts
             asking(combined, facts)
         }
 

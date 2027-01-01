@@ -24,7 +24,7 @@ class SwipeBoundsGateTest {
 
     @Test fun swipeLandingOnDeleteOrSendButtonTriggersMappedRiskAndFacts() = runBlocking {
         val delete = Row(1, Kind.BUTTON, "Delete", box = Box(800, 900, 1000, 1100))
-        val doc = Row(2, Kind.TEXT, "Report.pdf", box = Box(50, 100, 400, 200))
+        val doc = Row(2, Kind.CHECKBOX, "Report.pdf", selected = true, box = Box(50, 100, 400, 200))
         val swipeJson = """{"do":"swipe","from":[100,500],"to":[900,500],"on":"track"}"""
         val swipeStep = Step.parse(swipeJson)!!
 
@@ -45,7 +45,12 @@ class SwipeBoundsGateTest {
         assertTrue("Delete" in holds.single().question)
         assertEquals(Asked.Deed.DELETE, holds.single().asked?.deed)
         assertEquals(Event.Hold.Action.DELETE, holds.single().action)
+        assertEquals(Asked.How.SWIPE, holds.single().asked?.how)
+        assertEquals(listOf("Report.pdf"), holds.single().asked?.things)
         assertTrue(phone.did.isEmpty())
+        Pilot(phone, phone, { Planner(see, swipeJson + fail, fail) }, { null }, { true }, {}).run("Swipe across the screen")
+        assertEquals(listOf("swipe 100 1000 900 1000"), phone.did)
+        phone.did.clear()
 
         assertNotNull(Gate.ruledOut(swipeStep, phone, "Swipe across the screen, don't delete"))
         val refusedHolds = mutableListOf<Event.Hold>()
@@ -56,6 +61,34 @@ class SwipeBoundsGateTest {
         assertTrue(Line.Key.RULED_OUT_DELETE.english in refused.say)
         assertTrue(refusedHolds.isEmpty())
         assertTrue(phone.did.isEmpty())
+    }
+
+    @Test fun aSwipeWithAnUnclearStartOrEndGetsNoYes() = runBlocking {
+        val next = Row(1, Kind.BUTTON, "Next", box = Box(0, 900, 200, 1100))
+        val delete = Row(2, Kind.BUTTON, "Delete", box = Box(800, 900, 1000, 1100))
+        val doc = Row(3, Kind.CHECKBOX, "Report.pdf", selected = true, box = Box(50, 100, 400, 200))
+        val ends = listOf(
+            listOf(next, delete, doc) to "[100,500],\"to\":[900,500]",
+            listOf(next, delete, doc) to "[900,500],\"to\":[100,500]",
+            listOf(next, doc) to "[500,500],\"to\":[100,500]",
+            // Nothing says what would be deleted.
+            listOf(delete, doc.copy(selected = false)) to "[100,500],\"to\":[900,500]",
+        )
+        for ((rows, path) in ends) {
+            val phone = FakePhone(rows).apply {
+                width = 1000
+                height = 2000
+                photo = byteArrayOf(1)
+            }
+            val holds = mutableListOf<Event.Hold>()
+            val result = Pilot(phone, phone, { Planner(see, """{"do":"swipe","from":$path,"on":"track"}""" + fail, fail) }, { null }, { true }, {
+                if (it is Event.Hold) holds += it
+            }).run("Swipe across the screen")
+            assertEquals(path, Status.FAIL, result.status)
+            assertEquals(path, false, holds.single().asked?.yes)
+            assertEquals(path, Event.Hold.Action.NONE, holds.single().action)
+            assertTrue(path, phone.did.isEmpty())
+        }
     }
 
     @Test fun zeroDistanceSwipeIsRejected() = runBlocking {
@@ -121,18 +154,33 @@ class SwipeBoundsGateTest {
         assertTrue(swipeHolds.isEmpty())
         assertTrue(Line.Key.UNREADABLE_STEP.english in swipePlanner.asked.last())
 
-        val pointPhone = FakePhone(listOf(Row(1, Kind.BUTTON, "Next", box = Box(400, 900, 600, 1100)))).apply {
+        // A bare place on a map. Held on a button such as "Next", nobody can tell what it does, and that gets no yes.
+        val pointPhone = FakePhone(listOf(Row(1, Kind.TEXT, "Map", box = Box(0, 0, 1000, 200)))).apply {
             width = 1000
             height = 2000
             photo = byteArrayOf(1)
         }
-        val pointPlanner = Planner(see, """{"do":"point","x":500,"y":500,"on":"Next","how":"hold"}""" + fail, fail)
+        val pointPlanner = Planner(see, """{"do":"point","x":500,"y":500,"on":"the map","how":"hold"}""" + fail, fail)
         val pointHolds = mutableListOf<Event.Hold>()
         Pilot(pointPhone, pointPhone, { pointPlanner }, { null }, { true }, {
             if (it is Event.Hold) pointHolds += it
-        }).run("Hold the button")
+        }).run("Hold the middle of the map")
         assertEquals(listOf("tap 500 1000 true"), pointPhone.did)
         assertEquals(1, pointHolds.size)
         assertEquals(Event.Hold.Action.HOLD, pointHolds.single().action)
+
+        val nextPhone = FakePhone(listOf(Row(1, Kind.BUTTON, "Next", box = Box(400, 900, 600, 1100)))).apply {
+            width = 1000
+            height = 2000
+            photo = byteArrayOf(1)
+        }
+        val nextPlanner = Planner(see, """{"do":"point","x":500,"y":500,"on":"Next","how":"hold"}""" + fail, fail)
+        val nextHolds = mutableListOf<Event.Hold>()
+        val nextResult = Pilot(nextPhone, nextPhone, { nextPlanner }, { null }, { true }, {
+            if (it is Event.Hold) nextHolds += it
+        }).run("Hold the button")
+        assertEquals(Status.FAIL, nextResult.status)
+        assertEquals(false, nextHolds.single().asked?.yes)
+        assertTrue(nextPhone.did.isEmpty())
     }
 }
