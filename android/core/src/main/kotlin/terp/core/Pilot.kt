@@ -34,7 +34,7 @@ class Pilot(
     private data class Edit(val screen: Seen, val after: Row, val reverse: Step)
     private data class Question(val prompt: Gate.Prompt, val asked: Asked? = null, val action: Event.Hold.Action = prompt.action)
     private enum class FilledForm { DIALLER, DRAFT }
-    private var choice: Choice? = null
+    @Volatile private var choice: Choice? = null
     /** The apps the last question was about. The next words can be the name of one. */
     private var which: Which? = null
     /** The last question of our own that a word or two can answer, and the request it was about. */
@@ -66,7 +66,9 @@ class Pilot(
     val added: List<String> get() = later?.added.orEmpty()
 
     /** [talk] is oldest first. Cancelling this job never cancels the caller's session. */
-    suspend fun run(goal: String, talk: List<String> = emptyList()): Outcome = supervisorScope {
+    suspend fun run(goal: String, talk: List<String> = emptyList()): Outcome = run(goal, talk) {}
+
+    internal suspend fun run(goal: String, talk: List<String>, onStart: () -> Unit): Outcome = supervisorScope {
         if (containsSecret(goal)) {
             val line = Line(Line.Key.REFUSE_SIGN_IN)
             englishSay = line.toString()
@@ -81,6 +83,7 @@ class Pilot(
             return@supervisorScope Outcome(Status.FAIL, says(line), english = line.toString())
         }
         later = request.later
+        onStart()
         try {
             finishRun(request, job.await())
         } catch (e: CancellationException) {
@@ -103,6 +106,11 @@ class Pilot(
     fun halt() {
         stops.incrementAndGet()
         running.get()?.cancel()
+    }
+
+    /** Drop any shown numbered choices without discarding undo history. */
+    internal fun clearChoice() {
+        choice = null
     }
 
     private class Blocked : Trouble {

@@ -103,6 +103,8 @@ class Session(
     private var scrolls: ArrayDeque<String>? = null
     private fun scroll(words: String) = (Reflexes.read(words, null, emptyList()) as? Move.Do)?.steps?.singleOrNull()?.act == "scroll"
     private var running: Job? = null
+    private var pilotReady = false
+    private val queuedWords = ArrayDeque<String>()
     private var driver = pilot(::ask, ::show)
     private var numbered = false
     private class Talk(val at: Long, val since: Long, val text: String)
@@ -140,6 +142,7 @@ class Session(
     private var last: Job? = null
     private var generation = 0L
     private var spokenStep: String? = null
+    private var spokenFinding: String? = null
     private var quietSince = 0L
     private data class SpeechProblem(val shown: String, val english: String)
     private var voiceError: SpeechProblem? = null
@@ -221,7 +224,7 @@ class Session(
         when {
             containsSecret(words) -> halt(false, refusal())
             stopping(words) -> stop()
-            fresh -> if (words.isBlank()) state = View() else begin(words)
+            fresh -> if (words.isBlank()) state = View(numbers = state.numbers) else begin(words)
             asked != null && pending === asked -> {
                 val verdict = Trust.confirmation(words, preferences.language.ifBlank(phoneLanguage), asked.hold)
                 // The pilot tells "no" from "no, the other one". It never takes a yes.
@@ -255,6 +258,19 @@ class Session(
             }
             scrolls = null
         }
+        if (work != null && (running !== work || !pilotReady)) {
+            if (Later.kind(words) == Later.Kind.STOP) {
+                stop()
+                return true
+            }
+            if (queuedWords.size >= 12 || containsSecret((listOf(state.heard) + queuedWords + words).joinToString(" "))) {
+                state = state.copy(answer = says(Line(Line.Key.COULD_NOT_TAKE_IN)))
+                return false
+            }
+            queuedWords.addLast(words)
+            state = state.copy(answer = says(Line(Line.Key.HEARD_WORDS, words.flat.cut(80))))
+            return true
+        }
         val taken = driver.hear(words)
         state = state.copy(answer = says(when {
             taken -> Line(Line.Key.HEARD_WORDS, words.flat.cut(80))
@@ -281,6 +297,8 @@ class Session(
         state = View(Mode.WORKING, heard = words, run = ++runs)
         val request = driver
         val book = routines
+        pilotReady = false
+        queuedWords.clear()
         scrolls = if (scroll(words)) ArrayDeque() else null
         val next = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             val me = coroutineContext.job
@@ -315,7 +333,25 @@ class Session(
                             recent.removeAll { time - it.at !in 0L..TALK || it.since < since }
                             recent.map { it.text }
                         }
-                        val outcome = request.run(goal, talk)
+                        val outcome = try {
+                            request.run(goal, talk) {
+                                synchronized(this@Session) {
+                                    if (work === me && running === me) {
+                                        pilotReady = true
+                                        while (queuedWords.isNotEmpty()) {
+                                            val queued = queuedWords.removeFirst()
+                                            if (!request.hear(queued)) {
+                                                state = state.copy(answer = says(Line(Line.Key.COULD_NOT_TAKE_IN)))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } finally {
+                            synchronized(this@Session) {
+                                if (running === me) pilotReady = false
+                            }
+                        }
                         ensureActive()
                         val english = request.englishSay
                         val result = when {
@@ -331,7 +367,11 @@ class Session(
                                 return@synchronized null
                             }
                             if (!success || goals.isEmpty()) done(result)
-                            if (!result.localOnly) speak(result.aloud, finalDone = result.status == Status.DONE)
+                            if (!result.localOnly) speak(
+                                result.aloud,
+                                finalDone = result.status == Status.DONE,
+                                finalResult = result.status in setOf(Status.DONE, Status.ANSWER),
+                            )
                             else if (result.speakHere && !containsSecret(result.say)) speak(result.say, here = true)
                             last
                         }
@@ -345,7 +385,12 @@ class Session(
                         if (work === me) done(Line(Line.Key.SOMETHING_WENT_WRONG).let { Outcome(Status.ERROR, says(it), english = it.toString()) })
                     }
                 } finally {
-                    synchronized(this@Session) { running = null }
+                    synchronized(this@Session) {
+                        if (running === me) {
+                            running = null
+                            pilotReady = false
+                        }
+                    }
                 }
             }
         }
@@ -363,10 +408,16 @@ class Session(
             // Keep diagnostics in local history without resending failed requests to the model.
             if (work === running && result.status != Status.STOPPED && result.status != Status.ERROR &&
                 history.canKeep(entry) && !containsSecret(english)) {
-                val since = passed()
-                recent.add(Talk(at, since, "user: " + goal.cut(400)))
-                recent.add(Talk(at, since, "assistant: " + english.cut(400)))
-                while (recent.size > 12) recent.removeAt(0)
+                val extraFindings = state.findings.filter {
+                    it.isNotBlank() && Shade.canNarrate(it) && !containsSecret(it) && !english.contains(it, ignoreCase = true)
+                }
+                val reply = (listOf(english) + extraFindings).filter { it.isNotBlank() }.joinToString(" ")
+                if (!containsSecret(reply)) {
+                    val since = passed()
+                    recent.add(Talk(at, since, "user: " + goal.cut(400)))
+                    recent.add(Talk(at, since, "assistant: " + reply.cut(400)))
+                    while (recent.size > 12) recent.removeAt(0)
+                }
             }
         }
         if (saved) return result.copy(say = text, english = english)
@@ -382,6 +433,8 @@ class Session(
 
     private fun done(result: Outcome) {
         scrolls = null
+        pilotReady = false
+        queuedWords.clear()
         work = null
         val missed = Line(Line.Key.DONE_BEFORE_FINISHED).takeIf { hearing != null }
         cancelHearing()
@@ -426,7 +479,7 @@ class Session(
             }
             is Event.Told -> {
                 if (preferences.talkback != Settings.Talkback.OFF && event.text.isNotBlank()) {
-                    speak(event.text)
+                    speak(event.text, finding = true)
                 }
                 state.copy(findings = (state.findings + event.text).takeLast(8))
             }
@@ -490,7 +543,7 @@ class Session(
     // Keep streamed sentences in order. A hush also drops every sentence still waiting.
     private fun speak(
         text: String, question: Question? = null, here: Boolean = false,
-        step: Boolean = false, finalDone: Boolean = false,
+        step: Boolean = false, finding: Boolean = false, finalDone: Boolean = false, finalResult: Boolean = false,
     ) {
         val voice = voice ?: return
         if (!preferences.speaks || text.isBlank() || hearing != null && question == null) return
@@ -504,9 +557,10 @@ class Session(
                 val me = coroutineContext.job
                 synchronized(this@Session) {
                     if (turn != generation) return@launch
-                    // Only a completed step immediately before this result can replace its readback.
-                    val alreadySpoken = finalDone && spokenStep == text
+                    // Only a completed step or finding immediately before this result can replace its readback.
+                    val alreadySpoken = finalDone && spokenStep == text || finalResult && spokenFinding == text.trim()
                     spokenStep = null
+                    spokenFinding = null
                     if (alreadySpoken) return@launch
                     speaking = me
                 }
@@ -520,6 +574,7 @@ class Session(
                     ensureActive()
                     synchronized(this@Session) {
                         if (turn == generation && step) spokenStep = text
+                        if (turn == generation && finding) spokenFinding = text.trim()
                         if (turn == generation && question != null && pending === question && settings.all == preferences)
                             question.read = true
                     }
@@ -546,6 +601,7 @@ class Session(
     private fun hush() {
         generation++
         spokenStep = null
+        spokenFinding = null
         speaking?.cancel()
         voice?.hush()
     }
@@ -574,6 +630,8 @@ class Session(
         // What was cut off stays "Stopped". Without a word an older result would look like its own.
         val empty = reset && old == null && state.outcome?.status != Status.STOPPED
         scrolls = null
+        pilotReady = false
+        queuedWords.clear()
         work = null
         pending = null
         old?.cancel()
@@ -589,7 +647,13 @@ class Session(
 
     /** Put the last result away. */
     @Synchronized fun dismiss() {
-        if (state.mode == Mode.DONE) state = View()
+        if (state.mode == Mode.DONE) {
+            if (numbered) {
+                driver.clearChoice()
+                numbered = false
+            }
+            state = View()
+        }
     }
 
     @Synchronized fun reset() {
