@@ -21,10 +21,13 @@ def numbers(t):
     t = re.sub(r'\b(this|that) one\b', r'\1', t)
     t = NUMBER.sub(lambda m: NUMBERS[m[0]], t)
     t = re.sub(r'\b([2-9])0[ -]([1-9])\b', r'\1\2', t)
+    t = re.sub(r'\b(a|[1-9]) hundred(?:(?: and)? (\d{1,2})\b)?', lambda m: str((1 if m[1] == 'a' else int(m[1])) * 100 + int(m[2] or 0)), t)
     t = re.sub(r'\b(?:minus|negative) ', '-', t)
-    t = re.sub(r'\b(?:a )?half(?: a)?\b', '0.5', t)
-    t = re.sub(r'\b(?:a )?quarter(?: of a)?\b', '0.25', t)
-    t = re.sub(r'\b(\d+ )?point (\d+)\b', lambda m: (m[1] or '0').strip() + '.' + m[2], t)
+    t = re.sub(r'(?<![\d.])(\d+) and (?:(?:a |1 )?(half|quarter)|3 quarters)(?: of)?(?: an?)?\b', lambda m: m[1] + {'half': '.5', 'quarter': '.25'}.get(m[2], '.75'), t)
+    t = re.sub(r'\b3 quarters(?: of)?(?: an?)?\b', '0.75', t)
+    t = re.sub(r'\b(?:(?:a|1) )?half(?: a)?\b', '0.5', t)
+    t = re.sub(r'\b(?:(?:a|1) )?quarter(?: of a)?\b', '0.25', t)
+    t = re.sub(r'\b(\d+ )?point (\d(?: \d(?! segment))+|\d+)\b', lambda m: (m[1] or '0').strip() + '.' + m[2].replace(' ', ''), t)
     # An immediate correction replaces just the one amount. Never discard a trailing command.
     if m := re.fullmatch(rf'([^\d,]+?)({N})([^\d,]*),? (?:no|actually|i mean),? ({N})', t):
         t = m[1] + m[4] + m[3]

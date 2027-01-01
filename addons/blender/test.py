@@ -44,6 +44,13 @@ assert ask("Blender, slide this one on X by minus forty-five centimeters.") == d
 back = addon.way_back({"do": "blender"})
 assert ask("Move it two on Z, no, three")["value"] == 3
 assert ask("Rotate it thirty degrees around Y") == dict(action="rotate", axis="Y", value=30)
+for said, value in (("one hundred eighty", 180), ("one hundred and eighty", 180), ("a hundred", 100), ("two hundred seventy", 270), ("three hundred and sixty", 360), ("minus one hundred thirty five", -135), ("twenty two and a half", 22.5), ("one and a quarter", 1.25), ("one point two five", 1.25), ("ninety", 90)):
+    assert ask(f"Rotate it {said} degrees around Z") == dict(action="rotate", axis="Z", value=value), said
+assert ask("move it up one and a half meters")["value"] == 1.5
+assert ask("bevel it by one point five three segments") == dict(action="bevel", edges=False, segments=3, value=1.5, metric=False)
+assert ask("scale it by two and three quarters")["value"] == 2.75
+assert ask("move it up three quarters of a meter")["value"] == .75 and ask("extrude this by one half meter")["value"] == .5
+assert ask("make it one hundred fifty percent bigger")["value"] == 2.5
 assert ask("make it twenty percent smaller")["value"] == .8
 assert ask("make that one twice as big")["value"] == 2
 assert ask("select that mesh") == dict(action="point")
@@ -68,7 +75,7 @@ assert back.get("mark"), back
 count = len(seen)
 for phrase in ("move it up two", "Blender, make it green", "rename this to Tree"):
     assert not addon.quick(phrase, other) and not addon.quick(phrase, None)
-for phrase in ("delete this", "send the export to Pat", "move it up two then publish", "move it up 2 or 3",
+for phrase in ("delete this", "send the export to Pat", "move it up two then publish", "move it up 2 or 3", "move it up one hundred and delete it", "rotate it one hundred and",
                "select the top face", "select that edge", "select those vertices",
                "add a cube at the origin", "add a plane and save", "add a cone modifier", "switch to the front camera",
                "add a script", "show the top view then delete this", "add a sphere to the list",
