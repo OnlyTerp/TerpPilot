@@ -1,6 +1,6 @@
 """What is playing is asked before every request that needs thought. When Windows does not answer, that must not cost him anything.
     python lab/player_test.py"""
-import json, os, shutil, subprocess, sys, tempfile, time
+import json, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parents[1] / "src")]
 from check import out

@@ -146,7 +146,7 @@ def install(folder, previous, test):
             stop(value)
         if p.startswith(own + os.sep) or p == own:
             return
-        if p.startswith(root + os.sep) and not inside(p, nested):
+        if (p == root or p.startswith(root + os.sep)) and not inside(p, nested):
             return
         if (p.startswith(protected) or p in previous) and not inside(p, permitted):
             stop(value)
@@ -158,6 +158,8 @@ def install(folder, previous, test):
                 text = os.fsdecode(value)
                 # Linux' realpath looks at each part of a path. That the tree has a data folder is no secret.
                 if text.startswith((rf'\\.\pipe\python-pipe-{os.getpid()}-', rf'\\.\pipe\pyc-{os.getpid()}-')):          # Python 3.11 looks whether the name for a pair of its own is free
+                    return func(value, *args, **kwargs)
+                if os.name != 'nt' and root.startswith(normal(text) + os.sep):          # the same look at the folders this tree lies in: a runner keeps it in his home. Only whether they are there, never what is in them
                     return func(value, *args, **kwargs)
                 if ('..' in text or text.startswith('\\\\') or os.path.normcase(text).startswith(previous)) and normal(text) != data:
                     path(text)
