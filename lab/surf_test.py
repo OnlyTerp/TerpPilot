@@ -112,8 +112,49 @@ def words_alone():
     finally: surf.pages.scrolling, surf.places = real
     phrases()
     with patch.object(surf, "time", Clock()):
+        after_scroll()
         changing_notice()
         redraw()
+
+
+def after_scroll():
+    """A detached element can still report a steady, visible box."""
+    def element(number):
+        return types.SimpleNamespace(GetRuntimeId=lambda: (42, number), CurrentIsOffscreen=False,
+                                     CurrentBoundingRectangle=types.SimpleNamespace(left=0, top=20, right=90, bottom=50))
+
+    for change in ("same", "text inside link", "gone", "replacement", "reused row number", "new document", "new address", "new tab"):
+        original = dict(id=7, role="Text", label="Refunds", el=element(10), web=True)
+        fresh = dict(original, id=8 if change == "replacement" else 7,
+                     el=element(11 if change in ("replacement", "reused row number") else 10))
+        visible = [] if change == "gone" else [fresh]
+        pressed, touched, scrolled = [], [], []
+        page = types.SimpleNamespace(at=dict(window_id=1), url="https://a.example/", doc=element(1),
+                                     tabs=[dict(id=2, selected=True)], body=[original], rows={}, known_page=None, click=pressed.append)
+        page.which = lambda: surf.pages.Page.which(page)
+        def steady():
+            if scrolled:
+                page.body = [] if change == "text inside link" else visible
+                if change == "new document":
+                    page.doc = element(3)
+                if change == "new address":
+                    page.url = "https://a.example/other"
+                if change == "new tab":
+                    page.tabs = [dict(id=4, selected=True)]
+            return page
+        page.steady = steady
+        pattern = types.SimpleNamespace(ScrollIntoView=lambda: scrolled.append(True))
+        pattern.QueryInterface = lambda interface: pattern
+        original["el"].GetCurrentPattern = lambda kind: pattern
+        s = surf.Surf(types.SimpleNamespace(terppilot=types.SimpleNamespace(check=lambda: None, touch=touched.append)))
+        with patch.object(surf, "places", return_value=[original]), patch.object(surf.pages, "asked", return_value=visible), \
+                patch.object(surf.pages, "rows_of", lambda found, *_: found):
+            try: s.find(dict(text="refunds", brief=True), page); found = True
+            except surf.Trouble: found = False
+        ok = change in ("same", "text inside link")
+        check("find after scrolling: " + change, scrolled == [True] and not pressed and found == ok and
+              touched == ([dict(at=(0, 20, 90, 50))] if ok else []) and bool(s.last) == ok and bool(s.where) == ok,
+              (found, pressed, touched))
 
 
 def changing_notice():
