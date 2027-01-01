@@ -167,7 +167,13 @@ class Addon:
         with self.lock:
             self.did, self.gone = None, False
             data, open_ = self.load(), self.now
-            told = getattr(self, "do_" + act)(data, step)
+            try:
+                told = getattr(self, "do_" + act)(data, step)
+            except RuntimeError:
+                self.now = open_
+                raise
+            if self.now != open_ and not self.did:
+                self.remember(data)
             self.gone = self.gone or not self.did and self.now != open_        # begun or put aside: that is no change of a list, and not nothing either
             self.seen = time.monotonic()
             if note := data.get("tell the user"):

@@ -126,6 +126,7 @@ do("left")
 assert a.way_back(dict(do="checklists", act="left")) == {}, "looking has nothing to take back"
 do("make", name="chargers", items=["phone charger", "laptop charger"])
 fails("which one: phone charger or laptop charger?", "done", name="chargers", item="charger")
+assert "on the packing checklist" in say("what's left"), "a failed tick switched checklists"
 fails("nothing would be left", "remove", name="chargers", items=["phone charger", "laptop charger"])
 fails("is not on it", "done", name="chargers", item="passport")
 fails("one thing at a time", "done", name="chargers", item=["phone charger", "laptop charger"])
