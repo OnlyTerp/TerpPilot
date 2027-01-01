@@ -132,8 +132,11 @@ internal object Describe {
         }
         val omitted = "\n(Some controls are not listed.)"
         if (header.length + omitted.length > room) return Listing("(Screen omitted)".take(room.coerceAtLeast(0)), masked = true)
+        val occluded = occludedIds(s.rows)
         val lines = s.rows.associate { r ->
-            r.id to ("\n" + r.line(if (room > 20000) 1500 else 300) + if (s.focus == r.id) " (focused)" else "")
+            r.id to ("\n" + r.line(if (room > 20000) 1500 else 300) +
+                (if (s.focus == r.id) " (focused)" else "") +
+                (if (r.id in occluded) " (occluded)" else ""))
         }
         var left = room - header.length
         if (lines.values.sumOf { it.length } <= left)
@@ -161,11 +164,36 @@ internal object Describe {
         }, keep, masked = s != page)
     }
 
+    internal fun occludedIds(rows: List<Row>): Set<Int> {
+        val placed = rows.withIndex().filter { it.value.box.area > 0L }
+        if (placed.size < 2) return emptySet()
+        val result = mutableSetOf<Int>()
+        for (pi in placed.indices) {
+            val r = placed[pi].value
+            if (!r.kind.pressable && !r.kind.holdsText) continue
+            val cx = r.box.x
+            val cy = r.box.y
+            for (pj in pi + 1 until placed.size) {
+                val c = placed[pj].value
+                if (c.id == r.id || !c.box.has(cx, cy)) continue
+                val overlay = c.kind == Kind.POPUP || c.kind == Kind.MENU
+                val interactive = c.kind.pressable || c.kind.holdsText
+                val strictlyContained = c.box.left >= r.box.left && c.box.top >= r.box.top &&
+                    c.box.right <= r.box.right && c.box.bottom <= r.box.bottom && c.box.area < r.box.area
+                if (overlay || interactive && !strictlyContained) {
+                    result += r.id
+                    break
+                }
+            }
+        }
+        return result
+    }
+
     // Only complete headings and ordinary Row.line output. Omission notices and password rows never match.
     private const val quoted = """"(?:[^"\\\r\n]|\\.)*+""""
     private val heading = Regex("""Screen $quoted in $quoted(?:\nAddress $quoted)?(?:\nDialog $quoted)?(?:\nSelected text $quoted)?""")
     private val control = Regex("""\[([1-9][0-9]*)] (?:${Kind.entries.joinToString("|") { it.word }}) $quoted""" +
-        """(?:(?: = | hint )$quoted)?(?: \((?:on|off|selected)\))?(?: \(disabled\))?(?: \(focused\))?""")
+        """(?:(?: = | hint )$quoted)?(?: \((?:on|off|selected)\))?(?: \(disabled\))?(?: \(focused\))?(?: \(occluded\))?""")
 
     private fun appended(old: String, new: String): String? {
         val intro = "Same screen, with these controls added at the end"
