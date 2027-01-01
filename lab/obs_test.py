@@ -176,6 +176,9 @@ def talk():
     got = quick("turn on Mike in OBS"); check("show a guest called Mike without opening my microphone", got == dict(do="obs", act="source", name="Mike", to="show"), got)
     for said, want in WORDS.items():
         got = quick(said); check(f"{said!r}", got == (want and dict(want, do="obs")), got if got != (want and dict(want, do="obs")) else "")
+    for said, seconds in {"clip the last minute": 60, "save the last minute in OBS": 60, "clip the last half minute": 30, "clip the last half a minute": 30, "clip the last minute and a half": 90, "clip the last couple of minutes": 120, "clip the last two minutes": 120, "clip the last forty five seconds": 45}.items():
+        got = quick(said); check(f"{said}: {seconds} seconds", got == dict(do="obs", act="clip", seconds=seconds), got)
+    for said in ("save the last minute booking", "clip the last one", "save the last page", "clip the last half", "save the last message", "save the last minutes", "clip the last couple"): check(f"{said!r} is no time to clip", quick(said) is None, quick(said))
     for said in OTHERS: check(f"{said!r} is not for OBS", quick(said) is None, quick(said) or "")
     for item in o.items["Gaming"]:
         if item.get("inputKind") == "dshow_input": item["sourceName"] = "Camera"
