@@ -181,8 +181,10 @@ def number(said):
         if not tail or low.startswith("and ") and tail >= 100:
             return None
         return high * 1000 + tail
-    if "and" in x and (x.count("and") > 1 or x[x.index("and") - 1] != "hundred" or not x.index("and")):         # "1 and 2" are two of them
-        return None
+    if "and" in x:
+        i = x.index("and")
+        if not i or x[i - 1] != "hundred" or len(x) != i + 2 or not re.fullmatch(r"[1-9][0-9]?", x[i + 1]):         # "1 and 2" are two of them, and "one hundred and" is not finished
+            return None
     x = [t for t in x if t != "and"]
     if x.count("hundred") > 1:
         return None

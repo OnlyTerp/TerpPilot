@@ -61,6 +61,10 @@ def sentences():
                  "one thousand two and three", "one thousand two hundred and", "one thousand eleven hundred", "one thousand 1 2"):
         check(f"no partial number for {text}", pulls.number(text) is None and pulls.asked(said(f"Is PR {text} merged?")) is None)
     check("a list is not one number", pulls.titled("PR one thousand, two hundred") == {1000, 200} and pulls.number("one thousand, two hundred") is None)
+    for text in ("open pr one hundred and", "is pr one hundred and merged"):
+        check(f"an unfinished number is no PR: {text}", pulls.asked(text) is None, pulls.asked(text))
+    for text, n in (("one hundred and 234", None), ("two hundred", 200), ("one hundred and thirty three", 133), ("one thousand two hundred and thirty-four", 1234)):
+        check(f"what follows the hundred in {text!r} gives {n}", pulls.number(text) == n, pulls.number(text))
     for text, n in (("133", 133), ("one thirty three", 133), ("one three three", 133), ("one hundred and thirty three", 133), ("a hundred and five", None), ("thirteen forty two", 1342), ("1,342", 1342), ("forty two", 42), ("seven", 7), ("", None), ("fifty banana", None), ("one hundred hundred", None), ("hundred hundred", None), ("1 and 2", None), ("and 2", None), ("one hundred and and two", None), ("1, 2", None), ("1,2", None), ("1,342", 1342), ("two hundred", 200)):
         check(f"{text!r} is {n}", pulls.number(text) == n, pulls.number(text))
     for text, n in (("the thread for PR 133", 133), ("the PR 133 thread", 133), ("that PR thread", "it"), ("the thread for that PR", "it"), ("the thread that made pull request one thirty three", 133), ("the login thread", None), ("the thread about PR", None), ("the PR133 thread", 133), ("the thread for PR#133", 133), ("the price thread", None)):
