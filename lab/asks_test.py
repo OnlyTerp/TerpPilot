@@ -97,13 +97,18 @@ for label in ("Change password", "Passwort ändern", "Cambiar contraseña"):
     check("his turn", label, blocked)
 check("public signal", "an unsolicited like waits", risk(Web(B("Like Priya's post")), press()))
 
-# ---- a name written with signs that turn text round or shut it in, and one with an accent ------------------------------------------
+# ---- signs that turn text round always ask; ordinary marks come out before the label is judged --------------------------------------
 for where, w in (("page", Web(B("‮xanA"))), ("window", Native(B("Cancel"), B("‮xanA")))):
     what = risk(w, press(2 if where == "window" else 1)); check("signs that turn text round: always asked, harmless as it looks", f"in a {where}", what and "turn text round" in what, what)
 what = risk(Web(B("‮tnuocca eteleD")), press()); check("and even one that reads like a delete", "\u202etnuocca eteleD", what and "turn text round" in what, what)
 what = risk(Native(B("‮xanA"), focus=1), key("space")); check("the same name on what has the key's focus", "space", what and "turn text round" in what, what)
 what = risk(Native(("Text", "x"), blind=True), dict(do="point", target="the ‮xanA button")); check("the same name as a target in a picture", "point", what and "turn text round" in what, what)
-what = risk(Web(B("Páy $49.00")), press()); check("an accent is no part of what a name says", "Pa\u0301y $49.00 is Pay $49.00", what and "turn text round" not in what, what)
+check("the marks Firefox puts round a filled-in name are ordinary", "Search \u2068Google\u2069 pressed without a question", not risk(Web(B("Search ⁨Google⁩")), press()))
+what = risk(Web(B("⁨Delete account⁩")), press()); check("and what they shut in is judged as without them", "\u2068Delete account\u2069 asks as Delete account does", what and "turn text round" not in what, what)
+what = risk(Web(B("⁨Pay $49.00⁩")), press()); check("the same for one that costs money", "\u2068Pay $49.00\u2069", what and "turn text round" not in what, what)
+what = risk(Web(B("Páy $49.00")), press()); check("an accent foreign to the word does not hide it", "Pa\u0301y $49.00 is Pay $49.00", what and "turn text round" not in what, what)
+for label in ("Konto löschen", "Überweisen", "Bestätigen"):
+    what = risk(Web(B(label)), press()); check("a word of danger keeps its accents and is judged as it stands", label, bool(what), what)
 check("a plain Hebrew or Arabic name stays quiet", "no sign that turns", not risk(Web(B("שלום")), press()) and not risk(Web(B("مرحبا")), press()))
 check("and an honest accent keeps its rest", "Résumé", not risk(Web(B("Résumé")), press()))
 
