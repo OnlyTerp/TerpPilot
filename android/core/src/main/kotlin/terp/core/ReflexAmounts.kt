@@ -152,7 +152,7 @@ internal object ReflexAmounts {
             timer = "(?:(?:pon|ponga|ponme|poner|crea|inicia) )?(?:un |el )?(?:temporizador|timer)(?: de| para| a| en)?",
             units = "(segundos?)|(minutos?|min)|horas?", half = "media hora",
             alarm = "(?:(?:pon|ponga|ponme|poner|crea|programa) )?(?:una |la )?alarma(?: a| para)?(?: las?)?|despiértame a las?",
-            hour = "horas?", morning = "de la mañana|de la madrugada", afternoon = "de la tarde"
+            hour = "horas?", morning = "de la mañana|de la madrugada", afternoon = "de la tarde|de la noche"
         ),
         Language(
             ReflexNumbers.french,
@@ -174,7 +174,7 @@ internal object ReflexAmounts {
             timer = "(?:(?:coloca|coloque|põe|bota|cria|inicia|inicie) )?(?:um )?(?:temporizador|timer)(?: de| para)?",
             units = "(segundos?)|(minutos?|min)|horas?", half = "meia hora",
             alarm = "(?:(?:coloca|coloque|põe|bota|cria|programa) )?(?:um |o )?(?:alarme|despertador)(?: para| pra)?(?: às?| as?)?|(?:me acorda|me acorde|acorda-me) às?",
-            hour = "horas?", morning = "da manhã|de manhã", afternoon = "da tarde|à tarde"
+            hour = "horas?", morning = "da manhã|de manhã", afternoon = "da tarde|à tarde|da noite|à noite"
         ),
         Language(
             ReflexNumbers.italian,
