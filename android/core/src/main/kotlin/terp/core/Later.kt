@@ -38,7 +38,7 @@ internal class Later(private val goal: String) {
             else -> {
                 val open = card
                 if (open != null && kind != Kind.SKIP) {
-                    if (refuses(plain(text))) {
+                    if (refuses(text)) {
                         open.complete(Unit)
                         return true
                     }
@@ -256,13 +256,41 @@ internal class Later(private val goal: String) {
 
         private val noes = setOf("no", "nein", "non", "não", "nao")
         private val polite = Regex("(?:thanks|thank you|please|terp|danke|bitte|gracias|por favor|merci|obrigad[oa]|grazie| )+")
+        private val clauseBreak = Regex("""[,;،、；]+""")
+        private val redirectStart = Regex("""^(?:(?:no|nein|non|não|nao)\s+)*(?:don't|dont|do not|cancel)\s+\S+\s+(.+)$""")
+        private val redirectCue = Regex("""\b(?:instead|rather|just|save|pick|choose|send to|open)\b""")
+        private val redirectAction = Regex("""\b(?:archive|text|draft)\b""")
+        private val nounObject = Regex("""^(?:the|a|an|this|that|my)\s+(?:archive|text|draft)(?:\s+(?:please|now|yet|thanks|thank you))?$""")
 
-        /** Only a no to the card. "No, the other one" is a change. */
-        private fun refuses(s: String): Boolean {
+        /** Only a no to the card. "No, the other one" and "Don't send, archive" are changes. */
+        private fun refuses(raw: String): Boolean {
+            val s = plain(raw)
+            if (Trust.answer(s) != false) return false
+            if (hasRedirectClause(raw) || hasRedirectCue(s)) return false
+            return refusesPlain(s)
+        }
+
+        private fun hasRedirectClause(raw: String): Boolean {
+            if (!clauseBreak.containsMatchIn(raw)) return false
+            val parts = clauseBreak.split(raw).map(::plain).filter { it.isNotEmpty() }
+            if (parts.size < 2) return false
+            return parts.drop(1).any { tail ->
+                !polite.matches(tail) && !refusesPlain(tail) &&
+                    Trust.answer(tail) != true && !nod.matches(tail) && !onward.matches(tail)
+            }
+        }
+
+        private fun hasRedirectCue(s: String): Boolean {
+            val rest = redirectStart.matchEntire(s)?.groupValues?.get(1) ?: return false
+            if (redirectCue.containsMatchIn(rest)) return true
+            return redirectAction.containsMatchIn(rest) && !nounObject.matches(rest)
+        }
+
+        private fun refusesPlain(s: String): Boolean {
             if (Trust.answer(s) != false) return false
             if (s.substringBefore(' ') !in noes) return s.count { it == ' ' } < 4
             val rest = s.substringAfter(' ', "")
-            return rest.isEmpty() || polite.matches(rest) || refuses(rest)
+            return rest.isEmpty() || polite.matches(rest) || refusesPlain(rest)
         }
 
         /** One lone word beside an open card can be anything that was heard. These scripts write no spaces. */
