@@ -1038,6 +1038,9 @@ class Sight:
     def ready(self, window, row=None):
         """Right before a step: is the thing still there, and what moves by itself? Gives the thing, and (picture, mask of what moves)."""
         now = self.shot(window)
+        place_now = self.corner, self.k, self.size
+        if row and place_now != self.place:
+            raise ValueError("what was there has changed since; look again")
         new = differ(self.read, now) if row and now.shape == self.read.shape and row["read"] == self.reads else None
         other = 1.0 if new is None else self.part(new, row["box"]).mean()
         if row and (other > .005 or any(self.part(new, b).any() for b in self.about(row))):
@@ -1053,8 +1056,12 @@ class Sight:
             if row is None or not row["label"] and other > .12:
                 raise ValueError("what was there has changed since; look again")
             now = self.shot(window)
+            if self.place != place_now or (self.corner, self.k, self.size) != place_now:
+                raise ValueError("what was there has changed since; look again")
         time.sleep(.02)
         more = self.shot(window)
+        if row and (self.corner, self.k, self.size) != place_now:
+            raise ValueError("what was there has changed since; look again")
         if more.shape != now.shape:
             raise ValueError("the window is changing its size; look again")
         # A clock elsewhere can keep ticking. Motion on the target or identifying its
