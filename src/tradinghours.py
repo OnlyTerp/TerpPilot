@@ -96,7 +96,7 @@ def trading(now):
 # ---- his words ---------------------------------------------------------------------
 ABOUT = re.compile(r"(?i)\b(?:stock ?markets?|stock exchanges?|nyse|nasdaq|wall street|shares|stocks?|markets?|b\u00f6rse|bourse|bolsa|borsa|beurs|aktien|acciones)\b")
 WHENEVER = re.compile(r"(?i)\b(?:open|opens|closed?|closes|closing|hours|trad(?:e|es|ing)|half[- ]day|too late|still (?:buy|sell|trade|time)|holiday|offen|ge\u00f6ffnet|geschlossen|abierta|cerrada|ouverte|ferm\u00e9e|aberta|fechada|aperta|chiusa)\b")
-ELSEWHERE = re.compile(r"(?i)\b(?:tokyo|tse|nikkei|london|lse|ftse|frankfurt|xetra|dax|hong kong|hang seng|shanghai|shenzhen|toronto|tsx|sydney|asx|euronext|paris|milan|madrid|zurich|mumbai|nse|bse|indian?|japan\w*|chinese|china|german\w*|european?|canad\w*|australian?|crypto|futures|forex|farmers['\u2019]?|flea|super|fish|page|tab|window|app|alert)\b")
+ELSEWHERE = re.compile(r"(?i)\b(?:tokyo|tse|nikkei|london|lse|ftse|frankfurt\w*|xetra|dax|hong kong|hang seng|shanghai|shenzhen|toronto|tsx|sydney|asx|euronext|paris|milan|madrid|zurich|mumbai|nse|bse|indian?|japan\w*|chinese|china|german\w*|europe\w*|canad\w*|australian?|korean?|kospi|seoul|singapore\w*|taiwan\w*|swiss|switzerland|uk|british|britain|spanish|spain|italian|italy|french|france|dutch|brazil\w*|mexic\w*|new zealand|crypto\w*|bitcoin|ethereum|bonds?|futures|forex|farmers['\u2019]?|flea|super|fish|page|tab|window|app|alert)\b")
 
 
 def clock(minutes):

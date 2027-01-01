@@ -47,7 +47,9 @@ MOMENTS = [     # UTC, and what it is there
     ((2027, 3, 12, 14, 0), "CLOSED until Friday 9:30 AM"), ((2027, 3, 15, 14, 0), "OPEN until 4 PM"), ((2027, 3, 15, 20, 0), "CLOSED until Tuesday 9:30 AM"),
     ((2027, 11, 5, 14, 0), "OPEN until 4 PM"), ((2027, 11, 8, 14, 0), "CLOSED until Monday 9:30 AM"), ((2027, 11, 8, 20, 30), "OPEN until 4 PM")]
 ASKS = ("Is the stock market open right now?", "Did the New York Stock Exchange open yet?", "Are stocks trading this Friday?", "What time does Nasdaq close today?", "Can I still sell my shares or is it too late?", "Is Wall Street closed on Monday?", "Hat die B\u00f6rse offen?")
-NOT = ("Is the Tokyo stock exchange open?", "Is the crypto market open?", "Is the farmers market open today?", "How does a stock exchange work?", "What's a stock split?", "Open the settings.", "Share this with Dana when the shop closes.", "What's Apple stock at?", "Open the market page.", "")
+NOT = ("Is the Tokyo stock exchange open?", "Is the crypto market open?", "Is the farmers market open today?", "How does a stock exchange work?", "What's a stock split?", "Open the settings.", "Share this with Dana when the shop closes.", "What's Apple stock at?", "Open the market page.", "",
+       "Are the markets in Europe open?", "Is the Korean stock market open today?", "Is the Singapore stock exchange open?", "What are the UK stock market hours?", "Is the Swiss market closed today?", "Hat die Frankfurter B\u00f6rse heute offen?",
+       "Is the bitcoin market open on weekends?", "When does the cryptocurrency market close?", "Is the bond market closed on Monday?")
 
 
 def prompt(said):
