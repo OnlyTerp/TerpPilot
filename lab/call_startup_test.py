@@ -37,8 +37,8 @@ def observe(d):
 
 # Avoid loading the desktop, transcription and network stacks.
 tree = ast.parse((root / 'src/app.py').read_bytes())
-methods = {'Session': 'start open forget ring_up finish end shut dropped no_head sound stop previewing drop_speech unasked clicked hurried answer written typed errand carry_out'.split(), 'Server': 'live asks'.split(), 'LiveTask': ['__init__']}
-tree.body = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name in (*methods, 'Errand') or (isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', None) in ('CALLS', 'BRIEF', 'LATE', 'BACK'))]
+methods = {'Session': 'start open forget ring_up finish end shut dropped no_head sound stop previewing drop_speech stop_by_hand on_the_way spurned_yet spurns unasked clicked hurried answer written typed errand carry_out'.split(), 'Server': 'live asks'.split(), 'LiveTask': ['__init__']}
+tree.body = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name in (*methods, 'Errand', 'Look') or (isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', None) in ('CALLS', 'BRIEF', 'LATE', 'BACK'))]
 for c in tree.body:
     if isinstance(c, ast.ClassDef) and c.name in methods:
         c.body = [x for x in c.body if getattr(x, 'name', None) in methods[c.name]]

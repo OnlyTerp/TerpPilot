@@ -699,6 +699,7 @@ TESTS += ["quick_turn_test.py"]
 ELSEWHERE["horizon_page"] = "Chrome and a hidden desktop"
 ELSEWHERE["horizon_schedule"] = "WinForms and a hidden desktop"
 TESTS.append("agentlog_test.py"); STRICT.add("agentlog")
+TESTS += ["orders_test.py typed", "orders_test.py said", "orders_test.py call"]          # his stop, his yes and all else in every order, on a made-up clock
 TESTS.append("elsewhere_test.py")          # the stand-in for Windows: it is for Linux, and here it only says so
 TESTS.append("restart_test.py")
 TESTS.append("whole_test.py")

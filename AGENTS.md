@@ -51,6 +51,7 @@ TerpPilot is a voice assistant for Windows that works in the user's own apps. Py
 - Never turn on "Use it from your phone" for them, and never pair a phone or press Allow for one. That is theirs too: [docs/PHONE.md](docs/PHONE.md).
 - Never turn on "Start with a phrase" or "Start with Windows" for them, and never write either into `data/settings.json`: the first keeps the microphone open between calls. Setup asks them, and with `-Yes` it leaves both off.
 - Never answer an approval for them, and never weaken the approval rules to make something pass.
+- Did you change what a stop, a yes, a request or the line of requests does? `python lab/orders_test.py search 300` tells the real session thousands of small stories on a made-up clock, with everything he can do in every order, and shows the shortest one that breaks a promise. `tell` shows one of them step by step. A new promise goes into `rules`.
 - Never commit `data/`. It holds their calls and memory.
 
 ## Use the PC through TerpPilot

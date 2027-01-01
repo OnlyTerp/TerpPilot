@@ -212,12 +212,14 @@ class Jobs(queue.Queue):
     first = staticmethod(lambda: None)
 
     taking = None
+    got = None                          # the same for every request of his, also one that he may still go on with: Escape is about that too, while nothing shows yet that it is at work
 
     def _get(self):
         # The work thread may wait for the hand lock after dequeue. Reserve
         # the owner's request before releasing the queue mutex so Stop sees it.
         item = super()._get()
         source = item[3]
+        self.got = item[0] if item[1] and not isinstance(source, Job) and not getattr(source, "waits", False) else None
         self.taking = item[0] if source == "local-final" or getattr(source, "here", False) else None
         return item
 
