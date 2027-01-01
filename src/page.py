@@ -3410,9 +3410,25 @@ class Page(Window):
                 return away
             time.sleep(.03)
 
+    def remade(self, box, e):
+        """Is this editable element the same box, made anew in its place? Its height can have grown with what is typed; its sides and its name do not change."""
+        try:
+            was = box.get("at") or ()
+            if len(was) != 4:
+                return False
+            now = box_of(e)
+            if not inside(was, now) or abs(now[0] - was[0]) > 3 or abs(now[2] - was[2]) > 3:
+                return False
+            role = ROLES.get(e.CurrentControlType, "Text")
+            if role not in ("Edit", "ComboBox") and editor(e):
+                role = "Edit"
+            return role == box.get("role") and (e.CurrentName or "").strip() == (box.get("label") or "").strip()
+        except (comtypes.COMError, AttributeError, TypeError):
+            return False
+
     def gone_from(self, box):
         """The same before what is typed, where only another box counts, or the address field: a page can put a new box in the place of this one while it is written in."""
-        try:
+        def answer():
             if self.up_there():
                 return True
             if self.fox:                        # each key goes to whatever has the cursor there
@@ -3431,8 +3447,22 @@ class Page(Window):
                 self.was_in = True
                 return False
             return bool(e) and self.astray(box)
+
+        try:
+            return answer()
         except comtypes.COMError:
+            time.sleep(.02)                     # a busy browser can lose one answer; only this path waits and asks once more
+            try:
+                return answer()
+            except comtypes.COMError:
+                pass
+        if self.up_there():
             return True
+        e = self.writes_in()
+        if e and self.remade(box, e):
+            self.was_in = True
+            return False
+        return True
 
     def got_it(self, box):
         """Does this box, or a part of it, say that it has the cursor? Some never say it."""

@@ -19,17 +19,111 @@ def lost():
         return page.comtypes.COMError(0x80004004, "the control is gone", None)
 
 
-class Gone(unittest.TestCase):
-    def test_a_com_error_in_the_focus_question_means_the_box_is_gone(self):
-        class El:
-            @property
-            def CurrentHasKeyboardFocus(self):
-                raise lost()
+class Element:
+    """A live editable UI Automation stand-in."""
+    CurrentFrameworkId = "Chrome"
+    CurrentIsKeyboardFocusable = True
 
+    def __init__(self, name="Message", kind=50004, at=(10, 10, 200, 30), focus=False):
+        self.CurrentName, self.CurrentControlType, self.at, self.focus = name, kind, at, focus
+
+    @property
+    def CurrentBoundingRectangle(self):
+        return Fake(left=self.at[0], top=self.at[1], right=self.at[2], bottom=self.at[3])
+
+    @property
+    def CurrentHasKeyboardFocus(self):
+        return self.focus
+
+    def GetCurrentPropertyValue(self, key):
+        return {page.CANTYPE: True, page.CANFOCUS: True, page.READONLY: False}.get(key)
+
+
+class DeadElement:
+    """A UI Automation element whose page has thrown it away."""
+    def __getattr__(self, name):
+        raise lost()
+
+
+class FlakyElement(Element):
+    """The first answer is lost in the browser; after that the same box is healthy."""
+    def __init__(self, *a, **more):
+        super().__init__(*a, **more)
+        self.asked = 0
+
+    @property
+    def CurrentHasKeyboardFocus(self):
+        self.asked += 1
+        if self.asked == 1:
+            raise lost()
+        return True
+
+
+class Gone(unittest.TestCase):
+    at = (10, 10, 200, 30)
+
+    def bare_page(self, writes=False):
         self.enterContext(patch.object(page.Page, "fox", False))
         p = page.Page.__new__(page.Page)
-        p.up_there = lambda: False
-        self.assertIs(p.gone_from(dict(el=El())), True)
+        p.up_there, p.writes_in, p.focused = lambda: False, lambda: writes, lambda: None
+        p.astray, p.was_in = lambda box: True, False
+        return p
+
+    def box(self, el, **more):
+        return dict(dict(el=el, at=self.at, role="Edit", label="Message"), **more)
+
+    def writer(self, p):
+        typed, chords = [], []
+        p.body, p.fed_in, p.left_mid = [], "", False
+        p.had_stop, p.quit, p.lit = lambda: False, lambda: False, lambda *a: True
+        p.mention = lambda bit, old: False
+        p.chars = lambda text, *a: typed.append(text)
+        p.chord = lambda keys: chords.append(keys)
+        return typed, chords
+
+    def test_box_dead_and_nothing_focused_is_gone(self):
+        p = self.bare_page(False)
+        self.assertIs(p.gone_from(self.box(DeadElement())), True)
+        self.assertIs(p.was_in, False)
+
+    def test_box_dead_and_the_cursor_in_another_box_is_gone(self):
+        other = Element(name="Other", at=(10, 100, 200, 120))
+        p = self.bare_page(other)
+        self.assertIs(p.gone_from(self.box(DeadElement())), True)
+        self.assertIs(p.was_in, False)
+        p.writes_in = lambda: Element(name="Other", at=self.at)
+        self.assertIs(p.gone_from(self.box(DeadElement())), True)
+        p.writes_in = lambda: Element(kind=50003, at=self.at)
+        self.assertIs(p.gone_from(self.box(DeadElement())), True)
+        self.assertIs(p.was_in, False)
+
+    def test_a_box_made_anew_in_place_while_typing_gets_the_whole_text(self):
+        remade = Element(at=(10, 10, 200, 48))       # the editor has grown with the text
+        p = self.bare_page(remade)
+        typed, chords = self.writer(p)
+        p.write("first line\nsecond line", True, box=self.box(DeadElement()))
+        self.assertEqual(typed, ["first line", "second line"])
+        self.assertEqual(chords, ["shift+enter"])
+        self.assertIs(p.was_in, True)
+        self.assertIs(p.got_it(self.box(DeadElement())), True)
+        p.writes_in = lambda: False
+        self.assertIs(p.got_it(self.box(DeadElement())), False)
+
+    def test_one_lost_answer_and_then_a_healthy_box_does_not_stop_typing(self):
+        healthy = FlakyElement()
+        p = self.bare_page(healthy)
+        typed, chords = self.writer(p)
+        p.write("afterwards", True, box=self.box(healthy))
+        self.assertEqual(typed, ["afterwards"])
+        self.assertGreaterEqual(healthy.asked, 2)
+        self.assertIs(p.was_in, True)
+
+    def test_the_address_field_is_gone_even_when_the_old_box_is_dead(self):
+        answers = iter((False, False, True))
+        p = self.bare_page(False)
+        p.up_there = lambda: next(answers, True)
+        self.assertIs(p.gone_from(self.box(DeadElement())), True)
+        self.assertIs(p.was_in, False)
 
 
 class PlaceProof(unittest.TestCase):
