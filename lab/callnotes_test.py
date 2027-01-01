@@ -108,6 +108,22 @@ def voices():
     odd = unit(who[0] * .55 + who[1]); some = [who[0], who[0], who[1], who[1], odd, odd]; check("no more voices than people in the call", max(v.tell_apart(some, [4] * 6)) == 2 or max(v.tell_apart(some, [4] * 6, 2)) == 2, (v.tell_apart(some, [4] * 6), v.tell_apart(some, [4] * 6, 2)))
 
 
+# ---- forgetting and keeping ----------------------------------------------------------------------------
+def forgetting():
+    import callnotes
+    root = Path(tempfile.mkdtemp()); h = Fake(data=root, push=lambda **k: None)
+    c = object.__new__(callnotes.Callnotes); c.host, c.home, c.take, c.last, c.told_of, c.spoken = h, root / "addons-data" / "callnotes", None, None, [], []
+    row = lambda at, end, text: dict(at=at, end=end, v=1, text=text)
+    since, before = time.time() - 600, time.time(); t = callnotes.Take("Zoom"); c.take = t; c.lately(since)
+    t.put([row(before - 2, before - 1, "secret from before the forget")]); check("a line still being read when the last minutes are forgotten stays out", not t.raw, t.raw)
+    t.put([row(since - 20, since - 10, "older than the forgotten minutes")]); check("what is older than them still counts", len(t.raw) == 1, t.raw)
+    after = time.time() + .01; t.put([row(after, after + .1, "after the forget")]); check("and what is said after them goes on", [x["text"] for x in t.raw] == ["older than the forgotten minutes", "after the forget"], t.raw)
+    gone = callnotes.Take("Zoom"); c.drop(gone); gone.put([row(time.time(), time.time(), "too late")]); check("a line still being read when the notes are deleted stays out", not gone.raw, gone.raw)
+    (root / "settings.json").write_text('{"keep": 0.0001}', "utf-8"); c.save(t); note = c.home / (c.stem(t) + ".json"); text = note.with_suffix(".txt"); c.home.mkdir(parents=True, exist_ok=True); text.write_text("notes", "utf-8")
+    old = time.time() - 10; [os.utime(p, (old, old)) for p in (note, text) if p.exists()]; c.tidy(); check("cleanup leaves the notes of the call that is still running", note.exists() and text.exists(), list(c.home.glob("20*")))
+    c.take = None; c.tidy(); check("and lets them go when it is over", not note.exists() and not text.exists(), list(c.home.glob("20*")))
+
+
 # ---- the whole program, with stand-ins for the sound, the speech model and the planner --------------------
 RATE, FULL = 16000, 48000
 def tone(hz, seconds=1.4, rate=FULL): t = np.arange(int(seconds * rate)) / rate; return (.4 * np.sin(2 * np.pi * hz * t)).astype(np.float32)
@@ -272,5 +288,5 @@ if __name__ == "__main__":
         import callnotes
         for f in map(Path, sys.argv[2:]): t = callnotes.Take.of(json.loads(f.read_text("utf-8"))); lines, names, got = t.look(); print(f.name, json.dumps(score(CALLS[f.name.split(".")[0]], got["tasks"], got["decided"], names), ensure_ascii=False))
         sys.exit()
-    for part in [globals()[x] for x in sys.argv[1:] if x != "lines"] or (rules, by_model, voices, shares, asides, program): print("-----", part.__name__); part()
+    for part in [globals()[x] for x in sys.argv[1:] if x != "lines"] or (rules, by_model, voices, forgetting, shares, asides, program): print("-----", part.__name__); part()
     print("FAILED: " + ", ".join(bad) if bad else "callnotes: all good", flush=True); sys.stdout.flush(); os._exit(bool(bad))

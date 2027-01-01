@@ -211,6 +211,7 @@ class Take:
         self.place, self.written, self.lock = place, None, threading.RLock()
         self.sides = {n: Track(hears() if hears else lambda x: 1.0, place if n == "pc" else None) for n in ("pc", "mic")}
         self.known = None                       # (how many lines, what came of them): worked out once
+        self.forgot, self.gone = [], False      # spans he had forgotten; gone: deleted, so nothing under way may add to it again
 
     # ---- hearing
     def feed(self, side, x, now, read):
@@ -240,6 +241,11 @@ class Take:
 
     def put(self, rows):
         with self.lock:
+            if self.gone:
+                return
+            rows = [x for x in rows if all(x["end"] < since or x["at"] >= at for since, at in self.forgot)]
+            if not rows:
+                return
             self.raw += rows
             self.raw.sort(key=lambda x: x["at"])
             self.known = None
@@ -1084,7 +1090,8 @@ class Callnotes:
         return Outcome("done", "The notes of that call are deleted.", "notes removed")
 
     def drop(self, t):
-        t.raw, t.written, t.known = [], None, None
+        with t.lock:
+            t.raw, t.written, t.known, t.gone = [], None, None, True
         for end in (".json", ".txt"):
             (self.home / (self.stem(t) + end)).unlink(missing_ok=True)
         if self.last is t:
@@ -1124,9 +1131,11 @@ class Callnotes:
         except (OSError, ValueError, AttributeError):
             days = 30
         if isinstance(days, (int, float)) and days > 0:
+            take = self.take
+            active = self.stem(take) if take else ""
             for p in [*self.saved(), *self.home.glob("20*.txt")]:
                 try:
-                    if p.stat().st_mtime < time.time() - 86400 * days:
+                    if p.stem != active and p.stat().st_mtime < time.time() - 86400 * days:
                         p.unlink()
                 except OSError:
                     pass
@@ -1135,10 +1144,11 @@ class Callnotes:
 
     def lately(self, since):
         """He wants the last minutes forgotten. Gives the files that could not follow."""
-        held = []
+        held, now = [], time.time()
         for t in filter(None, [self.take, self.last if self.last is not self.take else None]):
             with t.lock:
                 t.raw, t.known, t.written = [x for x in t.raw if x["end"] < since], None, None
+                t.forgot.append((since, now))
         for p in self.saved():
             t = self.read(p)
             try:
@@ -1156,7 +1166,8 @@ class Callnotes:
         """Everything he had here is deleted, the files by whoever asks for this."""
         t = self.take
         if t:
-            t.raw = []
+            with t.lock:
+                t.raw, t.gone = [], True
             self.close_take(t)
         self.last, self.told_of = None, []
 
