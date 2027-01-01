@@ -84,6 +84,8 @@ def fetch(what: str, progress: Callable[[int, int], None] = lambda done, total: 
     m, at = CATALOG[what], place(what)
     if have(what):
         return at
+    if stop():
+        raise core.Halt()
     at.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if shutil.disk_usage(at.parent).free < 3.2 * m.size + 200 * MB:
         raise core.Trouble(f"there is not enough room on the disk: {what} needs {round((3.2 * m.size + 200 * MB) / MB)} MB while it is unpacked")
@@ -102,6 +104,8 @@ def fetch(what: str, progress: Callable[[int, int], None] = lambda done, total: 
                     progress(done, m.size)
         except (OSError, ValueError) as e:
             raise core.Trouble(f"{what} could not be downloaded: {getattr(e, 'reason', None) or e}") from e
+        if stop():
+            raise core.Halt()
         if done != m.size or sums.hexdigest() != m.sha256:
             raise core.Trouble(f"what was downloaded for {what} is not the file that was expected, so I threw it away")
         if m.kind == "file":
@@ -113,6 +117,8 @@ def fetch(what: str, progress: Callable[[int, int], None] = lambda done, total: 
             unpack(got, out, stop)
         except (OSError, tarfile.TarError, EOFError) as e:
             raise core.Trouble(f"{what} could not be unpacked: {e}") from e
+        if stop():
+            raise core.Halt()
         (out / ".whole").write_text(m.sha256)
         if at.exists():                 # half of it, from somebody else
             os.rename(at, Path(tmp) / "old")
