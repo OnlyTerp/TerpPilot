@@ -69,7 +69,7 @@ RECURRING_TURN = re.compile(
     r"(?:[.!?,;:] (?:and )?| and )(?:please )?"
     rf"(?:{TURN_ACTION} {TURN_TRIGGER}|{TURN_TRIGGER},? {TURN_ACTION})"
     rf"(?P<end> (?:until|till) (?:{OWNER_STOP}|{GAME_END}))?")
-LIMIT = re.compile(r"\b(?:stop|pause|quit|halt|end|until|till|through|up to|moves?|turns?|seconds?|minutes?|hours?|puzzles?|lessons?|"
+LIMIT = re.compile(r"\b(?:stop|pause|quit|halt|end|until|till|through|up to|moves?|turns?|ply|plies|sec(?:ond)?s?|min(?:ute)?s?|h(?:ou)?rs?|puzzles?|lessons?|"
                    r"explain|teach|" + REPLAY + r"|hand (?:control|it) back|i(?:'ll| will) (?:then )?(?:play|finish|continue|take over)(?! (?:the )?next (?:chess )?(?:game|match)\b)|opening only)\b"
                    r"|\b(?:only|just) (?:once|twice|the first " + MATE_COUNT + r")\b"
                    r"|\bwait(?=$|[.,;!?])|\bto (?:the )?(?:start|middle|beginning) of\b")
@@ -159,7 +159,7 @@ TIME_REFERENCE = (
     r"(?:(?!(?:and|then|but|or|stop|pause|quit|halt|play|finish|moves?|turns?|until|till|through|unless|while|if|"
     r"at|by|past|within|before|after|no|not|never)\b)[\w'’-]+ ){0,4}"
     r"(?:(?:allotted|remaining|available|agreed|appointed|specified|closing|opening|quitting) time|time (?:limit|remaining)|"
-    r"seconds?|minutes?|hours?|days?|weeks?|months?|deadline|cut[- ]?off|bedtime|curfew|noon|midnight|sunset|sunrise|dusk|dawn|"
+    r"sec(?:ond)?s?|min(?:ute)?s?|h(?:ou)?rs?|days?|weeks?|months?|deadline|cut[- ]?off|bedtime|curfew|noon|midnight|sunset|sunrise|dusk|dawn|"
     r"morning|evening|afternoon|night|break|alarm|meeting|call|appointment|lunch|lunchtime|dinner))")
 REPORT_VERB = r"(?:report|tell me|show me|let me know)"
 DETAIL_END = r"(?![.,;!?]? or\b)(?=$|[.,;!?]| (?:and|but|then)\b)"
@@ -169,7 +169,7 @@ DETAIL_TIME = rf" (?:at|by|within|before|after|no later than) {TIME_REFERENCE}"
 PLAY_CLOCK = re.compile(
     rf"(?P<game>{PLAY.pattern}(?: game| match)?(?: for me| as white| as black)?) at "
     r"(?:\d{1,3}\s*[+|]\s*\d{1,3}(?: time controls?)?|"
-    rf"(?:a |the )?{MATE_COUNT}[ -]minutes? time controls?)"
+    rf"(?:a |the )?{MATE_COUNT}[ -]min(?:ute)?s? time controls?)"
     rf"(?={DETAIL_END}| (?:until|till|as|against|on|with|for)\b)")
 RESULT_REASON = r"(?:(?:by|on|in|with) )?(?:checkmate|stalemate|time|timeout|resignation|repetition|agreement|insufficient material)"
 RESULT_QUESTION = re.compile(
