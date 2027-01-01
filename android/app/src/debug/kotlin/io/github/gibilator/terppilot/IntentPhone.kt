@@ -153,7 +153,7 @@ internal class IntentPhone(private val host: MainActivity, private val main: Cor
         }
     }
 
-    private var previousVolume: Pair<Int, Int>? = null
+    private val volume = PreviewVolume()
     private fun sound(step: Step): String {
         val stream = AudioManager.STREAM_MUSIC
         val before = audio.getStreamVolume(stream)
@@ -173,23 +173,24 @@ internal class IntentPhone(private val host: MainActivity, private val main: Cor
         }
         if (audio.isVolumeFixed || max == 0) throw Trouble("Media volume is fixed here.")
         val level = if (step.act == "undo") {
-            previousVolume?.takeIf { it.second == before }?.first ?: throw Trouble("Volume has changed since then.")
+            volume.takeUndo(before, max) ?: throw Trouble("There is no recent volume change I can undo.")
         } else when (action) {
             "volume" -> (max * step.int("to")!! / 100.0).roundToInt()
             "louder" -> before + 1
             "quieter" -> before - 1
             "mute" -> 0
-            "unmute" -> if (before > 0) before else previousVolume?.takeIf { it.second == 0 && it.first > 0 }?.first ?: 1
+            "unmute" -> if (before > 0) before else volume.unmuteTarget ?: 1
             else -> unsupported()
         }.coerceIn(0, max)
+        volume.beginChange()
         try {
             audio.setStreamVolume(stream, level, 0)
         } catch (_: SecurityException) {
             throw Trouble("Android would not change the media volume.")
         }
         val actual = audio.getStreamVolume(stream)
+        volume.verified(before, level, actual, max)
         if (actual != level) throw Unsure("Media volume is $actual of $max.")
-        if (before != actual) previousVolume = before to actual
         return "Media volume: $actual of $max."
     }
 
