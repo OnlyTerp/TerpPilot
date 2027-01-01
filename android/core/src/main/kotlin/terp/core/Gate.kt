@@ -981,7 +981,9 @@ object Gate {
         if (x == null || y == null || x !in 0..1000 || y !in 0..1000 || width < 1 || height < 1) return null
         val px = (x * width / 1000.0).roundToInt().coerceAtMost(width - 1)
         val py = (y * height / 1000.0).roundToInt().coerceAtMost(height - 1)
-        val hits = s.rows.filter { it.box.has(px, py) }
+        val topOverlayAt = s.rows.indexOfLast { it.kind in setOf(Kind.POPUP, Kind.MENU) && it.box.has(px, py) }
+        val candidates = if (topOverlayAt >= 0) s.rows.subList(topOverlayAt, s.rows.size) else s.rows
+        val hits = candidates.filter { it.box.has(px, py) }
         return hits.filter { it.kind.pressable }.ifEmpty { hits }.minByOrNull { it.box.area }
     }
 
