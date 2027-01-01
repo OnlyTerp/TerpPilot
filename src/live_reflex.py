@@ -60,6 +60,7 @@ import lesson_evolution as _lesson_evolution
 import rehearsal as _rehearsal
 import second_life as _second_life
 import shadow_mpc as _shadow_mpc
+import watch_metrics as _watch_metrics
 
 
 # ---- AST-Verified Air-Gapped Sandbox -------------------------------------------------------------
@@ -1617,6 +1618,43 @@ class ReflexAPI:
         """Zero-LLM read-only multi-tab topology X-Ray (discovers hidden alerts/controls and restores starting view)."""
         self._check()
         return _second_life.AppCartographer.map_app(self._b, max_views=max_views, settle_ms=settle_ms, tabs_only=tabs_only)
+
+    def extract_metrics(
+        self,
+        *,
+        selectors: list[str] | None = None,
+        patterns: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Read-only live numeric DOM metric sweep (gauges, timers, queues, prices; zero DOM mutations)."""
+        self._check()
+        return _watch_metrics.extract_metrics_live(self._b, selectors=selectors, patterns=patterns)
+
+    def watch_metrics(
+        self,
+        constraints: list[Any],
+        *,
+        action_handler: Any = None,
+        selectors: list[str] | None = None,
+        patterns: list[str] | None = None,
+        hz: float = 12.0,
+        max_s: float = 15.0,
+        soak_s: float | None = None,
+        stop_when: Any = None,
+    ) -> dict[str, Any]:
+        """Opt-in 10-20 Hz predictive closed-loop numeric DOM controller (ShadowParliament + Smith-Predictor CVaR MPC)."""
+        self._check()
+        rem = max(0.2, min(float(max_s), self.remaining_s()))
+        return _watch_metrics.watch_dom_metrics(
+            self._b,
+            constraints,
+            action_handler=action_handler,
+            selectors=selectors,
+            patterns=patterns,
+            hz=hz,
+            max_s=rem,
+            soak_s=soak_s,
+            stop_when=stop_when,
+        )
 
     def fill_form(self, spec: dict[str, Any], *, in_modal: bool | None = None) -> dict[str, Any]:
         """Declaratively fill & verify an entire multi-field form (inputs, selects, custom listboxes, checkboxes) in ONE call."""
