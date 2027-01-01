@@ -4722,6 +4722,22 @@ class Turns(unittest.TestCase):
                       "Watch this until it stops", "Handle my sessions for ten minutes", "How to run forever"):
             self.assertFalse(horizon.watching(other), other)
         self.assertTrue(horizon.chess("Now win the game", None, ["user: " + GAME]))
+
+    def test_until_he_is_back_is_as_long_as_while_he_is_away(self):
+        for until in ("until I'm back", "until I’m back", "till I am back", "until I come back", "until I get back from lunch", "until I return"):
+            with self.subTest(until=until):
+                self.assertEqual(horizon.watching("Keep an eye on my agents " + until), "sessions")
+                self.assertEqual(horizon.watching(f"Watch this window {until}."), "window")
+                self.assertTrue(horizon.status_only("Watch my sessions " + until))
+                scope = horizon.session_scope("Watch my sessions for project Atlas " + until)
+                self.assertEqual((scope.name, scope.manage), ("Atlas", False))
+                self.assertEqual(horizon.session_scope("Watch my Codex sessions " + until).app, "codex")
+                self.assertFalse(horizon.chess("Play my chess game " + until, None, []))          # there it stays a limit, as with "while I'm away"
+        for other in ("Keep an eye on this until I get back to you", "Work on this until I return the call", 'Type "Watch this until I\'m back"',
+                      "Tell Ana to handle all sessions until I'm back", "Don't monitor my sessions until I'm back"):
+            self.assertFalse(horizon.watching(other), other)
+
+    def test_only_owner_names_a_game(self):
         self.assertFalse(horizon.chess("Play one move of chess", None, []))
         self.assertFalse(horizon.result(dict(expect=[dict(gone="You won")])))
         for text in ("Checkmate in 3", "White wins if Black blunders", "No checkmate yet", "Previous game 1-0", "Can you win?"):
