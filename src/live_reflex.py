@@ -2536,20 +2536,22 @@ Respond with ONLY a single valid JSON object (no markdown outside the JSON objec
 
 
 _PLAN_IN_WORDS = (
+    "- Also return `\"input_mode\"` as one of `\"click\"`, `\"keys\"`, `\"both\"`, or `\"drag\"` (how the player interacts with the canvas), and `\"wait_first\": true/false` "
+    "(true if the player must watch, memorize, or count before acting).\n"
     "- First decide whether this can be planned before anything is visible. Return `prelude_code` as `\"\"` ONLY for multi-screen web/DOM workflows or static wall-navigation mazes/labyrinths "
-    "whose fixed corridors must be read before moving. For ANY timed visual task — steering, dodging, catching, aiming, sorting, timing, odd-one-out, counting, reading painted rules/numbers/words/ink, "
+    "whose fixed corridors must be read before moving. For ANY timed visual task — steering, dodging, catching, aiming, sorting, timing, matching, counting, reading on-screen text/values, "
     "or clicking targets — write `def solve(api, cfg):` now.\n"
     "- Choose the right eye for the task (or mix both):\n"
-    "  A) DECISIONS NEEDING UNDERSTANDING (painted rules/numbers/words/ink, matching, odd-one-out, counting, sorting, memory): do NOT write hand-rolled pixel OCR — ask the ~130 ms visual eye directly:\n"
+    "  A) DECISIONS NEEDING UNDERSTANDING (on-screen text/values/symbols, matching, sorting, counting, memory): do NOT write hand-rolled pixel OCR — ask the ~130 ms visual eye directly:\n"
     "     * `ts = api.things(img)` -> `[{'id','x','y','cx','cy','w','h','vx','vy','area'}, ...]` (~20 ms local finder, persistent `id` across frames).\n"
     "     * `hit, p = api.which(question, things=None, img=img)` -> `(thing | None, p)`: puts small number tags on every thing and asks which tag matches. **Use `which()` to click/pick a thing** (far more accurate than raw boxes).\n"
     "     * `pairs = api.each(question, things=None, img=img)` -> `[(thing, p), ...]`: asks one yes/no question about every tagged thing at once (~130 ms) for counting, sorting, or good vs bad; remember answers under `thing['id']`.\n"
     "     * `ans = api.tell(question, options=None, at=None, img=img)` -> `{'answer','p','probs','ok'}`: yes/no (`options=None`) or multiple choice on the screen or a crisp zoom `at=(x, y, r)` / thing dict.\n"
     "     * `hit = api.glance(what=None, img=img)` -> `{'x','y','p'}` or None for zones/text that are not a discrete thing; `img, meta = api.wait_change(img, 0.6)` waits up to 0.6 s for the screen to change after clicking.\n"
-    "     What experience says on decision tasks: (1) Rules, targets, numbers and progress are usually PAINTED at the top of the canvas — read them with `tell`/`which`, and re-read them because rules can change. "
+    "     What experience says on decision tasks: (1) Instructions, targets, numbers and progress are often PAINTED on the canvas — read them with `tell`/`which`, and re-read them because conditions can change. "
     "(2) Silence loses (rounds can be <3 s): act on the best answer rather than stalling for certainty; wait at most 0.6 s for a change after clicking (for moving targets, find and click immediately). "
-    "(3) Split a hard question into two easy ones (e.g. `tell` the ink color/rule, then `which` button matches it); use `at=(x, y, r)` to read one small number/symbol cleanly. "
-    "(4) If items are shown briefly and then hidden/covered, record WHERE each kind/shape sits (`(x, y)`) via `things` + `tell`/`each` while visible, then click the remembered position when asked.\n"
+    "(3) Split a hard decision into two simple questions (first read the current criterion with `tell`, then pick the matching item with `which`); use `at=(x, y, r)` to read one small symbol cleanly. "
+    "(4) If items are shown briefly and then hidden, record WHERE each kind sits (`(x, y)`) via `things` + `tell`/`each` while visible, then click the remembered position when asked.\n"
     "  B) CONTINUOUS STEERING / DODGING / CATCHING / AIMING: you cannot see the screen yet, but your code will not run blind. "
     "Also return `\"look_for\": {\"name\": \"description\", ...}` with one entry per KIND of thing your code must recognise "
     "(2-6 entries; describe what it is in the task's own words; a kind, never 'left', 'right' or 'nearest'), the thing the player controls first. "
@@ -2899,6 +2901,8 @@ class LiveAgent:
         initial_dom: dict[str, Any] = {}
         first_canvas_frame: tuple[np.ndarray, dict[str, Any]] | None = None
         calibrate_smoke_ok = False
+        pf_input_mode = ""
+        pf_wait_first = False
 
         def _dry_run_calibrate(ptree_obj: ast.Module, fns_list: list[str]) -> tuple[bool, str]:
             if "calibrate" not in fns_list:
@@ -3147,6 +3151,8 @@ class LiveAgent:
                 )
                 pf = _extract_json_object(pf_raw)
                 prelude_plan = str((pf or {}).get("plan") or "").strip()
+                pf_input_mode = _glance.normalize_input_mode((pf or {}).get("input_mode"))
+                pf_wait_first = bool((pf or {}).get("wait_first"))
                 cand = str((pf or {}).get("prelude_code") or "").strip()
                 look_for = _word_sight.clean_names((pf or {}).get("look_for")) if self.word_sight else {}
                 if cand:
@@ -3265,6 +3271,8 @@ class LiveAgent:
                 if sight.things is not None:
                     sight.begin(first_canvas_frame[0], found)
                 self._trace("first_look", {"ms": round((time.monotonic() - t_look) * 1000), "found": found, "missing": sight.missing(), "seen": sight.seen})
+            if not pf_input_mode and self.word_sight:
+                pf_input_mode, pf_wait_first = _glance.classify_input_mode(self.jev, task_prompt)
             if found or ("solve" in prelude_fns and self.word_sight and not rehearsal_crashed):
                 tier0_mode = "sight_solve"
         if tier0_mode:
@@ -3319,8 +3327,8 @@ class LiveAgent:
                 task_prompt=task_prompt,
                 glance_rescue=(
                     self.word_sight
-                    and _glance.may_click_canvas(task_prompt)
-                    and not _glance.is_watch_phase_task(task_prompt)
+                    and pf_input_mode == "click"
+                    and not pf_wait_first
                 ),
             )
             tier0_debug_b64 = r0.pop("debug_image_b64", None)
@@ -3565,7 +3573,8 @@ class LiveAgent:
                 is_visual_canvas
                 and self.word_sight
                 and self._cortex is None
-                and _glance.may_click_canvas(task_prompt)
+                and pf_input_mode == "click"
+                and not pf_wait_first
             ):
                 glance_guard = _glance.GlanceGuard(self.browser, self.jev, task_prompt).start()
             try:

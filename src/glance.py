@@ -18,12 +18,7 @@ import numpy as np
 
 GLANCE_DEFAULT = "the one thing the player has to click now, going by the task and the words on the screen"
 
-_KEY_RE = re.compile(
-    r"\b(arrow|arrows|wasd|space|spacebar|flap|hop|jump|steer|tilt|drive|thrust|hold\s+(left|right|up|down|a|d|w|s)|press\s+(left|right|up|down|space|z|x|[a-z]\s+or\s+[a-z])|maze|labyrinth)\b",
-    re.I,
-)
-_CLICK_RE = re.compile(r"\b(click|serve|choose|select|tile|tiles|button|buttons|cover|covers|disc|discs|jar|jars|lamp|lamps|card|cards)\b", re.I)
-_WATCH_RE = re.compile(r"\b(memorize|remember|echo|repeat\s+the\s+sequence|watch\s+the|glowing|crossing|appear)\b", re.I)
+VALID_INPUT_MODES = ("click", "keys", "both", "drag")
 
 
 def _clean_task(task_prompt: str) -> str:
@@ -31,14 +26,44 @@ def _clean_task(task_prompt: str) -> str:
     return re.sub(r"^\s*click\s+start\s+task[^:\n]*:\s*", "", task_prompt or "", flags=re.I).strip()
 
 
-def may_click_canvas(task_prompt: str) -> bool:
-    """True only when the task explicitly involves clicking/serving/choosing discrete targets on the canvas."""
-    return bool(_CLICK_RE.search(_clean_task(task_prompt)))
+def normalize_input_mode(raw: Any) -> str:
+    """Normalize a planner/eye input-mode label into one of click|keys|both|drag, or '' if unknown."""
+    s = str(raw or "").strip().lower()
+    return s if s in VALID_INPUT_MODES else ""
 
 
-def is_watch_phase_task(task_prompt: str) -> bool:
-    """True when the task explicitly describes a wait/watch/memorize phase before clicking."""
-    return bool(_WATCH_RE.search(task_prompt or ""))
+def classify_input_mode(jev: Any, task_prompt: str, *, timeout_s: float = 2.0) -> tuple[str, bool]:
+    """Ask the fast model once (~90 ms, no hardcoded word list) how the task is played and if it starts with a wait/watch phase.
+
+    Returns `(mode, wait_first)` where `mode` is one of `'click'`, `'keys'`, `'both'`, `'drag'`, or `''` on failure.
+    """
+    clean = _clean_task(task_prompt)
+    if not clean or jev is None or not getattr(jev, "available", True):
+        return "", False
+    r = jev.ask(
+        {"task": clean},
+        {
+            "mode": {
+                "type": "choice",
+                "instructions": "How does the player primarily interact with the canvas in `task`?",
+                "criteria": {
+                    "click": "clicking discrete items, buttons, or targets on the canvas",
+                    "keys": "keyboard steering, jumping, flapping, or pressing keys",
+                    "both": "both keyboard controls and clicking items on the canvas",
+                    "drag": "dragging, drawing, or guiding a pointer continuously along a path",
+                },
+            },
+            "wait": {
+                "type": "noul",
+                "instructions": "Does `task` require watching, memorizing, or counting a sequence before clicking?",
+            },
+        },
+        timeout_s=float(timeout_s),
+    )
+    ans = r.get("answers") or {}
+    mode = normalize_input_mode((ans.get("mode") or {}).get("choice"))
+    wait_first = float((ans.get("wait") or {}).get("noul", 0.0)) > 0.5
+    return mode, wait_first
 
 
 def thumb(img: np.ndarray) -> np.ndarray:

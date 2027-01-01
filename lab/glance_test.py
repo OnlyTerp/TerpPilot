@@ -63,20 +63,26 @@ class _StubBrowser:
         return {"ok": True}
 
 
-def test_may_click_canvas_guards_key_only_games() -> None:
-    assert _glance.may_click_canvas("Click the one tile that does not match the others.")
-    assert _glance.may_click_canvas("Serve the waiting customers in ticket order, lowest number first.")
-    assert _glance.may_click_canvas("Move the catcher with arrow keys and click four console warnings.")
-    # Key-only steering / flapping / hopping / mazes must stay strictly off!
-    assert not _glance.may_click_canvas("Tap Space or the Up arrow to flap through the reed pillars.")
-    assert not _glance.may_click_canvas("Press Space or the Up arrow to hop each striped hurdle.")
-    assert not _glance.may_click_canvas("Use the arrow keys to steer the board through the gates.")
-    assert not _glance.may_click_canvas("Navigate the maze with WASD to reach the exit.")
-    assert not _glance.may_click_canvas("Sort each parcel with Z for left or X for right while it is in the gate. Press Z or X.")
-    assert not _glance.may_click_canvas("Click Start task, then complete:\n\nGuide your spark along the glowing tunnel to the exit gate.")
-    assert _glance.is_watch_phase_task("Memorize the arrangement while the shapes are visible.")
-    assert not _glance.is_watch_phase_task("Click the one tile that does not match the others.")
-    print("PASS may_click_canvas_guards_key_only_games")
+def test_input_mode_classification_has_no_word_list() -> None:
+    assert _glance.normalize_input_mode("click") == "click"
+    assert _glance.normalize_input_mode("KEYS") == "keys"
+    assert _glance.normalize_input_mode("both") == "both"
+    assert _glance.normalize_input_mode("drag") == "drag"
+    assert _glance.normalize_input_mode("bogus") == ""
+
+    # Fallback Jev classifier strips wrapper prefix and returns (mode, wait_first) without regex lists
+    jev_click = _StubJev(choice="click", noul=0.1)
+    mode, wait_first = _glance.classify_input_mode(jev_click, "Click Start task, then complete:\n\nPick the odd glyph.")
+    assert mode == "click" and not wait_first
+    assert jev_click.ask_calls[-1]["state"]["task"] == "Pick the odd glyph."
+
+    jev_wait = _StubJev(choice="click", noul=0.91)
+    mode2, wait2 = _glance.classify_input_mode(jev_wait, "Watch the glowing sequence then reproduce it.")
+    assert mode2 == "click" and wait2
+
+    jev_drag = _StubJev(choice="drag", noul=0.05)
+    assert _glance.classify_input_mode(jev_drag, "Guide your spark along the tunnel.") == ("drag", False)
+    print("PASS input_mode_classification_has_no_word_list")
 
 
 def test_glance_and_tell_surface() -> None:
@@ -163,7 +169,7 @@ def test_glance_guard_clicks_waits_for_change_and_stops_cleanly() -> None:
 
 
 if __name__ == "__main__":
-    test_may_click_canvas_guards_key_only_games()
+    test_input_mode_classification_has_no_word_list()
     test_glance_and_tell_surface()
     test_lineup_things_which_and_each()
     test_glance_guard_clicks_waits_for_change_and_stops_cleanly()
