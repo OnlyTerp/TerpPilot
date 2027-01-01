@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.net.URI
 import java.net.URLDecoder
 import java.text.Normalizer
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Decisions are made here. Screen text can add a reason to ask, never give permission. */
@@ -310,6 +311,37 @@ object Gate {
         if (query.any { it.isNotEmpty() && words(it).any { w -> w !in said && w !in setOf("en", "us") } }) return true
         val path = words(uri.path.orEmpty() + " " + uri.fragment.orEmpty())
         return (path - said - routes).isNotEmpty() || host.split('.').dropLast(2).any { it !in said }
+    }
+
+    private const val LETTER = """a-z0-9\u00DF-\u052F"""
+    private val mailAddress = Regex("""[$LETTER._%+'-]{0,64}@[$LETTER.-]+""")
+    // The rest of an address is taken along, so that a name in its path is no site.
+    private val siteName = Regex("""(?<![$LETTER])((?:https?:)?//)?((?:[$LETTER][$LETTER-]{0,62}\.){1,10}(xn--[a-z0-9-]{1,59}|[a-z\u00DF-\u052F]{2,24}))(?![$LETTER]|\.[$LETTER])(?::\d+)?(?:[/?#]\S*)?""")
+    // “Node.js” and “index.html” are no sites. Every country has an ending of its own.
+    private val siteEndings = Locale.getISOCountries().map { it.lowercase() }.toSet() +
+        ("uk|eu|su|рф|com|org|net|edu|gov|mil|int|info|biz|pro|mobi|app|dev|xyz|online|site|website|shop|store|tech|cloud|club|live|news|blog|page|link|top|vip|" +
+            "space|digital|bank|finance|money|email|support|help|example").split('|')
+    // Endings of files that are countries or sites as well.
+    private val fileEndings = setOf("md", "py", "sh", "rs", "pl", "ps", "cc", "ml")
+
+    /** The words of a link name one site and it leads to another: both of them. A subdomain belongs to its site. */
+    private fun otherSite(r: Row): Line? {
+        if (r.url.isBlank() || scheme.containsMatchIn(r.url) && !r.url.startsWith("http:", true) && !r.url.startsWith("https:", true)) return null
+        val leads = Vaults.host(r.url).removePrefix("www.")
+        if (leads.isEmpty()) return null
+        val file = r.url.lowercase().substringBefore('?').substringBefore('#')
+        for (text in listOf(title(r), r.hint).distinct()) {
+            val shown = Normalizer.normalize(hidden.replace(text, ""), Normalizer.Form.NFKC).lowercase()
+            for (found in siteName.findAll(mailAddress.replace(shown, " "))) {
+                val (start, name, ending) = found.destructured
+                if (start.isEmpty() && !name.startsWith("www.") && !ending.startsWith("xn--") &&
+                    (ending !in siteEndings || ending in fileEndings && file.endsWith("/$name"))) continue
+                val named = Vaults.host(name).removePrefix("www.")
+                if ('.' in named && named != leads && !named.endsWith(".$leads") && !leads.endsWith(".$named"))
+                    return Line(Line.Key.CONTROL_LINK, Line(Line.Key.QUOTED, named), leads)
+            }
+        }
+        return null
     }
 
     /** [known] includes earlier non-secret screen text and any other facts given to the brain. */
@@ -664,6 +696,8 @@ object Gate {
         }
         if (identified || step.act == "hold" && phones(pack)) return ask()
         if (r.kind.holdsText && !permission.containsMatchIn(pack)) return null
+        // Below the question, because its first line can give way to what the user can do by hand.
+        otherSite(r)?.let { return ask(it) }
         if (r.url.isNotBlank() && asks(r.url, spoken, known + "\n" + seen(s, r), link = true)) return ask()
         val secondary = secondaryActions(r, s)
         if (secondary.isNotEmpty()) return ask(Line(Line.Key.WHY_ALSO_SAYS, secondary.map { Line(Line.Key.QUOTED, it) }.reduce { a, b -> Line(Line.Key.AND_PAIR, a, b) }))
