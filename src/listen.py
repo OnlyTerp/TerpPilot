@@ -407,13 +407,15 @@ def main(doc):
 def sentences(text):
     # Keep closing quotes and brackets with the sentence they finish.
     start, parts = 0, []
-    for m in re.finditer(r"(?<=[.!?])[\"”’')\]]*(\s+)(?=[\"“‘'(\[]?[A-Z0-9])", text):
-        parts.append(text[start:m.start(1)])
+    for m in re.finditer(r"(?:(?<=[.!?؟।])[\"”’')\]»“]*(?P<gap>\s+)|(?<=[。！？])[”’」』）]*(?P<none>\s*))(?=[\"“‘'(\[«„¿¡「『]{0,2}(?P<next>[^\W_]))", text):
+        if m["next"].islower():                 # "approx. five". Many languages have no capitals, and there any letter can begin one
+            continue
+        parts.append(text[start:m.start("none" if m["gap"] is None else "gap")])
         start = m.end()
     out = []
     for part in parts + [text[start:]]:
-        if out and (re.search(r"\b(?:Mr|Mrs|Ms|Dr|Prof|St|vs|No|Inc|Ltd|Co|Jr|Sr|U\.S|U\.K|e\.g|i\.e|[A-Z])\.$", out[-1]) or len(out[-1]) < 12):
-            out[-1] += " " + part
+        if out and (re.search(r"\b(?:Mr|Mrs|Ms|Dr|Prof|St|vs|No|Inc|Ltd|Co|Jr|Sr|U\.S|U\.K|e\.g|i\.e|ул|им|см|св|проф|[^\W\d_a-z])\.$", out[-1]) or len(out[-1]) < 12):
+            out[-1] += part if re.search("[。！？][”’」』）]*$", out[-1]) else " " + part
         else:
             out.append(part)
     return out

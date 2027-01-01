@@ -135,6 +135,13 @@ if len(sys.argv) < 2:
 if len(sys.argv) < 2 or sys.argv[1] == "plain":         # no sound, no model, no internet
     for first in ('She called out, “Please come in!”', 'They asked, "Is that ready?"', 'Pay attention (on the left.)', 'The last page [see appendix.]'):
         check(f"keep the end of {first}", lambda: listen.sentences(first + " We went inside.") == [first, "We went inside."])
+    for language, some in dict(German=["Das war ein langer Tag.", "Über den Bergen liegt Schnee.", "Ärger gab es keinen."], French=["Il est parti hier soir.", "Écoutez bien la suite.", "À demain tout le monde."],
+                               Spanish=["Llegamos muy tarde.", "¿Dónde está la estación?", "¡Qué sorpresa tan grande!"], Russian=["Это первое предложение.", "Его написал А. С. Пушкин давно.", "Потом пришла зима."], Greek=["Ήταν μια μεγάλη μέρα.", "Όλοι πήγαν στο σπίτι."],
+                               Hindi=["यह पहला लंबा वाक्य है।", "यह दूसरा लंबा वाक्य है।"], Arabic=["هل وصلت إلى المدينة؟", "نعم وصلت قبل ساعة."]).items():
+        check(f"{language} is read sentence by sentence", lambda: listen.sentences(" ".join(some)) == some)
+    check("Chinese has no space between two", lambda: listen.sentences("今天的天气比昨天好了很多。我们下午一起去公园散步吧！你觉得这个主意到底怎么样？") == ["今天的天气比昨天好了很多。", "我们下午一起去公园散步吧！", "你觉得这个主意到底怎么样？"])
+    check("  and short ones stay together as they were written", lambda: listen.sentences("你好。今天的天气比昨天好了很多。") == ["你好。今天的天气比昨天好了很多。"])
+    check("a small letter after a point begins nothing", lambda: listen.sentences("It costs approx. five dollars a month. élan vital is French.") == ["It costs approx. five dollars a month. élan vital is French."])
     # ---- reading, with a pretend voice, which talks 40 words a second
     listen.PACE = 60; book = lambda: listen.Book("Two years of coffee", "http://x/", BLOCKS)
     H = Host(Fixed("4")); L = H.listen; H.live = True; L.open = lambda window: book(); page_ = types.SimpleNamespace(tap=1, url="http://x/", at=dict(window_id=0)); page_.read = lambda: page_
