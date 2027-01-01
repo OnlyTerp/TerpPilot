@@ -256,5 +256,7 @@ for said in ("Which one is the cheapest?", "how many of these are over 50", "how
              "what is the average price of a house", "what's the average rating", "how many of these cost more than fifty euros or so", "put the total under the prices", "add this to the cart", "how many prices", "what do you come to", "Which one is the cheapest flight on Friday?", "", "a" * 5000):
     assert a.quick(said, w) is None, said
 assert a.quick("Add up the prices on this page.", None) is None and a.quick("Add up the prices.", Win(app="excel.exe")) is None and not w.reads, "quick read the window"
+for said, want in {"2k": (2000, None), "$1.5k": (1500, "USD"), "2 thousand": (2000, None), "2 million dollars": (2000000, "USD"), "€2m": (2000000, "EUR"), "5m": (5, None), "50": (50, None), "-2k": (-2000, None), "50 kr": (50, "KR"), "50 Kč": (50, "CZK")}.items():
+    assert a.module.limit(said) == (Decimal(want[0]), want[1]), (said, a.module.limit(said))
 assert not host.asked and not host.aloud and not host.steps and not host.minds, "it reads, and that is all"
 print("ok")
