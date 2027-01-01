@@ -139,6 +139,8 @@ class Session(
     private var speaking: Job? = null
     private var last: Job? = null
     private var generation = 0L
+    private class Announcement(val generation: Long, val result: Outcome)
+    private var deferredSpeech: Announcement? = null
     private var spokenStep: String? = null
     private var quietSince = 0L
     private data class SpeechProblem(val shown: String, val english: String)
@@ -188,6 +190,7 @@ class Session(
                 synchronized(this@Session) {
                     if (hearing === me) {
                         hearing = null
+                        deferredSpeech = null
                         if (fresh) state = View(Mode.DONE, outcome = Outcome(Status.ERROR, why.shown, "", english = why.english))
                         else state = state.copy(level = 0f, answer = why.shown)
                     }
@@ -217,10 +220,16 @@ class Session(
     @Synchronized private fun heard(me: Job, words: String, fresh: Boolean, asked: Question?, ready: Boolean) {
         if (hearing !== me) return
         hearing = null
+        val deferred = deferredSpeech
+        deferredSpeech = null
         state = state.copy(level = 0f)
         when {
             containsSecret(words) -> halt(false, refusal())
             stopping(words) -> stop()
+            deferred != null -> {
+                if (words.isNotBlank()) begin(words)
+                else if (deferred.generation == generation && settings.all == preferences) announce(deferred.result)
+            }
             fresh -> if (words.isBlank()) state = View() else begin(words)
             asked != null && pending === asked -> {
                 val verdict = Trust.confirmation(words, preferences.language.ifBlank(phoneLanguage), asked.hold)
@@ -330,9 +339,7 @@ class Session(
                                 goals.addLast(it)
                                 return@synchronized null
                             }
-                            if (!success || goals.isEmpty()) done(result)
-                            if (!result.localOnly) speak(result.aloud, finalDone = result.status == Status.DONE)
-                            else if (result.speakHere && !containsSecret(result.say)) speak(result.say, here = true)
+                            announce(result, finished = !success || goals.isEmpty())
                             last
                         }
                         if (!success || goals.isEmpty()) break
@@ -380,11 +387,23 @@ class Session(
         if (note.isNullOrBlank() || note in all.lines()) all else if (all.isBlank()) note else "$all\n$note"
     }
 
-    private fun done(result: Outcome) {
+    // Only the last outcome can outlive the work. Recheck the same speech rules after listening.
+    private fun announce(result: Outcome, finished: Boolean = false) {
+        val text = if (result.localOnly) result.say else result.aloud
+        val allowed = voice != null && preferences.speaks && (!result.localOnly || result.speakHere) &&
+            text.isNotBlank() && !containsSecret(text)
+        val defer = finished && allowed && hearing != null &&
+            (result.status == Status.DONE || result.status == Status.ANSWER || result.status == Status.FAIL)
+        if (defer) deferredSpeech = Announcement(generation, result)
+        if (finished) done(result, keepListening = defer)
+        if (allowed && !defer) speak(text, here = result.localOnly, finalDone = result.status == Status.DONE)
+    }
+
+    private fun done(result: Outcome, keepListening: Boolean = false) {
         scrolls = null
         work = null
-        val missed = Line(Line.Key.DONE_BEFORE_FINISHED).takeIf { hearing != null }
-        cancelHearing()
+        val missed = Line(Line.Key.DONE_BEFORE_FINISHED).takeIf { hearing != null && !keepListening }
+        if (!keepListening) cancelHearing()
         val shown = result.copy(
             say = noted(result.say, voiceError?.shown, missed?.let(says)),
             english = noted(result.english, voiceError?.english, missed?.toString()),
@@ -545,6 +564,7 @@ class Session(
 
     private fun hush() {
         generation++
+        deferredSpeech = null
         spokenStep = null
         speaking?.cancel()
         voice?.hush()
