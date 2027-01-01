@@ -1379,7 +1379,17 @@ class Pilot(
                         """Use {"do":"key","keys":"close keyboard"} then {"do":"see"}."""
                 }
             }
-            return listing.text + if (wantPhoto && picture == null) "\nA picture is unavailable." else ""
+            return listing.text + if (wantPhoto && picture == null) when {
+                listing.masked || page.rows.any { it.secret } ->
+                    "\nA picture is unavailable because this screen has hidden codes or password fields. Do not call see again on this screen."
+                page.hidden > 0 ->
+                    "\nA picture is unavailable while notifications from private apps are hidden. Do not call see again here."
+                page.partial ->
+                    "\nA picture is unavailable because only part of the screen could be read."
+                !model.sees ->
+                    "\nA picture is unavailable because this model cannot view pictures. Do not call see again."
+                else -> "\nA picture is unavailable."
+            } else ""
         }
 
         /** Nothing on this page changes for a while, and the user says nothing new. */

@@ -49,11 +49,15 @@ class KeyboardOpenHintTest {
         assertArrayEquals(byteArrayOf(9, 7), planner.pictures[2])
     }
 
-    private suspend fun checkUnavailable(phone: FakePhone, attempts: Int, sees: Boolean = true, closed: Closed? = null) {
+    private suspend fun checkUnavailable(phone: FakePhone, attempts: Int, sees: Boolean = true, closed: Closed? = null, exact: Boolean = false) {
         val planner = Planner(see, fail, sees = sees)
         Pilot(phone, phone, { planner }, { null }, { false }, closed = closed).run(goal)
         assertEquals(2, planner.asked.size)
-        assertTrue(planner.asked.last().endsWith("\nA picture is unavailable."))
+        if (exact) {
+            assertTrue(planner.asked.last().endsWith("\nA picture is unavailable."))
+        } else {
+            assertTrue(planner.asked.last().substringAfterLast('\n').startsWith("A picture is unavailable"))
+        }
         assertTrue(planner.asked.none { "keyboard" in it })
         assertTrue(planner.pictures.all { it == null })
         assertEquals(attempts, phone.pictures)
@@ -61,7 +65,7 @@ class KeyboardOpenHintTest {
     }
 
     @Test fun `a failed picture with the keyboard closed gets the ordinary message`() = runBlocking {
-        checkUnavailable(FakePhone(), attempts = 1)
+        checkUnavailable(FakePhone(), attempts = 1, exact = true)
     }
 
     @Test fun `a text only model learns nothing about the keyboard`() = runBlocking {
@@ -75,7 +79,7 @@ class KeyboardOpenHintTest {
                 return super.picture(keep)
             }
         }.apply { keyboardOpen = true }
-        checkUnavailable(phone, attempts = 1)
+        checkUnavailable(phone, attempts = 1, exact = true)
     }
 
     @Test fun `secret masked and partial screens withhold both the picture and the hint`() = runBlocking {
