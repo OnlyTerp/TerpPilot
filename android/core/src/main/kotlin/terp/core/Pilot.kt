@@ -683,7 +683,16 @@ class Pilot(
                 act(Step("do" to "undo"), restoring = true)
                 return
             }
-            if (edits.isEmpty()) throw Trouble(Line(Line.Key.NOTHING_TO_UNDO))
+            if (edits.isEmpty()) {
+                val pack = look(metadataOnly = true).screen?.pack
+                val page = if (pack != null && MailUndo.inMail(pack)) look().seen else null
+                val undo = page?.let { MailUndo.find(it) } ?: throw Trouble(Line(Line.Key.NOTHING_TO_UNDO))
+                shown = page
+                act(Step("do" to "click", "id" to undo.button.id), checkPress = {
+                    if (MailUndo.find(it) != undo) throw Trouble(Line(Line.Key.NOTHING_TO_UNDO))
+                })
+                return
+            }
             val restore = edits.asReversed().toList()
             seal()
             val initial = look().seen
@@ -876,7 +885,10 @@ class Pilot(
             approved = true
         }
 
-        suspend fun act(step: Step, restoring: Boolean = false, latePress: ((Seen) -> Boolean)? = null) {
+        suspend fun act(
+            step: Step, restoring: Boolean = false, checkPress: ((Seen) -> Unit)? = null,
+            latePress: ((Seen) -> Boolean)? = null,
+        ) {
             currentCoroutineContext().ensureActive()
             if (usedModel || step.act != "app") validate(step)
             activeStepAct = step.act
@@ -991,7 +1003,7 @@ class Pilot(
                 row = page?.row(if (atCursor) page.focus else row?.id)
                 box = row?.box
             }
-            if (!restoring && heed()) return act(step, false, latePress)
+            if (!restoring && heed()) return act(step, false, checkPress, latePress)
             if (box != null && step.act != "mark") {
                 val since = now()
                 emit(Event.Touch(box))
@@ -1047,8 +1059,9 @@ class Pilot(
             val started = now()
             // The highlight and its final screen read can receive new words too.
             // Replan or resume through authorization before committing this step.
-            if (!restoring && heed()) return act(step, false, latePress)
+            if (!restoring && heed()) return act(step, false, checkPress, latePress)
             currentCoroutineContext().ensureActive()
+            checkPress?.invoke(page ?: throw Trouble(changedLine))
             val write = row != null && (row.kind.holdsText && step.act in setOf("type", "set", "paste") ||
                 row.kind == Kind.CHECKBOX && row.selected != null && step.act in setOf("click", "set"))
             if (!write && step.act !in setOf("mark", "scroll", "wait")) seal()
