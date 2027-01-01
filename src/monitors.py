@@ -173,15 +173,20 @@ def seen(box, boxes):
     return any(min(b[2], bar[2]) - max(b[0], bar[0]) >= min(120, box[2] - box[0]) and min(b[3], bar[3]) - max(b[1], bar[1]) >= 20 for b in boxes)
 
 
-def again(row, boxes, main):
-    """The screen a window of a saved layout belongs on now: the one it was on, else one of that size that is not the main one, rather the one with its number, else the one with its number. The main one when its screen is not there."""
+def again(row, boxes, main, taken=()):
+    """The screen a window of a saved layout belongs on now: the one it was on, else the one of that size that is not the main one, else the one with its number. The main one when its screen is not there.
+    None when several are of that size: Windows numbers them anew when a plug is pulled, so the number does not tell them apart. taken: the screens that other windows of the layout were on. One of those, still in its place, is not the lost one."""
     size = lambda b: (b[2] - b[0], b[3] - b[1])
     if tuple(row["screen"]) in boxes:
         return boxes.index(tuple(row["screen"]))
     if row["main"] or row["n"] >= len(boxes) or len(boxes) < 2:        # with one screen left there is no other: a laptop that stood to the left of the main screen was number 0
         return main
-    others = sorted((i for i in range(len(boxes)) if i != main), key=lambda i: i != row["n"])
-    return next((i for i in others if size(boxes[i]) == size(row["screen"])), row["n"] if row["n"] != main else (others or [main])[0])          # the other one had the number that the only one left has now
+    others = [i for i in range(len(boxes)) if i != main]
+    alike = [i for i in others if size(boxes[i]) == size(row["screen"])]
+    if len(alike) > 1:
+        alike = [i for i in alike if boxes[i] not in taken]
+        return alike[0] if len(alike) == 1 else None
+    return alike[0] if alike else row["n"] if row["n"] != main else others[0]          # the other one had the number that the only one left has now
 
 
 def same(old, new):
