@@ -131,9 +131,11 @@ def typed(o, v):
     if a_key(v):                                # the value is not said: it is one
         raise Off("That looks like a key itself. It never goes here: put it in a Windows variable")
     if type(like) is int:
-        if not re.fullmatch(r"[+-]?[0-9]{1,18}", v):
+        if not re.fullmatch(r"[+-]?[0-9]{1,19}", v):
             raise Off("This has to be a whole number, such as 5")
         v = int(v)
+        if not kind(v):
+            raise Off("This whole number is too large")
     elif type(like) is float:
         if not re.fullmatch(r"[+-]?[0-9]{1,18}(\.[0-9]{1,18})?([eE][+-]?[0-9]{1,2})?", v):
             raise Off("This has to be a number, such as 1.5")
