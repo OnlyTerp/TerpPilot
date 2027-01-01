@@ -7,7 +7,7 @@ HEAD = re.compile(r"^(?:(?:hey|ok|okay|alright|all right|now|and|then|so|please|
 TAIL = re.compile(r"(?:[\s,]+(?:please|right now|now|thanks|thank you|terp ?pilot|terp))*[\s,.!?]*$", re.I)
 N = rf"(?:\d{{1,3}}|{'|'.join(sorted(NUMBERS, key=len, reverse=True))}|half a|one and a half|two and a half)"
 LONG = rf"(?P<n>{N})[ -](?P<unit>seconds?|secs?|minutes?|mins?)"
-WHO = rf"(?P<who>(?:(?-i:[^\W\d_a-z])|me(?:,| and) ).+?|(?P<count>{N}) (?:people|persons|speakers|of us))"
+WHO = rf"(?P<who>(?P<count>{N}) (?:people|persons|speakers|of us)|(?:(?-i:[^\W\d_a-z])|me(?:,| and) ).+?)"
 START = [(share, re.compile(x, re.I)) for share, x in (
     (False, rf"give {WHO},? {LONG} each"),
     (False, rf"{LONG} each for {WHO}"),
