@@ -256,10 +256,11 @@ internal object Facts {
         private fun things(deed: Deed, bare: Boolean): List<String> {
             val chosen = rows.filter { it.selected == true && it.kind != Kind.TAB && !it.kind.holdsText }
             val here = if (twins) listOf(beside(target)) else emptyList()
+            val mail = deed == Deed.SEND && MailAttachments.composes(page.rows, ::receives)
             return when (deed) {
                 Deed.SEND, Deed.POST -> chosen.map { it.name } + rows.filter { r ->
                     val label = Gate.plain(r.label)
-                    !r.kind.holdsText && r.label.isNotBlank() && !Verbs.harmless(label, Tongue.ENGLISH) && (attached.containsMatchIn(label) && (r.kind != Kind.BUTTON || file.containsMatchIn(r.label)) || attachedCode.containsMatchIn(Gate.code(r)) ||
+                    mail && MailAttachments.file(r) || !r.kind.holdsText && r.label.isNotBlank() && !Verbs.harmless(label, Tongue.ENGLISH) && (attached.containsMatchIn(label) && (r.kind != Kind.BUTTON || file.containsMatchIn(r.label)) || attachedCode.containsMatchIn(Gate.code(r)) ||
                         // Without a text the picture or the file is the message. In an open chat it can also be an old one.
                         bare && (messages.isEmpty() || messages.any { "caption" in Gate.plain(it.label + " " + it.hint) }) && (file.containsMatchIn(r.label) || r.kind == Kind.IMAGE && picture.containsMatchIn(label)))
                 }.map { it.label }
@@ -341,7 +342,8 @@ internal object Facts {
     private val attached = Regex("""^(?:attached|attachments?|anhang|piece jointe|adjunto|anexo|allegato|bijlage|zalacznik|bilaga|vedhaeftet|vedlegg)\b.*\S""")
     private val attachedCode = Regex("""\b(?:attachments?|attached|thumbnail|media preview)\b""")
     private val previewCode = Regex("""\b(?:content preview \w+|headline|preview text|preview title)\b""")
-    private val file = Regex("""\S\.(?:pdf|jpe?g|png|gif|webp|heic|mp[34]|mov|m4a|docx?|xlsx?|pptx?|txt|zip|csv|apk)\b""", RegexOption.IGNORE_CASE)
+    internal const val FILE_TYPES = "pdf|jpe?g|png|gif|webp|heic|mp[34]|mov|m4a|docx?|xlsx?|pptx?|txt|zip|csv|apk"
+    private val file = Regex("""\S\.(?:$FILE_TYPES)\b""", RegexOption.IGNORE_CASE)
     private val picture = Regex("""\b(?:photo|picture|image|video|gif|sticker|screenshot|foto|bild|imagen|imagem|immagine)\b""")
 
     private val times = Regex("""\d ?[×x] ?\p{L}|\p{L} ?[×x] ?\d""")
