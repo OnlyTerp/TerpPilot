@@ -717,7 +717,7 @@ object Gate {
         val edits = edits(step, r, s, name, pack)
         if ((unnamed || onward || r.kind == Kind.BUTTON && tries.containsMatchIn(name)) && (dialer.containsMatchIn(pack) && !edits ||
             store.containsMatchIn(pack) || paying(s) || serious(s.title, s) && s.dialog != null)) return ask()
-        if (grave(n, s)) return ask()
+        if (grave(n, s) && !chatListRow(step, r, s)) return ask()
         if (r.kind == Kind.BUTTON && price.matches(name)) return ask()
         // A note or a message can say what to write into somebody's card. What the user did not say is shown before it is saved.
         // The same for a card of somebody else, and for a “Save” that nobody spoke of.
@@ -1457,6 +1457,36 @@ object Gate {
     private val nobody = setOf("the", "my", "me", "her", "him", "them", "it", "this", "that", "all", "every", "everyone", "everybody", "anyone", "anybody", "someone", "somebody", "today", "let", "what", "who", "there", "group", "status", "story", "channel")
     private val heldPart = Regex("""\b(?:don['’]?t|do not|never|without|not to)\b[^,.;]*""")
     private val at = Regex("""(?:\d{1,2}[:.]\d{2}(?: ?[ap]\.?m\.?)?|now|just now|\d{1,2} ?(?:m|h|d|w|mins?|minutes?|hrs?|hours?|days?)(?: ago)?|yesterday|(?:mon|tue|wed|thu|fri|sat|sun)(?:day|sday|nesday|rsday|urday)?|\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}* \d{1,2}|\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}*)""")
+    private val chatListTitles = setOf("chats", "messages", "inbox", "direct messages", "conversations", "messenger")
+    private val chatRowSeparators = Regex("""\s*(?:, | · | • )\s*""")
+    private val chatRowLeadingStatus = setOf("", "unread", "new", "pinned", "online", "active now")
+    private val chatRowTrailingStatus = setOf("unread", "muted", "pinned", "delivered", "sent", "seen", "active now")
+
+    private fun chatListScreen(s: Screen): Boolean {
+        if (s.dialog != null || !chat.containsMatchIn(s.pack.lowercase())) return false
+        val title = plain(s.title)
+        if (title.isNotEmpty() && title != plain(s.app) && title !in chatListTitles) return false
+        // “Forward to”, “Share with”, or any serious heading/composer disqualifies the screen.
+        return s.rows.none {
+            it.kind.holdsText && !searches(it.label, it.hint) ||
+                it.kind == Kind.TEXT && ("forward" in words(it.label) || grave(it.label, s))
+        }
+    }
+
+    private fun chatRowParts(text: String): List<String>? {
+        val parts = text.split(chatRowSeparators).map(String::trim).filter(String::isNotEmpty)
+            .dropLastWhile { plain(it) in chatRowTrailingStatus }
+        return parts.takeIf { it.size >= 3 && at.matches(plain(it.last())) }
+    }
+
+    /** A chat-list row whose preview body happens to contain words like "send" or "buy". */
+    private fun chatListRow(step: Step, r: Row, s: Screen): Boolean {
+        if (step.act != "click" || r.kind != Kind.ROW || r.web || r.selected != null || r.url.isNotBlank() ||
+            actionCode(code(r)) || secondaryActions(r, s).isNotEmpty() || !chatListScreen(s)) return false
+        val parts = chatRowParts(title(r)) ?: return false
+        val i = parts.indexOfFirst { plain(it) !in chatRowLeadingStatus }
+        return i in 0..(parts.size - 3) && !grave(parts[i], s)
+    }
 
     /**
      * In a list of chats "Mia, Please text me later, 10:42" opens the one with Mia. What stands behind her name is her message and no command:
@@ -1464,14 +1494,11 @@ object Gate {
      * not where there is a box for a message: there it could be an answer.
      */
     private fun chatWith(step: Step, row: Row, s: Screen, said: String): String? {
-        if (step.act != "click" || row.kind != Kind.ROW || row.web || row.selected != null || s.dialog != null || !chat.containsMatchIn(s.pack.lowercase()) ||
-            // “Forward to” and “Share with” show the same people.
-            plain(s.title).let { it.isNotEmpty() && it != plain(s.app) } || s.rows.any { it.kind.holdsText && !searches(it.label, it.hint) || it.kind == Kind.TEXT && ("forward" in words(it.label) || grave(it.label, s)) }) return null
-        val parts = title(row).split(", ")
-        if (parts.size < 3 || !at.matches(plain(parts.last()))) return null
+        if (step.act != "click" || row.kind != Kind.ROW || row.web || row.selected != null || !chatListScreen(s)) return null
+        val parts = chatRowParts(title(row)) ?: return null
         val people = with.findAll(heldPart.replace(said, " ")).map { it.groupValues[1] + it.groupValues[2] }.toSet() - nobody
         // “Unread, Mia, …”. In “Tom, Mia, …” it is Tom who wrote.
-        val i = parts.indexOfFirst { plain(it) !in setOf("", "unread", "new", "pinned", "online", "active now") }
+        val i = parts.indexOfFirst { plain(it) !in chatRowLeadingStatus }
         val name = parts.getOrNull(i)?.takeIf { it.none(Char::isDigit) }?.let { part -> letters.findAll(plain(part)).map { it.value }.toList() }.orEmpty()
         return if (name.size !in 1..3 || name.first() !in people || i >= parts.size - 2 || riskPrompt(step, s) != null) null else parts.take(i + 1).joinToString(", ")
     }
