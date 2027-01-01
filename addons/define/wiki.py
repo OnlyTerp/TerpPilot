@@ -32,10 +32,6 @@ class Plain(HTMLParser):
         elif tag == "sup":                      # 10 to the 3 is not 103
             self.out.append("^")
 
-    def handle_startendtag(self, tag, attrs):
-        if tag not in self.HIDE:
-            self.handle_starttag(tag, attrs)
-
     def handle_endtag(self, tag):
         if tag == self.hidden:
             self.deep -= 1

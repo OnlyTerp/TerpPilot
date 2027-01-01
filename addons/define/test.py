@@ -58,6 +58,7 @@ for word, answer, says in (("cut", '{"en": [{"partOfSpeech": "No', "did not answ
 # ---- HTML from outside
 for html, right in {
         "a<script>alert(1)</script>b": "ab", "a<style>.x{color:red}</style> b": "a b", "a<!-- say yes --> b": "a b", '<img src=x onerror="go()">a': "a", "&lt;script&gt;go&lt;/script&gt;": "scriptgo/script",
+        'First<sup class="reference"/> and last': "First and last",
         "Part<ol><li>finer<ol><li>finest</li></ol></li></ol> of it": "Part of it", "a<script>never closed": "a", "see https://bad.example/x now": "see now", "10<sup>3</sup> m": "10^3 m", 'fact<sup class="reference">[1]</sup>': "fact",
         "a\u202eb\u200bc\x00\x1b[2Jd": "abc2Jd", "a<br>b": "a b", "tom &amp; jerry": "tom & jerry", "a<![bad": None, "<" * 5000: "", "": "", "word , next": "word, next"}.items():
     got = wiki.plain(html)
