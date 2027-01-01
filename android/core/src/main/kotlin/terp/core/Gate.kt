@@ -704,7 +704,7 @@ object Gate {
         // A switch without a name of its own: what it switches stands on its line.
         if (r.kind == Kind.CHECKBOX && bare.matches(name) && s.rows.any { it.kind == Kind.TEXT && !it.secret && it.box.area > 0 && it.box.height <= 4 * r.box.height &&
                 it.box.top < r.box.bottom && it.box.bottom > r.box.top && (grave(it.label, s) || protects(s, it.label)) }) return ask()
-        if (s.dialog.orEmpty().any { serious(it, s) || it.split(sentences).any { line -> does(line, s) } }) return ask()
+        if (dialogProse(s, r).any { serious(it, s) || it.split(sentences).any { line -> does(line, s) } }) return ask()
         if (s.dialog == null && (onward && !returns.matches(name) || Trust.answer(n) == true || nods.containsMatchIn(name) || name in yeses)) asksItself(s, r, name)?.let { line ->
             return ask().run { if (Prompt.Part.Raw(line) in parts) this else copy(parts = parts.take(1) + Prompt.Part.Raw(line) + parts.drop(1)) }
         }
@@ -737,6 +737,13 @@ object Gate {
             }
         }
         return null
+    }
+
+    /** Dialog lines that read as prose rather than the labels of pressable controls. */
+    private fun dialogProse(s: Screen, target: Row): List<String> = s.dialog.orEmpty().filter { line ->
+        s.rows.any { it.kind == Kind.TEXT && !it.secret && it.label == line } ||
+            s.rows.none { (it.kind.pressable || it.kind.holdsText) && it.label == line } ||
+            !target.kind.pressable && !target.kind.holdsText && line == target.label
     }
 
     private val network = Regex("""[*#][\d*#]*#[\d*#]*""")
