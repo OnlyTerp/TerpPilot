@@ -14,8 +14,9 @@ import tongue
 ORDER = re.compile(r"(?:click|press|tap|hit|push|select|choose|pick|open(?: up)?|go(?: over| back)? to|take me to|bring me to|get me to|bring up|pull up|show me|switch to|check)(?: on)? (?:the |my |that |this )?(?P<what>.+)")
 PLAYS = re.compile(r"\b(?:play|put on|throw on|watch|listen to|bump|blast)\b", re.I)            # that is for playit.py
 KIND = re.compile(r" (?:button|link|icon|page|section|option|menu|feed|tab|one|post|story|article|video|result|item|entry|picture|thumbnail|chat|thread|conversation)$")
-CARE = re.compile(r"\b(?:sign|log|register|account|password|passkey|join|follow|unfollow|like|unlike|save|block|report|call|download|upload|enable|disable|turn|switch off|permission|accept|agree|allow|cookies?|invite|book|bid|vote|add|cart|basket|subscribe|unsubscribe|donate)\b", re.I)
+CARE = re.compile(r"\b(?:(?:sign|log)(?:in|on|up)?|register|account|password|passkey|join|follow|unfollow|like|unlike|save|block|report|call|download|upload|enable|disable|turn|switch off|permission|accept|agree|allow|cookies?|invite|book|bid|vote|add|cart|basket|subscribe|unsubscribe|donate)\b", re.I)
 PROGRAM = re.compile(r"(?i)\.(?:exe|msi\w*|appx\w*|bat|cmd|ps1|vbs|jar|scr|reg|iso|img|dmg|pkg|apk|zip|rar|7z)$")
+CALLS = re.compile(r"(?i)(?:tel|callto|sms|mms|facetime(?:-audio)?|sips?):")          # a number stands right behind it, as a port does behind the name of a site
 AD = re.compile(r"(?im)^\W*(?:sponsored|advertisement|promoted|ads?|anzeige|gesponsert|werbung|publicidad|patrocinado|annonce|sponsoris\u00e9|publicit\u00e9|publicidade|sponsorizzato|pubblicit\u00e0)\W*$")
 SMALL = {"the", "a", "an", "of", "on", "in", "at", "to", "for", "and", "my", "by", "about", "with", "from", "says", "called", "named"}
 
@@ -26,7 +27,7 @@ def leads(url, said):
     if not url or url == "#" or re.fullmatch(r"(?i)javascript:\s*(?:void\s*\(?0?\)?)?;?", url):
         return False
     way = re.match(r"([A-Za-z][\w+.-]*):(?!\d)", url)
-    return bool(way and way[1].casefold() not in ("http", "https") or PROGRAM.search(unquote(disguise.split(url).path)) or disguise.acts(url, said))
+    return bool(way and way[1].casefold() not in ("http", "https") or CALLS.match(url) or PROGRAM.search(unquote(disguise.split(url).path)) or disguise.acts(url, said))
 
 
 def advert(window, row):
