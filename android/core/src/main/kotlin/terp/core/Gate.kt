@@ -1,7 +1,10 @@
 package terp.core
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import java.net.URI
 import java.net.URLDecoder
 import java.text.Normalizer
@@ -972,18 +975,44 @@ object Gate {
         return null
     }
 
-    /** Map a point or the start of a swipe using the actual display. Ignore any id proposed by the brain. */
-    fun at(step: Step, s: Screen, width: Int, height: Int): Row? {
-        val from = step.raw["from"] as? JsonArray
-        fun fromAt(i: Int) = (from?.getOrNull(i) as? JsonPrimitive)?.content?.toIntOrNull()
-        val x = if (step.act == "swipe") fromAt(0) else step.int("x")
-        val y = if (step.act == "swipe") fromAt(1) else step.int("y")
-        if (x == null || y == null || x !in 0..1000 || y !in 0..1000 || width < 1 || height < 1) return null
+    private fun coord(element: JsonElement?): Int? {
+        val primitive = element as? JsonPrimitive ?: return null
+        if (primitive.isString || primitive is JsonNull || primitive.booleanOrNull != null) return null
+        val content = primitive.content.trim()
+        val value = content.toIntOrNull() ?: content.toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it % 1.0 == 0.0 && kotlin.math.abs(it) < 1e9 }?.toInt()
+            ?: return null
+        return value.takeIf { it in 0..1000 }
+    }
+
+    /** Valid 0..1000 coordinates for a point or one endpoint ("from" or "to") of a swipe. */
+    internal fun coords(step: Step, key: String = "from"): Pair<Int, Int>? = when (step.act) {
+        "point" -> {
+            val x = coord(step.raw["x"]) ?: return null
+            val y = coord(step.raw["y"]) ?: return null
+            x to y
+        }
+        "swipe" -> {
+            val pair = (step.raw[key] as? JsonArray)?.takeIf { it.size == 2 } ?: return null
+            val x = coord(pair[0]) ?: return null
+            val y = coord(pair[1]) ?: return null
+            x to y
+        }
+        else -> null
+    }
+
+    /** Map a point or one endpoint ("from" or "to") of a swipe using the actual display. Ignore any id proposed by the brain. */
+    fun atPoint(step: Step, key: String, s: Screen, width: Int, height: Int): Row? {
+        val (x, y) = coords(step, key) ?: return null
+        if (width < 1 || height < 1) return null
         val px = (x * width / 1000.0).roundToInt().coerceAtMost(width - 1)
         val py = (y * height / 1000.0).roundToInt().coerceAtMost(height - 1)
         val hits = s.rows.filter { it.box.has(px, py) }
         return hits.filter { it.kind.pressable }.ifEmpty { hits }.minByOrNull { it.box.area }
     }
+
+    /** Map a point or the start of a swipe using the actual display. Ignore any id proposed by the brain. */
+    fun at(step: Step, s: Screen, width: Int, height: Int): Row? = atPoint(step, "from", s, width, height)
 
     private fun key(step: Step, s: Screen, typed: Typed?, spoken: String, known: String): Prompt? {
         val key = PhoneKey.of(step.string("keys").orEmpty()) ?: return null
@@ -1529,13 +1558,23 @@ object Gate {
     }
 
     /** Keep an explicit refusal even if a plan changes how it tries to get there. */
-    internal fun ruledOutLine(step: Step, s: Screen, goal: String): Line? {
+    internal fun ruledOutLine(step: Step, s: Screen, goal: String, width: Int = 0, height: Int = 0): Line? {
         val said = corrected(step, s, plain(goal))
         if (goal.split(" . ").any { forbiddenChange(step, s, it) } || s.row(step.id)?.let { untouched(step, it, said) } == true) return Line(Line.Key.RULED_OUT_CHANGE)
         // Composing a draft permits editing and opening a draft, never an implicit send.
         val spoken = heldBack(said)
         val refusals = spoken + if (step.act in reaching && draftRequest.containsMatchIn(said) && !sendDraft.containsMatchIn(said))
             listOf(Held("send", true)) else emptyList()
+        if (step.act == "swipe") {
+            val w = if (width > 0) width else (s as? Phone)?.width ?: 0
+            val h = if (height > 0) height else (s as? Phone)?.height ?: 0
+            if (w > 0 && h > 0) {
+                for (endpoint in listOf("from", "to")) {
+                    val hit = atPoint(step, endpoint, s, w, h) ?: continue
+                    ruledOutLine(Step("do" to "click", "id" to hit.id), s, goal)?.let { return it }
+                }
+            }
+        }
         if (refusals.isEmpty()) return null
         // Only the exact, fully quoted draft can contain a refusal as its text. Sending it is a separate action.
         if (step.act == "message" && Reflexes.read(goal, null, emptyList()) == Move.Do(listOf(step))) return null
@@ -1596,5 +1635,6 @@ object Gate {
     }
 
     /** Keep an explicit refusal even if a plan changes how it tries to get there. */
-    fun ruledOut(step: Step, s: Screen, goal: String): String? = ruledOutLine(step, s, goal)?.toString()
+    fun ruledOut(step: Step, s: Screen, goal: String, width: Int = 0, height: Int = 0): String? =
+        ruledOutLine(step, s, goal, width, height)?.toString()
 }
