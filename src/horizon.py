@@ -268,7 +268,8 @@ DEADLINE = re.compile(
     r"|using|playing|opening|controlling|developing|attacking|defending|castling)\b)"
     r"|before(?! (?:moving|making|choosing|playing|castling|attacking|you move)\b)"
     r"|(?:earlier|sooner) (?:if|when|once|than))\b", re.I)
-WHILE_AWAY = re.compile(r"\bwhile (?:(?:i(?:'m| am)|we(?:'re| are)|you(?:'re| are)) )?(?:away|gone|out|busy|offline|asleep)\b", re.I)
+RETURNING = r"(?:until|till) i(?:(?:'m| am| come| get) back| return)\b(?! (?:the|an?|my|his|her|their|it|them|to (?:you|him|her|them))\b)(?: from (?:(?:my|the|an?) )?[\w'-]+)?"          # the same as "while I'm away"
+WHILE_AWAY = re.compile(r"\bwhile (?:(?:i(?:'m| am)|we(?:'re| are)|you(?:'re| are)) )?(?:away|gone|out|busy|offline|asleep)\b|\b" + RETURNING, re.I)
 PHASE_LIMIT = re.compile(r"\b(?:(?:through|as far as|(?:stop|halt|pause|quit|end) (?:at|before|after)) (?:(?:(?:you|we|i|it) )?(?:reach|get to|come to|are at|arrive at) )?|to )(?:the |this )?(?:very )?(?:(?:start|beginning|middle) of\b|end of\b(?! (?:the |this |my |our )?(?:chess )?(?:game|match)(?=$|[.!?,;:]| (?:and|but|then|please|for me|as|against|with|on|in)\b)))", re.I)
 HAND_BACK = re.compile(r"\b(?:and|then|but) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:stop|pause|halt|quit) (?:when|once|after|at|on)\b|"
                        r"\b(?:opening only|" + TAKE_OVER + r")\b|"
@@ -299,7 +300,7 @@ PREDICTION = re.compile(r"\b(?:if|unless|not|no|never|nearly|almost|can|may|migh
 PUNCTUATION = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"'})
 QUOTED = re.compile(r'''“[^”]*”|‘(?:[^’]|’(?=\w))*’|«[^»]*»|`[^`]*`|"[^"]*"|(?<!\w)'(?:[^']|'(?=\w))*'(?!\w)''')
 UNTIL = re.compile(r"\b(?:until|till) i (?:tell you to |ask you to |say |tell you |hit |press )?(?:stop|quit|pause|enough)\b|"
-                   r"\bwhile i(?:'m| am) (?:away|gone|out|asleep)\b|\b(?:nonstop|non-stop|continuously|indefinitely|forever)\s*[.!]?$", re.I)
+                   r"\bwhile i(?:'m| am) (?:away|gone|out|asleep)\b|\b" + RETURNING + r"|\b(?:nonstop|non-stop|continuously|indefinitely|forever)\s*[.!]?$", re.I)
 INTENT = re.compile(r"\b(?:keep (?:on )?(?:an eye|track|watching|going|monitoring|running|working|checking|handling)|"
                     r"watch|monitor|manage|handle|look after|take care of|supervise|work on|run|check on|stay on top of|follow|do this|keep .{1,50} going)\b", re.I)
 LITERAL = re.compile(r"\b(?:type|write|dictate|say the words|insert|paste|translate|search for|look up|remind me|note down|"
@@ -602,7 +603,7 @@ def status_only(goal, *, starting=False):
         return session_lead(text)
     return bool(re.fullmatch(begin +
         r",? (?:(?:until|till) i (?:say|tell you to|ask you to) stop|"
-        r"while i(?:'m| am) (?:away|gone|asleep|out)|forever|indefinitely|continuously)[.!?]?", text, re.I))
+        r"while i(?:'m| am) (?:away|gone|asleep|out)|" + RETURNING + r"|forever|indefinitely|continuously)[.!?]?", text, re.I))
 
 
 def observing(mode, goal):
