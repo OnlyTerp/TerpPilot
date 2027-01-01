@@ -121,6 +121,10 @@ def said_aloud():
     """Names that are not said as they are written, and everyday words that only look like a label."""
     for label, heard in (("Siobhan", "shove on"), ("Niamh", "neve"), ("Oisin", "ocean"), ("Caoimhe", "key va"), ("Notion", "know shin"), ("Xiomara", "see a mara"), ("Assignments", "a sign mints"), ("Messages", "mess a jess"), ("Oisin", "oy sin")):
         text = Likely([label, "Inbox", "Billing", "Mike Johnson", "Overview"]).mend(f"Add a chair for {heard}, please", Willing()); check(f"{label} is heard in {heard}", text == f"Add a chair for {label}, please", text)
+    for label, heard in (("Siobh\u00e1n", "shove on"), ("Ois\u00edn", "ocean"), ("Ois\u00edn", "oy sin")):
+        text = Likely([label, "Inbox", "Billing", "Mike Johnson", "Overview"]).mend(f"Add a chair for {heard}, please", Willing()); check(f"written with its accent, {label} is heard in {heard}", text == f"Add a chair for {label}, please", text)
+    for label, plain_ in (("Jos\u00e9", "Jose"), ("Jo\u00e3o", "Joao"), ("Nguy\u1ec5n", "Nguyen"), ("Joaqu\u00edn", "Joaquin"), ("\u0141ukasz", "Lukasz"), ("\u00d8yvind", "Oyvind"), ("\u0110or\u0111e", "Dorde")):
+        far = [float(Likely([x]).near(sound(said))[0]) for x in (label, plain_) for said in (dict(Jose="hosay", Joao="juwow", Nguyen="win", Joaquin="wakeen").get(plain_, plain_),)]; check(f"{label} is as near to what is heard as {plain_}", far[0] == far[1] == 0, far)
     for label, said in (("Files changed", "change the colour of the title"), ("Share folders", "I shared it"), ("Sign out", "he works at a bank")):
         text = Likely([label]).mend(said, Everyday()); check(f"{label} on the screen does not touch: {said}", text == said, text)
     for label, said in (("Isla", "I'll be there soon"), ("Will", "we'll go now"), ("Yves", "I've got it")):
