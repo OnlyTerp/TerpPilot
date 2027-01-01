@@ -1283,7 +1283,10 @@ class Pilot(
         }
 
         fun editedControl(old: Row, page: Seen, after: Seen?): Row? {
-            val same = after?.takeIf { it.samePage(page) && !it.partial }?.row(old.id)?.takeIf { it.kind == old.kind && it.label == old.label }
+            val sameWindow = after != null && !after.partial &&
+                if (old.kind.holdsText) after.key == page.key && after.pack == page.pack && after.app == page.app && after.dialog == page.dialog
+                else after.samePage(page)
+            val same = after?.takeIf { sameWindow }?.row(old.id)?.takeIf { it.kind == old.kind && it.label == old.label }
             val current = same ?: after?.let { twin(old, page, it) }
             return current?.takeIf { !it.secret && it.code == old.code }
         }
