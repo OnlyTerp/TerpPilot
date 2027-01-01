@@ -74,12 +74,46 @@ LOOKS = re.compile(r"(?:go through|help me understand|understand|know|(?:give me
 # "Does it work?", "Is it running without errors now?": to answer that is to try it
 TRIES = re.compile(r"(?:does|do|will|l\u00e4uft|geht|funktioniert|startet|funciona|arranca|corre)\b(?: (?:it|this|that|the (?:game|scene|project|level)|das(?: spiel)?|es|die szene|el juego|la escena|esto))?(?: (?:still|now|jetzt|noch|wieder|ahora|todav\u00eda|already))*(?: (?:work|run|start)\w*)?(?: (?:now|jetzt|ahora|again|wieder))*")
 
+# "if you can" is only polite, "even if it is old" and "just in case" leave the order as it is, and "once" alone is a number
+IF = (r"(?<!\beven )(?<!\bas )(?<!\bfrom )(?<!\bauch )(?<!\bselbst )(?<!\bincluso )(?<!\bcomo )\b"
+      r"(?!(?:if|when|whenever|once|wenn|falls|si|cuando) (?:you(?: (?:can|could|please|like|want|don'?t mind)|(?:'re| are) (?:done|finished|ready))|possible|du (?:kannst|magst|willst|fertig bist)|m\u00f6glich|puedes|quieres|es posible|termines|acabes)(?: (?:please|now|bitte|por favor))*\W*(?:$|[,;.]|(?:and|und|y)\b))"
+      r"(?:if|when|whenever|unless|once(?= \w)(?! (?:more|again|now|please|only|for|with|without|in|on|per|or|a (?:day|week|month|minute))\b)|(?<!just )in case(?= \w)|as soon as|as long as|provided (?:that|it|they|the)|assuming|after(?= \w)(?! (?:all|(?:this|that)(?: one)?\W*$)\b)|"
+      r"wenn|sobald|sofern|nachdem|es sei denn|falls(?= (?:sie|es|er|das|die|der|den|ich|du|wir|dies\w*|alle\w*|ein\w*|kein\w*|nicht\w*|jemand)\b)|si|cuando|en cuanto|a menos que|a no ser que|salvo que|siempre que)\b")
+INSIDE = re.compile(IF + "|\u25b3")
+# Right behind the part: "archive it, unless it is from Anna", "save it, but only if it runs". Not "save it, and if it runs, export it"
+BEHIND = re.compile(rf"(?:\s*(?:[,:\u2013\u2014\u2026]|\b(?:but|please|aber|bitte|pero|por favor)\b))+\s*(?:(?:not|except|nicht|au\u00dfer|excepto)\s+)?(?:(?:only|nur|s\u00f3lo|solo)\s+)?(?:{IF}|falls\b)|\s*(?:,\s*)?\b(?:and|und|y) (?:only|nur|s\u00f3lo|solo) {IF}")
+# What stands behind these is what he wants to know or to have mended, and no condition: "see if it works", "fix the crash when I jump"
+ASIDE = re.compile(r"(?:\b(?:see|know|find out|verify|show me|sieh|schau|mira|ver|averigua)|(?:^|\b(?:to|can|me|us|we|you|i|please|just|para|a|mal) )(?:check|test|try|debug|look|pr\u00fcf\w*|teste?|prueb\w*|pru\u00e9b\w*|probar|comprueb\w*|compru\u00e9b\w*|comprobar))"
+                   r"(?: (?:now|again|quickly|please|also|mal|bitte|jetzt|nochmal|ahora|a ver|otra vez))* (?:if|whether|what|how|why|where|ob|was|wie|warum|si|qu\u00e9|c\u00f3mo|por qu\u00e9)\b|\b(?:see|know|find out) when\b|\bmake sure\b|"
+                   r"\b(?:bugs?|crash\w*|errors?|glitch\w*|problems?|issues?|fehler|absturz|fallo|problema) (?:when|whenever|after|where|that|wenn|cuando)\b")
+# In these orders a key that is pressed is what he wants: "let the player jump when I press space"
+PRESSED = re.compile(r"\b(?:if|when|whenever|wenn|cuando|si) (?:(?:i|you|we|the player|someone|ich|du|man|der spieler|el jugador) )?(?:press|hold|hit|push|tap|click|dr\u00fcck|halt|puls|presion|apriet)\w*")
+# The name of a thing in front of him, in TOLD as well: "delete the message if it is spam"
+NOUNS = {"message", "text", "draft", "subject", "about", "reply", "answer", "named", "titled", "called", "calls", "say", "sagen", "dicen", "betreff", "asunto", "sobre"}
+
+
+def depends(kind, said, behind=""):
+    """Does he order it only in some case? behind: what he says after this part."""
+    if kind == "key":
+        said, behind = PRESSED.sub(" ", said), PRESSED.sub(" ", behind)
+    return bool(INSIDE.search(ASIDE.split(said, maxsplit=1)[0]) or BEHIND.match(behind))
+
+
+def parts(sentence):
+    """The parts of a sentence, each with all that stands behind it."""
+    at = 0
+    for m in CUT.finditer(sentence):
+        yield sentence[at:m.start()], sentence[m.start():]
+        at = m.end()
+    yield sentence[at:], ""
+
 
 def his(sentence):
-    """A sentence of his without the words that are somebody else's."""
+    """A sentence of his without the words that are somebody else's. \u25b3: among those left out stands a condition."""
     out = ""
     while m := TOLD.search(sentence):
-        out, rest = out + sentence[:m.start()] + " , ", sentence[m.end():]
+        rest = sentence[m.end():]
+        out += sentence[:m.start()] + (" \u25b3 , " if m[0] in NOUNS and depends("", *next(parts(rest))) else " , ")
         back = AGAIN.search(rest)
         if not back or TELLS.search(rest[:back.start()]):
             return out
@@ -140,7 +174,7 @@ def says(kind, text):
         if kind == "run" and TRIES.fullmatch(sentence.strip(" .?!")):
             return True
         maybe = False                           # "if she agrees, archive it": nobody knows yet
-        for part in CUT.split(his(sentence)):
+        for part, behind in parts(his(sentence)):
             part = " ".join(part.split())
             maybe = maybe or bool(re.match(r"(?:if|when|whenever|once|unless|in case|as soon as|after|wenn|falls|sobald|si|cuando|en cuanto)\b", part))
             if maybe:
@@ -166,6 +200,9 @@ def says(kind, text):
             if kind == "accept" and re.match(r"(?:take|nimm)\b", said) and not ABOUT["accept"].search(said):
                 continue
             if kind == "key" and re.search(r"\b(?:volume|bigger|smaller|brighter|lautst\u00e4rke|gr\u00f6\u00dfer|kleiner|volumen|m\u00e1s grande)\b", said) or kind == "export" and re.match(r"(?:build the project|ship (?!the game|it|this))", said):
+                continue
+            if depends(kind, said, behind):     # "archive it if it's spam": nobody knows yet either
+                unclear = True
                 continue
             return True
     return None if unclear else False

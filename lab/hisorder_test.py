@@ -33,6 +33,19 @@ TRAPS = [
     ("export", "Can the game be exported to a phone?"), ("export", "What is in the export folder?"), ("export", "¿Dónde está la versión exportada?"),
     ("import", "What does this page say about importing goods?"), ("import", "Which folders are in my downloads?"), ("key", "Which key is jump on?"),
 ]
+# He orders it only in some case, so he is asked
+DEPENDS = [
+    ("archive", "archive it if it's spam"), ("archive", "archive it unless it is from Anna"), ("save", "save the game if it runs"), ("export", "export the game once the tests pass"), ("record", "record the call unless they object"), ("record", "note down what they say unless they object"),
+    ("archive", "archive it, if it's spam"), ("archive", "archive it, unless it is from Anna"), ("archive", "Archivier sie, falls sie Werbung ist"), ("archive", "Archivier sie, wenn sie Werbung ist"), ("archive", "Archívalo si es spam"),
+    ("archive", "archive it, please, unless it is from Anna"), ("archive", "archive it, but only if it's spam"), ("archive", "archive it and only if it's spam"), ("delete", "Delete the message if it's spam"), ("delete", "Delete the message, if it's spam"),
+    ("delete", "Delete the mail about lunch if it's old"), ("run", "test the game if the build is done"), ("run", "check if it works, unless it is running"), ("save", "save the game if you can see the coin"), ("save", "Guarda el juego cuando funcione"),
+]
+# A word like that stands in it, and it is an order all the same
+PLAIN = [
+    ("save", "save it, and if it runs, export it"), ("run", "see if it works"), ("run", "check if the coin disappears when I touch it"), ("run", "run it again to see if it works"), ("run", "test what happens when I jump"), ("run", "Fix the crash when I jump"),
+    ("run", "Run the game once"), ("run", "run the game once more"), ("archive", "archive it if you can"), ("archive", "archive it, if possible"), ("delete", "delete this mail even if it's unread"), ("save", "save the game just in case"),
+    ("save", "save the game when you're done"), ("key", "make the player jump when I press space"), ("archive", "archive the message"), ("archive", "archive it and tell her I will come if I can"),
+]
 
 
 class Words(unittest.TestCase):
@@ -41,6 +54,10 @@ class Words(unittest.TestCase):
 
     def test_traps(self):
         self.assertEqual([x for x in TRAPS if hisorder.ordered(*x)], [])
+
+    def test_in_some_case_only(self):
+        self.assertEqual([x for x in DEPENDS if hisorder.ordered(*x) is not None], [])
+        self.assertEqual([x for x in PLAIN if hisorder.ordered(*x) is not True], [])
 
     def test_what_he_leans_on(self):
         self.assertTrue(hisorder.ordered("delete", "yes, the second one user: delete the mail from Anna"))
