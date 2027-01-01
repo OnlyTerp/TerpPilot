@@ -254,12 +254,17 @@ BASH = {">": "-gt", "<": "-lt", ">=": "-ge", "<=": "-le"}
 JOIN = dict(python=("and", "or", "not "), sql=("AND", "OR", "NOT "), powershell=("-and", "-or", "-not "))
 
 
+BELOW = re.compile(rf"\b(than|to|least|most|above|over|below|under|between|and|or|is|are|not|equals?) (?:-|(?:minus|negative) )(\d+(?:\.\d+)?|{'|'.join(NUMBERS)})(?![\w.]*\w)")          # only behind a word that compares: "count minus 5" is a sum
+
+
 def condition(text, lang):
     """ "count is greater than five and user is not none". What is code already stays as it is."""
     if isinstance(text, bool):
         return "[[ true ]]" if lang == "bash" and text else literal(text, lang)
     text = line(text or "condition", "the condition")
-    if re.search(r"[^\w\s.']", text):
+    if not re.search(r"[^\w\s.']", BELOW.sub(r"\1", text)):           # the minus of a number makes no code of a sentence
+        text = BELOW.sub(lambda m: f"{m[1]} -{NUMBERS.get(m[2], m[2])}", text)
+    else:
         return f"[[ {text} ]]" if lang == "bash" and not re.match(r"[\[(!]|test\b", text) else text
     both, either, no = JOIN.get(lang, ("&&", "||", "!"))
     # comparisons with an "or" or an "and" in them come first, or the text would be cut in the middle of one
