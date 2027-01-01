@@ -61,6 +61,7 @@ import rehearsal as _rehearsal
 import second_life as _second_life
 import shadow_mpc as _shadow_mpc
 import watch_metrics as _watch_metrics
+import web_ghost as _web_ghost
 
 
 # ---- AST-Verified Air-Gapped Sandbox -------------------------------------------------------------
@@ -1656,6 +1657,30 @@ class ReflexAPI:
             stop_when=stop_when,
         )
 
+    def ghost_dry_run(self, actions: list[dict[str, Any]], *, timeout_s: float = 5.0) -> Any:
+        """Opt-in 5-layer zero-network Shadow-DOM dry-run on an isolated incognito copy of the current page."""
+        self._check()
+        with _web_ghost.WebGhost(self._b) as ghost:
+            return ghost.dry_run(actions, timeout_s=timeout_s)
+
+    def verify_before_finish(
+        self,
+        task_text: str = "",
+        *,
+        requirements: Any = (),
+        run_xray: bool = False,
+        strict_confidence: bool = False,
+    ) -> Any:
+        """Opt-in pre-finish visible-DOM constraint verifier & 3-tier calibration check."""
+        self._check()
+        return _web_ghost.verify_before_finish(
+            self._b,
+            task_text,
+            requirements=requirements,
+            run_xray=run_xray,
+            strict_confidence=strict_confidence,
+        )
+
     def fill_form(self, spec: dict[str, Any], *, in_modal: bool | None = None) -> dict[str, Any]:
         """Declaratively fill & verify an entire multi-field form (inputs, selects, custom listboxes, checkboxes) in ONE call."""
         self._check()
@@ -2281,6 +2306,8 @@ class LiveAgent:
         rehearse_budget_s: float = 52.0,
         lessons_file: Path | str | None = None,
         theories_file: Path | str | None = None,
+        verify_finish: bool = False,
+        log_web_calibration: bool = False,
     ) -> None:
         self.browser = browser
         self.client = client
@@ -2298,6 +2325,8 @@ class LiveAgent:
         self.rehearse_budget_s = max(20.0, float(rehearse_budget_s))
         self.lessons_file = Path(lessons_file) if lessons_file else None
         self.theories_file = Path(theories_file) if theories_file else None
+        self.verify_finish = bool(verify_finish)
+        self.log_web_calibration = bool(log_web_calibration)
         self._learned_block = (
             _lesson_evolution.LessonStore(self.lessons_file).render_prompt_block(max_lessons=6)
             if self.lessons_file is not None
@@ -2314,6 +2343,7 @@ class LiveAgent:
         self.jev: _jev_s1.JevSystemOne = _jev_s1.JevSystemOne(shared_stats=client)
         self._second_life = _second_life.SecondLifeExecutor(browser)
         self._last_rehearsal: dict[str, Any] | None = None
+        self._last_web_calibration: dict[str, Any] | None = None
 
     def _stop_cortex(self) -> dict[str, Any] | None:
         cx = self._cortex
@@ -2990,6 +3020,8 @@ class LiveAgent:
                 next_text += "\n\n" + hw_dig
             next_text += "\n\nINITIAL HYPERWORLD BURST PROBE:\n" + json.dumps(motion_compact)
         next_img: str | None = b64
+        finish_bounces = 0
+        self._last_web_calibration = None
 
         for turn in range(1, self.max_turns + 1):
             if self.stop_event.is_set():
@@ -3195,6 +3227,45 @@ class LiveAgent:
             )
 
             if fn == "finish":
+                if (self.verify_finish or self.log_web_calibration) and not is_visual_canvas:
+                    try:
+                        vr = _web_ghost.verify_before_finish(
+                            self.browser,
+                            task_prompt,
+                            run_xray=bool(self.verify_finish),
+                        )
+                        cal = {
+                            "allow_finish": bool(vr.allow_finish),
+                            "confidence_tier": str(vr.confidence_tier),
+                            "confidence_score": float(vr.confidence_score),
+                            "blockers": list(vr.blockers),
+                            "warnings": list(vr.warnings),
+                            "elapsed_ms": float(vr.elapsed_ms),
+                            "bounced": False,
+                        }
+                        self._last_web_calibration = cal
+                        if self.verify_finish and (not vr.allow_finish) and finish_bounces < 1 and (deadline - time.monotonic()) > 12.0:
+                            finish_bounces += 1
+                            cal["bounced"] = True
+                            self._trace("web_verify_bounce", cal)
+                            d, img_b64, _ = self._capture_observation(motion_probe=False, include_image=False)
+                            last_seen_dom = d
+                            if d.get("page_ended"):
+                                self._stop_cortex()
+                                ended_reason = "page_ended"
+                                summary = "page ended during pre-finish verification"
+                                break
+                            next_text = (
+                                "PRE-FINISH VERIFICATION CAUGHT UNRESOLVED ITEMS (fix these before calling finish):\n"
+                                + vr.format_for_llm()
+                                + f"\n\nCURRENT STATE (remaining={max(0, int(deadline - time.monotonic()))}s):\n"
+                                + _format_dom_for_llm(d)
+                            )
+                            next_img = img_b64
+                            continue
+                        self._trace("web_calibration", cal)
+                    except Exception as exc:
+                        self._trace("web_verify_error", {"error": str(exc)[:160]})
                 self._stop_cortex()
                 summary = str(args.get("summary") or "completed")
                 ended_reason = "finished"
@@ -3432,6 +3503,7 @@ class LiveAgent:
                 "output_tokens": self.client.total_output_tokens,
                 "cost_usd": round(self.client.total_cost_usd, 5),
                 "rehearsal": self._last_rehearsal,
+                "web_calibration": self._last_web_calibration,
             }
             self._trace("episode_end", result)
             return result

@@ -30,6 +30,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--rehearse-budget", type=float, default=48.0)
     ap.add_argument("--lessons-file", default="")
     ap.add_argument("--theories-file", default="")
+    ap.add_argument("--verify-finish", action="store_true")
+    ap.add_argument("--log-web-calibration", action="store_true")
     ap.add_argument("--headed", action="store_true")
     args = ap.parse_args(argv)
 
@@ -63,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
         rehearse_budget_s=args.rehearse_budget,
         lessons_file=args.lessons_file or None,
         theories_file=args.theories_file or None,
+        verify_finish=args.verify_finish,
+        log_web_calibration=args.log_web_calibration,
     )
     try:
         res = agent.run(task_text)
