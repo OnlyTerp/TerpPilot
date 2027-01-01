@@ -9,6 +9,7 @@ from types import SimpleNamespace
 sys.path.insert(0, ROOT)
 import charts
 import habits
+import horizon
 import markets
 import page
 import reflex
@@ -139,6 +140,62 @@ class Commands(unittest.TestCase):
         self.assertIs(charts.tab(rows, "holders"), rows[1])
         self.assertIs(charts.tab(rows, "top traders"), rows[2])
         self.assertIsNone(charts.tab(rows + [dict(role="TabItem", label="Holders")], "holders"))
+
+    def test_no_remove_button_in_front_of_the_first_row(self):
+        rows = [dict(role="Button", label="More options for RSI", at=(100, 300, 120, 320)),
+                dict(role="Button", label="Remove", at=(80, 300, 100, 320))]
+        self.assertIsNone(charts.removal(rows, "rsi"))
+
+
+class Runs(unittest.TestCase):
+    """charts.run on a page that shows the next of these screens after each step."""
+    CHART = dict(role="Image", label="Chart for BINANCE:BTCUSDT, 1 day")
+    TOOL = dict(role="Button", label=charts.TOOL, id=1)
+    LEGEND = dict(role="Button", label="More options for RSI · 14", id=2)
+    UNDO = dict(role="Button", label="Undo toggle log scale", id=3)
+    JOIN = dict(role="Button", label="Join for free", id=4)
+    SEARCH = dict(role="Edit", label="Search", hint="indicators-dialog-search-input", focused=True, id=5)
+    FOUND = [dict(role="Text", label="TECHNICALS"), dict(role="Button", label="Relative strength index", id=6)]
+
+    def run_on(self, said, *screens):
+        screens, acts = iter(screens), []
+        window = SimpleNamespace(at=dict(window_id=88), url=markets.CHART + "BTCUSDT", tabs=[], body=next(screens), writes_in=lambda: False)
+        window.steady = lambda: window
+
+        def act(step, page, bound, pair_ready=lambda step: True):
+            self.assertEqual(bound, horizon.target(window))
+            self.assertTrue(pair_ready(step))
+            acts.append(step)
+            window.body = next(screens)
+        ended = charts.run(SimpleNamespace(act=act, check=lambda: None), window, charts.request(said))
+        self.assertEqual(list(screens), [])
+        return ended, acts
+
+    def add_rsi(self, *last):
+        start = [self.CHART, self.TOOL]
+        ended, acts = self.run_on("add rsi", start, start + [self.SEARCH], start + [self.SEARCH] + self.FOUND, list(last))
+        self.assertEqual(acts, [dict(do="click", id=1), dict(do="set", id=5, value="rsi"), dict(do="click", id=6)])
+        return ended
+
+    def test_added_when_its_legend_is_the_first_thing_on_the_page(self):
+        self.assertEqual(self.add_rsi(self.LEGEND, self.CHART, self.TOOL), ("done", "Added rsi."))
+
+    def test_an_account_wall_counts_before_a_legend_that_is_first(self):
+        self.assertEqual(self.add_rsi(self.LEGEND, self.CHART, self.TOOL, self.JOIN),
+                         ("unproven", "TradingView asks for an account to add rsi."))
+
+    def test_already_there_when_its_legend_is_first(self):
+        ended, acts = self.run_on("add RSI", [self.LEGEND, self.CHART, self.TOOL])
+        self.assertEqual((ended[0], ended[1].lower(), acts), ("answer", "rsi is already on the chart.", []))
+
+    def test_first_log_toggle_is_pressed_and_verified(self):
+        ended, acts = self.run_on("toggle log scale", [self.CHART, self.TOOL], [self.CHART, self.TOOL, self.UNDO])
+        self.assertEqual(ended, ("done", "Toggled log scale."))
+        self.assertEqual(acts, [dict(do="key", keys="alt+l")])
+
+    def test_no_second_log_toggle_that_nothing_could_prove(self):
+        ended, acts = self.run_on("toggle log scale", [self.CHART, self.TOOL, self.UNDO])
+        self.assertEqual((ended[0], acts), ("unproven", []))
 
 
 class Alerts(unittest.TestCase):
