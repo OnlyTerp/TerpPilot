@@ -1,5 +1,6 @@
 """A local preview, with only the browser transport and the agent replaced."""
 from here import ROOT
+import asyncio
 import os
 import sys
 import tempfile
@@ -12,6 +13,30 @@ from unittest.mock import patch
 sys.path.insert(0, ROOT)
 import pc
 import playtest
+import webspot
+
+
+class WebspotURLs(unittest.TestCase):
+    def log_error(self, text, url):
+        entry = {'level': 'error', 'text': text, 'url': url}
+        return webspot.error({'method': 'Log.entryAdded', 'params': {'entry': entry}})
+
+    def test_null_log_url(self):
+        self.assertEqual(self.log_error('boom', None), 'boom ')
+
+    def test_malformed_log_url(self):
+        self.assertEqual(self.log_error('boom', 'http://[::1'), 'boom ')
+
+    def test_log_url_keeps_path(self):
+        self.assertEqual(self.log_error('404', 'http://127.0.0.1:3000/app.js'), '404 /app.js')
+
+    def test_malformed_script_url(self):
+        item = {'stack': 'at f (http://[::1:10:5)', 'file': ''}
+        self.assertIsNone(asyncio.run(webspot.dev_location(None, item, 'http://127.0.0.1:3000/')))
+
+    def test_malformed_page_url(self):
+        item = {'stack': 'at f (http://127.0.0.1:3000/app.js:10:5)', 'file': ''}
+        self.assertIsNone(asyncio.run(webspot.dev_location(None, item, 'http://[::1')))
 
 
 class Preview(unittest.TestCase):
