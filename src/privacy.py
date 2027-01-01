@@ -406,14 +406,26 @@ def cut(path, stays):
             left.clear()
         if left and len(left) < len(lines):
             new = path.with_name(path.name + ".cut")
+            made = False
             try:
-                with open(new, "w", encoding="utf-8") as out:
+                flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+                for again in (False, True):
+                    try:
+                        fd = os.open(new, flags, 0o600)
+                        made = True
+                        break
+                    except FileExistsError:
+                        if again:
+                            raise
+                        new.unlink()            # only the copy of this very log that cut itself can leave has this name
+                with os.fdopen(fd, "w", encoding="utf-8") as out:
                     out.writelines(left)
                     out.flush()
                     os.fsync(out.fileno())
                 pc.patient(lambda: new.replace(path))
             finally:
-                new.unlink(missing_ok=True)
+                if made:
+                    new.unlink(missing_ok=True)
         elif lines and not left:
             path.unlink()
         return len(lines) - len(left)
