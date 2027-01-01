@@ -199,6 +199,15 @@ for text in ("where did i see that", "where did i see that file about heat pumps
     assert quick(text) is None, (text, quick(text))
 
 assert not host.logged and not host.asked and not host.aloud
+# one and many of it are the same, in what is said and in the title
+hit = lambda word, title: bool(real.hits([word], title, "https://www.example.com/a"))
+for single, several in (x.split() for x in "battery batteries, box boxes, dish dishes, church churches, recipe recipes, movie movies, city cities, glass glasses, cache caches, pump pumps, headache headaches, tie ties, fly flies, key keys".split(", ")):
+    assert hit(single, f"The {single} explained") and hit(several, f"All {several} explained") and hit(single, f"All {several} explained"), (single, several)
+    assert hit(several, f"The {single} explained"), (several, single)
+for word, title in (("car", "Care of boilers"), ("boxes", "Boxing day"), ("box", "Boxer dogs"), ("dishes", "Dishwasher repair"), ("city", "Cited works"), ("taxes", "Taxi fares"), ("batteries", "Batter for fish")):
+    assert not hit(word, title), (word, title)
+assert hit("pump", "Pumping water") is False and hit("pumps", "Pumping water") and hit("heating", "Heating costs")
+
 for db in keep:
     db.close()
 shutil.rmtree(HOME, True)
