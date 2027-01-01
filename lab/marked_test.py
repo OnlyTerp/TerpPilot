@@ -68,6 +68,10 @@ PLAIN = [  # order, marked, new. All of these need no model
     ("Sort this alphabetically", "item 10\nitem 2\nitem 1", "item 1\nitem 2\nitem 10"), ("Sort this alphabetically", "- [ ] milk\n- [x] eggs\n- [ ] ash", "- [ ] ash\n- [x] eggs\n- [ ] milk"), ("Sort this alphabetically", "b\r\na", "a\r\nb"), ("Sort this alphabetically", "b\na\n", "a\nb\n"),
     ("Sort this alphabetically", "\u0141\xf3d\u017a\nlemon\nzoo", "lemon\n\u0141\xf3d\u017a\nzoo"), ("Number the lines", "1. a\n2. b", "1. a\n2. b"), ("Number the lines", "2) a\n5) b", "1. a\n2. b"), ("Number the lines", "1. a\nb", "1. 1. a\n2. b"), ("Make it a numbered list", "- [ ] a\n- [x] b", "1. [ ] a\n2. [x] b"),
     ("Reverse the lines", "a\nb\n", "b\na\n"), ("Reverse the lines", "1. a\n2. b", "1. b\n2. a"), ("Join the lines", "well-\nknown", "well-known"), ("Join the lines", "a -\nb", "a - b"), ("Remove the emojis", f"hi{E}there", "hi there"), ("Remove the emojis", f"a\n{E}\nb", "a\nb"), ("Remove the emojis", E, ""),
+    # a link keeps its letters, however its own are written
+    ("All caps", "see HTTPS://EXAMPLE.COM/CaseSensitive now", "SEE HTTPS://EXAMPLE.COM/CaseSensitive NOW"), ("Lowercase", "READ WWW.EXAMPLE.COM/CaseSensitive NOW", "read WWW.EXAMPLE.COM/CaseSensitive now"),
+    ("All caps", "see HtTpS://example.test/Aa?Key=Z now", "SEE HtTpS://example.test/Aa?Key=Z NOW"), ("Lowercase", "READ EXAMPLE.COM/Ab NOW", "read EXAMPLE.COM/Ab now"),
+    ("All caps", "see https://example.com/Ab now", "SEE https://example.com/Ab NOW"), ("All caps", "see Ada@Mail.example now", "SEE Ada@Mail.example NOW"),
 ]
 
 
