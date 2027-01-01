@@ -25,6 +25,10 @@ object Gate {
         internal fun checked(asked: Asked?): Prompt {
             if (asked == null) return this
             if (!asked.yes) return Prompt(listOf(Part.Joined(asked.byHandLines())) + parts.drop(1))
+            if (asked.socialAction && asked.things.isNotEmpty()) {
+                val extra = asked.things.map(Part::Raw).filter { it !in parts }
+                if (extra.isNotEmpty()) return copy(parts = parts + extra)
+            }
             if (!asked.form) return this
             val where = asked.app.site.ifBlank { asked.app.name }
             val place = if (asked.page.isBlank()) where else Line(Line.Key.PLACE_WITH_TITLE, where, asked.page)
@@ -89,7 +93,7 @@ object Gate {
             """tokens?|(?:api|access|secret|ssh) keys?|remote (?:login|management|access|desktop)|screen sharing|developer mode)|""" +
             """(?:continue|sign ?(?:in|up)|log ?in|register) with (?:google|apple|facebook|microsoft|github|x|twitter|discord|""" +
             """amazon|linkedin|slack|sso|(?:a )?passkey)|end (?:all |other )+(?:other )?sessions|""" +
-            """(?:make|set|switch) (?:it |this |[\w-]+ )?(?:to )?public|(?:create|open) (?:a )?(?:draft )?pull request|(?:start|""" +
+            """(?:make|set|switch) (?:it |this |[\w-]+ )?(?:to )?public|(?:make (?:\S+ ){0,8}?|promote (?:\S+ ){0,8}?to (?:group )?)admin|(?:create|open) (?:a )?(?:draft )?pull request|(?:start|""" +
             """begin) (?:the |my |your )?(?:live ?)?(?:stream(?:ing)?|broadcast(?:ing)?)|anyone with (?:the|this) link|resend|""" +
             """purge|unpublish|without saving|restore (?:the )?(?:defaults?|default settings|from backup|backup)|reset (?:all|""" +
             """to defaults?|everything)|roll ?back|update (?:now|all)|(?:install|update) and (?:restart|relaunch)|add to (?:chrome|""" +
@@ -101,12 +105,13 @@ object Gate {
         """\b(?:emergency (?:call|sos|services?)|sos|power off|reboot|clear (?:chats?|all chats|conversations?|messages|call log|call history)|""" +
             """direct (?:call|dial|message)|quick share|start emergency sharing|move (?:here|(?:to|out of) secure folder)|""" +
             """mover a (?:la )?papelera|mover para (?:o lixo|a lixeira)|deplacer vers la corbeille|suppr|sposta nel cestino|""" +
-            """exit group|(?:open|unlock|close) (?:the |my |front |back |main |garage |car )*(?:door|gate|garage|car|vehicle|lock)s?|""" +
+            """exit group|join group|(?:open|unlock|close) (?:the |my |front |back |main |garage |car )*(?:door|gate|garage|car|vehicle|lock)s?|""" +
             """(?:start|stop) (?:the |my )?engine|remote start|(?:un)?link (?:a |an |this |your |new |another )?device|pair (?:a |this |new )?device|""" +
             """start sharing|find my (?:device|phone)|request (?:an? |the |my |your |uber|lyft)?(?: ?(?:\w+ )?)(?:ride|pick ?up|trip|taxi|cab|""" +
             """money|payment|delivery|refund|withdrawal|uber\w*|lyft)|add friend|(?:mark|report)(?: \w+)? as (?:spam|junk|phishing)|""" +
             """notruf|appel d['’ ]urgence|llamada de emergencia|chiamata (?:di emergenza|d['’ ]emergenza)|chamada de emergencia)\b|""" +
             """^\W*(?:unlock|disarm|arm (?:away|home|stay|night)|disable|deactivate|activate|vote|request|pair|report(?! (?:history|card|details|summary)\b)|""" +
+            """rsvp(?: (?:going|interested|can['’]?t go|yes|no|maybe|now))?|""" +
             """tip (?:driver|courier|\W*\d)|decline (?:invit|and|request|offer)\w*)\b|緊急通報|紧急呼叫|緊急電話|긴급 ?(?:전화|통화)|экстренный вызов"""
     )
 
@@ -547,6 +552,83 @@ object Gate {
             plain(target.label) in setOf("ok", "force stop") &&
             page.dialog.any { "force stop" in plain(it) } && page.rows.none { it.secret || it.web }
 
+    private val social = Regex("""facebook|katana|orca|instagram|twitter|x\.android|reddit|tiktok|snapchat|linkedin|threads|bluesky|mastodon|pinterest|meetup|nextdoor""")
+    private fun socialApp(pack: String) = chats(pack) || social.containsMatchIn(pack)
+    private val addMembers = Regex("""\badd (?:to (?:the |this )?group|members?|people)\b""")
+    private val rsvpChoice = Regex("""^(?:going|interested|can['’]?t go)$""")
+    private val eventTitle = Regex("""\b(?:event|rsvp)\b""")
+    private val eventHeadingRow = Regex("""^(?:event(?: details| info)?|rsvp)\b""")
+    private fun eventContext(rows: List<Row>, title: String): Boolean {
+        if (eventTitle.containsMatchIn(plain(title))) return true
+        var hasGoing = false
+        var hasInterested = false
+        for (row in rows) {
+            if (row.secret) continue
+            val p = plain(title(row))
+            if (row.kind.pressable && p == "going") hasGoing = true
+            else if (row.kind.pressable && p == "interested") hasInterested = true
+            else if (row.kind == Kind.TEXT && eventHeadingRow.containsMatchIn(p)) return true
+            if (hasGoing && hasInterested) return true
+        }
+        return false
+    }
+
+    private val socialWithTarget = Regex(
+        """^(?:(?:block (?!quote\b)|unblock |unfriend |restrict |report (?!history\b|card\b|details?\b|summary\b))(.+)|""" +
+            """(?:leave|exit|join) (?:the )?(.+)|""" +
+            """remove (.+?) from (?:the )?group|""" +
+            """(?:make (.+?) (?:a )?(?:group )?admin|promote (.+?) to (?:group )?admin)|""" +
+            """add (.+?) (?:as (?:a )?friend|to (?:the )?group)|""" +
+            """rsvp(?: (?:going|interested|can['’]?t go))? (?:to|for) (.+))$"""
+    )
+    private val socialBare = Regex(
+        """^(?:block|unblock|unfriend|restrict|report|""" +
+            """(?:leave|exit) (?:the )?(?:group|chat|server)|""" +
+            """join (?:the )?group|""" +
+            """add (?:a )?friend|""" +
+            """remove from (?:the )?group|""" +
+            """(?:make (?:(?:a |the )?group )?|promote to )admin|""" +
+            """add (?:to (?:the |this )?group|members?|people)|""" +
+            """rsvp(?: (?:going|interested|can['’]?t go))?|""" +
+            """going|interested|can['’]?t go)$"""
+    )
+    private val genericSocialTarget = setOf(
+        "it", "this", "that", "them", "these", "those", "now", "user", "person", "account",
+        "member", "members", "people", "group", "chat", "server", "friend", "admin", "group admin",
+        "here", "all", "back", "again", "forever", "permanently", "anyway",
+    )
+    internal fun isSocialAction(word: String): Boolean = socialBare.matches(word) || socialWithTarget.matches(word)
+
+    private fun namedSocialAction(asked: Asked, page: Seen, target: Row, act: String): Asked? {
+        if (act != "click" || asked.how != Asked.How.TAP || asked.total != null ||
+            asked.boxes.isNotEmpty() || asked.body.isNotEmpty()) return null
+        if (page.partial || page.hidden != 0 || page.url.isNotBlank() || page.app.isBlank() ||
+            target.kind !in setOf(Kind.BUTTON, Kind.ROW, Kind.MENU) || !target.enabled ||
+            target.selected != null || target.holds || target.secret || target.web || target.url.isNotBlank() ||
+            target.value.isNotBlank() || target.hint.isNotBlank() && !target.hint.equals(target.label, true)) return null
+        val w = plain(title(target))
+        if (!isSocialAction(w)) return null
+        if (rsvpChoice.matches(w) && !eventContext(page.rows, page.title)) return null
+        if (plain(page.title).let { p -> money.containsMatchIn(p) || payment.containsMatchIn(p) }) return null
+        if (page.rows.any { row ->
+                row.secret || row.web ||
+                    plain(row.label + " " + row.value).let { p -> money.containsMatchIn(p) || payment.containsMatchIn(p) }
+            }) return null
+        val dialog = page.dialog
+        if (dialog != null) {
+            if (dialog.none { it.isNotBlank() }) return null
+            val labels = dialog.mapIndexed { i, line -> Row(i, Kind.TEXT, line) }
+            if (Describe.complaint(page.copy(rows = emptyList(), dialog = null), page.copy(rows = labels, dialog = null)) != null) return null
+            if (dialog.any { line -> val p = plain(line); money.containsMatchIn(p) || payment.containsMatchIn(p) }) return null
+        }
+        val inWord = socialWithTarget.matchEntire(w)?.groupValues?.drop(1)
+            ?.firstOrNull { it.isNotBlank() }?.trim()
+            ?.takeIf { it.isNotEmpty() && it !in genericSocialTarget }
+        val inSays = asked.says.any { line -> val p = plain(line); p.isNotEmpty() && !sure.matches(p) }
+        val hasTarget = inWord != null || inSays || asked.things.isNotEmpty() || asked.page.isNotBlank()
+        return if (hasTarget) asked.copy(socialAction = true) else null
+    }
+
     private val recentsMarkers = setOf("close all", "clear all", "screenshot", "select", "recents", "recent apps", "overview")
     private val notRecentsCard = setOf("close all", "clear all", "lock", "lock this app", "app info", "split screen", "pop-up view", "keep open")
 
@@ -566,7 +648,7 @@ object Gate {
         word.isNotBlank() && when (how) {
             Asked.How.ON, Asked.How.OFF -> true
             Asked.How.SET -> body.isNotBlank()
-            Asked.How.TAP -> navigationMenu || shareSheet || forceStopConfirm || copyLink || direct.matches(word.trim().lowercase())
+            Asked.How.TAP -> navigationMenu || shareSheet || forceStopConfirm || copyLink || socialAction || direct.matches(word.trim().lowercase())
             else -> false
         }
     }
@@ -586,6 +668,7 @@ object Gate {
         if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
             copyShareLink(page, target)) return asked.copy(copyLink = true)
+        namedSocialAction(asked, page, target, act)?.let { return it }
         saving(asked, page, target, act)?.let { return it }
         val missing = asked.copy(unknown = setOf(Asked.Part.WHAT))
         // Only an explicit submit on a simple, complete form. No guesses from a resource id, a gesture or an earlier screen.
@@ -717,6 +800,8 @@ object Gate {
         val edits = edits(step, r, s, name, pack)
         if ((unnamed || onward || r.kind == Kind.BUTTON && tries.containsMatchIn(name)) && (dialer.containsMatchIn(pack) && !edits ||
             store.containsMatchIn(pack) || paying(s) || serious(s.title, s) && s.dialog != null)) return ask()
+        if (socialApp(pack) && addMembers.containsMatchIn(name)) return ask()
+        if (r.kind.pressable && rsvpChoice.matches(name) && eventContext(s.rows, s.title)) return ask()
         if (grave(n, s)) return ask()
         if (r.kind == Kind.BUTTON && price.matches(name)) return ask()
         // A note or a message can say what to write into somebody's card. What the user did not say is shown before it is saved.

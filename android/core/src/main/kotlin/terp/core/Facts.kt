@@ -269,7 +269,7 @@ internal object Facts {
                 Deed.BUY, Deed.PAY, Deed.BOOK -> here + rows.filter { r ->
                     !r.kind.holdsText && (times.containsMatchIn(r.label) || Money.all(r.label).isNotEmpty() && !extra.containsMatchIn(Gate.plain(r.label)) && sum(r).isEmpty())
                 }.map { r -> if (r.label.any(Char::isLetter)) r.label else (beside(r) + " " + r.label).trim() } + chosen.map { it.name }
-                Deed.PRESS -> chosen.map { it.name }
+                Deed.PRESS -> (if (Gate.isSocialAction(word)) here else emptyList()) + chosen.map { it.name }
                 else -> emptyList()
             }.filter { it.isNotBlank() }.distinct()
         }
