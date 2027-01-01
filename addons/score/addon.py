@@ -6,6 +6,7 @@
 - the game is one small file, so a restart does not lose it. After some hours it sleeps, and only "go on with that game" wakes it
 """
 import json
+import math
 import re
 import threading
 import time
@@ -76,11 +77,13 @@ def listed(some, last="and"):
 
 def whole(x, what, low, high):
     """A number of the planner's. It may write "11" or 11.0, and half points are nothing this can add up."""
+    if isinstance(x, bool):
+        raise RuntimeError(f"I need {what} as a number")
     try:
         n = float(x)
     except (TypeError, ValueError):
         raise RuntimeError(f"I need {what} as a number") from None
-    if n != n or not low <= n <= high or n != int(n):
+    if not math.isfinite(n) or not low <= n <= high or n != int(n):
         raise RuntimeError(f"{what} has to be a whole number from {low} to {high}")
     return int(n)
 
@@ -141,10 +144,10 @@ class Addon:
     def load(self):
         try:
             d = json.loads(self.file.read_text("utf-8"))
-            if not sound(d["now"]) or not isinstance(d["at"], (int, float)):
+            if not sound(d["now"]) or not isinstance(d["at"], (int, float)) or isinstance(d["at"], bool) or not math.isfinite(d["at"]):
                 raise ValueError
             self.g, self.at = d["now"], float(d["at"])
-            self.before = [dict(b, mark=0) for b in d["before"][-BACK:] if isinstance(b.get("what"), str) and sound(b["was"]) and (b.get("add") is None or b["add"][0] in b["was"]["scores"] and isinstance(b["add"][1], int))]
+            self.before = [dict(b, mark=0) for b in d["before"][-BACK:] if isinstance(b.get("what"), str) and sound(b["was"]) and (b.get("add") is None or isinstance(b["add"], list) and len(b["add"]) == 2 and b["add"][0] in b["was"]["scores"] and type(b["add"][1]) is int)]
         except FileNotFoundError:
             pass
         except (OSError, ValueError, LookupError, TypeError, AttributeError, RecursionError):
@@ -330,7 +333,7 @@ class Addon:
         new = {}
         if step.get("to") is not None:
             new["to"] = whole(step["to"], "the score to win", 1, BIG)
-            new["by"] = whole(step.get("by") or 1, "the lead to win", 1, 100)       # "first to 21" is a new rule, the old lead does not stay with it
+            new["by"] = whole(1 if step.get("by") is None else step["by"], "the lead to win", 1, 100)       # "first to 21" is a new rule, the old lead does not stay with it
         elif step.get("by") is not None:
             new["by"] = whole(step["by"], "the lead to win", 1, 100)
         if isinstance(step.get("low"), bool):
@@ -503,7 +506,7 @@ class Addon:
     def told(self, step):
         act, who, n = str(step.get("act") or "show"), names.clean(step.get("who") or ""), step.get("n", 1)
         if act == "add":
-            return (f"{'A point' if n == 1 else many(n)} for {who}" if n > 0 else f"Minus {-n} for {who}") if isinstance(n, int) and who else "Points"
+            return (f"{'A point' if n == 1 else many(n)} for {who}" if n > 0 else f"Minus {-n} for {who}") if type(n) is int and who else "Points"
         return dict(start="Started a game", set=f"Set {who}", undo="Took one back", instead="Moved the points", turn="Whose turn", next="Next turn", rules="What wins", again="New game", end="Ended the game", answer=who,
                     resume="Went on with the game", join="Another player", leave="One player less", rename="Another name").get(act, "Looked at the score")
 

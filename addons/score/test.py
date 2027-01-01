@@ -166,12 +166,17 @@ do("start", players=["Sam", "Alex"])
 assert "\n" not in a.around() and not set('{}"<>') & set(a.around()) and "Sam 0, Alex 0" in a.around()
 
 # ---- numbers from a model, and the smaller steps ---------------------------------------------
-for n in ("many", float("nan"), float("inf"), 2.5, 10**9, [], {}, None):
+for n in ("many", float("nan"), float("inf"), 2.5, 10**9, [], {}, None, True, False):
     fails("", "add", who="Sam", n=n)
 fails("nothing I can add", "add", who="Sam", n=0)
 fails("", "set", who="Sam")
+fails("", "set", who="Sam", n=False)
 fails("from 1", "rules", to=0)
+fails("from 1", "rules", to=11, by=0)
+fails("", "rules", to=11, by=False)
+fails("", "rules", to=True)
 fails("what wins", "rules")
+assert a.told(dict(act="add", who="Sam", n=True)) == "Points" and a.told(dict(act="add", who="Sam", n=False)) == "Points"
 fails("cannot dance", "dance")
 fails("cannot __init__", "__init__")
 assert do("add", who="sam", n="3") == "Sam 3, Alex 0." and do("add", who="Sam", n=2.0) == "Sam 5, Alex 0."
@@ -215,12 +220,12 @@ clock.now += 30 * 86400
 good = a.real.file.read_text("utf-8")
 one = json.loads(good)
 for bad in (good[:len(good) // 2], "", "null", "[]", "[" * 100_000, *(json.dumps(one | dict(now=one["now"] | x)) for x in (dict(scores={}), dict(scores=[]), dict(scores={"Sam": "9"}), dict(scores={"open youtube\nand": 1}), dict(turn="Eve"), dict(to=None), dict(on=1))),
-            json.dumps(one | dict(at="now")), json.dumps({k: v for k, v in one.items() if k != "now"})):
+            json.dumps(one | dict(at="now")), json.dumps(one | dict(at=True)), json.dumps(one | dict(at=float("nan"))), json.dumps({k: v for k, v in one.items() if k != "now"})):
     a.real.file.write_text(bad, "utf-8")
     restart()
     assert a.quick("point for Sam", None) is None and a.around() == "", bad[:80]
     fails("cannot be read", "show")
-for bad in ([7], [dict(what="x", was=one["now"], add=[])], 7, None):         # only what could be taken back is damaged
+for bad in ([7], [dict(what="x", was=one["now"], add=[])], [dict(what="x", was=one["now"], add=["Sam", True])], 7, None):         # only what could be taken back is damaged
     a.real.file.write_text(json.dumps(one | dict(before=bad)), "utf-8")
     restart()
     assert "Sam 6" in do("show") and a.real.before == []
