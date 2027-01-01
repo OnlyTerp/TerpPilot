@@ -100,6 +100,28 @@ def partials():
         check("the final Stop check still waits for playback", bool(waits))
 
 
+def above_windows():
+    from unittest.mock import patch
+    sp = Speakers()
+    sp.on, sp.sounding = True, 2.0
+    sp.path = 0, np.ones(speakers.BANDS, np.float32)
+    with patch.object(sp, "wait"):
+        check("no playback has arrived", sp.above(0.0, 1.0) is None)
+
+    sp.mic.at = sp.loud.at = 125
+    sp.loud.power.fill(1)
+    sp.mic.power.fill(10)
+    check("reversed time range is unknown", sp.above(2.0, 1.0) is None)
+    check("zero duration is unknown even with extra frames", sp.above(1.0, 1.0) is None)
+    check("a louder voice is heard over playback", sp.above(0.5, 1.5) is True)
+
+    sp.sounding = 60.0
+    sp.loud.at = int(sp.sounding * RATE / HOP) + 2
+    # Track.last normally pads missing frames with zeros. Simulate an empty tail instead.
+    with patch.object(sp.mic, "last", return_value=sp.mic.power[:0]):
+        check("an empty microphone tail is unknown", sp.above(50.0, 60.0) is None)
+
+
 def sound():
     # A voice at the very end must count even between two steps of the sliding window.
     from unittest.mock import patch
@@ -357,6 +379,6 @@ def scenes():
 
 
 if __name__ == "__main__":
-    partials(); sound(); rules(); mixer(); tapping()
+    partials(); above_windows(); sound(); rules(); mixer(); tapping()
     if sys.argv[1:] != ["plain"]: scenes()
     print("all good" if not bad else f"{bad} wrong"); sys.stdout.flush(); os._exit(bool(bad))
