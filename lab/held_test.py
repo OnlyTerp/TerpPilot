@@ -62,6 +62,52 @@ def plain():
     h = hold(); time.sleep(.1); check("until he says stop", held.on() and held.let_go() == "space" and not held.on() and until(lambda: b.has(0x101) == 1)); check("the helper has gone too", h.helper.poll() == 0)
     h = hold(); h2 = hold(); check("a second one lets the first go", not h.thread.is_alive() and held.now is h2); held.let_go()
     check("another window's does not", (hold(), held.let_go(b.hwnd + 1), held.on())[1:] == ("", True)); held.let_go()
+
+    class Help:
+        def __init__(self):
+            self.stdin, self.killed = Fake(write=lambda data: None, close=lambda: None), False
+        def wait(self, timeout=None): return 0
+        def kill(self): self.killed = True
+        def poll(self): return 0
+    real_subprocess, gate, made, active = held.subprocess, threading.Barrier(4), [], None
+    def popen(*args, **kwargs):
+        try: gate.wait(.5)
+        except threading.BrokenBarrierError: pass
+        return Help()
+    def construct():
+        try: made.append(held.Held(b.hwnd, b.hwnd, "space", lambda *a, **kw: None, ["down"], ["up"], seconds=5))
+        except Exception as e: made.append(e)
+    held.subprocess = Fake(Popen=popen, PIPE=subprocess.PIPE, DEVNULL=subprocess.DEVNULL, TimeoutExpired=subprocess.TimeoutExpired)
+    try:
+        threads = [threading.Thread(target=construct) for _ in range(4)]
+        for thread in threads: thread.start()
+        for thread in threads: thread.join(4)
+        active = sum(isinstance(h, held.Held) and not h.end.is_set() for h in made)
+    finally:
+        held.subprocess = real_subprocess
+        for h in made:
+            if isinstance(h, held.Held): h.end.set()
+        for h in made:
+            if isinstance(h, held.Held): h.thread.join(2)
+        held.let_go()
+    check("four holds begun at once leave exactly one key held", active == 1, (active, [type(h).__name__ for h in made]))
+
+    class Hung:
+        def __init__(self):
+            self.stdin, self.entered, self.release, self.killed, self.calls = Fake(write=lambda data: None, close=lambda: None), threading.Event(), threading.Event(), False, []
+        def wait(self, timeout=None):
+            self.calls.append(timeout); self.entered.set()
+            if timeout is None:
+                self.release.wait(3)
+                return 0
+            raise subprocess.TimeoutExpired("helper", timeout)
+        def kill(self): self.killed = True
+    hung = Hung(); row = held.Held.__new__(held.Held)
+    row.gate, row.down_now, row.send, row.up, row.hwnd = lambda **kw: False, False, lambda *a, **kw: None, [], b.hwnd
+    row.end, row.pressed, row.helper, row.why, row.over, row.wrong = threading.Event(), threading.Event(), hung, "", lambda why: None, None
+    worker = threading.Thread(target=row.run, daemon=True); worker.start(); hung.entered.wait(1); time.sleep(.05); stuck = worker.is_alive(); hung.release.set(); worker.join(1)
+    check("a helper that never finishes is killed instead of waited for forever", not stuck and hung.killed and not worker.is_alive(), (stuck, hung.calls, hung.killed))
+
     def broken(ms, n=[0], **_):
         n[0] += 1
         if n[0] > 1: raise Trouble("gone")

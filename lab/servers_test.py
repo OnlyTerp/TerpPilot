@@ -181,8 +181,33 @@ def pipes():
     check("Stop before a queued write skips the call but not replies", sent == [dict(jsonrpc="2.0", method="notifications/cancelled", params=dict(requestId=1)), dict(id=1, result={})], sent)
 
 
+def forget_reaps():
+    """When ending a server through its job object did not work, forget may not leave it running."""
+    p = servers.subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], stdin=servers.subprocess.DEVNULL, stdout=servers.subprocess.DEVNULL, stderr=servers.subprocess.DEVNULL, creationflags=0x08000000)
+    real_wait, once = p.wait, [True]
+    def wait(timeout=None):
+        if once[0]:
+            once[0] = False
+            raise servers.subprocess.TimeoutExpired(p.args, timeout)
+        return real_wait(timeout)
+    p.wait = wait
+    box = servers.Servers.__new__(servers.Servers)
+    box.came, box.done = {}, {}
+    box.all = {"it": Fake(run=Fake(p=p, close=lambda: None))}         # close does nothing, as when Windows could not put it into the job
+    try:
+        box.forget()
+        state = p.poll()
+        gone = state is not None
+    finally:
+        if p.poll() is None: p.kill()
+        try: real_wait(2)
+        except Exception: pass
+    check("a server still running after the close timeout is ended and reaped", gone, state)
+
+
 def faults():
     pipes()
+    forget_reaps()
     odd = [(t, no) for t, no in (("Created issue 12: Error at the start", 0), ("Error at the start (issue 12)", 0), ('{"id":12,"title":"Error at the start","error":null}', 0), ("Sent. 0 errors", 0), ("Issue created: could not open file", 0), ("", 0), ("Error: rate limit exceeded", 1), ("Failed to create issue", 1), ('{"ok":false,"error":"not_in_channel"}', 1), ("**Permission denied**", 1), ("Can't do that", 1))
            if servers.complains(t, dict(title="Error at the start")) != bool(no)]; check("an answer is taken for a no only when it is one", not odd, odd)
     LOG.write_text(""); os.environ.update(MY_SECRET_TOKEN="a", GIVEN_TOKEN="b", SLOW="4"); r = Rig(yes=True, notes=conf("notes", keys=["Given_Token", "SLOW"])); notes = r.s.all["notes"]; env = str(r.do("show_env")); check("it gets the key that was named and no other", "GIVEN_TOKEN" in env and "MY_SECRET" not in env and "TERPPILOT" not in env and "PATH" in env, env)
