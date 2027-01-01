@@ -42,7 +42,8 @@ BACK_TO = re.compile(r"(?i)\b(?:him|her|them|he|she|reply|answer|write back|mess
 
 # With such a word near it, a number may be what lets somebody sign in. Rather one too many left out than one said aloud.
 SIGNING = re.compile(r"(?i)code|\bkod|c[oó]digo|codice|\bsign|\blog|anmeld|connexion|verif|one[- ]time|\botp|2fa|pass|\bpin\b|\btan\b")
-NUMBER = re.compile(r"\b(?:[A-Za-z]{1,3}-)?(?:\d{3}[ -]\d{3}|\d{4,8})\b")
+NUMBER = re.compile(r"\b(?:[A-Za-z]{1,3}-)?(?:\d{3}[ -]\d{3}|\d{2}(?:[ -]\d{2}){2,3}|\d{4,8})\b|"
+                    r"\b(?=[A-Z-]*\d)(?=[\d-]*[A-Z])(?:[A-Z\d]{5,10}|[A-Z\d]{3,5}-[A-Z\d]{3,5})\b")          # "A1B2C3", "BX7-K2M": capitals, or "windows11" would be one
 
 
 class Look(bell.Visit):
