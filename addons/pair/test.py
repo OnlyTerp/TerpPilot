@@ -448,6 +448,10 @@ check("quick is quick, also with a full terminal in front", slow < .004, slow)
 for rows in (["─" * 300] * 80, ["✽ " + "… " * 150] * 80, ["❯ 1. " + "x " * 140] * 80, [" " * 299 + "x"] * 80, ["esc to interrupt " * 17] * 80):
     t = time.perf_counter(); scr.look(rows, "✳ claude code"); took = time.perf_counter() - t
     check("no screen makes it hang", took < .2, took)
+spoken = sys.modules[a.module.__name__ + ".screens"].spoken
+for text, want in {"The release is on 12/31/2026 at noon.": "The release is on 12/31/2026 at noon.", "It ends on 2026/12/31.": "It ends on 2026/12/31.", "Due 1/2/27, or later.": "Due 1/2/27, or later.", "I changed src/app/main.py.": "I changed main.py.",
+                   "See logs/2026/12/31/run.log now": "See run.log now", "It is in /var/2026/12": "It is in 12"}.items():
+    check(f"dates and paths: {text}", spoken(text) == want, spoken(text))
 check("what the bar shows", a.told(dict(act="tell", who="Codex")) == "Told Codex" and a.told({}) == "Looked at the agent")
 a.close()
 print(f"\n{len(failed)} failed: {failed}" if failed else "\nall well")

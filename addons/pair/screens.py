@@ -320,7 +320,7 @@ def spoken(text):
     text = re.sub(r"(?m)^\s*[|┌├└│].*$|^\s*[─═-]{4,}\s*$|^\s*```.*$", " ", text)
     text = safe(re.sub(r"\*\*|__|`", "", text))
     text = re.sub(r"\bhttps?://\S+", "a link", text)
-    text = re.sub(r"(?:[A-Za-z]:)?(?:[\w.@~-]*[\\/]){2,}([\w.@-]+)", r"\1", text)
+    text = re.sub(r"(?:[A-Za-z]:)?(?:[\w.@~-]*[\\/]){2,}([\w.@-]+)", lambda m: m[0] if re.fullmatch(r"\d{1,4}/\d{1,2}/\d{1,4}\.*", m[0]) else m[1], text)           # 12/31/2026 is a date and no path
     text = re.sub(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,64}\b", "a commit", text)
     return re.sub(r"\.{2}(?!\.)", ".", re.sub(r"\s+([.,;:!?])", r"\1", text)).strip()
 
