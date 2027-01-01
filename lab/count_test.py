@@ -97,6 +97,11 @@ def rules():
     for text, want in (("Blue mugs, fourteen.", [("blue mugs", 14)]), ("Tea towels, 6, no, 16.", [("tea towels", 16)]), ("Fourteen blue mugs, six tea towels", [("blue mugs", 14), ("tea towels", 6)]), ("Screws 5 mm, 40", [("screws 5 mm", 40)]),
                        ("I counted six large bowls", [("large bowls", 6)]), ("a hundred and five", [("", 105)]), ("two dozen", [("", 24)]), ("1,200", [("", 1200)]), ("one four", [("", 14)]), ("napkins, for.", [("napkins", 4)]), ("napkins 14, 6", [("napkins", [14, 6])]), ("Napkins none", [("napkins", 0)])):
         check(f"{text!r}", get(text) == want, get(text))
+    for text, want in (("napkins, two and a quarter", 2.25), ("napkins two and three quarters", 2.75), ("napkins, one third", .3333), ("napkins two thirds", .6667), ("napkins one and a third", 1.3333), ("napkins one quarter", .25), ("napkins two and one half", 2.5), ("napkins three quarters", .75), ("napkins two and a half", 2.5),
+                       ("napkins one point five thousand", 1500), ("napkins one point two million", 1200000), ("napkins one point five", 1.5), ("napkins two and a half thousand", 2500)):
+        check(f"a part of one is a part of the count: {text!r}", get(text) == [("napkins", want)], get(text))
+    plates = count.Rows([(i, x, []) for i, x in enumerate(("Quarter plates", "Third shelf", "Napkins"))]); got = [[(" ".join(x.name), x.value) for x in count.heard_as(t, plates)] for t in ("three quarter plates", "third shelf, one", "one third shelf")]
+    check("a name with such a word in it stays a name", got == [[("quarter plates", 3)], [("third shelf", 1)], [("third shelf", 1)]], got)
     for text, want in (("Napkins five, six", [("napkins", [5, 6])]), ("Napkins five. And two more.", [("napkins", 5), ("", 2)]), ("Napkins five and two more", [("napkins", 5), ("", 2)]), ("Napkins, one, four.", [("napkins", 14)]), ("Napkins two fifty.", [("napkins", 250)])):
         check(f"two counts in one breath are not one number: {text!r}", get(text) == want, get(text))
     shelf = lambda *names: counting([[x, "", ""] for x in names])[0]; c = shelf("Glue sticks", "Three-ring binders", "Two-door cabinet", "Door handles", "Rulers"); said = tell(c, "Three-ring binders, twelve", "Glue sticks, twenty", "2-door cabinet, 4", "two door handles", "five three-ring binders")
