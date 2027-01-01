@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import struct
 import sys
 import threading
 from types import SimpleNamespace as Fake
@@ -159,6 +160,19 @@ class Requests(unittest.TestCase):
                 self.hear.way.ask("/models", halt=halt)
             cut.assert_not_called()
         self.assertFalse(self.sent)
+
+    def test_reply_in_24_bits(self):
+        def wav(bits, wide, rows):
+            body = b"".join((n << bits - 16).to_bytes(bits // 8, "little", signed=True) for n in rows)
+            return b"RIFF\0\0\0\0WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, wide, 24000, 24000 * wide * bits // 8, wide * bits // 8, bits) + b"data" + struct.pack("<I", len(body)) + body
+        rows = [0, 1, -1, 300, -300, 32767, -32768, 1000]
+        for wide in (1, 2):
+            usual, rate = nearby.samples(wav(16, wide, rows))
+            sound, its = nearby.samples(wav(24, wide, rows))
+            self.assertEqual((sound.tolist(), sound.dtype, its), (usual.tolist(), np.int16, rate))
+        self.assertEqual(nearby.samples(wav(24, 1, rows) + b"x")[0].tolist(), rows)
+        with self.assertRaisesRegex(nearby.Failed, "only silence"):
+            nearby.samples(wav(24, 1, [0] * 50))
 
     def test_key_boundary(self):
         for address in ("http://speech.example/v1", ADDRESS + "?query=1", "https://user@speech.example/v1"):

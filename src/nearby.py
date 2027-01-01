@@ -554,6 +554,8 @@ def samples(data, keyed=False):
             if not form or not form[1] or not 4000 <= form[2] <= 192000:
                 break
             kinds, wide, rate = form
+            if kinds == (1, 24):                # three bytes each, the lowest first. Without that one it is the usual kind
+                inside, kinds = np.frombuffer(inside[:len(inside) // 3 * 3], np.uint8).reshape(-1, 3)[:, 1:].tobytes(), (1, 16)
             how = {(1, 16): ("<i2", 1), (1, 32): ("<i4", 65536), (3, 32): ("<f4", 0), (3, 64): ("<f8", 0)}.get(kinds)
             if not how:
                 break
