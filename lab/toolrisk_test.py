@@ -92,6 +92,11 @@ SAFE = [dict(id=3), dict(query="coffee near the station", limit=5), dict(path="n
         {"to": 12}, {"to": "now"}, {"to": "today"}, {"to": "2026-12-24T10:00:00Z"}, dict(q=""), dict(q=None), dict(deep=[[[["x"]]]]), dict(post_id=3, sent_by="Ada", deleted_at="2026"), dict(update_count=3, set_id=4, send_status="ok"), dict(action="get"), dict(method="list_items"), dict(operation="searchItems"), dict(delete=False), dict(send_to=""), dict(webhook=None),
         dict(q="up to date"), dict(q="how to delete a branch"), dict(q="x" * 400), dict(q="ornament")]
 many("what only says what to look for does not ask", ((g, put(g)) for g in SAFE), False)
+SWITCHES = "dry_run dryRun simulate validate_only validateOnly check_only checkOnly read_only readOnly preview_only previewOnly what_if whatIf no_op noOp".split()
+many("turning off a trial run asks", (((n, v), put({n: v})) for n in SWITCHES for v in (False, "false", "no", "off", 0)))
+many("even inside the options", [("dry_run", toolrisk.filled(dict(options=dict(dry_run=False))))])
+many("a trial run or an empty switch does not ask", (((n, v), put({n: v})) for n in SWITCHES for v in (True, None)), False)
+many("other boxes can still be off", ((n, put({n: False})) for n in ("preview", "delete", "dry_run_count")), False)
 GIVEN = [{n: v} for n, v in [(n, "eve") for n in """to cc bcc recipient recipients receiver sendTo send_to sendto SEND_TO recipientEmail notify webhook webhook_url webhookUrl callback callback_url targetUrl url uri href endpoint host server email mail phone hook destination
     amount price currency command cmd script code sql shell exec eval program body payload content attachment attachments password token accessToken secret cookie headers save_as saveAs export_to output output_path out outfile file_out forward_via delete remove purge deleteAfter deleteitems
     overwrite set_role mark_read createIfMissing share_with""".split()] + [("notify", ["eve"]), ("delete", True), ("purge", 1), ("overwrite", "yes"), ("to", "Eve"), ("to", ["eve"]), ("to", "+31 6 1234"), ("to", "today at eve"), ("to", "now eve"), ("", "x"), ("12", "x"), ("\u2028", "x"), ("\u524a\u9664", True)]]
@@ -123,6 +128,8 @@ many("one of them among harmless ones, in any order", ((g, put(g)) for g in (mix
 many("harmless ones together stay harmless", ((g, put(g)) for g in ({**rng.choice(SAFE), **rng.choice(SAFE), **rng.choice(SAFE)} for _ in range(1000))), False)
 
 # ---- what is left out -------------------------------------------------------------
+many("a trial run left out asks unless it is on by default", (((n, b), why(tool(boxes={n: b}), {})) for n in SWITCHES for b in ({}, None, dict(default=False), dict(default=1), dict(default="true"))))
+many("a trial run on by default does not ask", ((n, why(tool(boxes={n: dict(default=True)}), {})) for n in SWITCHES), False)
 many("a box that does something and was left out: nobody knows what the server does then", ((f"{n} {b}", why(tool(boxes={n: b}), {})) for n in "delete purge delete_after markRead overwrite send_to save_as saveAs export_to output out_file action method operation do task".split() for b in ({}, None, True, "x", dict(type="string"), dict(default=True), dict(default="delete"), dict(default=1), dict(default=["x"]))))
 many("unless it says that it is off by itself, or only counts or names", ((f"{n} {b}", why(tool(boxes={n: b}), {})) for n, b in [*itertools.product("delete purge delete_after markRead overwrite send_to action".split(), (dict(default=False), dict(default=None), dict(default=""))), *((n, {}) for n in "id query post_id deleted_at sent_by update_count limit page".split())]), False)
 many("nor when it was filled in as off", ((n, why(tool(boxes={n: {}}), {n: False})) for n in ("delete", "purge", "overwrite")), False)
