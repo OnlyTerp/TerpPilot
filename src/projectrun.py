@@ -142,8 +142,13 @@ def plan(folder, private=lambda folder: False):
 def problem(log):
     if re.search('EADDRINUSE|address already in use|WinError 10048|port .*already in use', log, re.I):
         return 'The port is already taken. Set the server to use PORT or choose another port.'
-    if m := re.search(r'''(?:No module named|Cannot find (?:package|module)) ['"]?([\w@.-]{1,50})''', log):
-        return f'The project can’t find the dependency {m[1]}. Check its packages in this folder.'
+    if m := re.search(r'''(?:No module named|Cannot find (?:package|module)) ['"]?((?:@[\w.-]{1,50}/)?[\w@.-]{1,50}|)([^'"\r\n]{0,300})''', log):
+        path = m[1] + m[2]
+        if re.match(r'\.|[\\/]|[A-Za-z]:[\\/]', path):       # one of his own files, not a package: only its name, never the folders above it
+            file = re.split(r'[\\/]', path.rstrip('/'))[-1][:50]
+            return f'The project can’t find its file {file}. Check the import that names it.'
+        if m[1]:
+            return f'The project can’t find the dependency {m[1]}. Check its packages in this folder.'
     if re.search('not recognized|not found|ENOENT', log, re.I):
         return 'A command or file is missing. Check the project folder and its dependencies.'
     return 'The project stopped before I could verify a preview. Check its start file and dependencies.'
