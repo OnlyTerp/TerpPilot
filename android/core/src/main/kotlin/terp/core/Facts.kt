@@ -267,7 +267,10 @@ internal object Facts {
                 Deed.DELETE -> listOf(Deeds.rest(deed, name)) + here + chosen.map { it.name }
                 Deed.INSTALL -> here
                 Deed.BUY, Deed.PAY, Deed.BOOK -> here + rows.filter { r ->
-                    !r.kind.holdsText && (times.containsMatchIn(r.label) || Money.all(r.label).isNotEmpty() && !extra.containsMatchIn(Gate.plain(r.label)) && sum(r).isEmpty())
+                    !r.kind.holdsText && r.selected != false && (
+                        itemRow(r) && quantityLine(r.label) ||
+                            Money.all(r.label).isNotEmpty() && !extra.containsMatchIn(Gate.plain(r.label)) && sum(r).isEmpty()
+                    )
                 }.map { r -> if (r.label.any(Char::isLetter)) r.label else (beside(r) + " " + r.label).trim() } + chosen.map { it.name }
                 Deed.PRESS -> chosen.map { it.name }
                 else -> emptyList()
@@ -344,7 +347,26 @@ internal object Facts {
     private val file = Regex("""\S\.(?:pdf|jpe?g|png|gif|webp|heic|mp[34]|mov|m4a|docx?|xlsx?|pptx?|txt|zip|csv|apk)\b""", RegexOption.IGNORE_CASE)
     private val picture = Regex("""\b(?:photo|picture|image|video|gif|sticker|screenshot|foto|bild|imagen|imagem|immagine)\b""")
 
-    private val times = Regex("""\d ?[×x] ?\p{L}|\p{L} ?[×x] ?\d""")
+    private const val COUNT = """[1-9]\d{0,2}"""
+    private val times = Regex("""(?<![\p{L}\p{N}.,−-])$COUNT(?: ?× ?| ?x )\p{L}|[\p{L})](?: ?× ?| x ?)$COUNT(?![\p{L}\p{N}.,])""")
+    private val qtyPrefix = Regex("""^(?:qty\.?|quantity) ?[:=：]? ?($COUNT)(?!\d|[.,/]\d|[-–—]\d|\p{L}) ?[·•|\-–—,;:] ?(\S.*)$""", RegexOption.IGNORE_CASE)
+    private val qtySuffix = Regex("""^(\S.*?) ?(?:[·•|\-–—,;:] ?(?:qty\.?|quantity) ?[:=：]? ?($COUNT)(?!\d|[.,/]\d|[-–—]\d|\p{L})|\( ?(?:qty\.?|quantity) ?[:=：]? ?($COUNT)(?!\d|[.,/]\d|[-–—]\d|\p{L}) ?\)|\[ ?(?:qty\.?|quantity) ?[:=：]? ?($COUNT)(?!\d|[.,/]\d|[-–—]\d|\p{L}) ?\])$""", RegexOption.IGNORE_CASE)
+    private val nonProduct = Regex("""(?:(?:total|all|cart|bag|basket|order|your|my|selected|in cart|in bag|in basket) )*(?:items?|units?|pcs|pieces?|products?|qty|quantity|count|summary|order|cart|bag|basket|total|none|empty)""")
+
+    private fun itemRow(r: Row) = !r.kind.holdsText && r.selected != false && r.kind in setOf(Kind.TEXT, Kind.ROW)
+
+    internal fun quantityLine(label: String): Boolean {
+        if (label.isBlank() || label.length > 160 || '\n' in label || '\r' in label) return false
+        val text = label.flat
+        val plain = Gate.plain(text)
+        if (extra.containsMatchIn(plain)) return false
+        if (text.any(Char::isLetter) && times.containsMatchIn(text)) return true
+        val product = qtyPrefix.matchEntire(text)?.groupValues?.get(2)
+            ?: qtySuffix.matchEntire(text)?.groupValues?.get(1)
+            ?: return false
+        val clean = Gate.plain(product).trim(*" ,;:·•|-–—/()[]".toCharArray())
+        return clean.any(Char::isLetter) && !extra.containsMatchIn(clean) && !totals.containsMatchIn(clean) && !nonProduct.matches(clean)
+    }
     private val sentences = Regex("""[.!?;] +""")
     private val future = Regex("""\b(?:(?:auto[- ]?)?renew(?:s|al)?|then|after (?:the |your )?(?:free )?trial)\b""", RegexOption.IGNORE_CASE)
     private val negated = Regex("""\b(?:no|not|never|without|won['’]t|doesn['’]t|don['’]t) (?:automatic(?:ally)? )?$""", RegexOption.IGNORE_CASE)

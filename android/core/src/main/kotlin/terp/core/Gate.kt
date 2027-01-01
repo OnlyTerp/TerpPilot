@@ -24,11 +24,16 @@ object Gate {
 
         internal fun checked(asked: Asked?): Prompt {
             if (asked == null) return this
-            if (!asked.yes) return Prompt(listOf(Part.Joined(asked.byHandLines())) + parts.drop(1))
-            if (!asked.form) return this
+            val extra = if (asked.deed == Asked.Deed.BUY || asked.deed == Asked.Deed.PAY) {
+                val seen = parts.filterIsInstance<Part.Raw>().flatMapTo(mutableSetOf()) { listOf(it.text) + it.text.lines() }
+                asked.things.filter { it.isNotBlank() && Facts.quantityLine(it) && seen.add(it) }.map(Part::Raw)
+            } else emptyList()
+            val all = if (extra.isEmpty()) parts else parts + extra
+            if (!asked.yes) return Prompt(listOf(Part.Joined(asked.byHandLines())) + all.drop(1))
+            if (!asked.form) return if (extra.isEmpty()) this else copy(parts = all)
             val where = asked.app.site.ifBlank { asked.app.name }
             val place = if (asked.page.isBlank()) where else Line(Line.Key.PLACE_WITH_TITLE, where, asked.page)
-            return Prompt(listOf(Part.Text(Line(Line.Key.GATE_SEND_FORM, place))) + parts.drop(1), Event.Hold.Action.SEND)
+            return Prompt(listOf(Part.Text(Line(Line.Key.GATE_SEND_FORM, place))) + all.drop(1), Event.Hold.Action.SEND)
         }
 
         fun render(says: (Line) -> String, again: Boolean = false): String {
@@ -1364,7 +1369,7 @@ object Gate {
         val page = Seen.read(s, 0, 0)
         val target = page.row(if (step.act == "key") page.focus else step.id)
         val asked = Facts.read(step, page, target, known)
-        return prompt.checked(asked?.takeIf { it.deed == Asked.Deed.SEND }).render(Line::toString)
+        return prompt.checked(asked?.takeIf { it.deed == Asked.Deed.SEND || it.deed in setOf(Asked.Deed.BUY, Asked.Deed.PAY) && it.yes }).render(Line::toString)
     }
 
     private val keeps = Regex("""\b(?:remember|memori[sz]e|note|keep in mind|don['’]?t forget|routine|always|never|save)\b""")
