@@ -225,9 +225,13 @@ def flat(text):
     return " ".join(("" if text is None or text is False else str(text)).replace("\ufffc", " ").split())       # a 0 is something
 
 
+MONEY = "$€£¥₹₩₽₺₫₪"
+
+
 def digits(text):
     """A number as Python reads it. A comma is either between thousands or, in much of the world, what a point is here: 8,5 is not 85."""
-    t = re.sub(r"[\s$€£%]", "", text)
+    t = re.sub(rf"[\s%{MONEY}]", "", text).replace("\u2212", "-")
+    t = re.sub(r"(?<=\d)['\u2019](?=\d{3}(?!\d))", "", re.sub(r"\((?!0\d)([\d.,'\u2019]+)\)", r"-\1", t))           # (1'200.00) is what a sheet makes of -1200
     if re.fullmatch(r"[+-]?\d{1,3}(?:\.\d{3}){2,}", t):          # 1.234.567
         t = t.replace(".", "")
     if t.rfind(",") > t.rfind(".") >= 0 and t.count(",") == 1 or "." not in t and re.fullmatch(r"[+-]?(?:\d*,(?!\d{3}$)|0,)\d+", t):
@@ -240,7 +244,7 @@ def alike(want, got):
     a, b = flat(want).casefold(), flat(got).casefold()
     if a == b:
         return True
-    left, right = set("$€£").intersection(a), set("$€£").intersection(b)
+    left, right = set(MONEY).intersection(a), set(MONEY).intersection(b)
     if left and right and left != right:
         return False
     # Binary floats can hide a changed last digit in a pasted price or identifier.
@@ -248,7 +252,7 @@ def alike(want, got):
     try:
         original = digits(a)
         first, second = Decimal(original), Decimal(digits(b))
-        return first.is_finite() and second.is_finite() and first == second and not re.match(r"0\d", original) and "%" not in a + b
+        return first.is_finite() and second.is_finite() and first == second and not re.match(r"0\d", original) and ("%" in a) == ("%" in b)
     except (InvalidOperation, ValueError):
         return False
 
