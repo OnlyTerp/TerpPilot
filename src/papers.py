@@ -559,16 +559,19 @@ class Shelf:
     """The text of his documents on disk, searched by words. A copy that can be thrown away at any time: it is made again from the files."""
 
     def __init__(self, path):
-        self.path, self.lock, self.db, self.left = path, threading.RLock(), None, None
+        self.path, self.lock, self.db, self.left, self.generation = path, threading.RLock(), None, None, 0
 
-    def open(self):
+    def open(self, generation=None):
         import sqlite3                          # not at the start of the program, only for the first question
         with self.lock:
+            if generation is not None and generation != self.generation:
+                return None                     # a reading from before everything was thrown away
             if self.db is None:
                 try:
                     self.start(sqlite3)
                 except sqlite3.DatabaseError:   # damaged, or from another version
-                    self.drop()
+                    self.close()
+                    self.path.unlink(missing_ok=True)
                     self.start(sqlite3)
             return self.db
 
@@ -618,6 +621,7 @@ class Shelf:
         with self.lock:
             self.close()
             self.path.unlink(missing_ok=True)
+            self.generation += 1
 
     def close(self):
         with self.lock:
@@ -625,9 +629,10 @@ class Shelf:
                 self.db.close()
                 self.db = None
 
-    def files(self):
+    def files(self, generation=None):
         with self.lock:
-            return {p: File(*x) for p, *x in self.open().execute("select path, size, time, tries, letters, note from files")}
+            db = self.open(generation)
+            return {} if db is None else {p: File(*x) for p, *x in db.execute("select path, size, time, tries, letters, note from files")}
 
     def empty(self, path):
         row = self.db.execute("select first, last from files where path=?", (path,)).fetchone()
@@ -644,10 +649,12 @@ class Shelf:
             self.db.execute("commit")
             self.wipe()
 
-    def take(self, path, size, t):
+    def take(self, path, size, t, generation=None):
         """Reads one file and gives how many letters it has. That is written down before it begins: a file that takes the whole program down with it is tried twice, not for ever."""
         with self.lock:
-            mine = self.open()
+            mine = self.open(generation)
+            if mine is None:
+                return 0
             mine.execute("insert into files(path, size, time, tries, note) values(?, ?, ?, 1, 'something in it is odd') on conflict(path) do update set tries=tries+1, size=excluded.size, time=excluded.time", (path, size, t))
         try:
             got, note = bits(read(path, cut := [])), "".join(cut)
@@ -745,7 +752,7 @@ class Papers(Reader):
         with self.gate:
             self.todo, self.spare = collections.deque((p, *now[p]) for p in todo), 0
             if todo and not (self.reading and self.reading.is_alive()):
-                self.reading = threading.Thread(target=self.work, daemon=True)
+                self.reading = threading.Thread(target=self.work, args=(self.shelf.generation,), daemon=True)
                 self.reading.start()
         self.calm, end = False, time.perf_counter() + wait
         try:
@@ -756,8 +763,8 @@ class Papers(Reader):
             self.calm = True                    # the rest goes on slowly behind him
         return {p: f for p, f in self.shelf.files().items() if p in now}
 
-    def work(self):
-        size = sum(f.letters for f in self.shelf.files().values())
+    def work(self, generation):
+        size = sum(f.letters for f in self.shelf.files(generation).values())
         while True:
             with self.gate:
                 if size > SHELF:
@@ -769,7 +776,7 @@ class Papers(Reader):
                 job = self.todo.popleft()
             began = time.perf_counter()
             try:
-                size += self.shelf.take(*job)
+                size += self.shelf.take(*job, generation=generation)
                 if not self.todo:
                     self.shelf.wipe()
             except Exception as e:              # one odd file must not end the reading of the others

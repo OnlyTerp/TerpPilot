@@ -384,6 +384,35 @@ def plain():
     put("Documents/Chase/may.txt", "The ibex costs 9 dollars"); check("a folder of a bank he did not hide is read", lambda: until(lambda: "costs 9 dollars" in gets("ibex"))); hide("Chase"); check("and once it is on the list, the whole folder is not", lambda: "costs 9 dollars" not in gets("ibex")); privacy.names.path = path
     H.system.found = [str(D / "Documents/Passwords.txt")]; H.said = "read the first file"; check("not even as a found file", lambda: refuses(lambda: H.papers.serve(dict(do="papers", n=1), None), "private"))
     H.papers.shelf.close(); (ROOT / "data/papers.db").write_bytes(b"rubbish" * 999); check("a damaged copy is made again", lambda: "One cat" in gets("cat"))
+    def written_after_wipe():
+        data = ROOT / "race-data"; shutil.rmtree(data, True); data.mkdir()
+        R = Host(data); path = put("Documents/latent.txt", "The hidden heron wears a yellow scarf.", 0); R.system.files.dirty.add(str(D / "Documents"))
+        real_module, real_thread, real_take = papers.threading, threading.Thread, papers.Shelf.take
+        entered, release, failed = threading.Event(), threading.Event(), []
+        class Quick(real_thread):
+            def join(self, timeout=None): super().join(0 if timeout == 10 else timeout)
+            def run(self):
+                try: super().run()
+                except BaseException as e: failed.append(e); raise
+        class Only:
+            Thread = Quick
+            def __getattr__(self, name): return getattr(real_module, name)
+        def held(self, *args, **kwargs):
+            entered.set()
+            if not release.wait(5): raise AssertionError("the test did not let the reading go on")
+            return real_take(self, *args, **kwargs)
+        worker = None; papers.threading, papers.Shelf.take = Only(), held
+        try:
+            R.papers.look_round([], R.papers.turn, 0); worker = R.papers.reading
+            if not worker or not entered.wait(5): raise AssertionError("the reading did not begin")
+            R.papers.forget(); release.set(); real_thread.join(worker, 5)
+            if failed: raise failed[0]
+            return not worker.is_alive() and not list(data.glob("papers.db*"))
+        finally:
+            release.set(); papers.threading, papers.Shelf.take = real_module, real_take
+            if worker and worker.is_alive(): real_thread.join(worker, 5)
+            R.papers.close(); R.system.close(); path.unlink(missing_ok=True)
+    check("a slow reader cannot write the copy back after it is wiped", written_after_wipe)
     [put(f"Documents/more/{i}.txt", "word " * 90_000) for i in range(9)]; H.system.files.dirty.add(str(D / "Documents")); threading.Thread(target=lambda: H.papers.look_round([], H.papers.turn, 0)).start(); time.sleep(.3); check("wiped: the copy is gone from the disk", lambda: (H.papers.forget(), not list((ROOT / "data").glob("papers.db*")))[1]); check("and comes back when he asks again", lambda: "One cat" in gets("cat"))
     check("nothing went wrong unseen", lambda: not H.notes or print(H.notes)); H.close()
     app_way(cat)
