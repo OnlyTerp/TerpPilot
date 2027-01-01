@@ -5,6 +5,7 @@ import terp.core.Down
 import terp.core.Line
 import java.io.BufferedReader
 import java.io.IOException
+import java.net.SocketTimeoutException
 
 private val interrupted = Line(Line.Key.BRAIN_INTERRUPTED)
 
@@ -32,6 +33,9 @@ internal fun reply(
         check()
         val line = try {
             input.readLine() ?: throw Down(interrupted)
+        } catch (_: SocketTimeoutException) {
+            check()
+            throw Down(Line(Line.Key.BRAIN_TIMEOUT))
         } catch (_: IOException) {
             throw Down(interrupted)
         }

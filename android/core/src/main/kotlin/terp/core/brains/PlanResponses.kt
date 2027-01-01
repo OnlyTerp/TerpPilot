@@ -5,6 +5,7 @@ import terp.core.Down
 import terp.core.Line
 import java.io.BufferedReader
 import java.io.IOException
+import java.net.SocketTimeoutException
 
 /** Plan requests must carry their context. There is no server-side conversation or previous response ID. */
 internal fun planInput(model: String, rules: String, prior: List<JsonObject>, text: String) = buildJsonObject {
@@ -61,7 +62,14 @@ internal fun planReply(input: BufferedReader, check: () -> Unit, emit: (String) 
     }
     while (true) {
         check()
-        val line = try { input.readLine() ?: interrupted() } catch (_: IOException) { interrupted() }
+        val line = try {
+            input.readLine() ?: interrupted()
+        } catch (_: SocketTimeoutException) {
+            check()
+            throw Down(Line(Line.Key.BRAIN_TIMEOUT))
+        } catch (_: IOException) {
+            interrupted()
+        }
         if (!line.startsWith("data:")) continue
         val data = line.removePrefix("data:").trim()
         if (data.isEmpty()) continue
