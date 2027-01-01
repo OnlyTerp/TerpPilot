@@ -1490,7 +1490,7 @@ class Pilot(
                             val origin = shown
                             tried(end)
                             gone = place to englishLines.size
-                            if (end.say.isNotBlank() && !failedProof && before == null && later.added == askedAdded && arrived(goal, end)) {
+                            if (end.say.isNotBlank() && !failedProof && before == null && later.added == askedAdded && arrived(later.request, end)) {
                                 return finish(Status.DONE, shownLines.last(), shownLines.last(), englishLines.last())
                             }
                             // A later done must prove a change from before navigation.
