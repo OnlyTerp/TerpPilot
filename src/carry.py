@@ -83,7 +83,8 @@ class Held:
     def run(self):
         me, them, keys = k.GetCurrentThreadId(), u.GetWindowThreadProcessId(self.hwnd, None), (c.c_ubyte * 256)()
         k.SetThreadPriority(k.GetCurrentThread(), 15)       # so that it is not late on a full PC: an app that finds the button up lets go at once
-        joined = u.AttachThreadInput(me, them, True)
+        joined = them and them != me and u.AttachThreadInput(me, them, True)
+        shares = bool(joined) or them == me
         k.SetThreadPriority(k.GetCurrentThread(), 15)                       # it sleeps nearly all the time, but on a busy PC it has to come round in time
 
         def put(down):
@@ -96,16 +97,19 @@ class Held:
         try:
             end = time.perf_counter() + 15
             while time.perf_counter() < end:
-                if joined:
+                if shares:
                     put(lambda x: x in self.down)           # again and again: it is lost when another thread lets go of the app
                 self.rounds += 1
                 self.ready.set()
                 if self.end.wait(.004):
                     break
         finally:
-            if joined:
-                put(lambda x: u.GetAsyncKeyState(x) & 0x8000 > 0)           # as his own hands have it
-                u.AttachThreadInput(me, them, False)
+            try:
+                if shares:
+                    put(lambda x: u.GetAsyncKeyState(x) & 0x8000 > 0)       # as his own hands have it
+            finally:
+                if joined:
+                    u.AttachThreadInput(me, them, False)
 
     def let_go(self):
         """The button is no longer held. Firefox goes by this and not by the message: told of the release too early, it takes it for one more movement, and the page goes on dragging."""

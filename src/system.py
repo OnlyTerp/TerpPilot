@@ -3287,10 +3287,14 @@ More: screenshots, one app's sound, lock or restart, tidy a folder, move, rename
     def press(*codes):
         """Real keys, for the few things Windows offers no other way."""
         gaming.keys_free()                      # the program in front gets them as well
-        for x in codes:
-            u.keybd_event(x, 0, 1 if 0x21 <= x <= 0x2E or x == 0x5B else 0, 0)
-        for x in reversed(codes):
-            u.keybd_event(x, 0, 3 if 0x21 <= x <= 0x2E or x == 0x5B else 2, 0)
+        down = []
+        try:
+            for x in codes:
+                down.append(x)                  # if the call fails in the middle, nobody knows whether this one went down: let it go
+                u.keybd_event(x, 0, 1 if 0x21 <= x <= 0x2E or x == 0x5B else 0, 0)
+        finally:
+            for x in reversed(down):
+                u.keybd_event(x, 0, 3 if 0x21 <= x <= 0x2E or x == 0x5B else 2, 0)
 
     def do_space(self, step, window):
         to, (at, n) = str(step.get("to") or "next"), self.spaces()
@@ -4155,7 +4159,14 @@ More: screenshots, one app's sound, lock or restart, tidy a folder, move, rename
                 pythoncom.CoUninitialize()
         t = threading.Thread(target=go, daemon=True)
         t.start()
-        t.join(12)
+        end = time.perf_counter() + 12
+        while t.is_alive():
+            if getattr(self, "halt", False):
+                raise Trouble("Stopped waiting for File Explorer")
+            left = end - time.perf_counter()
+            if left <= 0:
+                break
+            t.join(min(.005, left))          # a stuck COM answer must not hold stop for the whole wait
         if not out:
             raise Trouble("File Explorer does not answer")
         if isinstance(out[0], Trouble):

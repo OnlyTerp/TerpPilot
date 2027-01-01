@@ -85,6 +85,13 @@ NODE_FIX = re.compile(
     r"(?:[.,]? (?:and )?(?:please )?leave (?:the )?(?P<keep>\w+)(?: node)? (?:alone|untouched|unchanged))?[.!]?")
 NEW = "\0new"                                   # stands for a node that is not there yet
 number = itertools.count(1)
+ASKS, ASKS_LOCK = {}, threading.Lock()          # one question at a time for one Godot helper
+
+
+def ask_lock(folder, pid):
+    key = (os.path.normcase(os.path.abspath(folder)), pid)
+    with ASKS_LOCK:
+        return ASKS.setdefault(key, threading.Lock())
 
 
 def flat(name):
@@ -214,33 +221,50 @@ class Editor:
         """One question to the helper, and its answer. Godot looks for it with every picture it draws."""
         mine = f"{os.getpid()}-{next(number)}"
         ask, back = self.box / f"{self.pid}.ask", self.box / f"{mine}.say"           # an answer of its own each time: nobody can write over a file that is being read
-        new = self.box / f"{self.pid}.new"
+        new = self.box / f"{mine}.new"
+        lock = ask_lock(self.folder, self.pid)
+        if not lock.acquire(blocking=False):
+            while not lock.acquire(timeout=.05):
+                if still():
+                    raise Trouble("Stopped waiting for Godot")
         try:
-            new.write_text(json.dumps(dict(data, act=act, id=mine)), "utf-8")
-            if not self.waited(lambda: moved(new, ask), 1):          # Godot is reading the one before
-                raise Trouble("I could not reach my helper in Godot")
-        except OSError:
-            raise Trouble("I could not reach my helper in Godot")
-        end = time.perf_counter() + wait
-        while time.perf_counter() < end and not still():
             try:
-                d = json.loads(back.read_text("utf-8"))
-                back.unlink(missing_ok=True)
-                if d.get("wrong"):
-                    raise Trouble(d["wrong"])
-                return d
+                new.write_text(json.dumps(dict(data, act=act, id=mine)), "utf-8")
+                if not self.waited(lambda: moved(new, ask), 1):      # Godot is reading the one before
+                    raise Trouble("I could not reach my helper in Godot")
+            except OSError:
+                raise Trouble("I could not reach my helper in Godot")
+            finally:
+                try:
+                    new.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            end = time.perf_counter() + wait
+            while time.perf_counter() < end and not still():
+                try:
+                    d = json.loads(back.read_text("utf-8"))
+                    back.unlink(missing_ok=True)
+                    if d.get("wrong"):
+                        raise Trouble(d["wrong"])
+                    return d
+                except (OSError, ValueError):
+                    pass
+                time.sleep(.008)
+            try:                                                    # only our own question is taken back
+                if json.loads(ask.read_text("utf-8")).get("id") == mine:
+                    ask.unlink(missing_ok=True)
             except (OSError, ValueError):
                 pass
-            time.sleep(.008)
-        ask.unlink(missing_ok=True)             # so that it is not done later, when nobody waits for it any more
-        raise Trouble("Godot does not answer. It may be busy, or one of its windows waits for you")
+            raise Trouble("Godot does not answer. It may be busy, or one of its windows waits for you")
+        finally:
+            lock.release()
 
 
 def moved(a, b):
     try:
         os.replace(a, b)
         return True
-    except PermissionError:
+    except OSError:                         # a sharing violation is worth another try while Godot has the file open
         return False
 
 

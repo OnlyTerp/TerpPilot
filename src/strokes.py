@@ -149,9 +149,13 @@ class Pen:
     def look(self):
         """Does the window believe that ctrl, shift or alt is down? It can have missed him letting go."""
         them, me, was = u.GetWindowThreadProcessId(self.hwnd, None), k.GetCurrentThreadId(), (c.c_ubyte * 256)()
-        if u.AttachThreadInput(me, them, True):
-            u.GetKeyboardState(was)
-            u.AttachThreadInput(me, them, False)
+        if them:
+            joined = them != me and u.AttachThreadInput(me, them, True)
+            try:
+                u.GetKeyboardState(was)
+            finally:
+                if joined:
+                    u.AttachThreadInput(me, them, False)
         self.stuck = any(was[m] & 0x80 for m in native.HANDS)
 
     def spot(self, x, y):

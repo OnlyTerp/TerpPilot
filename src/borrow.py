@@ -128,25 +128,57 @@ class Clip:
                     kept.append((called, number, data or b""))
             return [(number, data) for called, number, data in kept if called != note]
 
+    @staticmethod
+    def held(number, data):
+        """One thing ready for the clipboard, or nothing. It is filled before the clipboard is emptied."""
+        if number == DRAWING:
+            return g.SetEnhMetaFileBits(len(data), data)
+        h = k.GlobalAlloc(2 | 0x40, len(data) or 1)          # moveable, zeroed: even a mistake must never publish heap scraps
+        if not h:
+            return 0
+        at = k.GlobalLock(h)
+        if not at:
+            k.GlobalFree(h)
+            return 0
+        try:
+            try:
+                c.memmove(at, data, len(data))
+            finally:
+                k.GlobalUnlock(h)
+        except Exception:
+            k.GlobalFree(h)
+            raise
+        return h
+
     def fill(self, things):
         """Only these things on it from now on."""
+        made = []
+        try:
+            for number, data in things:
+                h = self.held(number, data)
+                if not h:
+                    raise Trouble("Windows did not have room for the clipboard")
+                made.append((number, h))
+        except Exception:
+            for number, h in made:
+                (g.DeleteEnhMetaFile if number == DRAWING else k.GlobalFree)(h)
+            raise
         with self.open():
             u.EmptyClipboard()
             self.wrote = self.used = True
-            lost = False
-            for number, data in things:
-                if number == DRAWING:
-                    h = g.SetEnhMetaFileBits(len(data), data)
-                else:
-                    h = k.GlobalAlloc(2, len(data) or 1)
-                    if at := h and k.GlobalLock(h):
-                        c.memmove(at, data, len(data))
-                        k.GlobalUnlock(h)
-                if not (h and u.SetClipboardData(number, h)):
-                    lost = True
-                    h and (g.DeleteEnhMetaFile if number == DRAWING else k.GlobalFree)(h)
-            if lost:
-                raise Trouble("Windows did not take it onto the clipboard")
+            waiting = list(made)
+            try:
+                for number, h in made:
+                    if not u.SetClipboardData(number, h):
+                        raise Trouble("Windows did not take it onto the clipboard")
+                    waiting.pop(0)                  # Windows owns it now
+            except BaseException:
+                for number, h in waiting:
+                    (g.DeleteEnhMetaFile if number == DRAWING else k.GlobalFree)(h)
+                if len(waiting) != len(made):       # half of it is not a clipboard to leave behind
+                    with contextlib.suppress(Exception):
+                        u.EmptyClipboard()
+                raise
 
     def text(self):
         with self.open():
