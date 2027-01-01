@@ -113,7 +113,33 @@ def open_proxy_and_hints_regressions():
                 return None, exc, calls, closed, client.line
 
     ws1, err1, calls1, closed1, line1 = run_open("http://127.0.0.1:9999", {"http://127.0.0.1:9999"})
-    check("open: proxy failure falls back to direct without closing live session", err1 is None and ws1 is not None and calls1 == ["http://127.0.0.1:9999", None] and not closed1 and line1 and line1[0] is ws1, (err1, calls1, closed1))
+    check("open: proxy failure falls back to direct without closing live session", err1 is None and ws1 is not None and calls1 == ["http://127.0.0.1:9999", None] and not closed1 and line1 and line1[0] is ws1, (err1, calls1, closed1, line1))
+    old_closed, new_closed, new_ws = [], [], SimpleNamespace(closed=False)
+
+    class OldHandle:
+        def __init__(self, name): self.name, self.closed = name, False
+        async def close(self):
+            self.closed = True
+            old_closed.append(self.name)
+
+    class ReplaceSession:
+        def __init__(self, *a, **k): pass
+        async def ws_connect(self, url, *, headers=None, proxy=None):
+            return new_ws
+        async def close(self):
+            new_closed.append(True)
+
+    replacer = object.__new__(scribe.Scribe)
+    replacer.key, replacer.where, replacer.language, replacer.line, replacer.told = "test-key", "ws://127.0.0.1:1/", "en", (OldHandle("ws"), OldHandle("web"), "de"), []
+
+    async def replace_open():
+        got_ws = await replacer.open()
+        await asyncio.sleep(0)
+        return got_ws
+
+    with patch.object(scribe.parts, "proxy", return_value=""), patch.object(aiohttp, "ClientSession", ReplaceSession):
+        got_new = asyncio.run(replace_open())
+    check("open: replacing an old line closes the old one and keeps the new one", got_new is new_ws and old_closed == ["ws", "web"] and not new_closed and replacer.line and replacer.line[0] is new_ws, (got_new, old_closed, new_closed, replacer.line))
     ws2, err2, calls2, closed2, line2 = run_open("http://127.0.0.1:9999", {"http://127.0.0.1:9999", None})
     check("open: proxy and direct ClientProxyConnectionError closes session and re-raises", ws2 is None and isinstance(err2, aiohttp.ClientProxyConnectionError) and calls2 == ["http://127.0.0.1:9999", None] and closed2 == [True] and line2 is None, (err2, calls2, closed2))
     ws3, err3, calls3, closed3, line3 = run_open("", {None})
