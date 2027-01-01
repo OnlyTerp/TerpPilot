@@ -272,6 +272,18 @@ def test_same_and_match_invariants() -> None:
     scene3[110:190, 170:250] = 232
     hit3, sc3 = api.match(saved_crop, api.things(scene3), img=scene3, fast=True)
     assert hit3 is None and sc3 < 0.5, f"false positive match when none present: {hit3}, {sc3}"
+
+    # exact=False matches icons that have a printed overlay digit on the sample, while still rejecting wrong shape or wrong color
+    plain_c = _icon(84, (28, 24, 22), "circle", (225, 80, 95), "plain")
+    labeled_c = _icon(52, (40, 35, 30), "circle", (225, 80, 95), "plain")
+    cv2.putText(labeled_c, "2", (20, 32), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (20, 20, 20), 3, cv2.LINE_AA)
+    cv2.putText(labeled_c, "2", (20, 32), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (248, 252, 255), 1, cv2.LINE_AA)
+    wrong_col = _icon(84, (28, 24, 22), "circle", (235, 140, 55), "plain")
+    wrong_sh = _icon(84, (28, 24, 22), "square", (225, 80, 95), "plain")
+    assert _glance.same(labeled_c, plain_c, exact=True, fast=True) < 0.5
+    assert _glance.same(labeled_c, plain_c, exact=False, fast=True) >= 0.85
+    assert _glance.same(labeled_c, wrong_col, exact=False, fast=True) < 0.5
+    assert _glance.same(labeled_c, wrong_sh, exact=False, fast=True) < 0.5
     print("PASS same_and_match_invariants")
 
 

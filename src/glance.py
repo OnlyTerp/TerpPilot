@@ -576,8 +576,22 @@ def _lab_envelope_dist(la: np.ndarray, lb: np.ndarray, mb: np.ndarray, rad: int)
     return np.linalg.norm(np.maximum(0.0, la - mx) + np.maximum(0.0, mn - la), axis=2)
 
 
-def local_same(crop_a: np.ndarray, crop_b: np.ndarray) -> float:
-    """Fast (~2.4 ms) appearance similarity in `[0.0, 1.0]` across different sizes and backgrounds."""
+def _dominant_body_lab(lab: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """Median Lab color of foreground body pixels, preferring chromatic pixels so white/black overlay digits don't skew color."""
+    fg = lab[mask > 0]
+    if len(fg) < 10:
+        return np.zeros(3, np.float32)
+    chroma = np.hypot(fg[:, 1] - 128.0, fg[:, 2] - 128.0)
+    use = fg[chroma >= 14.0] if int((chroma >= 14.0).sum()) >= max(16, int(0.18 * len(fg))) else fg
+    return np.median(use, axis=0)
+
+
+def local_same(crop_a: np.ndarray, crop_b: np.ndarray, *, exact: bool = True) -> float:
+    """Fast (~2.4 ms) appearance similarity in `[0.0, 1.0]` across different sizes and backgrounds.
+
+    `exact=True` checks silhouette + color + every interior mark/dot/stripe.
+    `exact=False` checks silhouette + dominant body color while ignoring printed overlay digits/labels.
+    """
     la, ma, sa = _extract_fg(crop_a)
     lb, mb, sb = _extract_fg(crop_b)
     best_iou, shift = 0.0, (0, 0)
@@ -590,6 +604,11 @@ def local_same(crop_a: np.ndarray, crop_b: np.ndarray) -> float:
     dy, dx = shift
     lb_s = np.roll(np.roll(lb, dy, 0), dx, 1)
     mb_s = np.roll(np.roll(mb, dy, 0), dx, 1)
+    if not exact:
+        col_d = float(np.linalg.norm(_dominant_body_lab(la, ma) - _dominant_body_lab(lb_s, mb_s)))
+        p_iou = 1.0 if best_iou >= 0.86 else max(0.0, (best_iou - 0.74) / 0.12)
+        p_col = 1.0 if col_d <= 10.0 else max(0.0, 1.0 - (col_d - 10.0) / 10.0)
+        return round(float(p_iou * p_col), 4)
     max_sc = max(1.0, sa, sb)
     er = max(3, min(7, int(round(1.5 * max_sc)) * 2 + 1))
     inner = cv2.erode((ma & mb_s).astype(np.uint8), np.ones((er, er), np.uint8)) > 0
@@ -656,16 +675,17 @@ def same(
     img: np.ndarray | None = None,
     *,
     jev: Any = None,
+    exact: bool = True,
     fast: bool = False,
     timeout_s: float = 2.5,
 ) -> float:
-    """Compare two items/crops directly without inventing labels (`>= 0.5` means exact match across size/background)."""
+    """Compare two items/crops directly without inventing labels (`>= 0.5` means match; `exact=False` ignores overlay numbers/labels)."""
     ca = crop_thing(img, a)
     cb = crop_thing(img, b)
     if ca is None or cb is None:
         return 0.0
-    p = local_same(ca, cb)
-    if (not fast) and 0.15 <= p <= 0.85:
+    p = local_same(ca, cb, exact=exact)
+    if exact and (not fast) and 0.15 <= p <= 0.85:
         jp = _jev_confirm_same(jev, ca, cb, timeout_s=timeout_s)
         if jp is not None:
             p = round(0.45 * p + 0.55 * jp, 4)
@@ -679,6 +699,7 @@ def match(
     *,
     jev: Any = None,
     min_p: float = 0.5,
+    exact: bool = True,
     fast: bool = False,
     timeout_s: float = 2.5,
 ) -> tuple[Any, float]:
@@ -700,12 +721,12 @@ def match(
         cc = crop_thing(img, cand)
         if cc is None:
             continue
-        p = local_same(cs, cc)
+        p = local_same(cs, cc, exact=exact)
         if p > best_p:
             best_p, best_item, best_crop = p, cand, cc
     if best_item is None:
         return None, 0.0
-    if (not fast) and best_crop is not None and 0.20 <= best_p <= 0.85:
+    if exact and (not fast) and best_crop is not None and 0.20 <= best_p <= 0.85:
         jp = _jev_confirm_same(jev, cs, best_crop, timeout_s=timeout_s)
         if jp is not None:
             best_p = round(0.45 * best_p + 0.55 * jp, 4)

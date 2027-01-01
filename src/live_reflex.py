@@ -1674,12 +1674,12 @@ class ReflexAPI:
         arr = self.frame(canvas_direct=True)[0] if (img is None and not isinstance(thing, np.ndarray)) else img
         return _glance.crop_thing(arr, thing, pad=pad)
 
-    def same(self, a: Any, b: Any, *, img: np.ndarray | None = None, fast: bool = False, timeout_s: float = 2.5) -> float:
-        """Compare two pictures/things directly (~2 ms local, Jev fallback on borderline): `>= 0.5` means same shape, color, and markings."""
+    def same(self, a: Any, b: Any, *, img: np.ndarray | None = None, exact: bool = True, fast: bool = False, timeout_s: float = 2.5) -> float:
+        """Compare two pictures/things directly (~2 ms local; `>= 0.5` match; `exact=False` ignores overlay digits/labels)."""
         self._check()
         need_frame = img is None and not (isinstance(a, np.ndarray) and isinstance(b, np.ndarray))
         arr = self.frame(canvas_direct=True)[0] if need_frame else img
-        return _glance.same(a, b, arr, jev=self.jev, fast=fast, timeout_s=timeout_s)
+        return _glance.same(a, b, arr, jev=self.jev, exact=exact, fast=fast, timeout_s=timeout_s)
 
     def match(
         self,
@@ -1688,14 +1688,15 @@ class ReflexAPI:
         *,
         img: np.ndarray | None = None,
         min_p: float = 0.5,
+        exact: bool = True,
         fast: bool = False,
         timeout_s: float = 2.5,
     ) -> tuple[Any, float]:
-        """Find the single item in `things` matching `sample` (`(thing | None, score)`), automatically skipping `sample` itself."""
+        """Find the single item in `things` matching `sample` (`(thing | None, score)`), skipping `sample` itself (`exact=False` ignores overlay labels)."""
         self._check()
         arr = self.frame(canvas_direct=True)[0] if img is None else img
         cands = self._lineup.step(arr) if things is None else things
-        return _glance.match(sample, cands, arr, jev=self.jev, min_p=min_p, fast=fast, timeout_s=timeout_s)
+        return _glance.match(sample, cands, arr, jev=self.jev, min_p=min_p, exact=exact, fast=fast, timeout_s=timeout_s)
 
     def follow(self, thing: Any = None, *, img: np.ndarray | None = None, most: int = 30) -> Any:
         """Crossing-aware tracker: `api.follow(target, img=img)` keeps tracking ONE object through shuffles/crossings (coasting with `seen=False` while overlapped); `api.follow(img=img)` returns all tracked items."""
@@ -2584,9 +2585,9 @@ _PLAN_IN_WORDS = (
     "     * `api.things(img)` (~20 ms): `[{'id','x','y','cx','cy','w','h','vx','vy','area'}]`; `api.follow(target, img=img)` tracks ONE object across crossings/shuffles (`seen=False` while overlapped).\n"
     "     * `api.which(q, things=None, img=img)` -> `(thing|None, p)` via number tags (best for clicking); `api.each(q, things=None, img=img)` -> `[(thing, p)]` batched yes/no.\n"
     "     * `api.tell(q, options=None, at=None, img=img)` -> `{'answer','p','probs','ok'}` on screen or zoomed crop `at`; `api.glance(what=None, img=img)` for unsegmented zones; `api.wait_change(img, 0.6)` after clicks.\n"
-    "     * `api.same(a, b, img=img)` (~2 ms, `>=0.5` exact match across size/bg); `api.match(sample, things=None, img=img)` -> `(thing|None, p)` (skips self); `api.crop(thing, img=img)` saves a crop.\n"
-    "     Rules: (1) Before the first action read every still readable state (arrows, lamps, switches, labels, samples) with `tell`/`each` once — never learn by a mistake what the eye can tell, and separate moving (`hypot(vx,vy)>8`) from static things via `api.things()` in 0 ms instead of calling `api.each()` on every new moving item. "
-    "(2) Never invent names for unseen items: compare pictures directly with `api.same`/`api.match`. "
+    "     * `api.same(a, b, img=img, exact=True)` (~2 ms, `>=0.5` match across size/bg; `exact=False` ignores overlay numbers/labels); `api.match(sample, things=None, img=img, exact=True)` -> `(thing|None, p)` (skips self); `api.crop(thing, img=img)` saves a crop.\n"
+    "     Rules: (1) Before the first action read every still readable state (arrows, lamps, switches, labels, samples) with `tell(..., at=item)`/`each` once rather than hand-coding pixel geometry or learning by mistakes; separate moving (`hypot(vx,vy)>8`) from static things via `api.things()` in 0 ms instead of calling `api.each()` on every new moving item. "
+    "(2) Never invent names for unseen items: compare pictures directly with `api.same`/`api.match` (pass `exact=False` if the preview stamps step numbers over icons). "
     "(3) Detect when a temporary preview/card disappears via pixel diff in its box (not repeated `api.tell` loops); save its crops while visible; re-read painted rules when they change.\n"
     "  B) CONTINUOUS STEERING / DODGING / CATCHING / AIMING: return `\"look_for\": {\"name\": \"description\"}` (2-6 distinct kinds, player first; never 'left'/'nearest'). "
     "Loop: `img, meta = api.frame()`, `api.spot(img, name)` -> {spot}"
