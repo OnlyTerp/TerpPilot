@@ -992,215 +992,235 @@ class Pilot(
                 box = row?.box
             }
             if (!restoring && heed()) return act(step, false, latePress)
-            if (box != null && step.act != "mark") {
-                val since = now()
-                emit(Event.Touch(box))
-                w = look()
-                if (page != w.seen) {
-                    val kept = still(step, page, w, row, now() - since)
-                    if (kept == null) {
-                        if (usedModel && !restoring && !approved && agreed == null && latePress == null &&
-                            step.act !in gestures && w.seen != null && !phone.locked && w.seen.rows.none { it.secret }) {
-                            emit(Event.Released)
-                            heed()
-                            throw Trouble(changedLine)
-                        }
-                        throw Blocked(changedLine)
-                    }
-                    page = w.seen
-                    row = if (atCursor) page?.row(page.focus) else kept
-                }
-            }
-            // The phone can change foreground while the last accessibility read
-            // is running. A new wrapper needs the same complete approved view.
-            if (agreed != null && screenAction) {
-                val active = runInterruptible { if (phone.locked) null else phone.current() }
-                    ?: throw Blocked(changedLine)
-                if (active !== w.screen) {
-                    val approvedPage = w.seen ?: throw Blocked(changedLine)
-                    if (active.key != approvedPage.key || active.pack != approvedPage.pack) throw Blocked(changedLine)
-                    val latest = try { look() } catch (_: Trouble) { throw Blocked(changedLine) }
-                    if (latest.seen != approvedPage || phone.locked) throw Blocked(changedLine)
-                    // The replacement read can itself outlive its window. Compare
-                    // stable ownership without chasing another wrapper through readAll.
-                    val sameWindow = runInterruptible {
-                        val front = phone.current()
-                        front != null && front.key == approvedPage.key && front.pack == approvedPage.pack && !phone.locked
-                    }
-                    if (!sameWindow) throw Blocked(changedLine)
-                    w = latest
-                }
-            }
-            val s = w.screen
-            val target = row?.let { s?.row(it.id) ?: throw Trouble(changedLine) }
-            if (step.act == "type" && page?.run { rows.singleOrNull { it.id == focus } } == null)
-                throw Trouble(changedLine)
-            val stepLine = when (step.act) {
-                "app" -> Line(Line.Key.STEP_ASKED_APP_OPEN)
-                // A choice is bound to its package. Nobody should have to read that.
-                "open" -> step.toldLine(runInterruptible { phone.apps() }.firstOrNull { it.pack == step.need("app") }?.name)
-                else -> step.toldLine(row?.label)
-            }
-            val shownStep = says(stepLine)
-            var came = Services.Reply(stepLine)
-            var replied = false
-            val started = now()
-            // The highlight and its final screen read can receive new words too.
-            // Replan or resume through authorization before committing this step.
-            if (!restoring && heed()) return act(step, false, latePress)
-            currentCoroutineContext().ensureActive()
-            val write = row != null && (row.kind.holdsText && step.act in setOf("type", "set", "paste") ||
-                row.kind == Kind.CHECKBOX && row.selected != null && step.act in setOf("click", "set"))
-            if (!write && step.act !in setOf("mark", "scroll", "wait")) seal()
-            var cursorReadback: Seen? = null
-            val restored: Seen?
+            var touchActive = false
             try {
-                when (step.act) {
-                    "wait" -> delay((step.double("seconds")!!.coerceIn(0.0, 15.0) * 1000).toLong())
-                    "open" -> {
-                        if (phone.open(step.need("app")).pack in files) usedFiles = true
-                        if (usedModel) appSwitches++
+                if (box != null && step.act != "mark") {
+                    val since = now()
+                    touchActive = true
+                    emit(Event.Touch(box))
+                    w = look()
+                    if (page != w.seen) {
+                        val kept = still(step, page, w, row, now() - since)
+                        if (kept == null) {
+                            if (usedModel && !restoring && !approved && agreed == null && latePress == null &&
+                                step.act !in gestures && w.seen != null && !phone.locked && w.seen.rows.none { it.secret }) {
+                                touchActive = false
+                                emit(Event.Released)
+                                heed()
+                                throw Trouble(changedLine)
+                            }
+                            throw Blocked(changedLine)
+                        }
+                        page = w.seen
+                        row = if (atCursor) page?.row(page.focus) else kept
                     }
-                    "go" -> {
-                        val url = step.need("url")
-                        if (!usedModel && !step.bool("address") && ReflexApps.searchApp(url) != null) addReply(services.reply(step, s))
-                        else phone.go(url)
-                        if (usedModel) appSwitches++
+                }
+                // The phone can change foreground while the last accessibility read
+                // is running. A new wrapper needs the same complete approved view.
+                if (agreed != null && screenAction) {
+                    val active = runInterruptible { if (phone.locked) null else phone.current() }
+                        ?: throw Blocked(changedLine)
+                    if (active !== w.screen) {
+                        val approvedPage = w.seen ?: throw Blocked(changedLine)
+                        if (active.key != approvedPage.key || active.pack != approvedPage.pack) throw Blocked(changedLine)
+                        val latest = try { look() } catch (_: Trouble) { throw Blocked(changedLine) }
+                        if (latest.seen != approvedPage || phone.locked) throw Blocked(changedLine)
+                        // The replacement read can itself outlive its window. Compare
+                        // stable ownership without chasing another wrapper through readAll.
+                        val sameWindow = runInterruptible {
+                            val front = phone.current()
+                            front != null && front.key == approvedPage.key && front.pack == approvedPage.pack && !phone.locked
+                        }
+                        if (!sameWindow) throw Blocked(changedLine)
+                        w = latest
                     }
-                    "mark" -> emit(Event.Mark(row!!.box, row.name.cut(60)))
-                    "click" -> try {
-                        runInterruptible { (s ?: throw Trouble(changedLine)).press(target!!) }
-                    } catch (e: Unsure) {
-                        // A slow Files drawer can appear after Android times out. Never press twice.
-                        if (latePress != null && page != null) settled(page, latePress)
-                        else if (!write || !flipped(step, row!!, page!!)) throw e
+                }
+                val s = w.screen
+                val target = row?.let { s?.row(it.id) ?: throw Trouble(changedLine) }
+                if (step.act == "type" && page?.run { rows.singleOrNull { it.id == focus } } == null)
+                    throw Trouble(changedLine)
+                val stepLine = when (step.act) {
+                    "app" -> Line(Line.Key.STEP_ASKED_APP_OPEN)
+                    // A choice is bound to its package. Nobody should have to read that.
+                    "open" -> step.toldLine(runInterruptible { phone.apps() }.firstOrNull { it.pack == step.need("app") }?.name)
+                    else -> step.toldLine(row?.label)
+                }
+                val shownStep = says(stepLine)
+                var came = Services.Reply(stepLine)
+                var replied = false
+                val started = now()
+                // The highlight and its final screen read can receive new words too.
+                // Replan or resume through authorization before committing this step.
+                if (!restoring && (later.paused || later.fresh)) {
+                    if (touchActive) {
+                        touchActive = false
+                        emit(Event.Released)
                     }
-                    in actions -> try { runInterruptible {
-                        val screen = s ?: throw Trouble(changedLine)
-                        when (step.act) {
-                            "hold" -> screen.hold(target!!)
-                            "set" -> screen.set(target!!, step.need("value", empty = true), step.bool("add"))
-                            "type" -> screen.type(step.need("text"))
-                            "paste" -> screen.paste(if (byId) target else null)
-                            "scroll" -> screen.scroll(Way.of(step.need("way"))!!, target)
-                            "dismiss" -> screen.dismiss(target!!)
-                            "key" -> screen.key(PhoneKey.of(step.need("keys"))!!)
-                            "point" -> screen.tap(spot!!.first, spot.second, step.string("how") == "hold")
-                            "swipe" -> {
-                                val end = place(step, page!!, "to")
-                                screen.swipe(spot!!.first, spot.second, end.first, end.second)
+                    if (heed()) return act(step, false, latePress)
+                }
+                currentCoroutineContext().ensureActive()
+                val write = row != null && (row.kind.holdsText && step.act in setOf("type", "set", "paste") ||
+                    row.kind == Kind.CHECKBOX && row.selected != null && step.act in setOf("click", "set"))
+                if (!write && step.act !in setOf("mark", "scroll", "wait")) seal()
+                var cursorReadback: Seen? = null
+                val restored: Seen?
+                try {
+                    when (step.act) {
+                        "wait" -> delay((step.double("seconds")!!.coerceIn(0.0, 15.0) * 1000).toLong())
+                        "open" -> {
+                            if (phone.open(step.need("app")).pack in files) usedFiles = true
+                            if (usedModel) appSwitches++
+                        }
+                        "go" -> {
+                            val url = step.need("url")
+                            if (!usedModel && !step.bool("address") && ReflexApps.searchApp(url) != null) addReply(services.reply(step, s))
+                            else phone.go(url)
+                            if (usedModel) appSwitches++
+                        }
+                        "mark" -> emit(Event.Mark(row!!.box, row.name.cut(60)))
+                        "click" -> try {
+                            runInterruptible { (s ?: throw Trouble(changedLine)).press(target!!) }
+                        } catch (e: Unsure) {
+                            // A slow Files drawer can appear after Android times out. Never press twice.
+                            if (latePress != null && page != null) settled(page, latePress)
+                            else if (!write || !flipped(step, row!!, page!!)) throw e
+                        }
+                        in actions -> try { runInterruptible {
+                            val screen = s ?: throw Trouble(changedLine)
+                            when (step.act) {
+                                "hold" -> screen.hold(target!!)
+                                "set" -> screen.set(target!!, step.need("value", empty = true), step.bool("add"))
+                                "type" -> screen.type(step.need("text"))
+                                "paste" -> screen.paste(if (byId) target else null)
+                                "scroll" -> screen.scroll(Way.of(step.need("way"))!!, target)
+                                "dismiss" -> screen.dismiss(target!!)
+                                "key" -> screen.key(PhoneKey.of(step.need("keys"))!!)
+                                "point" -> screen.tap(spot!!.first, spot.second, step.string("how") == "hold")
+                                "swipe" -> {
+                                    val end = place(step, page!!, "to")
+                                    screen.swipe(spot!!.first, spot.second, end.first, end.second)
+                                }
+                            }
+                        } } catch (e: Unsure) { if (step.act != "set" || !write || !flipped(step, row!!, page!!)) throw e }
+                        else -> {
+                            // Do not trigger a second capture of a different screen.
+                            val source = if (captured == null || s == null) s else object : Screen by s {
+                                override suspend fun picture(keep: Boolean) = captured
+                            }
+                            val result = if (step.act == "app" && step.string("kind") == "play" && step.string("player") == "spotify")
+                                services.playSpotify(phone, step, source, closed)
+                            else services.reply(step, source)
+                            if (privateResult) privateText = result
+                            else if (result.english.isNotBlank()) { addReply(result); known.add(result.english); replied = step.act in own }
+                            // The volume may be as high as it goes, and nothing may be playing. So the phone's own words count.
+                            if (step.act == "phone" && step.string("act") in checked && result.english.isNotBlank()) came = result
+                            if (step.act == "phone" && step.string("act") in adjustable) {
+                                serviceUndo = true
+                                reversible = true
                             }
                         }
-                    } } catch (e: Unsure) { if (step.act != "set" || !write || !flipped(step, row!!, page!!)) throw e }
-                    else -> {
-                        // Do not trigger a second capture of a different screen.
-                        val source = if (captured == null || s == null) s else object : Screen by s {
-                            override suspend fun picture(keep: Boolean) = captured
-                        }
-                        val result = if (step.act == "app" && step.string("kind") == "play" && step.string("player") == "spotify")
-                            services.playSpotify(phone, step, source, closed)
-                        else services.reply(step, source)
-                        if (privateResult) privateText = result
-                        else if (result.english.isNotBlank()) { addReply(result); known.add(result.english); replied = step.act in own }
-                        // The volume may be as high as it goes, and nothing may be playing. So the phone's own words count.
-                        if (step.act == "phone" && step.string("act") in checked && result.english.isNotBlank()) came = result
-                        if (step.act == "phone" && step.string("act") in adjustable) {
-                            serviceUndo = true
-                            reversible = true
-                        }
                     }
-                }
-                // Verify before reporting success or allowing the next step in the plan.
-                if (step.act == "type") cursorReadback = cursorWritten(page!!, row!!, step.need("text"))
-                // A reverse step must be visible before it counts as done or the next one starts.
-                restored = if (restoring && screenAction) verifyRestore(step, row!!, page!!) else null
-            } catch (e: Exception) {
-                if (e is Unsure || step.act == "type") { seal(); doubt = stepLine }
-                if (e !is CancellationException && e !is Halt) emit(Event.Did(shownStep, false, now() - started, step.act))
-                // Once typing starts, a failed call or read must not send the planner back to type again.
-                if (step.act == "type" && (e is Trouble || e is Unsure)) throw Unsure(Line(Line.Key.CHECK_WHAT_WRITTEN))
-                if (privateList && e !is CancellationException && e !is Halt) {
-                    val fail = Line(Line.Key.PRIVATE_LIST_READ_FAILED)
-                    throw LocalReply(Status.FAIL, says(fail), fail.toString())
-                }
-                throw e
-            }
-            currentCoroutineContext().ensureActive()
-            filledForm = when (step.act) {
-                "dial" -> FilledForm.DIALLER
-                "message" -> FilledForm.DRAFT
-                "wait", "mark" -> filledForm
-                else -> null
-            }
-            performed.add(stepLine.toString())
-            if (step.act !in setOf("scroll", "wait", "mark")) progressSteps++
-            englishLines.add(came.english)
-            if (step.act in leading) touched = true
-            confirmed = replied
-            shownLines.add(came.shown(says))
-            held = ""
-            emit(Event.Did(came.shown(says), true, now() - started, step.act))
-            if (step.act == failedStepAct || step.act in textEntryActs && failedStepAct in textEntryActs) failedStepAct = null
-            activeStepAct = null
-            lastRemembered = if (step.act == "remember")
-                step.string("note")?.let { Remembered(it, epoch, now()) } else null
-            if (step.act == "timer" || step.act == "alarm") sawTimer = true
-            if (privateResult) throw LocalReply(Status.ANSWER, privateText.shown(says), privateText.english)
-            val directPress = !usedModel && !approved && !restoring && step.act == "click" && !write
-            approved = false
-            if (step.act == "wait" || step.act == "mark") return
-            picture = null
-            if (screenAction && page != null) {
-                if (page.pack in files) usedFiles = true
-                val earlier = before
-                before = page
-                // A tab only shows another page.
-                if (step.act != "scroll" && (step.act != "key" || atCursor) && !(step.act == "click" && row?.kind == Kind.TAB)) touched = true
-                if (step.act in presses || step.act == "dismiss" || gesture || atCursor && step.act == "key") {
-                    val pressed = if ((step.act in presses || step.act == "dismiss") && target != null) step.atRow(target) else step
-                    lastPress = pressed to page
-                }
-                val first = restored ?: cursorReadback ?: landed()
-                // A page with a clock or a video never stands still. Then it counts as it is now.
-                val after = restored ?: if (step.act == "scroll") try { settled(page, first = first) } catch (_: Unsure) { look().seen }
-                    else if (step.act == "set" && row!!.kind.holdsText) written(step, row, first)
-                    else if (write && row!!.kind == Kind.CHECKBOX && flipped(step, row, page, first)) look().seen else first
-                // It was at the end already. So what the scroll before it brought up is still new.
-                if (step.act == "scroll" && earlier != null && after == page) before = earlier
-                if (write && !restoring) recordEdit(step, row, page, after)
-                else if (step.act != "scroll") typed = null
-                // Someone who only asks may scroll an article about something that failed.
-                complaint = after?.takeIf { !usedModel || allowed == null }?.let { Describe.complaint(page, it) }
-                complaint?.let {
-                    // A named press can end at a picker. Never infer a selection, or continue a plan.
-                    if (directPress && after != null && openedDialog(page, after)) {
-                        addResult(Line(Line.Key.DIALOG_OPENED))
-                        return
+                    // Verify before reporting success or allowing the next step in the plan.
+                    if (step.act == "type") cursorReadback = cursorWritten(page!!, row!!, step.need("text"))
+                    // A reverse step must be visible before it counts as done or the next one starts.
+                    restored = if (restoring && screenAction) verifyRestore(step, row!!, page!!) else null
+                } catch (e: Exception) {
+                    if (e is Unsure || step.act == "type") { seal(); doubt = stepLine }
+                    if (e !is CancellationException && e !is Halt) {
+                        touchActive = false
+                        emit(Event.Did(shownStep, false, now() - started, step.act))
                     }
-                    if (!usedModel) throw Unsure(Line(Line.Key.SCREEN_SAYS, complaintArg(it, 250)))
-                    if (after != null && openedDialog(page, after)) {
-                        complaint = null
+                    // Once typing starts, a failed call or read must not send the planner back to type again.
+                    if (step.act == "type" && (e is Trouble || e is Unsure)) throw Unsure(Line(Line.Key.CHECK_WHAT_WRITTEN))
+                    if (privateList && e !is CancellationException && e !is Halt) {
+                        val fail = Line(Line.Key.PRIVATE_LIST_READ_FAILED)
+                        throw LocalReply(Status.FAIL, says(fail), fail.toString())
+                    }
+                    throw e
+                }
+                currentCoroutineContext().ensureActive()
+                filledForm = when (step.act) {
+                    "dial" -> FilledForm.DIALLER
+                    "message" -> FilledForm.DRAFT
+                    "wait", "mark" -> filledForm
+                    else -> null
+                }
+                performed.add(stepLine.toString())
+                if (step.act !in setOf("scroll", "wait", "mark")) progressSteps++
+                englishLines.add(came.english)
+                if (step.act in leading) touched = true
+                confirmed = replied
+                shownLines.add(came.shown(says))
+                held = ""
+                touchActive = false
+                emit(Event.Did(came.shown(says), true, now() - started, step.act))
+                if (step.act == failedStepAct || step.act in textEntryActs && failedStepAct in textEntryActs) failedStepAct = null
+                activeStepAct = null
+                lastRemembered = if (step.act == "remember")
+                    step.string("note")?.let { Remembered(it, epoch, now()) } else null
+                if (step.act == "timer" || step.act == "alarm") sawTimer = true
+                if (privateResult) throw LocalReply(Status.ANSWER, privateText.shown(says), privateText.english)
+                val directPress = !usedModel && !approved && !restoring && step.act == "click" && !write
+                approved = false
+                if (step.act == "wait" || step.act == "mark") return
+                picture = null
+                if (screenAction && page != null) {
+                    if (page.pack in files) usedFiles = true
+                    val earlier = before
+                    before = page
+                    // A tab only shows another page.
+                    if (step.act != "scroll" && (step.act != "key" || atCursor) && !(step.act == "click" && row?.kind == Kind.TAB)) touched = true
+                    if (step.act in presses || step.act == "dismiss" || gesture || atCursor && step.act == "key") {
+                        val pressed = if ((step.act in presses || step.act == "dismiss") && target != null) step.atRow(target) else step
+                        lastPress = pressed to page
+                    }
+                    val first = restored ?: cursorReadback ?: landed()
+                    // A page with a clock or a video never stands still. Then it counts as it is now.
+                    val after = restored ?: if (step.act == "scroll") try { settled(page, first = first) } catch (_: Unsure) { look().seen }
+                        else if (step.act == "set" && row!!.kind.holdsText) written(step, row, first)
+                        else if (write && row!!.kind == Kind.CHECKBOX && flipped(step, row, page, first)) look().seen else first
+                    // It was at the end already. So what the scroll before it brought up is still new.
+                    if (step.act == "scroll" && earlier != null && after == page) before = earlier
+                    if (write && !restoring) recordEdit(step, row, page, after)
+                    else if (step.act != "scroll") typed = null
+                    // Someone who only asks may scroll an article about something that failed.
+                    complaint = after?.takeIf { !usedModel || allowed == null }?.let { Describe.complaint(page, it) }
+                    complaint?.let {
+                        // A named press can end at a picker. Never infer a selection, or continue a plan.
+                        if (directPress && after != null && openedDialog(page, after)) {
+                            addResult(Line(Line.Key.DIALOG_OPENED))
+                            return
+                        }
+                        if (!usedModel) throw Unsure(Line(Line.Key.SCREEN_SAYS, complaintArg(it, 250)))
+                        if (after != null && openedDialog(page, after)) {
+                            complaint = null
+                            ids = emptySet()
+                            throw SheetOpened()
+                        }
+                        throw Trouble(Line(Line.Key.SCREEN_SAYS_CHECK, complaintArg(it, 300)))
+                    }
+                    if (usedModel && !restoring && after != null && (!page.samePage(after) || write && after.row(row!!.id) == null)) {
+                        // A fresh look is needed for any new controls on this page.
                         ids = emptySet()
-                        throw SheetOpened()
+                    } else if (!usedModel || restoring) shown = after
+                    else if (write && after != null) {
+                        // Refresh only the field we changed. Other ids must still match the planner's view.
+                        shown = shown?.let { old ->
+                            old.copy(rows = old.rows.map { if (it.id == row.id) after.row(row.id) ?: it else it },
+                                focus = if (after.focus == row.id) row.id else old.focus,
+                                selection = if (after.focus == row.id) after.selection else old.selection)
+                        }
                     }
-                    throw Trouble(Line(Line.Key.SCREEN_SAYS_CHECK, complaintArg(it, 300)))
-                }
-                if (usedModel && !restoring && after != null && (!page.samePage(after) || write && after.row(row!!.id) == null)) {
-                    // A fresh look is needed for any new controls on this page.
+                } else {
+                    typed = null
+                    shown = null
                     ids = emptySet()
-                } else if (!usedModel || restoring) shown = after
-                else if (write && after != null) {
-                    // Refresh only the field we changed. Other ids must still match the planner's view.
-                    shown = shown?.let { old ->
-                        old.copy(rows = old.rows.map { if (it.id == row.id) after.row(row.id) ?: it else it },
-                            focus = if (after.focus == row.id) row.id else old.focus,
-                            selection = if (after.focus == row.id) after.selection else old.selection)
-                    }
                 }
-            } else {
-                typed = null
-                shown = null
-                ids = emptySet()
+            } finally {
+                if (touchActive) {
+                    touchActive = false
+                    emit(Event.Released)
+                }
             }
         }
 
