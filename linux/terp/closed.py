@@ -120,6 +120,8 @@ def vault_page(url: str, title: str = "") -> bool:
     title = "".join(c for c in str(title or "") if unicodedata.category(c) != "Cf")
     if _TITLES.search(title):
         return True
+    if (page := inner(url)) != str(url or "") and vault_page(page):
+        return True
     t = unquote(str(url or "")).strip().lower()
     if not t:
         return bool(_PLAIN.fullmatch(flat(_NAME.sub("", title))))
@@ -186,6 +188,26 @@ def site(url: str) -> str:
     return h.removeprefix("www.")
 
 
+def inner(url: str) -> str:
+    """The page that is really shown. Browsers put its address into one of their own for the reader view, for the source, and for a file that a page made itself, such as a bank statement."""
+    url = str(url or "")
+    while True:
+        if m := re.match(r"(?:view-source|blob|ephy-reader):(?=[a-z]+:)", url, I):
+            url = url[m.end():]
+        elif m := re.match(r"about:reader\?(?:[^#]*&)?url=([^&#]+)", url, I):
+            url = unquote(m[1])
+        else:
+            return url
+
+
+def _ascii(host: str) -> str:
+    """As browsers write it: münchen.example is xn--mnchen-3ya.example."""
+    try:
+        return host.encode("idna").decode("ascii").lower()
+    except UnicodeError:
+        return host
+
+
 @dataclass(frozen=True)
 class Shut:
     """An app or a site the user keeps to themselves."""
@@ -202,6 +224,9 @@ class Shut:
         if self.bundle and bundle and bare(self.bundle) == bare(bundle):
             return True
         host, own = site(url), joined(app)
+        page, mine = _ascii(site(inner(url))), _ascii(site(self.name))
+        if page and (page == mine or "." in mine and page.endswith("." + mine)):        # also a number, or letters that an address cannot have
+            return True
 
         def titled(want: str) -> bool:      # the app's own name in the title says nothing about the page: "News - Google Chrome"
             t = f" {joined(title)} "
@@ -217,7 +242,7 @@ class Shut:
         if own == want:
             return True
         if browser:
-            if any(p.replace("-", "") == want.replace(" ", "") for p in host.split(".")[:-1]):
+            if any(p.replace("-", "") == want.replace(" ", "") for h in (host, page) for p in h.split(".")[:-1]):
                 return True
             return not (self.bundle and want in _COMMON) and titled(want)       # "Notes" and "Messages" stand in many titles
         return not self.bundle and titled(want)
@@ -391,7 +416,7 @@ class Closed:
             return f"I already stay out of {c.name}."
         if app or not getattr(screen, "is_browser", False):
             return self._add(Shut(screen.app or screen.bundle, screen.bundle))
-        s = site(getattr(screen, "url", "") or getattr(screen, "host", "") or "")
+        s = site(inner(getattr(screen, "url", "") or getattr(screen, "host", "") or ""))
         if not is_site(s):
             raise Trouble("I can't see which site this is. Say “never look at” and its name")
         return self._add(Shut(s))
