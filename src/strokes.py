@@ -64,6 +64,8 @@ LEAN = re.compile(r"\b(?:this|that(?! (?:shows|explains|goes|comes))|these|those
 COPIES = re.compile(r"(?i)(?<!the )(?<!this )(?<!that )(?<!my )(?<!old )(?<!other )\b(?:copy|copies|copying|duplicate)\b")
 TWICE = re.compile(r"(?i)\b(?:double|twice|two times|doppel\w*|zweimal|doble|dos veces|deux fois)\b")          # he wants two presses himself
 MOVES = re.compile(r"(?i)\b(?:mov(?:e|es|ing)|drag|cut)\b")
+NO_MOVE = re.compile(r"(?i)\b(?:don['’]t|do not|not|never|without|instead of|rather than) (?:mov(?:e|ing)|drag(?:ging)?|cut(?:ting)?)\b")          # "copy it, don't move it"
+MOVES_A_COPY = re.compile(r"(?i)(?<!don['’]t )(?<!not )\b(?:move|drag) (?:(?:an?|another) (?:(?:new|second|backup|spare) )?(?:copy|duplicate)\b(?!\.\w)|copies of\b)")          # the first one stays where it is
 
 # Keys that make sense held down, as they are said. A letter alone could be any word, so it needs "key", "down" or a time.
 KEYS = {"space": "space", "spacebar": "space", "space bar": "space", "shift": "shift", "control": "ctrl", "ctrl": "ctrl"} | {x: y for y in ("left", "right", "up", "down") for x in (f"{y} arrow", f"arrow {y}")}
@@ -1966,7 +1968,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
     def filed(self, paths, to, here, step=None):
         """What dragging from one folder window to another does: moved on the same drive, copied to another one, or when he said copy or the step holds ctrl."""
         said, hold = str(getattr(getattr(self.host, "terppilot", None), "goal", "") or getattr(self.host, "said", "") or ""), str((step or {}).get("hold") or "").casefold()
-        copy = "ctrl" in hold or "control" in hold or bool(COPIES.search(said) and not MOVES.search(said))
+        copy = "ctrl" in hold or "control" in hold or bool(MOVES_A_COPY.search(said) or COPIES.search(said) and not MOVES.search(NO_MOVE.sub(" ", said)))
         s, want = self.host.system, to.strip().casefold()
         beside = {d for p in paths if here and want and os.path.isdir(d := os.path.join(os.path.dirname(p), to.strip()))}
         near = beside or {p for _, p, _ in carry.folders() if want in (os.path.basename(p).casefold(), p.casefold())}
