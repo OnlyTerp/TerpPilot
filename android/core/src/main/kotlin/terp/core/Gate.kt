@@ -571,7 +571,16 @@ object Gate {
         }
     }
 
-    internal fun effect(asked: Asked, page: Seen, target: Row, act: String): Asked {
+    private fun calendarInvitation(page: Seen, target: Row): Boolean =
+        page.pack.equals("com.google.android.calendar", true) && !page.partial && page.hidden == 0 && page.dialog == null && page.url.isBlank() &&
+            target.kind == Kind.BUTTON && target.enabled && !target.web && !target.secret && target.selected == null && !target.holds && target.value.isBlank() &&
+            plain(title(target)) == "send invitations" && title(target).trim().equals("Send invitations", true) &&
+            page.rows.none { r ->
+                r.secret || r.web || r.url.isNotBlank() ||
+                    plain(r.label + " " + r.value).let { p -> money.containsMatchIn(p) || payment.containsMatchIn(p) }
+            } && plain(page.title).let { p -> !money.containsMatchIn(p) && !payment.containsMatchIn(p) }
+
+    internal fun effect(asked: Asked, page: Seen, target: Row, act: String, invitation: Asked? = null): Asked {
         if (asked.deed != Asked.Deed.PRESS || !asked.yes) return asked
         if (!unknown(target) && knownPress(asked) && (target.kind != Kind.CHECKBOX || target.selected != null || act == "set")) return asked
         if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
@@ -587,6 +596,7 @@ object Gate {
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
             copyShareLink(page, target)) return asked.copy(copyLink = true)
         saving(asked, page, target, act)?.let { return it }
+        if (act == "click" && asked.how == Asked.How.TAP && invitation != null && calendarInvitation(page, target)) return invitation
         val missing = asked.copy(unknown = setOf(Asked.Part.WHAT))
         // Only an explicit submit on a simple, complete form. No guesses from a resource id, a gesture or an earlier screen.
         if (act != "click" || target.kind != Kind.BUTTON || title(target).trim().lowercase() !in setOf("submit", "submit form", "send form") ||
