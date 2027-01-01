@@ -143,10 +143,42 @@ internal object Facts {
         private fun people(): List<Who> {
             told(Deed.SEND)?.let { return listOf(it) }
             val to = rows.filter(::receives)
-            if (to.isNotEmpty()) return to.map { it.value.ifBlank { beside(it).takeIf(mail::containsMatchIn).orEmpty() } }.filter { it.isNotBlank() }.map(::who)
+            if (to.isNotEmpty()) return to.flatMap { box ->
+                if (box.value.isNotBlank()) listOf(box.value) else chipsBeside(box)
+            }.filter { it.isNotBlank() }.map(::who)
             val partner = listOfNotNull(partner())
             // Anybody can write a message that says "To: Mum".
             return (if (Gate.chats(pack)) partner else receivers().ifEmpty { partner }).ifEmpty { listOfNotNull(hinted()) }
+        }
+
+        /** Recipient chips standing on the same horizontal line as an empty "To" field. */
+        private fun chipsBeside(box: Row): List<String> {
+            val near = if (box.box.area == 0L) listOfNotNull(page.rows.getOrNull(page.rows.indexOfFirst { it.id == box.id } + 1))
+                else page.rows.filter {
+                    it.id != box.id && it.box.area > 0 && it.box.height < page.height / 3 &&
+                        (box.box.y in it.box.top until it.box.bottom || it.box.y in box.box.top until box.box.bottom)
+                }.sortedBy { it.box.left }
+            val chatChips = Gate.chats(pack) && !mailPack.containsMatchIn(pack)
+            return near.mapNotNull { chip ->
+                if (chip.secret || chip.id == target.id || chip.kind.holdsText || chip.kind == Kind.IMAGE || receives(chip)) return@mapNotNull null
+                val raw = Gate.title(chip)
+                if (raw.isBlank() || alone.matches(Gate.plain(raw))) return@mapNotNull null
+                val text = cleanChip(raw)
+                if (text.isBlank()) return@mapNotNull null
+                if (chipNoise.matches(Gate.plain(text))) return@mapNotNull null
+                when {
+                    mail.containsMatchIn(text) -> text
+                    Gate.numbers(text).isNotEmpty() -> text
+                    (chatChips || receiverCode.containsMatchIn(Gate.code(chip))) && own(text) -> text
+                    else -> null
+                }
+            }
+        }
+
+        private fun cleanChip(raw: String): String {
+            val flat = raw.flat
+            if (chipRemoveOnly.matches(flat)) return ""
+            return chipRemoveLead.replace(chipRemoveTail.replace(flat, ""), "").trim(*" ,;:·•|-".toCharArray())
         }
 
         /** Everybody the page names as a receiver: a box called "To", a line "To: Priya", the app's own mark for it. */
@@ -330,6 +362,11 @@ internal object Facts {
     private val receiverBox = Regex("""^(?:$TO)(?:$|[^\p{L}\p{N}]*[:：,;(<])|^(?:recipients?|to recipients?|phone number|guests|attendees|beneficiary|payee|empfanger|destinataires?|destinatarios?|destinatari[oa]?|ontvanger|odbiorca|mottagare|modtager|mottaker|alici|получатель|отримувач|penerima)(?![\p{L}\p{N}])""")
     private val copies = setOf("to", "cc", "bcc")
     private val receiverCode = Regex("""\b(?:recipients?|to field|to chip|contact chip|payee|beneficiary)\b""")
+    private val mailPack = Regex("""\.gm$|mail|outlook""")
+    private val chipRemoveOnly = Regex("""^remove(?:\s+(?:recipient|contact|chip|item|button))?$""", RegexOption.IGNORE_CASE)
+    private val chipRemoveTail = Regex("""(?:\s*[,;:·•|-]\s*|\s*\(\s*|\s+)(?:(?:double[- ]?)?tap to )?remove(?:\s+(?:recipient|contact|chip|item|button|this))?\s*\)?$""", RegexOption.IGNORE_CASE)
+    private val chipRemoveLead = Regex("""^remove(?:\s+(?:recipient|contact|chip))?[:\s-]+""", RegexOption.IGNORE_CASE)
+    private val chipNoise = Regex("""^(?:clear(?: text| query| input| all)?|add(?: (?:recipient|contact|person|people|more))?|dropdown|drop down|show (?:cc|bcc|more)|hide (?:cc|bcc|more))$""")
     private val alone = Regex("""(?:$TO|recipients?)[^\p{L}\p{N}]*""")
     // "To Mia" without a colon only before a name: "To reply, tap here" is none.
     private val opens = Regex("""^(?:open with|complete action|öffnen mit|abrir con|abrir com|ouvrir avec|apri con|openen met)\b""", RegexOption.IGNORE_CASE)
