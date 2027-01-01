@@ -54,7 +54,8 @@ internal object Describe {
     private val digits = Regex("""(?<![A-Za-z\d.,:/$€£+-])(?:\d{3}[ \u00a0-]\d{3}|\d{4,10}|[A-Z]-\d{4,8})(?![A-Za-z\d:/%]|[.,]\d)""")
 
     private val strictly = Regex("""(?i)verification|security|one[\s-]?time|\botp\b|2fa|authenti|recovery|sign[\s-]?in|log[\s-]?in""")
-    private fun aboutCode(text: String) = codeWords.containsMatchIn(text) && (!otherCodes.containsMatchIn(text) || strictly.containsMatchIn(text))
+    private fun aboutCode(text: String) = CodeWords.about(text) ||
+        codeWords.containsMatchIn(text) && (!otherCodes.containsMatchIn(text) || strictly.containsMatchIn(text))
 
     /** A text message can show a sign-in code. The model gets the words around it, never the code. */
     fun hideCodes(text: String): String = unmarked(text).let { if (aboutCode(it)) digits.replace(it, HIDDEN) else text }
