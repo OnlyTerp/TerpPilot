@@ -187,17 +187,17 @@ for act in ("pause", "go", "skip", "left", "end"):
     fails("no rounds are running", act)
 
 # ---- what a model may write
-for wrong in (0, 51, 2.5, -1, "many", float("nan"), float("inf"), [3], None, {}):
+for wrong in (0, 51, 2.5, -1, "many", float("nan"), float("inf"), [3], None, {}, True, False):
     fails("1 to 50 rounds", "start", rounds=wrong, work=40)
-for wrong in (None, 4, 1801, "long", float("nan"), "9" * 400):
+for wrong in (None, 4, 1801, "long", float("nan"), "9" * 400, True):
     fails("a round can last", "start", rounds=8, work=wrong)
-for wrong in (3, -5, 1801, "short"):
+for wrong in (3, -5, 1801, "short", True, False):
     fails("a rest can be", "start", rounds=8, work=40, rest=wrong)
 fails("longer than two hours", "start", rounds=50, work=600)
 fails("longer than two hours", "start", rounds=4, work=1800)        # the call would end just before the last word
-for wrong in (0, 21, "x"):
+for wrong in (0, 21, "x", True, False):
     fails("half a minute to 20 minutes", "breathe", minutes=wrong)
-for wrong in ([4, 4], [4, 60, 4, 4], [0, 4, 4, 4], [4, 1, 4, 4], "4444", ["in", 4, 4], [None] * 4, 7):
+for wrong in ([4, 4], [4, 60, 4, 4], [0, 4, 4, 4], [4, 1, 4, 4], [4, False, 4, False], "4444", ["in", 4, 4], [None] * 4, 7):
     fails("breathing needs seconds", "breathe", counts=wrong)
 fails("cannot dance", "dance")
 fails("cannot __init__", "__init__")
