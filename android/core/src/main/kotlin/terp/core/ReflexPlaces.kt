@@ -27,10 +27,11 @@ internal object ReflexPlaces {
         "wikipedia" to "https://en.wikipedia.org/w/index.php?search=",
         "amazon" to "https://www.amazon.com/s?k=",
         "maps" to "https://www.google.com/maps/search/?api=1&query=",
+        "waze" to "https://waze.com/ul?q=",
         "spotify" to "https://open.spotify.com/search/",
         "play store" to "https://play.google.com/store/search?c=apps&q=",
     )
-    private const val WHERE = "(?:the web|web|the internet|google|you ?tube|reddit|git ?hub|wikipedia|amazon|(?:google )?maps|spotify|(?:the |google )?play store)"
+    private const val WHERE = "(?:the web|web|the internet|google|you ?tube|reddit|git ?hub|wikipedia|amazon|(?:google )?maps|waze|spotify|(?:the |google )?play store)"
     private val first = Regex("(?:search|look)(?: up)? (?:on |in )?($WHERE) for (.+)", RegexOption.IGNORE_CASE)
     private val last = Regex("(?:search(?: for)?|look up|look for) (.+?) +(?:on|in|using) +($WHERE)", RegexOption.IGNORE_CASE)
     private val web = Regex("(?:search for|google|web search for) (.+)", RegexOption.IGNORE_CASE)
