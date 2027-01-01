@@ -989,15 +989,25 @@ class AnthropicBrain(Web):
         try:
             while True:
                 wanted()                        # including a retry or search continuation
-                n = len(t.out)
+                n, stopped, m = len(t.out), False, None
                 try:
                     with self.client.messages.stream(model=self.name, max_tokens=32000, system=self.system, messages=self.talk, cache_control=dict(type="ephemeral"),
                                                      output_config=dict(effort=self.effort), **self.tools) as self.stream:
-                        for piece in self.stream.text_stream:
+                        for event in self.stream:
                             wanted()
-                            t.add(piece)
-                            wanted()            # the callback can drop even the last piece
-                        m = self.stream.get_final_message()
+                            if event.type == "text":
+                                t.add(event.text)
+                                wanted()        # the callback can drop even the last piece
+                            elif event.type == "message_stop":
+                                stopped = True
+                                m = getattr(event, "message", None)
+                        if stopped:
+                            m = m or self.stream.get_final_message()
+                        else:
+                            try:
+                                m = self.stream.current_message_snapshot
+                            except (AssertionError, AttributeError, RuntimeError):
+                                m = None
                     wanted()
                 except Exception as e:
                     if (not n and t.retry(e, tries)) or (n and len(t.out) == n and tries.again(e)):
@@ -1009,17 +1019,21 @@ class AnthropicBrain(Web):
                     raise
                 if u := getattr(m, "usage", None):
                     old, new = (getattr(u, k, 0) or 0 for k in ("cache_read_input_tokens", "cache_creation_input_tokens"))
-                    self.spent((u.input_tokens or 0) + new + old, old, u.output_tokens or 0)
+                    self.spent((getattr(u, "input_tokens", 0) or 0) + new + old, old, getattr(u, "output_tokens", 0) or 0)
+                if not stopped or m is None:
+                    raise line.NoReplay(whynot.of_service("cut", "Anthropic"))
                 if m.stop_reason == "refusal":
                     raise Refused(str(getattr(getattr(m, "stop_details", None), "explanation", "") or "refusal")[:600])
                 if m.stop_reason == "max_tokens":
                     raise Down(f"{self.name} ran out of room before it finished answering. Ask me for a smaller part of it.")
                 if search:                     # a pause_turn can split a tool call, its result and the answer
                     search.anthropic(m.content)
-                kept = [b for b in m.content if b.type != "text" or b.text.strip()]          # it may end without a word, and the service refuses every later question of a conversation with an empty answer in it, or with one that ends in a thought
-                if not kept and not t.out and m.stop_reason != "pause_turn":
+                kept = [b for b in m.content if b.type != "text" or b.text.strip()]          # empty text blocks are rejected on later turns
+                visible = any(b.type == "text" and b.text.strip() for b in kept)
+                searched = bool(search and (search.calls or search.ambiguous))
+                if not kept or (m.stop_reason != "pause_turn" and not visible and not searched):
                     raise Down("Claude gave no answer. Ask me once more.")
-                self.talk.append(dict(role="assistant", content=kept if kept and "thinking" not in kept[-1].type else kept + [dict(type="text", text="...")]))         # else as it came, thinking included: the service checks that
+                self.talk.append(dict(role="assistant", content=kept))          # as it came, thinking included: the service checks that
                 if m.stop_reason != "pause_turn":
                     break
             at = max((i for i, b in enumerate(m.content) if b.type.endswith("tool_result")), default=-1)      # what it says after its last search

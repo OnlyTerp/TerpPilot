@@ -479,7 +479,7 @@ def provider_pictures():
         b = brain.AnthropicBrain.__new__(brain.AnthropicBrain)
         b.lib, b.name, b.effort, b.talk, b.system, b.tools = Fake(), "model", "low", [], [], {}
         answer = Fake(stop_reason="end_turn", content=[Fake(type="text", text="ok")])
-        stream = Fake(text_stream=["ok"], get_final_message=lambda: answer)
+        stream = [Fake(type="text", text="ok"), Fake(type="message_stop", message=answer)]
         got = []
         b.client = Fake(messages=Fake(stream=lambda **kw: got.append(kw["messages"][0]["content"]) or nullcontext(stream)))
         ask("api", b, sees)
@@ -553,8 +553,9 @@ def searches():
         todo = iter(messages)
         def stream(**_):
             reason, blocks = next(todo)
-            return nullcontext(Fake(text_stream=[b.text for b in blocks if b.type == "text"],
-                                    get_final_message=lambda: Fake(content=blocks, stop_reason=reason)))
+            events = [Fake(type="text", text=b.text) for b in blocks if b.type == "text"]
+            events.append(Fake(type="message_stop", message=Fake(content=blocks, stop_reason=reason)))
+            return nullcontext(events)
         b = brain.AnthropicBrain.__new__(brain.AnthropicBrain)
         b.lib, b.client, b.system, b.name, b.effort, b.talk = Fake(), Fake(messages=Fake(stream=stream)), [], "test", "low", []
         b.tools = dict(tools=["web_search"]) if web else {}
@@ -574,6 +575,8 @@ def searches():
         check("Anthropic: empty, failed, mismatched or absent searches do not count", r["search"] == "none", r)
     r = api(("end_turn", [text, use, found([hit])]))
     check("Anthropic: no pre-search commentary in an empty answer", r["text"] == r["final"] == "", r)
+    r = api(("end_turn", [use, found([hit])]))
+    check("Anthropic: a search-only turn keeps its receipt without visible text", r["search"] == "hits" and r["text"] == r["final"] == "", r)
     r = api(("end_turn", [text]), web=False)
     check("ordinary questions retain their original answer shape", "search" not in r and r["final"] == claim, r)
 

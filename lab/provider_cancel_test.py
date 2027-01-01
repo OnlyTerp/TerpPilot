@@ -11,11 +11,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import anthropic
 import httpx
 import openai
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-import brain, parts, sent
+import brain, line, parts, sent
 
 MARK = "Q0FOQ0VMTEVE"
 KEPT = "Q09NUExFVEVE"
@@ -209,7 +210,10 @@ class ProviderCancellation(unittest.TestCase):
                     sent.append(json.dumps(request["messages"], default=vars))
                     piece = SimpleNamespace(type="text", text="first")
                     reply = SimpleNamespace(content=[piece], stop_reason=why if len(sent) == 1 else "end_turn")
-                    yield SimpleNamespace(text_stream=iter(["first"]), get_final_message=lambda: reply)
+                    yield iter([
+                        SimpleNamespace(type="text", text="first"),
+                        SimpleNamespace(type="message_stop", message=reply),
+                    ])
 
                 b = brain.AnthropicBrain("fixture", "Rules.", client=SimpleNamespace(messages=SimpleNamespace(stream=stream)))
                 with self.assertRaisesRegex(RuntimeError, "dropped"):
@@ -219,6 +223,210 @@ class ProviderCancellation(unittest.TestCase):
                 sent.clear()
                 self.assertEqual(b.ask("normal")["text"], "firstfirst" if why == "pause_turn" else "first")
                 self.assertEqual(len(sent), 2 if why == "pause_turn" else 1)
+
+    @staticmethod
+    def anthropic_sse(*events):
+        return "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
+
+    def anthropic_service(self, *responses):
+        queue, sent = list(responses), []
+
+        def handle(request):
+            sent.append(json.loads(request.content))
+            return httpx.Response(200, headers={"content-type": "text/event-stream"}, text=queue.pop(0))
+
+        web = httpx.Client(transport=httpx.MockTransport(handle), trust_env=False)
+        client = anthropic.Anthropic(api_key="not-a-key", base_url="https://fake.invalid", http_client=web, max_retries=0)
+        b = brain.AnthropicBrain("fixture", "Rules.", client=client)
+        self.addCleanup(b.kill)
+        return b, sent
+
+    def test_anthropic_silent_eof_raises_no_replay_and_rolls_back(self):
+        start = dict(type="message_start", message=dict(id="m1", type="message", role="assistant", model="fixture",
+                                                        content=[], stop_reason=None, stop_sequence=None,
+                                                        usage=dict(input_tokens=10, output_tokens=1,
+                                                                   cache_read_input_tokens=2, cache_creation_input_tokens=3)))
+        complete = self.anthropic_sse(
+            start,
+            dict(type="content_block_start", index=0, content_block=dict(type="text", text="")),
+            dict(type="content_block_delta", index=0, delta=dict(type="text_delta", text="ok")),
+            dict(type="content_block_stop", index=0),
+            dict(type="message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None), usage=dict(output_tokens=2)),
+            dict(type="message_stop"),
+        )
+        partial_blocks = [
+            start,
+            dict(type="content_block_start", index=0, content_block=dict(type="thinking", thinking="", signature="")),
+            dict(type="content_block_delta", index=0, delta=dict(type="thinking_delta", thinking="private thought")),
+            dict(type="content_block_delta", index=0, delta=dict(type="signature_delta", signature="sig_eof")),
+            dict(type="content_block_stop", index=0),
+            dict(type="content_block_start", index=1, content_block=dict(type="text", text="")),
+            dict(type="content_block_delta", index=1, delta=dict(type="text_delta", text="partial")),
+            dict(type="content_block_stop", index=1),
+        ]
+        end_delta = dict(type="message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None), usage=dict(output_tokens=5))
+
+        for position, eof_events, expected_out in (
+            ("before_stop_reason", partial_blocks, 1),
+            ("after_end_turn", [*partial_blocks, end_delta], 5),
+        ):
+            with self.subTest(position=position):
+                b, sent = self.anthropic_service(complete, self.anthropic_sse(*eof_events), complete)
+                usage = []
+                b.spent = lambda *args: usage.append(args)
+                self.assertEqual(b.ask("earlier")["text"], "ok")
+                prior = list(b.talk)
+                heard = []
+                guarded = line.guard(b, ("Anthropic", "api.anthropic.com", 443))
+                with patch.object(line, "reaches", return_value=False):
+                    with self.assertRaises(line.NoReplay) as raised:
+                        guarded.ask("broken", heard.append)
+                self.assertIn("broke off in the middle", str(raised.exception))
+                self.assertEqual(len(sent), 2)
+                self.assertEqual(heard, ["partial"])
+                self.assertEqual(usage[-1], (15, 2, expected_out))
+                self.assertEqual(b.talk, prior)
+                self.assertEqual(guarded.ask("after")["text"], "ok")
+                history = json.dumps(sent[-1]["messages"])
+                self.assertIn("earlier", history)
+                self.assertIn("after", history)
+                self.assertNotIn("broken", history)
+                self.assertNotIn("partial", history)
+                self.assertNotIn("private thought", history)
+
+    def test_anthropic_silent_eof_on_continuation_rolls_back_whole_turn(self):
+        start = dict(type="message_start", message=dict(id="m1", type="message", role="assistant", model="fixture",
+                                                        content=[], stop_reason=None, stop_sequence=None,
+                                                        usage=dict(input_tokens=4, output_tokens=1)))
+        ok = self.anthropic_sse(
+            start,
+            dict(type="content_block_start", index=0, content_block=dict(type="text", text="")),
+            dict(type="content_block_delta", index=0, delta=dict(type="text_delta", text="ok")),
+            dict(type="content_block_stop", index=0),
+            dict(type="message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None), usage=dict(output_tokens=2)),
+            dict(type="message_stop"),
+        )
+        paused = self.anthropic_sse(
+            start,
+            dict(type="content_block_start", index=0, content_block=dict(type="text", text="")),
+            dict(type="content_block_delta", index=0, delta=dict(type="text_delta", text="part 1")),
+            dict(type="content_block_stop", index=0),
+            dict(type="message_delta", delta=dict(stop_reason="pause_turn", stop_sequence=None), usage=dict(output_tokens=2)),
+            dict(type="message_stop"),
+        )
+        truncated = self.anthropic_sse(
+            start,
+            dict(type="content_block_start", index=0, content_block=dict(type="text", text="")),
+            dict(type="content_block_delta", index=0, delta=dict(type="text_delta", text="part 2")),
+            dict(type="content_block_stop", index=0),
+            dict(type="message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None), usage=dict(output_tokens=3)),
+        )
+        b, sent = self.anthropic_service(ok, paused, truncated)
+        self.assertEqual(b.ask("earlier")["text"], "ok")
+        prior = list(b.talk)
+        heard = []
+        with self.assertRaises(line.NoReplay):
+            b.ask("continued", heard.append)
+        self.assertEqual(heard, ["part 1", "part 2"])
+        self.assertEqual(len(sent), 3)
+        self.assertEqual(b.talk, prior)
+
+    def test_anthropic_replays_signed_and_redacted_thinking_blocks(self):
+        start = dict(type="message_start", message=dict(id="m1", type="message", role="assistant", model="fixture",
+                                                        content=[], stop_reason=None, stop_sequence=None,
+                                                        usage=dict(input_tokens=8, output_tokens=1)))
+        first = self.anthropic_sse(
+            start,
+            dict(type="content_block_start", index=0, content_block=dict(type="thinking", thinking="", signature="")),
+            dict(type="content_block_delta", index=0, delta=dict(type="thinking_delta", thinking="hidden reasoning")),
+            dict(type="content_block_delta", index=0, delta=dict(type="signature_delta", signature="sig_123")),
+            dict(type="content_block_stop", index=0),
+            dict(type="content_block_start", index=1, content_block=dict(type="redacted_thinking", data="opaque_data_456")),
+            dict(type="content_block_stop", index=1),
+            dict(type="content_block_start", index=2, content_block=dict(type="text", text="")),
+            dict(type="content_block_delta", index=2, delta=dict(type="text_delta", text="Visible answer.")),
+            dict(type="content_block_stop", index=2),
+            dict(type="message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None), usage=dict(output_tokens=6)),
+            dict(type="message_stop"),
+        )
+        second = self.anthropic_sse(
+            start,
+            dict(type="content_block_start", index=0, content_block=dict(type="text", text="")),
+            dict(type="content_block_delta", index=0, delta=dict(type="text_delta", text="Next answer.")),
+            dict(type="content_block_stop", index=0),
+            dict(type="message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None), usage=dict(output_tokens=3)),
+            dict(type="message_stop"),
+        )
+        b, sent = self.anthropic_service(first, second)
+        heard = []
+        reply = b.ask("question one", heard.append)
+        self.assertEqual((reply["text"], reply["final"], heard), ("Visible answer.", "Visible answer.", ["Visible answer."]))
+        self.assertEqual(b.ask("question two")["text"], "Next answer.")
+        replayed = sent[1]["messages"][1]
+        self.assertEqual(replayed["role"], "assistant")
+        self.assertEqual([c["type"] for c in replayed["content"]], ["thinking", "redacted_thinking", "text"])
+        self.assertEqual(replayed["content"][0]["thinking"], "hidden reasoning")
+        self.assertEqual(replayed["content"][0]["signature"], "sig_123")
+        self.assertEqual(replayed["content"][1]["data"], "opaque_data_456")
+        self.assertEqual(replayed["content"][2]["text"], "Visible answer.")
+
+    def test_anthropic_rejects_thinking_only_and_whitespace_turns(self):
+        start = dict(type="message_start", message=dict(id="m1", type="message", role="assistant", model="fixture",
+                                                        content=[], stop_reason=None, stop_sequence=None,
+                                                        usage=dict(input_tokens=5, output_tokens=1)))
+        ok = self.anthropic_sse(
+            start,
+            dict(type="content_block_start", index=0, content_block=dict(type="text", text="")),
+            dict(type="content_block_delta", index=0, delta=dict(type="text_delta", text="ok")),
+            dict(type="content_block_stop", index=0),
+            dict(type="message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None), usage=dict(output_tokens=2)),
+            dict(type="message_stop"),
+        )
+        cases = (
+            ("thinking_only", [
+                start,
+                dict(type="content_block_start", index=0, content_block=dict(type="thinking", thinking="", signature="")),
+                dict(type="content_block_delta", index=0, delta=dict(type="thinking_delta", thinking="secret")),
+                dict(type="content_block_delta", index=0, delta=dict(type="signature_delta", signature="sig")),
+                dict(type="content_block_stop", index=0),
+                dict(type="message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None), usage=dict(output_tokens=2)),
+                dict(type="message_stop"),
+            ]),
+            ("redacted_only", [
+                start,
+                dict(type="content_block_start", index=0, content_block=dict(type="redacted_thinking", data="opaque")),
+                dict(type="content_block_stop", index=0),
+                dict(type="message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None), usage=dict(output_tokens=2)),
+                dict(type="message_stop"),
+            ]),
+            ("thinking_and_whitespace", [
+                start,
+                dict(type="content_block_start", index=0, content_block=dict(type="thinking", thinking="", signature="")),
+                dict(type="content_block_delta", index=0, delta=dict(type="thinking_delta", thinking="secret")),
+                dict(type="content_block_delta", index=0, delta=dict(type="signature_delta", signature="sig")),
+                dict(type="content_block_stop", index=0),
+                dict(type="content_block_start", index=1, content_block=dict(type="text", text="")),
+                dict(type="content_block_delta", index=1, delta=dict(type="text_delta", text=" \n\t ")),
+                dict(type="content_block_stop", index=1),
+                dict(type="message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None), usage=dict(output_tokens=2)),
+                dict(type="message_stop"),
+            ]),
+        )
+        for name, events in cases:
+            with self.subTest(case=name):
+                b, sent = self.anthropic_service(ok, self.anthropic_sse(*events), ok)
+                self.assertEqual(b.ask("earlier")["text"], "ok")
+                prior = list(b.talk)
+                heard = []
+                with self.assertRaisesRegex(brain.Down, "gave no answer") as raised:
+                    b.ask("empty", heard.append)
+                self.assertNotIsInstance(raised.exception, line.NoReplay)
+                self.assertEqual(b.talk, prior)
+                self.assertNotIn("secret", "".join(heard))
+                self.assertEqual(b.ask("later")["text"], "ok")
+                history = json.dumps(sent[-1]["messages"])
+                self.assertNotIn("empty", history)
+                self.assertNotIn("...", history)
 
 
 if __name__ == "__main__":
