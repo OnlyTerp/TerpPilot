@@ -23,6 +23,15 @@ object ReflexApps {
         """\S (?:inside|within|avoid|avoiding|through|past|leaving|departing|arriving|every|fastest|quickest|shortest|scenic)\b|""" +
             """\b(?:$TRAVEL|now|today|tonight)$|\b(?:$TRAVEL|bike|bicycle|cycle|walk|drive) (?:route|mode|directions)$"""
     )
+    // Stops, charging, tolls, towing and times are part of the trip, not of the place name.
+    // Each needs a word before it, so "Charging Bull" and "Friday Harbour" stay places.
+    private val tripCondition = pattern(
+        """\S (?:stopping (?:for|at|once|twice|to|in)\b|charging (?:once|twice|at|for|to)\b|""" +
+            """keeping \S+ ?(?:%|(?:percent|per cent|km|miles)\b)|plus (?:a|an|one|two) .*\bstops?\b|passing \S|towing \S|""" +
+            """(?:skipping|bypassing|minus|excluding) (?:the |any |all )?(?:tolls?|motorways?|highways?|freeways?|ferr(?:y|ies))\b|""" +
+            """toll[- ]free$|(?:for )?\d{1,2}(?:[:.]\d\d)? ?[ap]\.?m\.?$|""" +
+            """(?:starting )?(?:mon|tues|wednes|thurs|fri|satur|sun)day(?: (?:morning|afternoon|evening|night))?$)"""
+    )
     private const val MAP_PREFIX = "(?:use (?:google )?maps to )?"
     // Consume extra spaces in the command suffix without flattening a quoted place.
     private const val MAP_SUFFIX = " +(?:with|using|in|on) +(?:(?:a|the) +map|(?:google +)?maps)"
@@ -123,7 +132,7 @@ object ReflexApps {
                 if ((mapText.equals("cycle to $raw", ignoreCase = true) ||
                         mapText.equals("navigate me to $raw", ignoreCase = true)) &&
                     (cycleControl.matches(raw) || ReflexTimes.timeOrDuration(raw.lowercase()))) return null
-                if (routeLimit.containsMatchIn(raw) || travelOption.containsMatchIn(raw)) return null
+                if (routeLimit.containsMatchIn(raw) || travelOption.containsMatchIn(raw) || tripCondition.containsMatchIn(raw)) return null
                 // Keep explicit map searches for destinations like "the museum in Paris".
                 // A qualifier cannot be safely interpreted as a navigation option.
                 if (qualifier.containsMatchIn(raw)) {
