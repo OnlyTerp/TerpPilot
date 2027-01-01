@@ -80,6 +80,9 @@ def pretend():
                 got = plain.lacks(dict(id=3, selected=wanted), row)
                 check("an unknown selection stays unknown", got == "I couldn't confirm the result", got)
         check("a known unticked box is still described", plain.lacks(dict(id=3, selected=True), dict(label="Newsletter", selected=False)) == "Newsletter is still off")
+        for on in (True, False):
+            row = dict(id=3, role="CheckBox", label="Floor 12", selected=on); w.rows[90] = row; got = plain.lacks(dict(id=90, shows="Floor 1", selected=on), row)
+            check(f"one that is {'on' if on else 'off'} as it should be is not called still {'off' if on else 'on'}", not w.holds(dict(id=90, shows="Floor 1", selected=on)) and got == 'I can\'t find "Floor 1"', got); del w.rows[90]
         check("a missing label with the right selection", plain.lacks(dict(id=3, shows="Updates", selected=True), w.rows[3]) == 'I can\'t find "Updates"')
     r, w, b = run("Put two lines into the notes", ['set 8 "uno\\ndos"\ndone 8 = "uno\\ndos" "Written."'], None); w.real[8]["value"] = "uno\rdos\r"; w.read()
     check("a line ends in each program's own way", w.holds(dict(id=8, value="uno\ndos")) and not w.holds(dict(id=8, value="uno tres")), w.rows[8])
