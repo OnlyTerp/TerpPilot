@@ -48,6 +48,11 @@ said so start sure take tackle task thanks that that's the then there thing thin
 what whatever just""".split())
 BESIDE = re.compile(rf"(?:(?:okay|ok|so|um|uh|sure|right|yeah|hmm|well|oh|ah|and) )*(?:(?:the|that) {NOUN}\b.*)?")        # "the one about the server logs, the sixth one, continue that"
 MORE_ORDERS = re.compile(r"\b(?:then|but|instead|wait|not (?:that|this)(?: one)?$|no$|and (?:also |then )?(?:open|do|start|send|write|go|forget|drop|cancel|delete|close|call|tell|make|put|show))\b")
+# He takes it back in a later part: "don't do that", "actually don't", "never mind". It has to begin so: "I don't do that any more" is why, and "forget it, don't resume it" is the same order twice
+BACK = r"(?:(?:actually|no|nope|nah|wait|oh|ok|okay|um|uh|hmm|sorry|oops|well|please|and|but|so|hey|just|maybe|terp|terppilot|you know what|on second thoughts?|i mean|i said) )*"
+AFTER = r"(?: (?:yet|now|right now|for now|today|please|thanks|actually|after all))*(?:$| (?:because|since)\b)"
+WITHDRAWN = {act: re.compile(rf"{BACK}(?:(?:don't|dont|do not|never)(?:{AFTER}| (?:(?:actually|please|just) )?(?:do|{verbs.pattern})(?: (?:on|ahead|back|with))*(?:{AFTER}| (?:it|that|this|{ROW.pattern})(?!\w)))|"
+                             rf"(?:never ?mind|(?:i(?:'ve| have)? )?changed my mind|not (?:now|yet)|stop|hold on|hang on)\b(?: (?:it|that|this)(?: one)?)?{AFTER})") for act, verbs in (("forget", DROPS), ("go", GOES))}
 SAID = dict(cut="cut off", failed="did not work", stopped="stopped", paused="paused", yours="waits for you", queued="waiting", working="running", done="done")
 
 
@@ -103,7 +108,8 @@ def chosen(text):
         return None
     if set(ROW.sub(" ", DROPS.sub(" ", head)).split()) - ROUND or MORE_ORDERS.search(tail) or DROPS.search(tail) and not drop:
         return None
-    return "forget" if drop else "go", rows.pop()
+    act = "forget" if drop else "go"
+    return None if any(WITHDRAWN[act].match(x) for x in parts[main + 1:]) else (act, rows.pop())
 
 
 class Jobs:
