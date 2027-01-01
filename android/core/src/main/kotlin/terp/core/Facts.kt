@@ -15,8 +15,12 @@ internal object Facts {
             step.act == "hold" || step.string("how") == "hold" -> How.HOLD
             enter -> How.ENTER
             target?.kind == Kind.CHECKBOX -> {
-                val on = if (step.act == "set") Gate.switched(step.string("value").orEmpty()) else target.selected != true
-                if (on == null) How.SET else if (on) How.ON else How.OFF
+                val on = if (step.act == "set") Gate.switched(step.string("value").orEmpty()) else target.selected?.not()
+                when (on) {
+                    true -> How.ON
+                    false -> How.OFF
+                    null -> if (step.act == "set") How.SET else How.TAP
+                }
             }
             step.act == "set" -> How.SET
             else -> How.TAP
