@@ -144,6 +144,8 @@ def lacks(check, row=None):
         if row and "selected" in x and flat(x["shows"]) in flat(f"{row.get('label') or ''} {row.get('value') or ''}"):       # the words were there, see Window.holds
             if not name or row.get("selected") is None:
                 return UNCERTAIN
+            if bool(row["selected"]) == bool(x["selected"]):        # it is as it should be, and only the words are not there as a whole: "Floor 1" in "Floor 12"
+                return f"I can't find {q(x['shows'])}"
         else:
             return f"I can't find {q(x['shows'])}"
     if x.get("gone"):
