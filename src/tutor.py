@@ -215,7 +215,9 @@ class Lesson:
 
     @staticmethod
     def itself(said, name):
-        return said in (key(name), "start " + key(name), "run " + key(name))
+        """Also in the longer ways that habits.py takes for it: "run the podcast setup routine"."""
+        name = re.escape(key(name))
+        return bool(re.fullmatch(rf"{name}|(?:start|run) (?:the |my )?{name}|(?:start|run|do|launch|activate|begin|trigger|execute) (?:the |my )?(?:{name} routine|routine (?:called |named )?{name})", said))
 
     def note(self, text, now=None):
         self.noted.append(text)
