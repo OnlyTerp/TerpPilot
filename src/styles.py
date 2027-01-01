@@ -356,7 +356,10 @@ class Kept:
     def place(window):
         """What it is: the program and the site as they are called, what it is known as, and how its title ends."""
         app, url = flat(getattr(window, "app", "")), str(getattr(window, "url", "") or "")
-        at = urlsplit(url) if url.startswith("http") and app + ".exe" in reflex.BROWSERS else None
+        try:
+            at = urlsplit(url) if url.startswith("http") and app + ".exe" in reflex.BROWSERS else None
+        except ValueError:
+            at = None
         site, title = (at.hostname or "").removeprefix("www.") if at else "", flat(re.split(r" [-\u2013\u2014|] ", words.site(getattr(window, "title", "")))[-1])
         if site:                                # docs.google.com has documents and sheets: the longest one that fits counts
             fits = [(len(a), i) for a, i in SITES if (site == (host := a.partition("/")[0]) or site.endswith("." + host)) and ("/" not in a or (at.path + "/").startswith(a[len(host):] + "/"))]
@@ -431,7 +434,11 @@ class Kept:
             return chr(SIGN + len(held) - 1) + mark
         text = rule.sub(put, text) if rule and text else text
         text = re.sub(r"([\ue000-\uf8ff]\n) ", r"\1", text)          # several lines, said as a sentence of their own, stand on their own lines
-        return re.sub(r"(?<=[.!?:]) +([\ue000-\uf8ff])(?=\n|$)", lambda m: ("\n" if "\n" in held[ord(m[1]) - SIGN] else " ") + m[1], text), held
+        return re.sub(
+            r"(?<=[.!?:]) +([\ue000-\uf8ff])(?=\n|$)",
+            lambda m: (("\n" if "\n" in held[idx] else " ") + m[1]) if (idx := ord(m[1]) - SIGN) < len(held) else m[0],
+            text,
+        ), held
 
     def filled(self, text, had):
         return back(*self.marked(text, had))

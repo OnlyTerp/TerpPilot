@@ -102,6 +102,8 @@ def rules():
 def places():
     """Which place is it, by the program or the site. Counter-examples stand beside each."""
     kept.path = HOME / "places.toml"; kept.path.unlink(missing_ok=True); kept.look()
+    check("a malformed browser address has no site", styles.Kept.place(Fake(app="chrome.exe", url="http://[::1", title="Bad")), ("chrome", "", None, "bad"))
+    check("a browser address with a path keeps its host", styles.Kept.place(Fake(app="chrome.exe", url="https://mail.example.com/inbox", title="Inbox")), ("chrome", "mail.example.com", None, "inbox"))
     app = lambda x, title="", label="": kept.style(Page(x, "", title), label); web = lambda x, label="": kept.style(Page("chrome.exe", "https://" + x), label); name = lambda p: (kept.place(p)[2] or ("", ""))[1]
     for want, sites in dict(chat="www.facebook.com/messages/t/1 instagram.com/direct/inbox x.com/i/chat/1 www.linkedin.com/messaging/thread/1 chat.reddit.com/room messages.google.com/web/conversations web.groupme.com/chats",
                             mail="www.icloud.com/mail/ mail.zoho.eu/zm app.hey.com/x app.tuta.com/mail mail.aol.com/d", cell="docs.google.com/spreadsheets/d/1/edit#gid=0 excel.cloud.microsoft/open",
@@ -161,7 +163,13 @@ TEXTS = {"my address": "12 Oak Street\nBerlin", "sign off": "Best regards,\nAnna
 
 
 def texts():
-    kept.path = HOME / "texts.toml"; kept.write(texts=TEXTS); F = lambda t: kept.filled(t, {})
+    kept.path = HOME / "texts.toml"; kept.write(texts={"email": "a@example.com"})
+    check("a private character after a sentence stays literal", kept.marked("Done. \ue005", {}), ("Done. \ue005", []))
+    check("a private character after a literal or saved email stays literal",
+          (kept.marked("Email me at a@example.com \ue005", {}), kept.marked("Email me at insert email. \ue005", {})),
+          (("Email me at a@example.com \ue005", []), ("Email me at \ue000. \ue005", ["a@example.com"])))
+    check("the first sign without a saved text stays literal", kept.marked("\ue000", {}), ("\ue000", []))
+    kept.write(texts=TEXTS); F = lambda t: kept.filled(t, {})
     check("a phrase in quotes is what he said, not the text it stands for", F(dictate.written("Say quote snippet my address unquote.")), 'Say "snippet my address".')
     check("only the one outside the quotes", F("Try \u201csaved text thanks\u201d. Insert thanks."), "Try \u201csaved text thanks\u201d. " + TEXTS["thanks"])
     for spoken in ("Say ‘don't insert snippet my address.’", "Say 'I’m using snippet my address here.'", 'Say "insert snippet my address here'):
