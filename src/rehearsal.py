@@ -113,8 +113,30 @@ class SyntheticAPI:
     ) -> None:
         self._env = env
         self._frame = np.ascontiguousarray(init_frame[:, :, :3], dtype=np.uint8)
-        self.cv = vision_kit
+        api_ref = self
+
+        class _SimVisionKit:
+            def __getattr__(self, name: str) -> Any:
+                return getattr(vision_kit, name)
+
+            def tracker(self, *a: Any, **kw: Any) -> Any:
+                tr = vision_kit.tracker(*a, **kw)
+                orig_upd = tr.update
+
+                def _sim_upd(blobs: Any, now_s: float | None = None) -> Any:
+                    return orig_upd(blobs, now_s=api_ref._sim_t if now_s is None else now_s)
+
+                tr.update = _sim_upd
+                return tr
+
+        self.cv = _SimVisionKit()
         self.world = _hyper_world.HyperWorld(step_px=2)
+        _orig_world_step = self.world.step
+
+        def _sim_world_step(img: Any, ts: float | None = None, *a: Any, **kw: Any) -> Any:
+            return _orig_world_step(img, ts=self._sim_t if ts is None else ts, *a, **kw)
+
+        self.world.step = _sim_world_step  # type: ignore[method-assign]
 
         class _OfflineJev:
             available = False
@@ -429,6 +451,26 @@ def _compile_practice_env(env_code: str, validate_ast_fn: Callable[..., ast.Modu
     return cls
 
 
+class _SimTime:
+    """Virtual 30 Hz simulated clock for 500x-speed rehearsal so `time.time()`/`monotonic()`/`sleep()` match simulated physics."""
+
+    def __init__(self, api: SyntheticAPI) -> None:
+        self._api = api
+        self._epoch = 1_700_000_000.0
+
+    def time(self) -> float:
+        return self._epoch + self._api._sim_t
+
+    def monotonic(self) -> float:
+        return self._api._sim_t
+
+    def perf_counter(self) -> float:
+        return self._api._sim_t
+
+    def sleep(self, secs: float) -> None:
+        self._api.sleep(max(0.0, float(secs)) * 1000.0)
+
+
 def evaluate_prelude_on_env(
     prelude_code: str,
     env_cls: Any,
@@ -455,7 +497,7 @@ def evaluate_prelude_on_env(
                 "np": np,
                 "math": math,
                 "re": re,
-                "time": time,
+                "time": _SimTime(api),
                 "collections": collections,
                 "heapq": heapq,
                 "itertools": itertools,

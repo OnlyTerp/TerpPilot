@@ -200,8 +200,12 @@ class JevSystemOne:
                         Path(usage_file).parent.mkdir(parents=True, exist_ok=True)
                         rec = {
                             "model": model_used,
-                            "input_tokens": inp_tok,
-                            "output_tokens": out_tok,
+                            "usage": {
+                                "input_tokens": inp_tok,
+                                "output_tokens": out_tok,
+                                "cost": round(cost, 7),
+                            },
+                            "cost": round(cost, 7),
                             "cost_usd": round(cost, 7),
                         }
                         with Path(usage_file).open("a", encoding="utf-8") as fh:

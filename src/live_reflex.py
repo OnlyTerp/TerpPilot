@@ -1077,6 +1077,9 @@ class ClaudeStreamSession:
 
             result_box: dict[str, Any] = {}
             err_box: list[Exception] = []
+            t_req_start = time.monotonic()
+            last_activity = [t_req_start]
+            idle_limit = min(float(timeout), 24.0)
 
             def _reader() -> None:
                 try:
@@ -1085,6 +1088,7 @@ class ClaudeStreamSession:
                         line = line.strip()
                         if not line:
                             continue
+                        last_activity[0] = time.monotonic()
                         try:
                             ev = json.loads(line)
                         except Exception:
@@ -1109,10 +1113,17 @@ class ClaudeStreamSession:
 
             t = threading.Thread(target=_reader, daemon=True)
             t.start()
-            t.join(timeout=timeout)
+            while t.is_alive():
+                now_w = time.monotonic()
+                if (now_w - t_req_start) >= float(timeout):
+                    break
+                if (now_w - last_activity[0]) >= idle_limit:
+                    break
+                t.join(timeout=0.5)
             if t.is_alive():
+                elapsed_w = time.monotonic() - t_req_start
                 self.close()
-                raise TimeoutError(f"Claude CLI turn timed out after {timeout:.1f}s")
+                raise TimeoutError(f"Claude CLI turn timed out after {elapsed_w:.1f}s")
             if err_box:
                 self.close()
                 raise err_box[0]
@@ -2654,6 +2665,7 @@ class LiveAgent:
 
             rehearsal_wins = -1
             rehearsal_total = 0
+            rehearsal_error_rate = 0.0
             try:
                 pf_to = min(110.0, max(18.0, self.rehearse_budget_s * 0.45 if self.rehearse_budget_s >= 120.0 else self.rehearse_budget_s * 0.72)) if self.rehearse else 95.0
                 cal_hint = (
@@ -2708,6 +2720,9 @@ class LiveAgent:
                             )
                             rehearsal_wins = int(r_res.best_wins)
                             rehearsal_total = int(r_res.total_episodes)
+                            if r_res.history and rehearsal_total > 0:
+                                last_h = r_res.history[-1]
+                                rehearsal_error_rate = float(last_h.get("errors", 0)) / float(rehearsal_total)
                             self._last_rehearsal = {
                                 "wins": rehearsal_wins,
                                 "total": rehearsal_total,
@@ -2770,10 +2785,10 @@ class LiveAgent:
         # self-calibrating `calibrate(frame) -> cfg` + `solve(api, cfg)` pair, launch IMMEDIATELY at
         # t≈0.15s with ZERO blocking LLM call between Start and the first real action!
         tier0_mode = ""
-        rehearsal_failed_zero = bool(self.rehearse and rehearsal_total > 0 and rehearsal_wins == 0)
-        if "auto_run" in prelude_fns and not rehearsal_failed_zero:
+        rehearsal_crashed = bool(self.rehearse and rehearsal_total > 0 and rehearsal_wins == 0 and rehearsal_error_rate >= 0.5)
+        if "auto_run" in prelude_fns and not rehearsal_crashed:
             tier0_mode = "auto_run"
-        elif calibrate_smoke_ok and "calibrate" in prelude_fns and "solve" in prelude_fns and first_canvas_frame is not None and not rehearsal_failed_zero:
+        elif calibrate_smoke_ok and "calibrate" in prelude_fns and "solve" in prelude_fns and first_canvas_frame is not None and not rehearsal_crashed:
             tier0_mode = "calibrate_solve"
 
         if tier0_mode and not self.stop_event.is_set():
@@ -2989,7 +3004,7 @@ class LiveAgent:
                 turn1_spine_handoff = ""
             try:
                 assert ask_session is not None
-                ask_to = min(22.0 if use_fast_spine else (24.0 if is_visual_canvas else 28.0), max(10.0, rem))
+                ask_to = min(28.0 if use_fast_spine else (40.0 if is_visual_canvas else 55.0), max(12.0, rem))
                 try:
                     raw = ask_session.ask(
                         prompt_payload,

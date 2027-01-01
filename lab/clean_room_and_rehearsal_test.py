@@ -288,6 +288,53 @@ def test_jev_single_key_dict_noul_flattens_top_level() -> None:
     assert out["results"]["is_match"]["p"] == 0.84
 
 
+def test_rehearsal_virtual_clock_matches_30hz_physics() -> None:
+    """Solvers using time.time()/time.monotonic()/time.sleep() inside 500x rehearsal observe exact 30Hz dt, not wall clock."""
+    class _DriftEnv:
+        def reset(self, seed: int):
+            self.t = 0
+            return self._img()
+        def _img(self):
+            fr = np.zeros((64, 128, 3), dtype=np.uint8)
+            x = min(120, 10 + self.t * 3)  # exact 90 px/s at 30 Hz
+            fr[24:32, x : x + 6] = [255, 255, 0]
+            return fr
+        def step(self, action: dict):
+            self.t += 1
+            return self._img(), self.t >= 20, False, f"t={self.t}"
+
+    prelude = """
+def calibrate(frame):
+    return {}
+
+def solve(api, cfg):
+    t0 = time.time()
+    m0 = time.monotonic()
+    img0, _ = api.frame()
+    x0 = float(np.nonzero(img0[:, :, 0] > 200)[1].mean())
+    time.sleep(0.20)  # 6 ticks -> +18 px
+    img1, _ = api.frame()
+    x1 = float(np.nonzero(img1[:, :, 0] > 200)[1].mean())
+    dt = time.time() - t0
+    dm = time.monotonic() - m0
+    vx = (x1 - x0) / max(1e-6, dt)
+    api.log(f"dt={dt:.3f} dm={dm:.3f} vx={vx:.1f}")
+    if 0.15 <= dt <= 0.30 and abs(dt - dm) < 1e-6 and 70.0 <= vx <= 110.0:
+        api.done("clock_exact")
+"""
+    res = rehearsal.evaluate_prelude_on_env(
+        prelude,
+        _DriftEnv,
+        [0],
+        validate_ast_fn=live_reflex.validate_reflex_ast,
+        safe_builtins_fn=live_reflex._make_safe_builtins,
+        vision_kit=live_reflex.VisionKit,
+        max_steps=40,
+    )
+    assert res and not res[0]["error"], f"Virtual clock test errored: {res}"
+    assert res[0].get("stop_status") == "done" and res[0].get("stop_reason") == "clock_exact", f"Virtual clock wrong dt/vx: {res}"
+
+
 if __name__ == "__main__":
     test_adversarial_clean_room_audit()
     print("[PASS] test_adversarial_clean_room_audit (0 banned task names, solvers, or prompt hints across src/ & native/)")
@@ -299,4 +346,6 @@ if __name__ == "__main__":
     print("[PASS] test_rehearsal_shadow_api_and_dead_env_rejection")
     test_jev_single_key_dict_noul_flattens_top_level()
     print("[PASS] test_jev_single_key_dict_noul_flattens_top_level")
+    test_rehearsal_virtual_clock_matches_30hz_physics()
+    print("[PASS] test_rehearsal_virtual_clock_matches_30hz_physics")
     print("ALL CLEAN-ROOM & REHEARSAL TESTS PASSED")
