@@ -155,11 +155,12 @@ class Addon:
             return today - ONE * (said == "yesterday")
         if plain in WEEKDAYS:                   # on a Monday "Monday" is the one a week ago: today would be called today
             return today - ONE * ((today.weekday() - WEEKDAYS.index(plain)) % 7 or 7)
-        if m := spoken.AGO.fullmatch(said):
-            n = int(m["n"]) if m["n"].isdecimal() else spoken.NUMBERS[m["n"]]
-            return later(today, -n, m["unit"] + "s")
         try:
-            day = date(said)
+            if m := spoken.AGO.fullmatch(said):
+                n = int(m["n"]) if m["n"].isdecimal() else spoken.NUMBERS[m["n"]]
+                day = date(later(today, -n, m["unit"] + "s").isoformat())           # one that the file does not take would make all of it count as damaged
+            else:
+                day = date(said)
         except ValueError:
             raise RuntimeError(f"I do not know which day {said[:40]} is") from None
         if day > today:
