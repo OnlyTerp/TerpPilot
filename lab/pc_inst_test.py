@@ -5,6 +5,7 @@ ask Windows. Nothing is downloaded or installed, and nothing outside the temp fo
     python lab/pc_inst_test.py            POWERSHELL_EXE names another PowerShell
 """
 import testpc          # also when run as a file
+from check import out
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 TOP = Path(__file__).resolve().parents[1]; sys.stdout.reconfigure(encoding="utf-8")
@@ -27,8 +28,8 @@ def ps(script, **env):
     file = HOME / "run.ps1"; file.write_text(script, "utf-8-sig")
     env = {"TEMP": str(HOME), "TMP": str(HOME), "TMPDIR": str(HOME), "PSModulePath": "", **env}         # PowerShell 7 around it would send the older one to the wrong modules
     if os.name == "nt": env = {k.upper(): v for k, v in env.items()}            # as os.environ has them, or a name is there twice
-    r = subprocess.run([PS, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(file)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=100, stdin=subprocess.DEVNULL,
-                       env={k: v for k, v in {**os.environ, **env}.items() if v or k.upper() != "PSMODULEPATH"}, creationflags=0x08000000 if os.name == "nt" else 0)
+    r = out([PS, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(file)], text=True, encoding="utf-8", errors="replace", timeout=100,
+                  env={k: v for k, v in {**os.environ, **env}.items() if v or k.upper() != "PSMODULEPATH"})
     return r.stdout + r.stderr, r.returncode
 
 

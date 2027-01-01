@@ -91,11 +91,11 @@ $in = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($s.GetInputStr
 
 def drawn(path, png, page=0):
     """The page as Windows draws it. Gives the picture, or raises with what Windows said."""
-    import subprocess
+    from check import out
     from pathlib import Path
     from PIL import Image
     script = Path(png).with_suffix(".ps1"); script.write_text(SHOW, "utf-8-sig")
-    r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), str(Path(path).resolve()), str(Path(png).resolve()), str(page)], capture_output=True, text=True, timeout=60, creationflags=0x08000000)
+    r = out(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), str(Path(path).resolve()), str(Path(png).resolve()), str(page)], text=True, timeout=60)
     script.unlink()
     if "pages" not in r.stdout: raise RuntimeError((r.stderr or r.stdout)[:500])
     return Image.open(png).convert("RGB")

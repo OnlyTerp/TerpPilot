@@ -3,6 +3,7 @@
 import json, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parents[1] / "src")]
+from check import out
 import pc
 failed, real, starts = [], pc.subprocess.Popen, []
 
@@ -53,9 +54,9 @@ def windows():
     def run(players, *acts):
         """What it says to these orders, and which orders reached which player."""
         f = Path(tempfile.mkdtemp(prefix="player-")) / "p.ps1"; f.write_text(PLAYERS + players + "\n" + code + "\n[Console]::Out.WriteLine((ConvertTo-Json @{ log = @($log) } -Compress))\n", "utf-8")
-        r = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(f)], input="\n".join(acts) + "\n", capture_output=True, encoding="utf-8", timeout=60, creationflags=0x08000000 if os.name == "nt" else 0)
-        shutil.rmtree(f.parent, ignore_errors=True); out = [json.loads(x) for x in r.stdout.splitlines() if x.startswith("{")]
-        return (out[:-1], out[-1]["log"]) if out else ([], r.stderr[-600:])
+        r = out([exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(f)], input="\n".join(acts) + "\n", text=True, encoding="utf-8", timeout=60)
+        shutil.rmtree(f.parent, ignore_errors=True); said = [json.loads(x) for x in r.stdout.splitlines() if x.startswith("{")]
+        return (said[:-1], said[-1]["log"]) if said else ([], r.stderr[-600:])
     is_ = lambda name, got, log, ok: check(name, got[1] == log and len(got[0]) and ok(got[0]), got)
     song, video = "$a = New-Player song 4 River; ", "$b = New-Player video 5 Cats; "
     is_("stop it pauses just the foreground player", run(song + "$b = New-Player VLC.exe 4 Cats", "pause:vlc"), ["VLC.exe pause"], lambda r: r[0]["ok"] and r[0]["title"] == "Cats")
