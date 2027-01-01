@@ -38,8 +38,9 @@ def made_up(word, alone):
 
 def secret(text):
     """Why it is not sent, in one plain sentence, or nothing."""
-    text = "".join(x for x in unicodedata.normalize("NFKC", unquote(text)) if unicodedata.category(x) != "Cf")      # digits of another kind, and what cannot be seen between them
-    links, rest = LINK.findall(text), LINK.sub(" ", text)
+    plain = lambda x: "".join(c for c in unicodedata.normalize("NFKC", unquote(x)) if unicodedata.category(c) != "Cf")      # digits of another kind, and what cannot be seen between them
+    whole, text = [plain(x) for x in LINK.findall(text)], plain(text)       # whole: a %20 in a link becomes a space, and what stands behind it still belongs to the link
+    links, rest = whole + LINK.findall(text), LINK.sub(" ", text)
     if any(GIVEN.search(x) or KEYS.search(x) for x in links):
         return "That link has a password or a key in it, so I did not send it"
     words = rest.split()

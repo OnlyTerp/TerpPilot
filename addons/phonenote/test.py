@@ -39,14 +39,15 @@ def offline():
         return a.serve(dict(do="phonenote", act=act, text=text), None)
 
     for text in ("buy milk", "The password is in the drawer", "zip code 10115", "error code 404 on the printer",
-                 "get basic groceries", "gate B12, boarding 9:40", "read https://example.invalid/guide"):
+                 "get basic groceries", "gate B12, boarding 9:40", "read https://example.invalid/guide", "https://example.invalid/?q=red%20shoes"):
         assert note(text) == "accepted by test" and calls[-1] == host.cards[-1]["item"] == text
     assert "Nothing is sent yet" in note("The render is done.", "ready")
     before = list(host.cards), list(calls), dict(a.real.held)
     for text in ("the render is done, and the PIN is 4711", "４８２\u200d９１３", "the code is four eight two nine one three",
                  "password: swordfish", "the wifi password is hunter2", "4111 1111 1111 1111", "ghp_" + "a1" * 12,
                  "API_KEY=testonly", "Bearer example_value", '{"access_token":"example"}', "https://user:pw@example.invalid/",
-                 "look https://example.invalid/reset?%74oken=example", "topic " + TOPIC, "use " + TOKEN, {"password": "test"}):
+                 "look https://example.invalid/reset?%74oken=example", "https://example.invalid/file?name=my%20report&sig=abcdef",
+                 "https://example.invalid/?a=x%3Cy&session=abcdef", "https://my%20name:pw@example.invalid/", "topic " + TOPIC, "use " + TOKEN, {"password": "test"}):
         for act in ("send", "ready"):
             try:
                 note(text, act)
