@@ -7,10 +7,11 @@ from fractions import Fraction as F
 
 SIGNS = {"½": "1/2", "¼": "1/4", "¾": "3/4", "⅓": "1/3", "⅔": "2/3", "⅛": "1/8", "⅜": "3/8", "⅝": "5/8", "⅞": "7/8", "⅕": "1/5", "⅖": "2/5", "⅗": "3/5", "⅘": "4/5", "⅙": "1/6", "⅚": "5/6"}
 WORDS = {w: n for n, w in enumerate("one two three four five six seven eight nine ten eleven twelve".split(), 1)}
+PARTS = {"half": 2, "third": 3, "quarter": 4, "fourth": 4, "eighth": 8}
 METRIC = {"g", "gr", "gram", "grams", "gramme", "grammes", "ml", "milliliter", "milliliters", "millilitre", "millilitres", "mg", "cl", "dl"}
 LARGE = {"kg", "kilo", "kilos", "kilogram", "kilograms", "l", "liter", "liters", "litre", "litres"}
 ONES = {"cup": "cups", "tablespoon": "tablespoons", "teaspoon": "teaspoons", "ounce": "ounces", "pound": "pounds", "pint": "pints", "quart": "quarts", "clove": "cloves", "slice": "slices", "stick": "sticks", "can": "cans", "tin": "tins",
-        "jar": "jars", "packet": "packets", "package": "packages", "bunch": "bunches", "handful": "handfuls", "pinch": "pinches", "dash": "dashes", "sprig": "sprigs", "piece": "pieces", "stalk": "stalks", "head": "heads", "sheet": "sheets"}
+        "jar": "jars", "packet": "packets", "package": "packages", "bunch": "bunches", "handful": "handfuls", "pinch": "pinches", "dash": "dashes", "sprig": "sprigs", "piece": "pieces", "stalk": "stalks", "head": "heads", "sheet": "sheets", "dozen": "dozen"}
 SHORT = {"tbsp", "tbsps", "tbs", "tsp", "tsps", "oz", "lb", "lbs", "fl oz"}
 THINGS = {x: x + "s" for x in "egg onion carrot lemon lime orange apple banana shallot leek courgette zucchini cucumber avocado pepper yolk".split()} | {"egg white": "egg whites", "potato": "potatoes", "tomato": "tomatoes", "egg yolk": "egg yolks"}
 MEASURED = METRIC | LARGE | SHORT | {"cup", "cups", "tablespoon", "tablespoons", "teaspoon", "teaspoons", "ounce", "ounces", "pound", "pounds", "pint", "pints", "quart", "quarts"}
@@ -20,21 +21,44 @@ CONTAINER = r"(?:cans?|tins?|jars?|packets?|packages?|packs?|bags?|box(?:es)?|bo
 _N = r"(?:\d{1,4} \d{1,2}/\d{1,2}|\d{1,3}/\d{1,2}|\d{1,3}(?:,\d{3})+(?!\d)|\d{1,6}(?:[.,]\d{1,3})?)(?![\d/])"
 _U = r"(?:fl\.? oz|" + "|".join(sorted(UNITS - {"fl oz"}, key=len, reverse=True)) + r")(?![a-z])\.?"
 RANGE = rf"(?P<n>{_N})(?:(?P<sep> ?- ?| to | or )(?P<to>{_N}))?"
-FRONT = re.compile(rf"(?i)(?P<pre>(?:(?:the |finely |freshly |grated |squeezed )*(?:juice|zest|rind)(?: and (?:juice|zest|rind))? of )?(?:(?:about|approximately|approx\.?|around|roughly|ca\.?|scant|heaped|heaping|generous) )?){RANGE}(?P<gap> ?-?)(?P<unit>{_U})?(?P<rest>.*)", re.S)
+_PRE = r"(?:(?:the |finely |freshly |grated |squeezed )*(?:juice|zest|rind)(?: and (?:juice|zest|rind))? of )?(?:(?:about|approximately|approx\.?|around|roughly|ca\.?|scant|heaped|heaping|generous) )?"
+FRONT = re.compile(rf"(?i)(?P<pre>{_PRE}){RANGE}(?P<gap> ?-?)(?P<unit>{_U})?(?P<rest>.*)", re.S)
 SAME = re.compile(rf"(?i)(?P<pre> ?(?:/|=) ?| ?\((?:about |approx\.? |around |or )?){RANGE}(?P<gap> ?)(?P<unit>{_U})(?P<end> ?\)?)")
 PLUS = re.compile(rf"(?i)(?P<pre>(?: plus|,? \+|,? and| \+)(?: another| an extra| a further)? ){RANGE}(?P<gap> ?)(?P<unit>{_U})")
 NO_AMOUNT = re.compile(r"(?i) ?(?:%|percent\b|-? ?(?:inch(?:es)?|cm|mm|centimet|millimet|degrees?|minutes?|mins?|hours?|days?)\b|[\"″”°]|in\.? (?:piece|knob|stick))")
 EACH = re.compile(rf"(?i)(?: ?[x×] ?\d| ?\(?\d[\d.,/ ]*[ -]?(?:{_U})\)? ?(?:[a-z]+ ){{0,2}}(?:{CONTAINER}|sticks?)\b)")
 
+# The same in words: "one and a half cups", "two thirds of a cup", "a cup and a half"
+_W = "|".join(WORDS)
+_M = r"(?:fl\.? oz|" + "|".join(sorted(MEASURED - {"fl oz"}, key=len, reverse=True)) + r")(?![a-z])"
+_PART = rf"(?:(?P<whole>an?|{_W}|\d{{1,3}}) and )?(?:(?P<n>an?|{_W})[ -])?(?P<part>{'|'.join(PARTS)})s?(?P<of>(?: of)? an?)? "
+BEHIND = re.compile(rf"(?i)^({_PRE})(an?|{_W}|\d{{1,3}}) ({_M}) and (an? (?:half|third|quarter))(?= )(?! (?:of an? )?{_M})")
+BEFORE = re.compile(rf"(?i)(?<![\w/.-])(?<!\d ){_PART}(?={_M})")
+AT_FRONT = re.compile(rf"(?i)^(?P<pre>{_PRE}){_PART}(?=[a-z(])(?!and\b)")
+BARE = re.compile(rf"(?i)(?:{'|'.join([*ONES, *THINGS])})\b")
+COUNTED = re.compile(rf"(?i){_PRE}(?:an? )?(?:half(?![ -]and[ -]half)|thirds?|quarters?|{_W}|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\b")
+
+
+def part(m):
+    """"one and a half " is 1 1/2. "Half fat milk" is no amount."""
+    if not (m["whole"] or m["n"] or m["of"] or m.re is BEFORE or BARE.match(m.string, m.end())):
+        return m[0]
+    count = lambda w: WORDS.get(w.casefold(), 1 if w.casefold() in ("a", "an") else w)
+    return (m["pre"] if m.re is AT_FRONT else "") + (f"{count(m['whole'])} " if m["whole"] else "") + f"{count(m['n'] or 'a')}/{PARTS[m['part'].casefold()]} "
+
 
 def plain(line):
-    """The line in one way of writing: "1½" and "1-1/2" are 1 1/2, and "two eggs" is 2 eggs."""
+    """The line in one way of writing: "1½", "1-1/2" and "one and a half" are 1 1/2, and "two eggs" is 2 eggs."""
     line = re.sub("(\\d?)([" + "".join(SIGNS) + "])", lambda m: f"{m[1]} {SIGNS[m[2]]}".strip(), line.replace("⁄", "/"))
     line = re.sub(r"[‐‑‒–—−]", "-", " ".join(line.split()))
     line = re.sub(r"(?<![\d/])(\d{1,3})(?:-| and | & )(?=[1-9]/\d{1,2}(?!\d))", r"\1 ", line)
-    line = re.sub(r"(?i)^(half|quarter|a half|a quarter) (?:of )?an? ", lambda m: ("1/2 " if "half" in m[1].casefold() else "1/4 "), line)
-    line = re.sub(rf"(?i)^({'|'.join(WORDS)})(?= [a-z(])", lambda m: str(WORDS[m[1].casefold()]), line)
-    return re.sub(rf"(?i)^an? (?=(?:{'|'.join([*ONES, *THINGS])})\b)", "1 ", line)
+    line = AT_FRONT.sub(part, BEFORE.sub(part, BEHIND.sub(r"\1\2 and \4 \3", line)))
+    figure = lambda m: m[1] + str(WORDS[m[2].casefold()])
+    line = re.sub(rf"(?i)^({_PRE})({_W})(?=(?: to | or |-)(?:{_W}) [a-z(])", figure, line)
+    line = re.sub(rf"(?i)^({_PRE}{_N}(?: to | or |-))({_W})(?= [a-z(])", figure, line)
+    line = re.sub(rf"(?i)(^|[^\w/.-])({_W})(?= {_M})", figure, line)
+    line = re.sub(rf"(?i)^({_PRE})({_W})(?= [a-z(])", figure, line)
+    return re.sub(rf"(?i)^({_PRE})an? (?={BARE.pattern.removeprefix('(?i)')})", r"\g<1>1 ", line)
 
 
 def begin(line):
@@ -102,7 +126,7 @@ def scaled(line, by):
     text = plain(line)
     m = begin(text)
     if not m:
-        return line, "all" if re.search(r"\d", text) else ""
+        return line, "all" if re.search(r"\d", text) or COUNTED.match(text) else ""
     front = piece(m, by)
     if front is None:
         return line, "all"
