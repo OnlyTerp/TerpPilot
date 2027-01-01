@@ -185,6 +185,8 @@ class Pilot(
         var doubt: Line? = null
         var approved = false
         var usedFiles = false
+        /** A directions link or a press in Maps took care of the route, so going there drops nothing any more. */
+        var handledRoute = false
         val request = goal.flat.removeSuffix(".")
         val folder = folderRequest.matchEntire(request)?.groupValues?.get(1)?.let(::folderName)
         var filledForm: FilledForm? = null
@@ -888,6 +890,8 @@ class Pilot(
                 !timerCancelRequested(goal, step.string("cancel").orEmpty(), priorWasTimer))
                 throw Trouble("You did not ask to cancel a timer, so it stays as it is. Leave it alone.")
             if (usedModel && allowed?.contains(step.act) == false) throw Trouble(Asks.REFUSED_LINE)
+            if (usedModel && step.act == "navigate" && !handledRoute && droppedCondition(later.all, step.need("to")))
+                throw Trouble("Directions take one destination only. Use the Maps screen, a Maps directions link, or ask.")
             if (step.act == "undo" && !restoring) {
                 undo()
                 return
@@ -1136,6 +1140,7 @@ class Pilot(
             if (step.act !in setOf("scroll", "wait", "mark")) progressSteps++
             englishLines.add(came.english)
             if (step.act in leading) touched = true
+            if (step.act == "go" && directionsLink(step.need("url"))) handledRoute = true
             confirmed = replied
             shownLines.add(came.shown(says))
             held = ""
@@ -1185,6 +1190,7 @@ class Pilot(
                     }
                     throw Trouble(Line(Line.Key.SCREEN_SAYS_CHECK, complaintArg(it, 300)))
                 }
+                if (step.act != "scroll" && page.pack == mapsPack) handledRoute = true
                 if (usedModel && !restoring && after != null && (!page.samePage(after) || write && after.row(row!!.id) == null)) {
                     // A fresh look is needed for any new controls on this page.
                     ids = emptySet()
@@ -1736,6 +1742,22 @@ class Pilot(
         Unit
     }
 
+    /** Whether the user asked for a stop, an origin, a time or a restriction that a step with only a destination leaves out.
+     * The last words that name the destination start the request, and what was said after them belongs to it. */
+    private fun droppedCondition(said: List<String>, to: String): Boolean {
+        fun plain(text: String) = text.flat.replace('\u2018', '\'').replace('\u2019', '\'')
+        val name = Regex("""(?<![\p{L}\p{N}\p{M}])""" + Regex.escape(plain(to)) + """(?![\p{L}\p{N}\p{M}])""", RegexOption.IGNORE_CASE)
+        val words = said.map(::plain)
+        // A place can be called Via Roma, so names do not count.
+        return words.drop(words.indexOfLast(name::containsMatchIn).coerceAtLeast(0))
+            .any { routeCondition.containsMatchIn(name.replace(quotedName.replace(it, " x "), " x ").flat) }
+    }
+
+    private fun directionsLink(url: String): Boolean {
+        val uri = try { URI(url) } catch (_: java.net.URISyntaxException) { return false }
+        return googleHost.matches(uri.host.orEmpty()) && uri.path.orEmpty().startsWith("/maps/dir/")
+    }
+
     private fun place(step: Step, page: Seen, key: String = "from"): Pair<Int, Int> {
         val pair = step.raw[key] as? JsonArray
         fun pixel(index: Int, field: String, size: Int): Int {
@@ -1751,6 +1773,11 @@ class Pilot(
         val files = setOf("com.android.documentsui", "com.google.android.documentsui")
         val routeFields = setOf("do", "to", "how", "say")
         val travelModes = setOf("drive", "walk", "bike", "transit")
+        val routeCondition = Regex("""\b(?:via|stopping|stop (?:at|for|in)|waypoints?|avoid(?:ing)?|(?:no|without) (?:tolls?|highways?|motorways?|ferr(?:y|ies))|""" +
+            """depart(?:ing)?|leav(?:e|ing) at|arriv(?:e|ing) by)\b|\bfrom \S.* to\b""", RegexOption.IGNORE_CASE)
+        val quotedName = Regex("""["\u201c\u201d\u201e\u00ab][^"\u201c\u201d\u201e\u00ab\u00bb]*["\u201c\u201d\u00bb]|(?<![\p{L}\p{N}])'.+?'(?![\p{L}\p{N}])""")
+        const val mapsPack = "com.google.android.apps.maps"
+        val googleHost = Regex("""(?:(?:www|maps)\.)?google\.(?:com|[a-z]{2}|com?\.[a-z]{2})""", RegexOption.IGNORE_CASE)
         val timerFields = setOf("do", "seconds", "minutes", "for", "say")
         val cancelFields = setOf("do", "cancel", "say")
         val forgetThat = Regex("""(?i)^(?:please )?forget that[.!]?$""")
