@@ -57,8 +57,10 @@ def port(said):
         return None
     if isinstance(said, (int, float)):
         return int(said) if 0 < said < 65536 and said == int(said) else None
-    if isinstance(said, (list, tuple)) and len(said) != 1:
-        return None                             # two ports are not one long number
+    if isinstance(said, (list, tuple)):
+        if len(said) != 1 or isinstance(said[0], (list, tuple)):
+            return None                         # two ports are not one long number
+        return port(said[0])
     text = str(said)[:80].casefold().strip(" .,!?")
     if "." in text or text.startswith("-"):
         return None                             # neither 30.5 nor -5

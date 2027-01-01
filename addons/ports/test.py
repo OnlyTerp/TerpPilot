@@ -504,7 +504,7 @@ pc.add(40, "node.exe", args=VITE, ports=[5173], ip="::1"), pc.add(41, "python.ex
 r = do("open", port=5173)
 ok("open: names the one that localhost leads to", "Vite" in r, r)
 
-for said in ("fifty 173", "50 173", "20 500", "3000 1", "port 3000 2", "1 3000", [80, 90], [22, 80], float("nan"), float("inf")):
+for said in ([-80], [-5173], ["-443"], [True], [30.5], "fifty 173", "50 173", "20 500", "3000 1", "port 3000 2", "1 3000", [80, 90], [22, 80], float("nan"), float("inf")):
     try:
         r = spoken(said)
     except (ValueError, OverflowError) as e:
