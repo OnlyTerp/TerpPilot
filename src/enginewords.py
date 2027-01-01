@@ -48,8 +48,21 @@ def number(text):
     if "point" in t:
         i = t.index("point")
         whole = number(" ".join(t[:i])) if i else 0
-        rest = "".join(str(SMALL[x]) if x in SMALL else x for x in t[i + 1:])
-        return sign * float(f"{int(whole)}.{rest}") if whole is not None and rest.isdigit() else None
+        digits = []
+        i += 1
+        while i < len(t):
+            x = t[i]
+            i += 1
+            if x in TENS:
+                n = TENS[x]
+                if i < len(t) and SMALL.get(t[i], 10) < 10:
+                    n += SMALL[t[i]]
+                    i += 1
+                digits.append(str(n))
+            else:
+                digits.append(str(SMALL.get(x, x)))
+        rest = "".join(digits)
+        return sign * float(f"{int(whole)}.{rest}") if whole is not None and rest.isascii() and rest.isdigit() else None
     if t in (["half"], ["a", "half"], ["half", "a"]):
         return sign * .5
     if t[-3:] in (["and", "a", "half"], ["and", "one", "half"]) and len(t) > 3:
@@ -323,7 +336,22 @@ def one(t, first=True):
         how = m["how"] or ("double" if t.startswith("double") else "half" if t.startswith("halve") else "")
         if m["by"]:
             n = number(re.sub(r" (?:percent|times)$", "", m["by"]))
-            return None if n is None else dict(act="size", of=what, **(dict(to=n) if " to " in t else dict(times=(1 + n / 100 if " up " in t else 1 - n / 100) if m["by"].endswith("percent") else n)))
+            if n is None or n <= 0:
+                return None
+            percent = m["by"].endswith("percent")
+            if " to " in t:
+                return dict(act="size", of=what, to=n / 100 if percent else n)
+            if percent:
+                times = n / 100
+                if " up " in t:
+                    times = 1 + times
+                elif " down " in t:
+                    if n >= 100:
+                        return None
+                    times = 1 - times
+            else:
+                times = 1 / n if " down " in t else n
+            return dict(act="size", of=what, times=times)
         times = 3 if how.startswith("three") else 2 if re.match(r"twice|double|two", how) else .5 if how.startswith("half") else (.8 if how.endswith("smaller") else 1.25) if not re.search(r"lot|much|way", how) else (.5 if how.endswith("smaller") else 2)
         return dict(act="size", of=what, times=times)
     if m := re.fullmatch(rf"(?:rotate|turn|spin)(?: (?P<what>.+?))? (?:by |to )?(?P<n>{NUM}) degrees(?: (?P<way>clockwise|counterclockwise|left|right|to the left|to the right))?", t):
