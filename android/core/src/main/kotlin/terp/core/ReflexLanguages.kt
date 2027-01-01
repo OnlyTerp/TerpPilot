@@ -129,6 +129,7 @@ internal object ReflexLanguages {
             "(?:ouvre|ouvrez|ouvrir|ouvre-moi|lance|lancez|démarre) (?:l'appli |l'application )?(.+)|" +
             "(?:apri|aprire|aprimi|avvia|lancia) (?:l'app |l'applicazione )?(.+)"
     )
+    private val article = Regex("^(?:(?:der|die|das|den|el|la|los|las|le|les|il|lo|i|gli|o|a|os|as) |l')")
     private val unclear = Regex(
         """(?<![\p{L}\p{M}\p{N}_])(?:und|dann|aber|oder|nicht|nie|wenn|falls|bevor|danach|y|luego|pero|o|no|nunca|si|después|""" +
             """et|puis|mais|ou|ne|pas|jamais|ensuite|e|depois|mas|ou|não|nao|se|poi|ma|non|mai|prima|""" +
@@ -160,8 +161,11 @@ internal object ReflexLanguages {
         ReflexAmounts.read(s)?.let { return it }
         if (apps.isEmpty()) return null
         val match = launch.matchEntire(s) ?: return null
-        val target = match.groupValues.drop(1).firstOrNull { it.isNotEmpty() } ?: return null
-        if (target.length > 70 || unclearAppName(target, unclear, apps)) return null
+        val named = match.groupValues.drop(1).firstOrNull { it.isNotEmpty() } ?: return null
+        if (named.length > 70) return null
+        // "Abre la cámara". An installed name that begins with such a word, like "Die Zeit", comes first.
+        val target = if (Words.apps(named, apps).isEmpty()) named.replaceFirst(article, "") else named
+        if (unclearAppName(target, unclear, apps)) return null
         val app = Words.app(target, apps) ?: return null
         return command("open", "app", Reflexes.openTarget(target, app, apps))
     }
