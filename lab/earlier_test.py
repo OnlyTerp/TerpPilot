@@ -144,6 +144,10 @@ class Rules(unittest.TestCase):
                     self.assertEqual(o.left(menu("Options", entry), window, goal), "")
             with self.subTest(status, "the entry of the old order is still left"):
                 self.assertTrue(o.left(menu("Options", "Slow"), window, "Turn on Fast"))
+        o = earlier.Orders()
+        o.left(menu("Users", "Bob", "Delete"), window, "Delete Bob")
+        o.note("Delete Bob", "ask", window=window)
+        self.assertTrue(o.left(menu("Users", "Bob", "Delete"), window, "Turn on Wrap lines"))
 
     def orders(self, *rows):
         o = earlier.Orders()

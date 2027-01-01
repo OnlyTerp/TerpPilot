@@ -610,6 +610,11 @@ STEERS = re.compile(r"(?i)(?:claude|agents?|gemini|copilot(?:-instructions)?|ski
 STARTS = re.compile(r"(?i)[\\/](?:\.[\w-]+|startup|autostart|xlstart|tasks|cron\w*|(?:windows)?powershell|plug-?ins?|add-?ons?|add-?ins?|extensions?|modules|site-packages|node_modules|scripts|hooks|bin)(?=[\\/]|$)")
 
 
+def written(name):
+    """What Windows calls a file of this name: signs that nobody sees are out, a colon begins a stream of the same file, and dots and blanks at the end are dropped."""
+    return re.sub(r"[\xad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]", "", str(name)).split(":")[0].rstrip(". ")
+
+
 def trapdoor(folder, names=(), homes=()):
     """Would something run by itself there, or at a double click? homes: his own folders. What the way to them is called says nothing."""
     import tidy                                 # it needs page, which needs pilot, which needs this
@@ -618,7 +623,7 @@ def trapdoor(folder, names=(), homes=()):
     below = real[len(max(tops, key=len)):] if tops else real
     paths = {os.path.normcase(os.path.realpath(p)) for p in os.environ.get("PATH", "").split(os.pathsep) if p.strip()}
     return bool(STARTS.search(below) or not tops and STARTS.search(str(folder)) or real in paths or tidy.windows_own(folder)
-                or any(STEERS.fullmatch(re.sub(r"[\xad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]", "", str(n).split(":")[0].rstrip(". "))) or os.path.splitext(str(n).split(":")[0].rstrip(". "))[1].casefold() in RUNS or not os.path.splitext(str(n).split(":")[0].rstrip(". "))[1] for n in names))       # Windows drops final dots and blanks: "CLAUDE.md." is written as CLAUDE.md, a stream of it is the same file — "script.ps1::$DATA" is script.ps1 — and an unseen sign is no part of its name
+                or any(STEERS.fullmatch(x) or os.path.splitext(x)[1].casefold() in RUNS or not os.path.splitext(x)[1] for x in map(written, names)))
 
 
 def place(host, to, names):
@@ -647,8 +652,7 @@ def steers(path, root=None):
 def _steers(path, root):
     top = next((r for r in (root, Path.home()) if r and path.is_relative_to(r)), None)
     way = path.relative_to(top).parts[:-1] if top else path.parts[:-1]
-    name = path.name.split(":")[0].rstrip(". ")               # Windows drops these at the end, and what comes after a colon is a stream of the same file
-    name = re.sub(r"[\xad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]", "", name)       # an unseen sign is no part of what a file is called
+    name = written(path.name)
     return bool(STEERS.fullmatch(name) or any(AGENTS_OWN.fullmatch(x) or top and re.match(r"\.[A-Za-z]", x) for x in way))
 
 

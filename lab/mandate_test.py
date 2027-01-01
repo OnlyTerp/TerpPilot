@@ -109,6 +109,20 @@ class Gate(unittest.TestCase):
         self.assertEqual(mandate.can(dict(do="agent", act="compare", to=["a", "b"], text="which is better")), mandate.OWN)
         self.assertEqual(mandate.can(dict(do="agent", act="compare", to=["a", "b"])), mandate.LOOK)
 
+    def test_a_file_name_is_what_windows_makes_of_it(self):
+        unseen = "\u200b"
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve() / "game"
+            root.mkdir()
+            steering = ("CLAUDE.md", "CLAUDE.md.", "CLAUDE.md ", "CLAUDE.md::$DATA", "CLAUDE.md:stream", "CLAUDE.md" + unseen, "CLAUDE.md." + unseen, "CLAUDE.md " + unseen, "CL" + unseen + "AUDE.md")
+            runs = ("script.ps1", "script.ps1::$DATA", "script.ps1." + unseen, "script.ps1" + unseen, "setup.exe ", "run.bat" + unseen + ".")
+            for name in steering + runs:
+                self.assertTrue(mandate.trapdoor(root, (name,), (root.parent,)), ascii(name))
+            for name in steering:
+                self.assertTrue(mandate.steers(root / name, root), ascii(name))
+            for name in ("notes.txt", "script.txt::$DATA", "claudette.txt", "photo" + unseen + ".png"):
+                self.assertFalse(mandate.trapdoor(root, (name,), (root.parent,)), ascii(name))
+
     def test_a_button_he_named_himself_and_a_form_from_rows(self):
         window = Fake(rows={14: dict(role="Button", label="Pay"), 15: dict(role="Button", label="Donate"), 7: dict(role="Button", label="Delete")})
         ask = lambda order, **step: mandate.asks(Fake(order=order, talk=(), mandated=set()), dict(do="each", **step), window=window)
