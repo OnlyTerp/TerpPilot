@@ -156,7 +156,7 @@ class Face:
     # ---- the window tells ----
 
     def setting(self, key: str, value: Any) -> None:
-        if str(value).startswith(FETCH):
+        if key in ("voice", "ears") and str(value).startswith(FETCH):
             threading.Thread(target=self.fetch, args=(key, value[len(FETCH):]), daemon=True).start()
             return
         try:
