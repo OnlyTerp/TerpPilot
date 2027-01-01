@@ -2590,7 +2590,7 @@ Respond with ONLY a single valid JSON object (no markdown outside the JSON objec
 
 _PLAN_IN_WORDS = (
     "- Also return `\"input_mode\"` as one of `\"click\"`, `\"keys\"`, `\"both\"`, or `\"drag\"` (how the player interacts with the canvas), and `\"wait_first\": true/false` "
-    "(true if the player must watch, memorize, or count before acting).\n"
+    "(true ONLY if the player must wait passively without clicking while a preview, clue, or shuffle finishes before the first click).\n"
     "- First decide whether this can be planned before anything is visible. Return `prelude_code` as `\"\"` ONLY for multi-screen web/DOM workflows or static wall-navigation mazes/labyrinths "
     "whose fixed corridors must be read before moving. For ANY timed visual task — steering, dodging, catching, aiming, sorting, timing, matching, counting, reading on-screen text/values, "
     "or clicking targets — write `def solve(api, cfg):` now.\n"

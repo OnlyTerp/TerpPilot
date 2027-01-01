@@ -55,7 +55,7 @@ def classify_input_mode(jev: Any, task_prompt: str, *, timeout_s: float = 2.0) -
             },
             "wait": {
                 "type": "noul",
-                "instructions": "Does `task` require watching, memorizing, or counting a sequence before clicking?",
+                "instructions": "Must the player wait passively without clicking at the start while a preview, clue, or shuffle finishes before making the first click?",
             },
         },
         timeout_s=float(timeout_s),
