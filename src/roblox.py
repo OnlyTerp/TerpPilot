@@ -99,7 +99,7 @@ def property_value(words, follow):
             return
         field, raw = "transparency", raw.removesuffix(" transparent")
     if field in ("transparency", "reflectance"):
-        if re.fullmatch(r"0?\.\d+|[01]", raw):
+        if re.fullmatch(r"0?\.\d+|1\.0+|[01]", raw):
             return field.title(), float(raw)
         if m := re.fullmatch(r"([a-z0-9]+(?:[ -][a-z]+)?) ?(?:%|percent)", raw):
             n = reflex.number(m[1].replace("-", " "))

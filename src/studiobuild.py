@@ -171,7 +171,7 @@ def gaps(plan):
 
 def validate(plan):
     if plan.kind == 'obby':
-        if not 3 <= plan.count <= 8 or not 0 <= plan.moving < plan.count or any(i > plan.count for i in plan.shorter) or min(gaps(plan)) < 1:
+        if not 3 <= plan.count <= 8 or not 0 <= plan.moving < plan.count or any(not 1 <= i <= plan.count for i in plan.shorter) or min(gaps(plan)) < 1:
             raise pc.Trouble('Choose three to eight jumps and leave at least one stud between them.')
     elif not plan.amount or not 1 <= plan.amount <= FIELDS[plan.kind][2]:
         raise pc.Trouble('That value is outside the range for this build.')
@@ -264,6 +264,8 @@ def keys(state):
         raise pc.Trouble('That jump is outside the measured range.')
     run = round(1000 * (edge - 1.7) / speed)
     total = round(1000 * center / speed)
+    if run < 0 or total - run - 90 < 0:
+        raise pc.Trouble('That jump is outside the measured range.')
     # One local Studio operation per jump; no network or model round-trip while held.
     return [dict(action='keyDown', key_code='W'), dict(action='wait', wait_time_ms=run),
             dict(action='keyDown', key_code='Space'), dict(action='wait', wait_time_ms=90),
