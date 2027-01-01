@@ -4,9 +4,10 @@
 """
 from here import LAB, ROOT
 import sys
+from types import SimpleNamespace
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 from injection_test import Page
-import pilot
+import pilot, signals
 good = bad = 0
 
 
@@ -57,5 +58,13 @@ for said, rows, press, k in (("Like it", ["Like", "Like"], 0, {}), ("Upvote this
                              ("Upvote this", ["Downvote"], 0, {}), ("Like that picture", ["Like"], 0, dict(guest=type("G", (), {})())), ("Like that picture", ["Like"], 0, dict(text="Choose an account")), ("Repost this", ["Repost"], 0, dict(trail=["Repost"])), ("Like the comment", ["Like", "Like"], 0, {}), ("Like it", ["Like"], 0, dict(title="")),
                              ("Upvote the fourth post", FEED, 2, {}), ("Upvote the post about games", CLOSE, 1, {}), ("Follow this account", ["Follow lena.k"], 0, {}), ("Like this video", ["Like Priya's post"], 0, {}), ("Upvote the post about cable or games", FEED, 1, {})):
     check(f"asked: {said} {rows} {k}", asks(said, *rows, press=press, **k), "pressed")
+check("watched ignores malformed window URL", signals.watched(SimpleNamespace(url="https://[::1", rows={})) is False)
+w_bad = SimpleNamespace(url="https://www.youtube.com/watch?v=1", rows={1: dict(role="Hyperlink", label="Bad", value="http://[::1"), 2: dict(role="Button", label="Subscribe to Bad")})
+check("watched ignores malformed hyperlink URL", signals.watched(w_bad, "Subscribe to Bad") is False)
+check("asked handles malformed hyperlink URL cleanly", signals.asked("subscribe", "subscribe", w_bad, 2, [2]) is False)
+w_yt = SimpleNamespace(url="https://www.youtube.com/watch?v=1", rows={1: dict(role="Hyperlink", label="Ada", value="https://www.youtube.com/@ada")})
+check("watched detects valid YouTube watch and channel link", signals.watched(w_yt) is True and signals.watched(w_yt, "Subscribe to Ada") is True and signals.watched(SimpleNamespace(url="https://m.youtube.com/shorts/1", rows={})) is True)
+w_ext = SimpleNamespace(url="https://www.youtube.com/watch?v=1", rows={1: dict(role="Hyperlink", label="Ada", value="https://external.invalid/@ada")})
+check("watched rejects external channel link", signals.watched(w_ext, "Subscribe to Ada") is False)
 print(f"\n{good} good, {bad} bad")
 sys.exit(bool(bad))

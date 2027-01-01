@@ -113,13 +113,24 @@ def says(text, word):
     return bool(re.search(rf"(?<!\w)(?:{'|'.join(map(re.escape, some))})(?!\w)", text))
 
 
+def _host(url):
+    try:
+        return (urlsplit(str(url or "")).hostname or "").casefold()
+    except ValueError:
+        return ""
+
+
 def watched(window, label=""):
     """Is a video of YouTube being watched here? There a subscription costs nothing (what does is called Join), and only the channel of that video has this button. label: it names a channel whose link stands there as well."""
-    parts = urlsplit(str(getattr(window, "url", "") or ""))
-    if parts.scheme != "https" or parts.hostname not in ("www.youtube.com", "m.youtube.com", "youtube.com") or parts.path != "/watch" and not parts.path.startswith("/shorts/"):
+    url = str(getattr(window, "url", "") or "")
+    host = _host(url)
+    if host not in ("www.youtube.com", "m.youtube.com", "youtube.com"):
+        return False
+    parts = urlsplit(url)
+    if parts.scheme != "https" or parts.path != "/watch" and not parts.path.startswith("/shorts/"):
         return False
     name = flat(re.sub(r"(?i)^\W*(?:subscribe to|abonnieren|abonniere) ", "", label)).strip(" .!")
-    return not label or any(flat(r.get("label")).strip(" .!") == name and urlsplit(str(r.get("value") or "")).hostname == parts.hostname for r in window.rows.values() if r.get("role") == "Hyperlink")
+    return not label or any(flat(r.get("label")).strip(" .!") == name and _host(r.get("value")) == host for r in window.rows.values() if r.get("role") == "Hyperlink")
 
 
 def asked(kind, said, window, id, same):
