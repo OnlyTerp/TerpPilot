@@ -739,6 +739,32 @@ object Gate {
         return null
     }
 
+    // A saved card or password is shown with most of it hidden. Two dots before four digits are a card, four dots in a row a password.
+    private const val DOT = "[•●∙⋅·⦁*∗]"
+    private val savedSecret = Regex("""(?:$DOT ?){2}[ -]{0,2}\d{4}(?!\d)|(?:$DOT ?){4}|""" +
+        """(?<![\p{L}\p{N}])(?:visa|master ?card|amex|american express|discover|maestro|diners(?: club)?|jcb|union ?pay|rupay|(?:credit|debit) card|card(?= end))""" +
+        """(?: (?:credit|debit|card|ending|ends|in|with)){0,4}[^\p{L}\p{N}\p{Sc}]{0,12}(?:x+[ -]?)?\d{4}(?!\d)""")
+    private val fills = Regex("""auto[- ]?fill|credential ?manager""")
+
+    /** Something is there to be filled in: the cursor is in a box, or the window belongs to what fills boxes. */
+    private fun filling(s: Screen) = s.focused()?.kind?.holdsText == true ||
+        (listOf(s.pack, s.title) + s.dialog.orEmpty() + s.rows.map { it.code }).any { fills.containsMatchIn(plain(it)) }
+
+    /** One tap on a suggestion gives a saved card or password to the app or site. In a list of payments the same words only open one. */
+    private fun savedEntry(step: Step, r: Row, s: Screen, typed: Typed?): Prompt? {
+        if (step.act != "click" && step.act != "hold" || r.secret || r.kind.holdsText) return null
+        val entry = listOf(r.label, r.value, r.hint).filter { it.isNotBlank() }.distinct().joinToString(" ")
+        if (!savedSecret.containsMatchIn(plain(entry)) || !filling(s)) return null
+        val hold = step.act == "hold"
+        val first = Line(if (hold) Line.Key.GATE_LONG_PRESS else Line.Key.GATE_PRESS, Line(Line.Key.QUOTED, entry), place(s))
+        val asks = question(s, first, if (hold) Event.Hold.Action.HOLD else Event.Hold.Action.PRESS, typed)
+        // The title is the page's own word. The host says where it goes, and this line stays when the first one gives way to “do it by hand”.
+        val host = Vaults.host(s.url)
+        if (host.isEmpty() && entry == title(r)) return asks
+        val about = Prompt.Part.Raw(listOf(entry, host).filter { it.isNotEmpty() }.joinToString(" — "))
+        return asks.copy(parts = asks.parts.take(1) + about + asks.parts.drop(1))
+    }
+
     private val network = Regex("""[*#][\d*#]*#[\d*#]*""")
     private fun codes(text: String) = network.matches(text.filter { it.isDigit() || it in "*#+" })
     private fun keySign(name: String) = when (name) { "*", "star" -> '*'; "#", "pound", "hash" -> '#'; else -> null }
@@ -1338,7 +1364,7 @@ object Gate {
                     return null
                 }
                 if (r == null) return question(s, Line(Line.Key.GATE_USE_UNIDENTIFIED, place(s)), Event.Hold.Action.NONE, typed)
-                return press(step, r, s, typed, spoken, known, written)
+                return press(step, r, s, typed, spoken, known, written) ?: savedEntry(step, r, s, typed)
             }
             "point", "swipe" -> {
                 val on = field("on")
