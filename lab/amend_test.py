@@ -182,6 +182,11 @@ ok("asks which one", w and w["act"] == "which" and w["choices"] == [1, 2] and w[
 ok("each choice is a finished edit", amend.apply(ALL["gaming"], w["edits"][1]) == ["open Steam", "mute Discord"])
 for said, n in (("step three", 1), ("the second one", 1), ("the first one please", 0), ("the mute one", 0), ("open discord", 1), ("i mean step 2", 0), ("the last one", 1), ("three", 1)):
     ok(f"answer: {said}", amend.pick(w, said) == w["edits"][n], amend.pick(w, said))
+for said in ("the last step", "the final one", "the final step", "last step", "final"):
+    ok(f"the last of the two: {said}", amend.pick(w, said) == w["edits"][1], amend.pick(w, said))
+GAME = {"gaming": ["open the final report", "mute Discord", "open the last report", "open Discord"]}
+w2 = amend.quick(" ".join(words.clean("Remove the report step from gaming")), GAME, "Remove the report step from gaming")
+ok("a step with that word in it is the one", w2 and amend.pick(w2, "the final one") == w2["edits"][0], w2)
 for said in ("step one", "discord", "yes", "the fourth one", "never mind", "both"):
     ok(f"no answer: {said}", amend.pick(w, said) is None, amend.pick(w, said))
 w = quick("Add open Spotify after the Discord step in gaming")
