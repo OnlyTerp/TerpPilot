@@ -877,6 +877,7 @@ TESTS.append("deskwork_test.py")
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
     TESTS.append(suite + "_test.py")
     STRICT.add(suite)
+TESTS.append("media_rename_test.py"); STRICT.add("media_rename")
 ELSEWHERE |= dict.fromkeys(("addressed", "agent_direct", "agent_dispatch", "agent_race", "agent_wake",
                            "agent_status", "origin", "service_origin"), "run by agent_voice_test.py in a disposable profile")
 

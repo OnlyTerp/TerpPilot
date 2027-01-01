@@ -1652,7 +1652,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
             raise trouble("I have no files to rename; which ones?")
         if not isinstance(e.get("file"), list):
             files.sort(key=lambda p: min(p.stat().st_ctime, p.stat().st_mtime))
-        to = re.sub(r"\s*(?:1|one|#)$", "", to) if len(files) > 1 else to
+        to = (re.sub(r"(?:\s+(?:1|one)|\s*#)$", "", to) or to) if len(files) > 1 else to
         pairs = [(f, f.with_name((f"{to} {n}" if len(files) > 1 else to) + f.suffix)) for n, f in enumerate(files, int(e.get("start") or 1))]
         own = {os.path.normcase(f) for f in files}
         for _, b in pairs:
