@@ -1,6 +1,6 @@
 """What a diagram must never do, checked with a ruler on every script in lab/diagrams. No screen, no model.
     python lab/picture_test.py"""
-import re, sys
+import math, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import diagram, script, sheet
@@ -49,6 +49,24 @@ check("also the way they are written by hand", diagram.formula("x sin(x)")(0) ==
 for text, x, want in (("1e-3*x", 2, .002), ("2E-2x", 5, .1), ("1.5e3x", 2, 3000), ("2e^x", 0, 2), ("2e*x", 1, 5.43656), ("2 e - 3", 0, 2.43656)):
     f = diagram.formula(text)
     check(f"numbers with an exponent, and e by itself: {text}", f and f(x) is not None and abs(f(x) - want) < 1e-4, f and f(x))
+def heights(*wanted):
+    """What these formulas give where it is not what was wanted."""
+    got = [(text, x, want, f and f(x)) for text, x, want in wanted for f in [diagram.formula(text)]]
+    return [g for g in got if g[3] is None or abs(g[3] - g[2]) > 1e-3]
+wrong = heights(("sin^2(x)", 1, .70807), ("sin^2(x)+cos^2(x)", 1, 1), ("sin² x + cos² x", 2, 1), ("tan^2(x)", 1, 2.42552), ("2^sin^2(x)", 1, 1.63362))
+check("a power behind the name of a function", not wrong, wrong)
+wrong = heights(("|x|", -2, 2), ("|x-1|+2", 1, 2), ("2|x|", -2, 4), ("||x|-3|", -2, 1), ("|x||x-1|", -2, 6), ("sin|x|", -1, .84147))
+check("bars are the size of what is between them", not wrong, wrong)
+wrong = heights(("2 sin x", 1, 1.68294), ("xsin(x)", 1, .84147), ("2√x", 1, 2), ("2pi x", 1, 6.28319), ("pi x", 1, 3.14159), ("√x", 4, 2), ("√x + 1", 4, 3), ("√2x", 2, 2.82843), ("ln x", math.e, 1),
+                ("sin 2x", 1, .9093), ("sin 2 pi x", .25, 1), ("sin x cos x", 1, .45465), ("sin x + 1", 1, 1.84147), ("sin x e^x", 1, 2.28736), ("e^-x sin x", 1, .30956), ("xe^x", 1, 2.71828), ("asin(x)", 1, 1.5708), ("acos(x)", 0, 1.5708), ("atan(x)", 1, .7854))
+check("a times or brackets that are left out", not wrong, wrong)
+wrong = heights(("x⁴", 2, 16), ("x – 1", 2, 1), ("x ÷ 2", 2, 1), ("log2(x)", 2, 1), ("x¹²", 2, 4096), ("x⁻²", 2, .25), ("2x³ + x²", 2, 20), ("1/2x", 2, 1), ("1e-3x", 2, .002), ("f(x) = x^2", 3, 9), ("y = 2x", 3, 6), ("log(x, 2)", 8, 3), ("x % 2", 5, 1))
+check("signs as they stand in a book, and what was read before", not wrong, wrong)
+check("no code is run, and no power goes on for ever", diagram.formula("__import__('os')") is None and all(f is None or f(3) is None for f in map(diagram.formula, ("9**9**9", "9^9^9x", "|9^9^9|"))))
+odd = [v for v in ("sine", "sine wave", "sin", "x2", "sin^-1(x)", "sin 2*x", "|x", "x|", "(x|)|", "2(", "", "(" * 5000, "|" * 5000) if diagram.formula(v)]
+check("what is no formula, or may mean two things, is no curve", not odd, [v[:20] for v in odd])
+size = lambda expr: len(diagram.excalidraw(make("graph -1 1 0 1: Example", f"  fn {expr}"), "d", True))
+check("sin^2(x) is drawn like x^2", size("sin^2(x)") == size("x^2") > size("hello"), (size("sin^2(x)"), size("x^2"), size("hello")))
 def curves(expr, head):
     """The curves of a graph as (first, last) point, and whether its name stands beside it."""
     p = make(f"graph {head}: Example", f"  fn blue: {expr} | The curve")
