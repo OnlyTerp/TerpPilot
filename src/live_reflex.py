@@ -1611,9 +1611,9 @@ class ReflexAPI:
                 if len(looks) == 1 or not any(abs(b["cx"] - o["cx"]) < (b["w"] + o["w"]) / 2 and abs(b["cy"] - o["cy"]) < (b["h"] + o["h"]) / 2 for o in blobs):
                     blobs.append(b)
         if sight is not None and sight.things is not None:
-            at_start = name in sight.at_start
+            at_start = name in sight.looks_of and (name in sight.at_start or name not in sight.things.known)
             if at_start:
-                blobs = [b for b in blobs if not sight.belongs_elsewhere(img, name, b["cx"], b["cy"])]
+                blobs = sight.standing(img, name, blobs)
             return sight.things.spot(name, blobs, there_at_start=at_start, later=sight.things.known - sight.at_start)
         return sorted(blobs, key=lambda b: -b["area"])
 

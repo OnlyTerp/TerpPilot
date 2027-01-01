@@ -12,6 +12,7 @@ import threading
 import time
 from typing import Any, Callable
 
+import cv2
 import numpy as np
 
 from things import Things
@@ -91,6 +92,7 @@ class WordSight:
         self.things = things
         self.at_start: set[str] = set()  # kinds that were on the first picture of the game
         self.looks_of: dict[str, list[dict[str, Any]]] = {}  # one example for every colour a kind was seen in
+        self._first: np.ndarray | None = None
         self._homes: list[tuple[str, tuple[int, int, int, int], np.ndarray]] = []  # where things of a name stood at the start
         self.names = clean_names(names)
         self._task = task
@@ -130,28 +132,32 @@ class WordSight:
                 continue
             taken.append(box)
             self.seen[name] = self._example(img, box, rgb)
+            if self._first is not None:  # overlooked in the first picture, or new: from now on its place is known too
+                at = self._box(self.seen[name])
+                self.looks_of[name] = [self._with_picture(img, self.seen[name] or {}, at)]
+                self._homes = [*self._homes, (name, at, self.looks_of[name][0]["part"])]
             found.append(name)
         return found
 
     def _example(self, img: np.ndarray, box: dict[str, Any], rgb: tuple[int, int, int]) -> dict[str, Any]:
-        patch = img[max(0, box["y0"]) : box["y1"], max(0, box["x0"]) : box["x1"]].astype(np.int16)
+        part = img[max(0, box["y0"]) : box["y1"], max(0, box["x0"]) : box["x1"]].astype(np.int16)
         return {
             "x": box["cx"], "y": box["cy"], "w": box["w"], "h": box["h"], "rgb": rgb,
-            "area": int((np.abs(patch - np.array(rgb, dtype=np.int16)).max(axis=2) <= TOL).sum()),
+            "area": int((np.abs(part - np.array(rgb, dtype=np.int16)).max(axis=2) <= TOL).sum()),
             "at_s": round(time.monotonic() - self._t0, 2),
         }  # fmt: skip
 
     def begin(self, img: np.ndarray, found: list[str]) -> None:
         """The game's first picture. Its named things may come in several looks: find the rest off-thread, one by one."""
-        self.at_start = set(found)
+        self.at_start, self._first = set(found), img.copy()
         boxes = {n: self._box(self.seen[n]) for n in found if self.seen[n]}
-        self.looks_of = {n: [dict(self.seen[n] or {})] for n in boxes}
+        self.looks_of = {n: [self._with_picture(img, self.seen[n] or {}, boxes[n])] for n in boxes}
         self._homes = [(n, b, img[b[1] : b[3], b[0] : b[2]].copy()) for n, b in boxes.items()]
         if boxes and self._jev is not None:
             threading.Thread(target=self._find_rest, args=(img.copy(), boxes), name="find-rest", daemon=True).start()
 
     def _find_rest(self, img: np.ndarray, boxes: dict[str, tuple[int, int, int, int]]) -> None:
-        left, ask = img.copy(), dict(boxes)
+        left, ask = img.copy(), list(self.names)
         for box in boxes.values():
             _cover(left, box)
         for _ in range(MANY):
@@ -160,31 +166,74 @@ class WordSight:
             res = self._jev.locate(left, {n: self.names[n] for n in ask}, context=self._task, present_thresh=SURE_OF_MORE, timeout_s=1.5)
             for name in list(ask):
                 b = res.get(name) or {}
-                x0, y0, x1, y1 = boxes[name]
-                size = b.get("w", 0) * b.get("h", 0) / max(1, (x1 - x0) * (y1 - y0))
+                size = 1.0
+                if name in boxes:
+                    x0, y0, x1, y1 = boxes[name]
+                    size = b.get("w", 0) * b.get("h", 0) / max(1, (x1 - x0) * (y1 - y0))
                 if not b.get("present") or not 1 / 2.2 < size < 2.2:
-                    del ask[name]
+                    ask.remove(name)
                     continue
                 box = (b["x0"], b["y0"], b["x1"], b["y1"])
                 _cover(left, box)
-                self._homes = [*self._homes, (name, box, img[box[1] : box[3], box[0] : box[2]].copy())]
                 rgb = telling_colour(img, box)
+                if name not in boxes:  # overlooked at first, among everything else
+                    if rgb is None:
+                        ask.remove(name)
+                        continue
+                    boxes[name] = box
+                    self.seen[name] = self._example(img, b, rgb)
+                    self.looks_of[name] = [self._with_picture(img, self.seen[name] or {}, box)]
+                    self.at_start = self.at_start | {name}
+                self._homes = [*self._homes, (name, box, img[box[1] : box[3], box[0] : box[2]].copy())]
                 if rgb is not None and all(max(abs(c - k) for c, k in zip(rgb, e["rgb"])) > TOL for e in self.looks_of[name]):
-                    self.looks_of[name] = [*self.looks_of[name], self._example(img, b, rgb)]
+                    self.looks_of[name] = [*self.looks_of[name], self._with_picture(img, self._example(img, b, rgb), box)]
+
+    @staticmethod
+    def _with_picture(img: np.ndarray, e: dict[str, Any], box: tuple[int, int, int, int]) -> dict[str, Any]:
+        part = img[box[1] : box[3], box[0] : box[2]].copy()
+        mask = (np.abs(part.astype(np.int16) - np.array(e["rgb"], dtype=np.int16)).max(axis=2) <= TOL).astype(np.uint8)
+        n, _, stats, mid = cv2.connectedComponentsWithStats(mask, connectivity=4)
+        k = 1 + int(np.argmax(stats[1:, 4])) if n > 1 else 0
+        rim = np.concatenate([part[:1].reshape(-1, 3), part[-1:].reshape(-1, 3), part[:, :1].reshape(-1, 3), part[:, -1:].reshape(-1, 3)])
+        stands_out = float(np.abs(part - np.median(rim, axis=0)).mean()) if part.size else 0.0
+        return {**e, "part": part, "near": min(24.0, 0.5 * stands_out), "patch": (int(stats[k][2]), int(stats[k][3]), float(mid[k][0]), float(mid[k][1]))}
 
     @staticmethod
     def _box(e: dict[str, Any] | None) -> tuple[int, int, int, int]:
         e = e or {"x": 0, "y": 0, "w": 0, "h": 0}
         return max(0, int(e["x"] - e["w"] / 2)), max(0, int(e["y"] - e["h"] / 2)), int(e["x"] + e["w"] / 2) + 1, int(e["y"] + e["h"] / 2) + 1
 
-    def belongs_elsewhere(self, img: np.ndarray, name: str, x: float, y: float) -> bool:
-        """Is this patch part of a thing with another name that still stands where it stood at the start?"""
-        for other, (x0, y0, x1, y1), then in self._homes:
-            if other != name and x0 <= x < x1 and y0 <= y < y1:
-                now = img[y0:y1, x0:x1]
-                if now.shape == then.shape and float(np.abs(now.astype(np.int16) - then).mean()) < 12:
-                    return not any(n == name and a0 <= x < a1 and b0 <= y < b1 for n, (a0, b0, a1, b1), _ in self._homes)
-        return False
+    def standing(self, img: np.ndarray, name: str, patches: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Where things of a kind from the first picture are now. `patches` are all patches in one of their colours.
+
+        What still looks as it did in its first place is there, whatever else has its colour. Patches count for what
+        has left its place, and until then only if they do not move and look like an example. Where the picture is the
+        same as at the start there is only scenery, unless it looks like an example.
+        """
+        here = [(n, box) for n, box, then in self._homes if _unchanged(img, box, then)]
+        out = []
+        for n, box in here:
+            if n == name:
+                own = [p for p in patches if _inside(p, box)]
+                x0, y0, x1, y1 = box
+                whole = {"cx": (x0 + x1) / 2, "cy": (y0 + y1) / 2, "w": x1 - x0, "h": y1 - y0, "area": (x1 - x0) * (y1 - y0)}
+                out.append(max(own, key=lambda p: p["area"]) if own else whole)
+        free = [p for p in patches if not any(_inside(p, box) for _, box in here) and not self._scenery(img, name, p)]
+        if len(out) == sum(n == name for n, _, _ in self._homes):  # all in place: what moves is something else
+            free = [
+                p for p in free
+                if any(_like(img, p, e) for e in self.looks_of[name])
+                and not (self.things is not None and self.things.moves_at(p["cx"], p["cy"]))
+            ]  # fmt: skip
+        return out + free
+
+    def _scenery(self, img: np.ndarray, name: str, p: dict[str, Any]) -> bool:
+        if self._first is None or self._first.shape != img.shape:
+            return False
+        x0, y0 = max(0, int(p["cx"] - p["w"] / 2)), max(0, int(p["cy"] - p["h"] / 2))
+        box = (x0, y0, x0 + max(3, int(p["w"])), y0 + max(3, int(p["h"])))
+        same = _unchanged(img, box, self._first[box[1] : box[3], box[0] : box[2]], 6.0)
+        return same and not any(_like(img, p, e) for e in self.looks_of[name])
 
     def offer(self, img: np.ndarray) -> None:
         """Call with every frame: follows the things in it and starts a look in the background when one is due."""
@@ -224,6 +273,25 @@ class WordSight:
                     "at_s": round(time.monotonic() - self._t0, 2),
                 }  # fmt: skip
                 return
+
+
+def _inside(p: dict[str, Any], box: tuple[int, int, int, int]) -> bool:
+    return box[0] <= p["cx"] < box[2] and box[1] <= p["cy"] < box[3]
+
+
+def _like(img: np.ndarray, p: dict[str, Any], e: dict[str, Any]) -> bool:
+    """Does the place around this patch look like the example, colours and shape?"""
+    if not 1 / 1.6 < (p["w"] * p["h"]) / max(1, e["patch"][0] * e["patch"][1]) < 1.6:
+        return False
+    then = e["part"]
+    x0, y0 = round(p["cx"] - e["patch"][2]), round(p["cy"] - e["patch"][3])
+    now = img[max(0, y0) : y0 + then.shape[0], max(0, x0) : x0 + then.shape[1]]
+    return now.shape == then.shape and float(np.abs(now.astype(np.int16) - then).mean()) < e["near"]
+
+
+def _unchanged(img: np.ndarray, box: tuple[int, int, int, int], then: np.ndarray, less_than: float = 12.0) -> bool:
+    now = img[box[1] : box[3], box[0] : box[2]]
+    return now.shape == then.shape and now.size > 0 and float(np.abs(now.astype(np.int16) - then).mean()) < less_than
 
 
 def _cover(img: np.ndarray, box: tuple[int, int, int, int]) -> None:

@@ -74,6 +74,14 @@ class Thing:
     def name(self) -> str | None:
         return self.kind.name if self.kind is not None else None
 
+    def doing(self) -> str:
+        """What one picture of it cannot show."""
+        if not self.moved:
+            return "It has not moved since it turned up."
+        dx, dy = self.x - self.x0, self.y - self.y0
+        ways = [w for w, on in (("up", dy < -0.4 * abs(dx)), ("down", dy > 0.4 * abs(dx)), ("left", dx < -0.4 * abs(dy)), ("right", dx > 0.4 * abs(dy))) if on]
+        return f"It turned up during the task and is moving {' and '.join(ways)}."
+
     def seen_as(self) -> dict[str, Any]:
         """The form in which plans get it."""
         return {
@@ -227,10 +235,10 @@ class Things:
         try:
             kinds = {**self.names, NOTHING: "none of these: a label, a shadow, an effect or something else"}
             images, questions = {}, {}
-            for i, (_, _, crop) in enumerate(ask):
+            for i, (t, _, crop) in enumerate(ask):
                 f = max(1.0, 120 / max(crop.shape[:2]))
                 images[f"thing{i}"] = cv2.resize(crop, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)
-                questions[f"q{i}"] = {"type": "choice", "instructions": f"What is the object in the middle of `thing{i}`?", "criteria": kinds}
+                questions[f"q{i}"] = {"type": "choice", "instructions": f"What is the object in the middle of `thing{i}`? {t.doing()}", "criteria": kinds}
             answers = self._jev.ask({"context": self._task}, questions, images=images, timeout_s=1.5).get("answers") or {}
         finally:
             for i, (t, kind, _) in enumerate(ask):
@@ -263,9 +271,17 @@ class Things:
                 b for b in colour_blobs
                 if self._is_news(b["cx"], b["cy"]) and not any(t.name not in (None, NOTHING) and t.covers(b["cx"], b["cy"]) for t in live)
             ]  # fmt: skip
+        elif there_at_start and not self.view_moves:  # one that came in from elsewhere since
+            named = [
+                t for t in self._all.live.values()
+                if t.name == name and t.moved and t.seen == self._now and not any(t.covers(b["cx"], b["cy"]) for b in colour_blobs)
+            ]  # fmt: skip
         boxes: list[Box] = [(b["cx"], b["cy"], b["w"], b["h"], b["area"]) for b in colour_blobs]
         named += self._by_colour.setdefault(name, Follower(self._ids)).follow(boxes, self._now)
         return [t.seen_as() for t in sorted(named, key=lambda t: -t.area)]
+
+    def moves_at(self, x: float, y: float) -> bool:
+        return not self.view_moves and any(t.moved and t.seen == self._now and t.covers(x, y) for t in self._all.live.values())
 
     def _is_news(self, x: float, y: float) -> bool:
         r, c = int(y * self._scale), int(x * self._scale)
