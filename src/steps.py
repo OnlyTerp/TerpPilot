@@ -395,7 +395,13 @@ def mend(line):
                     open_.append({word})
                 elif open_ and isinstance(open_[-1], set):
                     if word in open_[-1]:                   # the same name again: that is the next one
-                        out[-1 if out[-1].strip() else -2] = "},{"
+                        j = len(out) - 1
+                        while j >= 0 and not out[j].strip():
+                            j -= 1
+                        if j >= 0 and out[j] == ",":
+                            out[j] = "},{"
+                        else:
+                            out.insert(j + 1, "},{")
                         open_[-1].clear()
                     open_[-1].add(word)
             out.append(word)
