@@ -294,11 +294,26 @@ object Gate {
             text.contains('@') && !spoken.contains(text, ignoreCase = true)
     }
 
+    private const val MAPS_SEARCH = "https://www.google.com/maps/search/?api=1&query="
+
+    /** A Maps search that holds only what the user said last. The fixed parts of its address are no reason to ask. */
+    private fun spokenMapsSearch(url: String, spoken: String, known: String): Boolean {
+        if (!url.startsWith(MAPS_SEARCH)) return false
+        val value = url.removePrefix(MAPS_SEARCH)
+        if ('&' in value || '#' in value) return false
+        val query = try { URLDecoder.decode(value, "UTF-8") } catch (_: IllegalArgumentException) { return false }
+        // Escaped twice or broken text stays with the checks for every address.
+        if ('%' in query || '\uFFFD' in query) return false
+        val asked = words(query)
+        return asked.isNotEmpty() && words(spoken.substringAfterLast('\n')).containsAll(asked) && !carries(query, spoken, known)
+    }
+
     // Check names as well as values, including fragments, escaped parameters and host labels.
     private fun asks(url: String, spoken: String, known: String, link: Boolean = false): Boolean {
         val full = if (scheme.containsMatchIn(url)) url else "https://$url"
         val uri = try { URI(full) } catch (_: Exception) { return true }
         if (uri.scheme.lowercase() !in setOf("http", "https") || uri.rawUserInfo != null || uri.host.isNullOrBlank()) return true
+        if (!link && spokenMapsSearch(url, spoken, known)) return false
         val host = uri.host.lowercase().removePrefix("www.")
         val data = listOfNotNull(uri.rawPath, uri.rawQuery, uri.rawFragment).joinToString("/")
         val decoded = try { URLDecoder.decode(data, "UTF-8") } catch (_: IllegalArgumentException) { return true }
