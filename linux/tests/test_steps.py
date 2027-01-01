@@ -151,3 +151,9 @@ def test_a_flow_can_be_left():
         raise KeyError
     with pytest.raises(KeyError):
         f.whole(no)
+
+
+@pytest.mark.parametrize("line,text", [(r"type “Dear Ana,\nthank you”", "Dear Ana,\nthank you"), (r"type “a\tb”", "a\tb"), (r'type “say \"hi\"”', 'say "hi"'), ('type “say "hi"”', 'say "hi"'), ("type “plain”", "plain"),
+                                       (r"type “\d+”", r"\d+"), ("type “ends with \\”", "ends with \\")])
+def test_curly_quotes_mean_the_same_as_straight_ones(line, text):
+    assert short(line) == {"do": "type", "text": text}
