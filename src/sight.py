@@ -779,15 +779,23 @@ def follow(old, new, had, now, s, scale=1.0):
     for all_ in kinds.values():                 # one counter ran on, but where the numbers are others on several lines, it is the next page of a list
         many = sum(other for _, other in all_) > 1
         take.update({i: np.zeros(2) for i, other in all_ if not (other and many)})
-    wanted = {}
+    to_new, to_old = {}, {}
     for i, by in take.items():
         free = [j for j in np.flatnonzero(np.abs(to[:, 1] - mid[i][1] - by[1]) < near).tolist() if j not in out and new[j][:2] == old[i][:2]]
-        off = sorted((float(np.abs(to[j] - mid[i] - by).max()), j) for j in free)
-        if off and off[0][0] < near and (len(off) < 2 or off[1][0] > 2 * off[0][0] + 2):
-            wanted.setdefault(off[0][1], []).append(i)
+        close = [j for j in free if abs(to[j][0] - mid[i][0] - by[0]) < near]
+        if close:
+            to_new[i] = close
+            for j in close:
+                to_old.setdefault(j, []).append(i)
         elif len(free) == 1 and not calm and sum(old[q][:2] == old[i][:2] for q in np.flatnonzero(level(i))) == 1:
-            wanted.setdefault(free[0], []).append(i)        # the only one in its line, further left or right in a window of another size
-    out.update({j: v[0] for j, v in wanted.items() if len(v) == 1})
+            to_new[i] = free
+            to_old.setdefault(free[0], []).append(i)        # the only one in its line, further left or right in a window of another size
+    if calm and (untracked := [k for k in rest if k not in take]):
+        for j, claimed in to_old.items():
+            if len(claimed) == 1 and not np.any(take[claimed[0]]):
+                if any(old[k][:2] == new[j][:2] and abs(to[j][0] - mid[k][0]) < near and abs(to[j][1] - mid[k][1]) < near for k in untracked):
+                    claimed.append(-1)
+    out.update({js[0]: i for i, js in to_new.items() if len(js) == 1 and len(to_old[js[0]]) == 1})
     return out
 
 

@@ -822,6 +822,43 @@ def lines():
         had, now = ([(n, rnd.choice(("Rome", "Oslo")), rnd.choice(("", "Active", "3 items"))) for n in rnd.sample(("Ada", "Flo", "Ned", "Bob"), rnd.randint(2, 4))] for _ in range(2))
         got = edits(had, now, rnd.choice((40, 40, 70, 10))); kept += len(got); wrong += [(had, now, x) for x in got if x[0] != x[1]]
     check(f"of {kept} numbers kept in made-up lists that were turned upside down, not one in 500 goes to another line", kept > 1000 and len(wrong) * 500 < kept, (len(wrong), wrong[:1]))
+    # Strict 1-to-1 painted-ID reuse: nearby identical labels must not guess an old ID.
+    btn = lambda label, x, y: ("Button", label, (x, y, x + 40, y + 10))
+    check("one old label near two identical new labels reuses neither ID",
+          sight.follow([btn("Save", 100, 100)], [btn("Save", 100, 102), btn("Save", 100, 110)], blank, blank, 1.0) == {})
+    check("two nearby identical labels stay fresh instead of guessing",
+          sight.follow([btn("Save", 100, 100), btn("Save", 100, 110)], [btn("Save", 100, 100), btn("Save", 100, 110)], blank, blank, 1.0) == {})
+    check("asymmetric nearby identical labels require both sides to be unique",
+          sight.follow([btn("Save", 100, 100), btn("Save", 110, 100)], [btn("Save", 94, 100), btn("Save", 106, 100)], blank, blank, 1.0) == {})
+    check("an untracked nearby old label also blocks guessing in a calm frame",
+          sight.follow([("Text", "Ada", (20, 100, 50, 110)), btn("Save", 100, 100), ("Text", "Bob", (220, 112, 250, 122)), btn("Save", 100, 112)],
+                       [("Text", "Ada", (20, 100, 50, 110)), btn("Save", 100, 106)], blank, blank, 1.0) == {0: 0})
+    class Labels(sight.Sight):
+        size, k, corner = 1.0, 1.0, (0, 0)
+        def __init__(self): super().__init__(); self.step = 0
+        def shot(self, window):
+            page = np.full((200, 500, 3), 255, np.uint8)
+            self.step += 1
+            page[0, 0] = self.step % 250
+            return page
+    def look_ids(view, items):
+        view.look(w, Fake(words=lambda png: [[(t, x, y, 40, 10)] for t, x, y in items]))
+        return {r["id"]: (r["label"], r["box"]) for r in view.rows.values()}
+    v = Labels()
+    one = look_ids(v, [("Save", 100, 100)])
+    old_id = next(iter(one))
+    moved_one = look_ids(v, [("Save", 104, 102)])
+    check("one unambiguous nearby label retains its painted ID", list(moved_one) == [old_id], (one, moved_one))
+    split = look_ids(v, [("Save", 104, 104), ("Save", 104, 112)])
+    check("two nearby identical labels receive fresh IDs rather than guessing", len(split) == 2 and old_id not in split, (old_id, split))
+    again = look_ids(v, [("Save", 104, 104), ("Save", 104, 112)])
+    check("two nearby identical labels do not retain guessed IDs across looks", len(again) == 2 and not (set(split) & set(again)), (split, again))
+    single = look_ids(v, [("Save", 104, 104)])
+    renamed = look_ids(v, [("Delete", 104, 104)])
+    check("a label change at the same spot gets a fresh ID", len(renamed) == 1 and next(iter(renamed)) not in single, (single, renamed))
+    far_pair = look_ids(v, [("Save", 60, 100), ("Save", 320, 100)])
+    far_moved = look_ids(v, [("Save", 64, 102), ("Save", 322, 99)])
+    check("two distant identical labels each retain their own ID when moved slightly", set(far_pair) == set(far_moved) and len(far_moved) == 2, (far_pair, far_moved))
     row = lambda n, *said: {10 * n: dict(role="ListItem", label="", parent_index=0), **{10 * n + k: dict(role="Text", label=t, parent_index=10 * n) for k, t in enumerate(said, 1)}, 10 * n + 9: dict(role="Button", label="Edit", parent_index=10 * n)}
     shown = lambda *rows: {0: dict(role="List", label="", parent_index=None), **{k: v for n, r in enumerate(rows, 1) for k, v in row(n, *r).items()}}
     name, had = lambda r: r and (r["role"], r["label"]), shown(("Ada", "Oslo"), ("Flo", "Rome", "2 left"), ("Bob", "Kiel"))
