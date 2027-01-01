@@ -15,9 +15,11 @@ import difflib
 import io
 import itertools
 import json
+import os
 import queue
 import re
 import secrets
+import stat
 import threading
 import time
 
@@ -888,13 +890,80 @@ class Outside:
 def key(data, new=False, name="agents.key"):
     """The key other programs need. It is made when he turns this on, and gone when he turns it off."""
     path = data / name
-    if new and not path.exists():
-        data.mkdir(parents=True, exist_ok=True)
-        path.write_text(secrets.token_urlsafe(32), "utf-8")
-    try:
-        return path.read_text("utf-8").strip()
-    except OSError:
-        return ""
+    if os.name == "nt":                         # his profile there is already his alone
+        if new and not path.exists():
+            data.mkdir(parents=True, exist_ok=True)
+            path.write_text(secrets.token_urlsafe(32), "utf-8")
+        try:
+            return path.read_text("utf-8").strip()
+        except OSError:
+            return ""
+
+    flags = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+
+    def read_once():
+        try:
+            fd = os.open(path, os.O_RDONLY | flags)
+        except OSError:
+            return ""
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode):
+                return ""
+            if info.st_mode & 0o077:
+                try:
+                    os.fchmod(fd, 0o600)
+                except OSError:
+                    return ""
+            with os.fdopen(fd, "rb", closefd=False) as f:
+                raw = f.read()
+            return raw.decode("utf-8").strip()
+        except (OSError, UnicodeDecodeError):
+            return ""
+        finally:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+    def read_key(wait):
+        end = time.monotonic() + 1
+        while True:
+            text = read_once()
+            if text or not wait or time.monotonic() >= end:
+                return text
+            time.sleep(.01)
+
+    if new:
+        try:
+            data.mkdir(parents=True, exist_ok=True)
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | flags, 0o600)
+        except FileExistsError:
+            return read_key(True)               # another start may be writing it this moment
+        except OSError:
+            return ""
+        text = secrets.token_urlsafe(32)
+        try:
+            os.fchmod(fd, 0o600)                # a wide umask may only make it narrower at creation, never wider
+            with os.fdopen(fd, "wb", closefd=False) as f:
+                f.write(text.encode("ascii"))
+                f.flush()
+                os.fsync(f.fileno())
+        except OSError:
+            try:
+                mine, there = os.fstat(fd), os.lstat(path)
+                if stat.S_ISREG(there.st_mode) and (mine.st_dev, mine.st_ino) == (there.st_dev, there.st_ino):
+                    path.unlink()
+            except OSError:
+                pass
+            return ""
+        finally:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        return text
+    return read_key(False)
 
 
 def trust(data, caller):

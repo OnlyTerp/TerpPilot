@@ -88,6 +88,52 @@ check("40 made-up logs: exactly the lines from then on go, in the order they had
 check("no file is nothing to cut", privacy.cut(OUT / "none.jsonl", lambda x: False) == 0)
 f = put(OUT / "same.jsonl", line(NOON - DAY, "a"), 1000); privacy.cut(f, lambda x: True); check("a file without a line to cut is not written again", f.stat().st_mtime == 1000)
 f = put(OUT / "tail.jsonl", line(NOON - DAY, OLD) + line(NOON, NEW).rstrip("\n")); privacy.cut(f, lambda x: privacy.when(x) < NOON - 9); check("a last line without its end goes too", f.read_text("utf-8") == line(NOON - DAY, OLD), f.read_text("utf-8"))
+
+# Two cleanups can meet: one keeps only the old line, one only the new one. In the end both must be gone.
+f = put(OUT / "race.jsonl", line(NOON - DAY, OLD) + line(NOON, NEW))
+inside, entered, second = set(), threading.Lock(), threading.Event()
+def racing(want):
+    def stays(x):
+        me = threading.get_ident()
+        with entered:
+            first = me not in inside
+            inside.add(me)
+            count = len(inside)
+        if first and count == 1:
+            second.wait(.2)             # without a lock the other cut is inside by now; with one it cannot be, and this one goes on
+        elif first:
+            second.set()
+        return want in x
+    return stays
+start = threading.Barrier(3)
+def cutin(want):
+    start.wait()
+    privacy.cut(f, racing(want))
+threads = [threading.Thread(target=cutin, args=(want,)) for want in (OLD, NEW)]
+[t.start() for t in threads]; start.wait(); [t.join() for t in threads]
+check("two cuts at once cannot each put back what the other removed", not f.exists(), f.read_text("utf-8") if f.exists() else "")
+
+# A power cut must not leave the new copy half written under the log's own name.
+f = put(OUT / "synced.jsonl", line(NOON - DAY, OLD) + line(NOON, NEW))
+synced, replaced = [], []
+real_fsync, real_replace = os.fsync, Path.replace
+def fsync(fd):
+    synced.append(fd)
+    return real_fsync(fd)
+def replacing(self, target):
+    replaced.append((self, target, len(synced)))
+    return real_replace(self, target)
+os.fsync, Path.replace = fsync, replacing
+try:
+    privacy.cut(f, lambda x: privacy.when(x) < NOON)
+finally:
+    os.fsync, Path.replace = real_fsync, real_replace
+check("the new copy is forced to disk before it takes the log's name", bool(replaced) and all(n for _, _, n in replaced), replaced)
+
+if "cut" in sys.argv:
+    print(f"{good}/{good + bad}", flush=True)
+    os._exit(bad > 0)
+
 at = NOON - 100.25
 check("the time of a line, in each of the three ways it is written", (privacy.when(line(at, "x")), privacy.when(json.dumps(dict(at=stamp(at), asked="x"))), privacy.when(f"- {stamp(NOON, '%Y-%m-%d %H:%M')} x")) == (at, int(at), NOON + 59))
 check("a line that does not say when is an old one", [x for x in ("", "\n", "# a heading", "- a note", "5", "[1]", '"at"', "null", "{}", '{"at": null}', '{"at": "soon"}', '{"at": [1]}', '{"at": "2025-02-30 10:00:00"}', "- 2025-06-18") if privacy.when(x) != 0] == [])

@@ -61,7 +61,7 @@ class Host:
         self.logs.append((kind, d))
 
 
-host, still = Host(), sys.argv[1:] in (["gate"], ["apart"])
+host, still = Host(), sys.argv[1:] in (["gate"], ["apart"], ["swap"])
 if still:
     W.accounts.program = lambda who: None
     W.Workers.ready = lambda team: team.tools.set()
@@ -97,6 +97,53 @@ def warm():
 
 
 # ---- without a model ----
+def swap():
+    """A toolbox changeover that cannot finish leaves the toolbox that was there as it was."""
+    root = SCRATCH / "swap"
+    shutil.rmtree(root, ignore_errors=True)
+    tools, half = root / ".tools", root / ".tools-new"
+    (tools / "python").mkdir(parents=True)
+    (tools / "DLLs").mkdir()
+    (tools / "python/python.exe").write_text("old python")
+    (tools / "DLLs/old.dll").write_text("old dll")
+    real = W.TOOLS, W.libraries, W.icacls, shutil.copytree, shutil.copyfile, shutil.which, shutil.rmtree, Path.rename
+    thrown = None
+
+    def copytree(src, dst, *a, **k):
+        Path(dst).mkdir(parents=True, exist_ok=True)
+        (Path(dst) / "python.exe").write_text("new python")
+        return Path(dst)
+
+    def copyfile(src, dst):
+        Path(dst).write_text("new node")
+
+    def rmtree(path, ignore_errors=False):
+        if Path(path) == tools:                 # what a virus scanner or a running helper can do to a delete: some of it goes, then it stops
+            (tools / "python/python.exe").unlink()
+            return
+        return real[6](path, ignore_errors=ignore_errors)
+
+    def renaming(self, target):
+        if Path(self) == half and Path(target) == tools:
+            raise OSError("the destination is held")
+        return real[7](self, target)
+
+    W.TOOLS = tools
+    W.libraries = lambda here, into: None
+    W.icacls = lambda *a: None
+    shutil.copytree, shutil.copyfile, shutil.which, shutil.rmtree, Path.rename = copytree, copyfile, lambda name: None, rmtree, renaming
+    try:
+        try:
+            W.toolbox()
+        except Exception as e:
+            thrown = e
+    finally:
+        W.TOOLS, W.libraries, W.icacls, shutil.copytree, shutil.copyfile, shutil.which, shutil.rmtree, Path.rename = real
+    whole = (tools / "python/python.exe").is_file() and (tools / "python/python.exe").read_text() == "old python"
+    check("a toolbox swap that cannot finish leaves the one there whole", thrown is not None and (half / "ready").is_file() and whole, (repr(thrown), (half / "ready").is_file(), sorted(str(x.relative_to(tools)) for x in tools.rglob("*")) if tools.exists() else []))
+    shutil.rmtree(root, ignore_errors=True)
+
+
 def box():
     """What a command in the box can and cannot do. Windows decides, not a rule about words."""
     own = W.WORK / "boxed"
@@ -851,7 +898,7 @@ def swarm():
     check("a team did it and made one result", len(job.kids) >= 2 and all(x in text for x in ("Oslo", "Lisbon", "Vienna")) and "http" in text, f"{len(job.kids)} agents: " + ", ".join(f"{x.name} {x.seconds()} s" for x in job.kids))
 
 
-ALL = (box, gate, apart, results, teams, notes, sheet, research, two, halfway, crash, pickup, idle, line, outside, folder, swarm)
+ALL = (swap, box, gate, apart, results, teams, notes, sheet, research, two, halfway, crash, pickup, idle, line, outside, folder, swarm)
 if __name__ == "__main__":
     picked = [f for f in ALL if f.__name__ in sys.argv[1:]] or ALL
     try:
