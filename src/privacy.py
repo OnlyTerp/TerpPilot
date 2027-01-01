@@ -97,6 +97,15 @@ def luhn(text):
     return sum(d[::2]) % 10 == -sum(sum(divmod(2 * x, 10)) for x in d[1::2]) % 10
 
 
+def mask_cards(text):
+    """Keep the last four digits in screen text sent to the planner."""
+    def mask(match):
+        number = match[0]
+        return "****" + re.sub(r"\D", "", number)[-4:] if luhn(number) else number
+
+    return CARD.sub(mask, text)
+
+
 def mine():
     """The keys that his setup names: some services give out keys that look like nothing in particular."""
     return {v for x in (parts.NOW or {}).values() if isinstance(x, dict) and isinstance(x.get("key"), str) and len(v := os.environ.get(x["key"], "")) > 7}
