@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import injection_test as rig
+import manyeyes
 import pilot
 from horizon_script import Script
 
@@ -629,6 +630,33 @@ class FirstLook(unittest.TestCase):
         self.assertEqual(self.w[1].rows[1]['value'], 'blue')
         self.assertEqual(self.w[1].did, ['click Search'])
         self.assertFalse(self.w[2].did)
+
+
+class ThatOne(unittest.TestCase):
+    """"Go to that one" after an answer that names windows, where one name is the start of another."""
+    def one(self, said, *titles):
+        titles = dict(enumerate(titles or ('Asset Harbor', 'Asset Harbor Sale'), 1))
+        desktop = SimpleNamespace(windows=lambda: [dict(window_id=n, title=title) for n, title in titles.items()],
+                                  shy=lambda n: False, numbers={n: n for n in titles})
+        return manyeyes.that_one('go to that one', said, desktop)
+
+    def test_a_short_name_beside_a_longer_one_is_a_tie(self):
+        self.assertIsNone(self.one('Asset Harbor and Asset Harbor Sale are tied.'))
+
+    def test_the_order_of_the_two_names_does_not_matter(self):
+        self.assertIsNone(self.one('Asset Harbor Sale and Asset Harbor are tied.'))
+
+    def test_the_longer_name_alone_is_the_longer_window(self):
+        self.assertEqual(self.one('Asset Harbor Sale wins.'), (2, 'Asset Harbor Sale'))
+
+    def test_the_short_name_alone_is_the_short_window(self):
+        self.assertEqual(self.one('Asset Harbor wins.'), (1, 'Asset Harbor'))
+
+    def test_the_last_sentence_settles_a_tie(self):
+        self.assertEqual(self.one('Asset Harbor and Asset Harbor Sale are tied. Asset Harbor wins.'), (1, 'Asset Harbor'))
+
+    def test_two_windows_of_one_name_stay_a_tie(self):
+        self.assertIsNone(self.one('Asset Harbor wins.', 'Asset Harbor', 'Asset Harbor'))
 
 
 if __name__ == '__main__':

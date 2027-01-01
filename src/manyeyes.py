@@ -65,10 +65,12 @@ def that_one(goal, said, desktop):
             there.setdefault(key, []).append((desktop.numbers[x['window_id']], name))
     for sentence in reversed(re.split(r'(?<=[.!?])\s+', said)):
         flat = tongue.plain(sentence)
-        hits = [key for key in there if position(flat, key) >= 0]
-        hits = [key for key in hits if not any(key != other and position(other, key) >= 0 for other in hits)]       # "Asset Harbor" is in "Asset Harbor sale"
+        spans = [(m.start(), m.start() + len(key), key) for key in there for m in re.finditer(rf'(?<!\S)(?={re.escape(key)}(?!\S))', flat)]
+        # "Asset Harbor" within "Asset Harbor Sale" is no mention of its own, but beside it, it is.
+        hits = {key for start, end, key in spans if not any(a <= start and end <= b and key != other for a, b, other in spans)}
         if hits:
-            return there[hits[0]][0] if len(hits) == 1 and len(there[hits[0]]) == 1 else None
+            found = [window for key in hits for window in there[key]]
+            return found[0] if len(found) == 1 else None
     return None
 
 
