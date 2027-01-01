@@ -56,8 +56,13 @@ def pretty(combo: str) -> str:
     return "+".join(names.get(p, p.upper() if len(p) == 1 else p[:1].upper() + p[1:]) for p in parts)
 
 
+_SIGNS = {",": "comma", ".": "period", "-": "minus", "=": "equal", "+": "plus", "/": "slash", "\\": "backslash", ";": "semicolon", "'": "apostrophe", "`": "grave", "[": "bracketleft", "]": "bracketright",
+          "print": "Print", "pause": "Pause", "menu": "Menu", "capslock": "Caps_Lock", "numlock": "Num_Lock", "scrolllock": "Scroll_Lock"}
+
+
 def _xkb(key: str) -> str:
-    return dict(space="space", enter="Return", escape="Escape", tab="Tab", backspace="BackSpace", delete="Delete", insert="Insert", home="Home", end="End", pageup="Prior", pagedown="Next",
+    """The name that the config of Sway, Hyprland and niri has for it."""
+    return _SIGNS.get(key) or dict(space="space", enter="Return", escape="Escape", tab="Tab", backspace="BackSpace", delete="Delete", insert="Insert", home="Home", end="End", pageup="Prior", pagedown="Next",
                 left="Left", right="Right", up="Up", down="Down").get(key, key.upper() if re.fullmatch(r"f\d+", key) else key)
 
 
@@ -755,7 +760,8 @@ def lines(where: str, combo: str = CHOICES[0], run: str = "") -> list[str]:
         start = "exec" if where == "sway" else "exec --no-startup-id"
         return [f"bindsym {k} {start} {run} talk"]
     if where == "niri":
-        return [f"{pretty(combo)} {{ spawn {' '.join(json.dumps(w) for w in split(run))} \"talk\"; }}"]
+        k = "+".join([pretty(m) for m in mods] + [key.upper() if len(key) == 1 and key.isalnum() else _xkb(key)])
+        return [f"{k} {{ spawn {' '.join(json.dumps(w) for w in split(run))} \"talk\"; }}"]
     return []
 
 

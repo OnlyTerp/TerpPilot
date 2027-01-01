@@ -763,3 +763,20 @@ def test_long_hold_with_zero_argument_release():
     app.released -= 1
     app._tick()
     assert not app.open and calls == ["start", "press", "release", "stop"]
+
+
+@pytest.mark.parametrize("combo, name", [("ctrl+alt+,", "comma"), ("ctrl+alt+.", "period"), ("ctrl+alt+-", "minus"), ("ctrl+alt++", "plus"), ("ctrl+alt+/", "slash"), ("ctrl+alt+;", "semicolon"), ("ctrl+alt+`", "grave"),
+                                         ("ctrl+alt+[", "bracketleft"), ("ctrl+alt+print", "Print"), ("ctrl+alt+pause", "Pause"), ("ctrl+alt+enter", "Return"), ("ctrl+alt+pageup", "Prior"), ("ctrl+alt+f9", "F9")])
+def test_a_config_gets_the_name_of_the_key(monkeypatch, combo, name):
+    assert h.norm(combo) == combo
+    assert h.lines("sway", combo, "terppilot") == [f"bindsym Ctrl+Mod1+{name} exec terppilot talk"]
+    assert h.lines("niri", combo, "terppilot") == [f'Ctrl+Alt+{name} {{ spawn "terppilot" "talk"; }}']
+    said, way = [], h.SwayKeys(lambda *a: None)
+    monkeypatch.setattr(way, "_listen", lambda: None)
+    monkeypatch.setattr(way, "_say", lambda command: said.append(command) or True)
+    way.bind("talk", combo)
+    assert said[0] == f"bindsym --no-repeat Ctrl+Mod1+{name} nop terppilot talk down"
+
+
+def test_letters_stay_as_they_were():
+    assert h.lines("niri", "ctrl+alt+l", "terppilot") == ['Ctrl+Alt+L { spawn "terppilot" "talk"; }'] and h.lines("sway", "ctrl+alt+l", "terppilot") == ["bindsym Ctrl+Mod1+l exec terppilot talk"]
