@@ -173,6 +173,7 @@ class Pilot(
         var undone: String? = null
         /** What replies without an ending did, and how often. */
         val open = mutableMapOf<JsonObject, Int>()
+        val turnActs = mutableListOf<String>()
         val unended = Step("do" to "look")
         var failedProof = false
         /** Something on a page was pressed or written, or a page was opened that has to show it. */
@@ -1407,6 +1408,9 @@ class Pilot(
             var gone: Pair<Map<String, JsonElement>, Int>? = null
             var lastLook: Seen? = null
             var repeatedLook = false
+            var passiveTurns = 0
+            var passivePage: Seen? = null
+            var passiveHasSeeOrWait = false
             fun progressBonus() = if (progressSteps == 0 && appSwitches == 0) 0 else minOf(12, appSwitches * 4 + progressSteps / 2)
             var turn = 0
             while (turn < 12 + progressBonus()) {
@@ -1429,8 +1433,12 @@ class Pilot(
                 val previousLook = lastLook
                 lastLook = null
                 val page = shown?.takeIf { !it.partial && !see && problem.isEmpty() }
+                val currentPage = shown?.takeIf { !it.partial }
                 val actions = performed.size
                 val priorProgress = progressSteps
+                val priorSwitches = appSwitches
+                val priorLater = later.all.size
+                val priorFindings = toldFindings.size
                 problem = ""
                 see = false
                 try {
@@ -1498,8 +1506,39 @@ class Pilot(
                         }
                     }
                     if (progressSteps > priorProgress) repairs = 0
+                    val laterChanged = later.all.size != priorLater || later.fresh || later.paused
+                    val waitOnlyUnended = end === unended && turnActs.isNotEmpty() && turnActs.all { it == "wait" }
+                    val passiveEnding = (end.act == "look" && end !== unended || end.act == "see") &&
+                        turnActs.all { it == "wait" } || waitOnlyUnended
+                    if (progressSteps > priorProgress || appSwitches > priorSwitches || laterChanged || toldFindings.size != priorFindings) {
+                        passiveTurns = 0
+                        passivePage = null
+                    } else if (passiveEnding) {
+                        val seeOrWait = end.act == "see" || turnActs.isNotEmpty()
+                        if (currentPage != null && (currentPage == passivePage || Countdown.goesOn(passivePage, currentPage, 15_000L))) {
+                            passiveTurns++
+                            passiveHasSeeOrWait = passiveHasSeeOrWait || seeOrWait
+                        } else {
+                            passiveTurns = if (currentPage != null) 1 else 0
+                            passivePage = currentPage
+                            passiveHasSeeOrWait = seeOrWait
+                        }
+                        // As with repeatedLook, give a revised request its full turn budget for plain looks.
+                        if (passiveTurns >= 3 && currentPage != null && (priorLater == 1 || passiveHasSeeOrWait)) {
+                            if (stays(currentPage)) return unproven()
+                            passiveTurns = 0
+                            passivePage = null
+                        }
+                    } else {
+                        passiveTurns = 0
+                        passivePage = null
+                    }
                 } catch (_: SheetOpened) {
                     if (progressSteps > priorProgress) repairs = 0
+                    if (progressSteps > priorProgress || appSwitches > priorSwitches || later.fresh || later.paused) {
+                        passiveTurns = 0
+                        passivePage = null
+                    }
                     delay(120)
                 } catch (e: Trouble) {
                     // A lock ends this request, even if the phone unlocks before another model turn.
@@ -1507,6 +1546,10 @@ class Pilot(
                     if (failedStepAct == null && activeStepAct in stateChangingActs) failedStepAct = activeStepAct
                     activeStepAct = null
                     if (progressSteps > priorProgress && e.line?.key != Line.Key.FINISH_ONE_ENDING) repairs = 0
+                    if (progressSteps > priorProgress || appSwitches > priorSwitches || later.fresh || later.paused) {
+                        passiveTurns = 0
+                        passivePage = null
+                    }
                     if (repairs++ >= 2 || totalRepairs++ >= 6) return unproven()
                     emit(Event.Repair(if (failedProof) "The check failed." else "A step did not work."))
                     val why = e.message ?: uncertainLine.toString()
@@ -1548,6 +1591,7 @@ class Pilot(
             val reader = Steps { queue.addLast(it) }
             var ending: Step? = null
             val ran = mutableListOf<Step>()
+            turnActs.clear()
             val initialFindings = toldFindings.size
             suspend fun drain() {
                 while (queue.isNotEmpty() && ending == null) {
@@ -1562,6 +1606,7 @@ class Pilot(
                             if (step.act !in again && step.raw in open) throw Trouble(Line(Line.Key.FINISH_ONE_ENDING))
                             tried(step)
                             ran.add(step)
+                            turnActs.add(step.act)
                         }
                     }
                     if (englishLines.size >= 60) throw Unsure(Line(Line.Key.TOO_MANY_STEPS))
