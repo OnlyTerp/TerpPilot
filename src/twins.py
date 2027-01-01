@@ -20,6 +20,8 @@ UN = r"(?P<un>and|an|a|on|in|un|on a|i|i'm|i am|um|uhm|am|one|end|en|hon|own|and
 LOST = re.compile(rf"(?i){FRONT}(?:{UN}[\s,.-]+(?P<verb>{'|'.join(TURNS)})|(?P<ado>ado|undue))(?P<rest>\b(?!['\u2019-]).*)", re.S)
 MORE = re.compile(r"(?i)\b(?:too|also|as well|instead|then|and|but|for (?:me|him|her|us|them)|like|when|if|every|a lot|to|afterwards?|after|next|once|while|until)\b(?! (?:the )?(?:last|first)\b)")         # "and do that for me", "I like it when ...": it goes on, so it was no "undo that"
 WHERE = re.compile(r"(?i)\b(?P<what>(?:un)?mute (?:(?:my|the) )?(?:mic|mike|microphone|sound|audio|music|headset)|(?:start|stop|pause|resume) (?:the )?(?:recording|stream(?:ing)?)) and (?P<app>obs|discord|zoom|teams|slack|spotify|chrome|roblox|steam)\b(?=\W*$)")
+# These are seldom in there. "Mute the music and Discord" is two things, and the second would be lost: it takes a sound that fits "in" better
+APART = re.compile(r"(?i).*\b(?:(?:mic|mike|microphone|recording) and spotify|music and (?:discord|zoom|teams|slack))", re.S)
 # Whole commands that change nothing for good, for words that are none of anybody's: "ticket", "cancel the time", "market as unread"
 KNOWN = """undo that|undo it|redo that|redo it|unmute|unmute me|unmute it|mute it|mute me|mute my mic|unmute my mic|mute the music|unmute the music|mute the tab|
 unmute the tab|mute the video|unmute the video|mute discord|unmute discord|mute spotify|unmute spotify|tick it|check it|pin it|pin this tab|pin this window|star it|archive it|
@@ -94,7 +96,8 @@ def mend(text, judge=None, state=lambda verb, what: None, doubt=lambda text, new
     weigh = (lambda said: judge.weigh(said.split())[0]) if judge else None
     if place := WHERE.search(text):
         inside = f"{text[:place.start('app')].rstrip()[:-3]}in {text[place.start('app'):]}"
-        text = inside if not weigh or weigh(inside) > weigh(text) - FITS else text
+        apart = APART.fullmatch(place[0])
+        text = inside if not weigh and not apart or weigh and weigh(inside) > weigh(text) - (0 if apart else FITS) else text
     if found := undone(text):
         new, verb, what = found
         if state(verb, what) == SURE and not (verb == "do" and "again" in what) and (not weigh or weigh(text) - weigh(new) < SURE):

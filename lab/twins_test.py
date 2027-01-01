@@ -32,6 +32,12 @@ for wrote, meant in {"And do that.": "Undo that.", "Hey Terp and do that.": "Hey
     told = []; kept = wrote.replace("and OBS", "in OBS"); got = twins.mend(*judge(4)(wrote), lambda *a: twins.SURE, lambda text, new: told.append((text, new)))
     check(f"{wrote!r} stays, and the brain hears of {meant!r}", got == kept and [(a, b.lower()) for a, b in told] == [(kept, meant.lower())], (got, told))
     check(f"{wrote!r} is never turned round, however it sounds", all(near(wrote, 0, state) == kept for state in (None, twins.AMID, twins.SURE)))
+for wrote in ("Mute the music and Discord.", "Mute my mic and Spotify.", "Stop the recording and Spotify.", "Unmute the music and Teams."):
+    both = wrote.replace(" and ", " in "); heard = {w: near(wrote, far) for w, far in (("and", 4), ("in", -1))}
+    check(f"{wrote!r} is two things: none of them is lost", heard["and"] == wrote and twins.mend(wrote) == wrote, heard)
+    check("  unless the sound says \"in\"", heard["in"] == both, heard)
+for wrote in ("Mute my mic and Discord.", "Stop the recording and OBS.", "Mute the music and Spotify."):
+    got = near(wrote, 4), twins.mend(wrote); check(f"{wrote!r} is still \"in\" there", got == (wrote.replace(" and ", " in "),) * 2, got)
 for wrote in ("And mute the mic.", "And mute it.", "I mute my mic."):
     got = near(wrote, 11, None); check(f"{wrote!r} that was really said stays", got == wrote, got)
 for wrote in ("And do that for me.", "And do that too.", "And do it again.", "I mute the TV during ads.", "And mute the trailer.", "I like it when you do that.", "And pin it to the top.", "And then we do that.", "I'm like, wow.", "Open the settings. And check it."):
