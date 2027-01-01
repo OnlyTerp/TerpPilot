@@ -83,10 +83,12 @@ internal fun URI.open(hasKey: Boolean): HttpURLConnection {
     }
 }
 
+private val URI.service: Int get() = if (port != -1) port else if (scheme.equals("https", true)) 443 else 80
+
 internal fun URI.redirect(location: String?): URI {
     val moved = Down(Line(Line.Key.BRAIN_SERVER_MOVED))
     if (location.isNullOrBlank()) throw moved
     val next = try { checked(resolve(location).toString()) } catch (_: IllegalArgumentException) { throw moved }
-    if (!scheme.equals(next.scheme, true) || !host.equals(next.host, true) || port != next.port) throw moved
+    if (!scheme.equals(next.scheme, true) || !host.equals(next.host, true) || service != next.service) throw moved
     return next
 }
