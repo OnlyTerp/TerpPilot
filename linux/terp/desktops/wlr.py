@@ -167,6 +167,7 @@ class Wlr:
                 self.activate(handle)
             elif "fullscreen" in s:
                 self._call(t, "unset_fullscreen")
+                self._until(t, lambda s: "fullscreen" not in s, "that window stays in full screen")
             elif "maximized" in s:
                 self._call(t, "unset_maximized")
                 self._until(t, lambda s: "maximized" not in s, "that window stays as it is")
