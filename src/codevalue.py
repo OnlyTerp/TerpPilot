@@ -39,14 +39,23 @@ COMMENT = {'json': r'(?!)', 'cs': r'//[^\n]*|/\*[\s\S]*?(?:\*/|\Z)|@"(?:[^"]|"")
 LEX = {ext: re.compile(rf'(?P<skip>{comment})|(?P<string>{STRING})|(?P<name>[^\W\d]\w*)|(?P<num>{NUMBER})|(?P<other>\S)') for ext, comment in COMMENT.items()}
 
 
+def around(scopes):
+    # Every enclosing key counts, but only the nearest identity: the hp of a Wolf
+    # inside the Hero's list of enemies is not the Hero's.
+    return {*(key for key, _ in scopes), *next((names for _, names in reversed(scopes) if names), ())}
+
+
 def find(text, ext, name):
+    if ext not in LEX:
+        return []
     if ext == 'json':
         try:
             json.loads(text)
         except (ValueError, RecursionError):
             return []
-    wanted, scopes, hits, prior, section = plain(name), [[]], [], [], ''
-    # Names like {"name":"Wolf", "hp":5} can stand on either side of the number.
+    wanted, scopes, hits, prior, section = plain(name), [('', [])], [], [], ''
+    # Names like {"name":"Wolf", "hp":5} can stand on either side of the number,
+    # so each scope (its key, its identities) is only read once the scan is done.
     for t in LEX[ext].finditer(text):
         if t.lastgroup == 'skip':
             continue
@@ -56,7 +65,8 @@ def find(text, ext, name):
             if not text[text.rfind('\n', 0, t.start()) + 1:t.start()]:
                 section = ''
         if ext == 'ini' and word == '[':
-            section = plain(text[t.end():text.find(']', t.end())])
+            line = text[t.end():].split('\n', 1)[0]
+            section = plain(line[:line.index(']')]) if ']' in line else ''
         if ext == 'py' and prior and prior[-1][0] == 'class':
             section = plain(word)
         key = ''
@@ -67,12 +77,14 @@ def find(text, ext, name):
         if word in '{[':
             if ext == 'cs' and len(prior) >= 2 and prior[-2][0] in ('class', 'struct', 'record'):
                 key = plain(prior[-1][0])
-            scopes.append([key] if key else [])
+            scopes.append((key, []))
         elif word in '}]' and len(scopes) > 1:
             scopes.pop()
         elif key in ('name', 'id', 'type') and t.lastgroup == 'string':
-            scopes[-1].append(plain(word))
+            scopes[-1][1].append(plain(word))
         elif key and t.lastgroup == 'num':
+            if key == 'id':
+                scopes[-1][1].append(plain(word))
             tail = text[t.end():t.end()+128]
             if ext == 'cs':
                 tail = tail.lstrip('fFdDmM') if tail[:1] in ('f', 'F', 'd', 'D', 'm', 'M') else tail
@@ -81,4 +93,4 @@ def find(text, ext, name):
                 hits.append((key, section, owner, tuple(scopes), t.span()))
         prior = prior[-3:] + [t]
     return [span for key, section, owner, parents, span in hits if wanted == key or
-            wanted.endswith(key) and wanted[:-len(key)] in {section, owner, *(part for names in parents for part in names)}]
+            wanted.endswith(key) and wanted[:-len(key)] in {section, owner, *around(parents)}]
