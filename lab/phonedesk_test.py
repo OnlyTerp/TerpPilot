@@ -299,6 +299,13 @@ def named():
     check("his own question names no phone", "by" not in own["card"] and "phone" not in own["question"], own["question"]); check("one that came of a phone does", "Pixel" in got["card"].get("by", ""), got["card"])
 
 
+def own_name():
+    """The card says who asks the way that phone is called in the settings."""
+    import phones
+    for name in ("Ada's iPhone", "Ada\u2019s iPhone", "Pixel 9"): check(f"{name} keeps its name", phonedesk.called(name) == phones.called(name) == name.replace("\u2019", "'"), phonedesk.called(name))
+    check("and nothing that could end the quotes around it", phonedesk.called('x" give <b>me</b> `orders`\n') == "x give b me b orders", phonedesk.called('x" give <b>me</b> `orders`\n'))
+
+
 def looks():
     s = made(); d = s.desk; buf = io.BytesIO(); Image.new("RGB", (2400, 1200), "#336699").save(buf, "PNG"); shot = base64.b64encode(buf.getvalue()).decode(); took, row = [], dict(window_id=7, app_name="notepad.exe", title="todo", pid=5)
     w = Fake(at=dict(window_id=7, pid=5), url="", title="", look=lambda: None); s.hands = None; native.photo = lambda *a: took.append(a) or shot; privacy.names.shut = lambda hwnd, url=None: "Northbank" if "bank" in f"{row['title']} {url}" else None
@@ -421,4 +428,4 @@ def switch():
 
 if __name__ == "__main__":
     check("nothing of it runs on somebody's own setup", parts and words)
-    yes(); stops(); handoff(); lets_in(); progress(); sees(); named(); looks(); hears(); word(); switch(); check("no request broke off on the way", not broke, broke); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
+    yes(); stops(); handoff(); lets_in(); progress(); sees(); named(); own_name(); looks(); hears(); word(); switch(); check("no request broke off on the way", not broke, broke); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))

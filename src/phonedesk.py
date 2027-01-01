@@ -256,5 +256,5 @@ class Desk:
 
 
 def called(name):
-    """A phone says itself how it is called, so that is only letters, and few."""
-    return " ".join(re.sub(r"[^\w .+-]", " ", words.plain(str(name or ""))).split())[:24] or "without a name"
+    """A phone says itself how it is called, so that is only letters, and few. "Ada's iPhone" keeps its mark, as in phones.called."""
+    return " ".join(re.sub(r"[^\w '.+-]", " ", words.plain(str(name or "").replace("\u2019", "'"))).split())[:24] or "without a name"
