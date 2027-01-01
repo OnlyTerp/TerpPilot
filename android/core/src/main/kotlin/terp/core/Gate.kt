@@ -25,6 +25,11 @@ object Gate {
         internal fun checked(asked: Asked?): Prompt {
             if (asked == null) return this
             if (!asked.yes) return Prompt(listOf(Part.Joined(asked.byHandLines())) + parts.drop(1))
+            if (asked.rideBooking()) {
+                val route = asked.things.map { Part.Raw(it) }.filterNot { it in parts }
+                val fare = asked.total?.takeUnless { total -> parts.any { it is Part.Raw && total in Money.all(it.text) } }
+                return copy(parts = parts + route + listOfNotNull(fare?.let { Part.Raw(it.toString()) }))
+            }
             if (!asked.form) return this
             val where = asked.app.site.ifBlank { asked.app.name }
             val place = if (asked.page.isBlank()) where else Line(Line.Key.PLACE_WITH_TITLE, where, asked.page)
@@ -45,6 +50,8 @@ object Gate {
             return lines.joinToString("\n")
         }
     }
+
+    private fun Asked.rideBooking() = deed == Asked.Deed.BOOK && how == Asked.How.TAP && Facts.rideRequest(word)
 
     private val hidden = Regex("""\p{Cf}""")
     private val marks = Regex("""\p{M}+""")
@@ -1364,7 +1371,7 @@ object Gate {
         val page = Seen.read(s, 0, 0)
         val target = page.row(if (step.act == "key") page.focus else step.id)
         val asked = Facts.read(step, page, target, known)
-        return prompt.checked(asked?.takeIf { it.deed == Asked.Deed.SEND }).render(Line::toString)
+        return prompt.checked(asked?.takeIf { it.deed == Asked.Deed.SEND || it.rideBooking() }).render(Line::toString)
     }
 
     private val keeps = Regex("""\b(?:remember|memori[sz]e|note|keep in mind|don['’]?t forget|routine|always|never|save)\b""")
