@@ -3411,18 +3411,25 @@ class Page(Window):
             time.sleep(.03)
 
     def remade(self, box, e):
-        """Is this editable element the same box, made anew in its place? Its height can have grown with what is typed; its sides and its name do not change."""
+        """Is this editable element the same box, made anew in its place? Its height can have grown with what is typed; what kind it is, its name, sides and secret nature do not change."""
         try:
             was = box.get("at") or ()
-            if len(was) != 4:
+            if len(was) != 4 or e.CurrentControlType != box["el"].CachedControlType:
+                return False
+            if bool(e.CurrentIsPassword) != bool(box.get("is_password")) or not e.CurrentIsEnabled or e.GetCurrentPropertyValue(READONLY) is True:
+                return False
+            kind = e.CurrentControlType
+            if not (kind in (50003, 50004) or editor(e)):
+                return False
+            label = (e.CurrentName or "").strip()
+            if label != (box.get("label") or "").strip():
                 return False
             now = box_of(e)
             if not inside(was, now) or abs(now[0] - was[0]) > 3 or abs(now[2] - was[2]) > 3:
                 return False
-            role = ROLES.get(e.CurrentControlType, "Text")
-            if role not in ("Edit", "ComboBox") and editor(e):
-                role = "Edit"
-            return role == box.get("role") and (e.CurrentName or "").strip() == (box.get("label") or "").strip()
+            if not label and (abs(now[1] - was[1]) > 3 or abs((now[2] - now[0]) - (was[2] - was[0])) > 3):
+                return False                    # without a name the place itself is the whole proof, so it is asked closely
+            return True
         except (comtypes.COMError, AttributeError, TypeError):
             return False
 
@@ -3460,6 +3467,11 @@ class Page(Window):
             return True
         e = self.writes_in()
         if e and self.remade(box, e):
+            try:
+                e = e.BuildUpdatedCache(client().wanted)
+            except comtypes.COMError:
+                return True
+            box["el"] = e                       # the row is shared with the reading and the draft: all of them now point at the living element, with the cached answers readers use
             self.was_in = True
             return False
         return True
