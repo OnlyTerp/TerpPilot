@@ -154,7 +154,7 @@ def left_out():
         h = hands.Ready("driver-test", exe)
         for _ in range(5):
             why.append(h.call("click", **at)["text"])
-        seen = desktop.Desktop.windows(types.SimpleNamespace(listed=((), [], 0), hands=h, allowed=lambda pid: True, front=None, counting=threading.Lock(), numbers={})); took = time.perf_counter() - t
+        seen = desktop.Desktop.windows(types.SimpleNamespace(listed=((), [], 0), used={}, hands=h, allowed=lambda pid: True, front=None, counting=threading.Lock(), numbers={})); took = time.perf_counter() - t
         hands.subprocess = was; now[0] = "old"; exe.touch(); h.started = -99; return why, seen, took, h.call("click", **at)["ok"]
     except Exception as e: return repr(e), None, 0, None
     finally: hands.subprocess = was; h and h.close()
@@ -167,4 +167,24 @@ def cut():
     except Exception as e: return dict(ok=False, text=repr(e))
     finally: h.close()
 r = cut(); check("ended in the middle of an answer: a look is asked for again", r["ok"], r)
+def frozen():
+    """Window 7 hangs, window 8 does not. Windows is asked through a stand-in, and the program of both is Word."""
+    ill, real_u, owner, program = {7}, hands.native.u, hands.gaming.owner, hands.program
+    class User:
+        IsHungAppWindow = staticmethod(lambda h: int(h.value in ill))
+        def __getattr__(self, name): return getattr(real_u, name)
+    book.write_text("", "utf-8"); now[0] = "whole"; h = hands.Hands("driver-test"); life, p = h.life, h.p
+    done = lambda: [json.loads(x) for x in book.read_text("utf-8").splitlines()]
+    seven, eight, photo = dict(pid=1, window_id=7), dict(pid=1, window_id=8), dict(include_accessibility_tree=False, max_image_dimension=0)
+    try:
+        hands.native.u, hands.gaming.owner, hands.program = User(), lambda hwnd: 1, lambda pid: "WINWORD.EXE"
+        r = h.call("get_window_state", **seven); check("a window that hangs: the driver is not asked, and it is not ended either", not r["ok"] and not done() and h.p is p and p.poll() is None and h.life == life, (r, done()))
+        check("  and it is said which app does not respond", r["text"] == "Word is not responding" and not r["data"] and r["image"] is None, r)
+        r = h.call("get_window_state", **seven, **photo); check("  the same when only its picture is wanted", r["text"] == "Word is not responding" and not r["ok"] and not done(), (r, done()))
+        r = h.call("get_window_state", **eight); check("a window that answers is read as before, beside one that hangs", r["ok"] and r["data"]["snapshot_id"] and done() == [["get_window_state", eight]], (r, done()))
+        r = h.call("list_windows"); check("the list of windows is asked for as before", r["ok"] and done()[1:] == [["list_windows", {}]], (r, done()))
+        ill.clear(); r = [h.call("get_window_state", **seven), h.call("get_window_state", **seven, **photo)]
+        check("it answers again: the next reading and the next picture are real ones", all(x["ok"] for x in r) and done()[2:] == [["get_window_state", seven], ["get_window_state", dict(seven, **photo)]] and h.life == life, (r, done()))
+    finally: hands.native.u, hands.gaming.owner, hands.program = real_u, owner, program; h.close()
+frozen()
 print("all good" if all(good) else f"{good.count(False)} WRONG"); sys.exit(not all(good))
