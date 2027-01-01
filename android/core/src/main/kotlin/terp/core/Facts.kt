@@ -142,6 +142,7 @@ internal object Facts {
         /** A box called "To" counts first, then the heading of a chat. */
         private fun people(): List<Who> {
             told(Deed.SEND)?.let { return listOf(it) }
+            if (twins) return listOf(beside(target)).filter { it.isNotBlank() }.map(::who)
             val to = rows.filter(::receives)
             if (to.isNotEmpty()) return to.map { it.value.ifBlank { beside(it).takeIf(mail::containsMatchIn).orEmpty() } }.filter { it.isNotBlank() }.map(::who)
             val partner = listOfNotNull(partner())
@@ -256,12 +257,21 @@ internal object Facts {
         private fun things(deed: Deed, bare: Boolean): List<String> {
             val chosen = rows.filter { it.selected == true && it.kind != Kind.TAB && !it.kind.holdsText }
             val here = if (twins) listOf(beside(target)) else emptyList()
+            val forwarding = deed == Deed.SEND && (twins || "forward" in Gate.plain(page.title) || "forward" in word)
             return when (deed) {
                 Deed.SEND, Deed.POST -> chosen.map { it.name } + rows.filter { r ->
                     val label = Gate.plain(r.label)
-                    !r.kind.holdsText && r.label.isNotBlank() && !Verbs.harmless(label, Tongue.ENGLISH) && (attached.containsMatchIn(label) && (r.kind != Kind.BUTTON || file.containsMatchIn(r.label)) || attachedCode.containsMatchIn(Gate.code(r)) ||
-                        // Without a text the picture or the file is the message. In an open chat it can also be an old one.
-                        bare && (messages.isEmpty() || messages.any { "caption" in Gate.plain(it.label + " " + it.hint) }) && (file.containsMatchIn(r.label) || r.kind == Kind.IMAGE && picture.containsMatchIn(label)))
+                    val rowCode = Gate.code(r)
+                    !r.kind.holdsText && r.label.isNotBlank() && (
+                        forwarding && r.kind == Kind.IMAGE && (attachedCode.containsMatchIn(rowCode) || bare && picture.containsMatchIn(label) && !profilePicture.containsMatchIn(label) && label != "take photo") ||
+                            !Verbs.harmless(label, Tongue.ENGLISH) && (
+                                attached.containsMatchIn(label) && (r.kind != Kind.BUTTON || file.containsMatchIn(r.label)) ||
+                                    attachedCode.containsMatchIn(rowCode) ||
+                                    forwarding && (previewCode.containsMatchIn(rowCode) || forwarded.containsMatchIn(label) && (r.kind != Kind.BUTTON || file.containsMatchIn(r.label))) ||
+                                    // Without a text the picture or the file is the message. In an open chat it can also be an old one.
+                                    bare && (forwarding || messages.isEmpty() || messages.any { "caption" in Gate.plain(it.label + " " + it.hint) }) && (file.containsMatchIn(r.label) || r.kind == Kind.IMAGE && picture.containsMatchIn(label) && (!forwarding || !profilePicture.containsMatchIn(label) && label != "take photo"))
+                                )
+                        )
                 }.map { it.label }
                 Deed.SHARE -> rows.filter { previewCode.containsMatchIn(Gate.code(it)) }.map { it.label }
                 Deed.DELETE -> listOf(Deeds.rest(deed, name)) + here + chosen.map { it.name }
@@ -339,10 +349,12 @@ internal object Facts {
 
     private val gives = Regex("""^[^\p{L}\p{N}]*(?:transfer|send|überweisen|uberweisen|transferir|virer|trasferisci|overmaken|overfor|przelej|перевести|переказати|chuyen tien|送金|송금|转账|轉帳|تحويل)""")
     private val attached = Regex("""^(?:attached|attachments?|anhang|piece jointe|adjunto|anexo|allegato|bijlage|zalacznik|bilaga|vedhaeftet|vedlegg)\b.*\S""")
+    private val forwarded = Regex("""^(?:forwarded(?: message)?|forwarding|shared(?: post| photo| video| reel| link)?)\b.*\S""")
     private val attachedCode = Regex("""\b(?:attachments?|attached|thumbnail|media preview)\b""")
-    private val previewCode = Regex("""\b(?:content preview \w+|headline|preview text|preview title)\b""")
+    private val previewCode = Regex("""\b(?:content preview \w+|headline|preview (?:text|title|body|subtitle)|(?:forward(?:ed)?|message|post|share|link|story) preview|forwarded message)\b""")
     private val file = Regex("""\S\.(?:pdf|jpe?g|png|gif|webp|heic|mp[34]|mov|m4a|docx?|xlsx?|pptx?|txt|zip|csv|apk)\b""", RegexOption.IGNORE_CASE)
     private val picture = Regex("""\b(?:photo|picture|image|video|gif|sticker|screenshot|foto|bild|imagen|imagem|immagine)\b""")
+    private val profilePicture = Regex("""\b(?:profile|user|account) (?:photo|picture|image)\b""")
 
     private val times = Regex("""\d ?[×x] ?\p{L}|\p{L} ?[×x] ?\d""")
     private val sentences = Regex("""[.!?;] +""")
