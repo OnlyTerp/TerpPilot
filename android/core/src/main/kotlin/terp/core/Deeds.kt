@@ -26,6 +26,7 @@ internal object Deeds {
             """(?:(?:video |voice )?call|dial) (?!log|history|forwarding|settings|recording|barring|waiting).+""",
         PAY to """(?:pay|donate|transfer)(?: now| securely)?|(?:pay|donate|transfer|send) (?:us|au|nz|ca|hk)?[$€£¥₹₩₽] ?\d.*|pay (?:with|by|using|from) .+|(?:confirm|complete|make|submit|authori[sz]e) (?:my |your |the |a )?(?:payment|transfer)|""" +
             """confirm and pay|send (?:money|payment)|(?:pay|donate|transfer) \d.*|""" +
+            """(?:make|submit|send) (?:an? )?offer(?: (?:us|au|nz|ca|hk)?[$€£¥₹₩₽] ?\d.*| \d.*)?|offer (?:(?:us|au|nz|ca|hk)?[$€£¥₹₩₽]|usd|aud|eur|gbp|cad|nzd) ?\d.*|offer \d+(?:[.,]\d+)? ?(?:[$€£¥₹₩₽]|usd|aud|eur|gbp|cad|nzd).*|""" +
             """(?:withdraw|cash out|stake|unstake|restake|swap|repay|borrow|tip)(?: (?:now|all|funds|money|cash|tokens|coins|max))?|""" +
             """(?:wire|bridge|mint|burn)(?: (?:now|money|funds|transfer|tokens|coins|max))?|(?:execute|confirm|submit) (?:trade|order|payment)|""" +
             """(?:make|confirm) (?:a )?donation|(?:send|give|buy) (?:a |as a |as )?gift|redeem(?: (?:now|code|points|voucher|gift card|rewards))?|""" +

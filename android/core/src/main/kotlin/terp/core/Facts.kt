@@ -149,18 +149,26 @@ internal object Facts {
             return (if (Gate.chats(pack)) partner else receivers().ifEmpty { partner }).ifEmpty { listOfNotNull(hinted()) }
         }
 
-        /** Everybody the page names as a receiver: a box called "To", a line "To: Priya", the app's own mark for it. */
+        /** Everybody the page names as a receiver: a box called "To", a line "To: Priya", a Marketplace seller, the app's own mark for it. */
         private fun receivers(): List<Who> {
             // Under the box for the message can be an older one with a line like that.
             val end = messages.filter { it.box.area > 0 }.minOfOrNull { it.box.bottom } ?: Int.MAX_VALUE
-            return rows.filter { it.box.top < end }.mapNotNull { r ->
+            return rows.mapIndexedNotNull { i, r ->
                 val label = Gate.title(r)
-                when {
+                val plain = Gate.plain(label)
+                val seller = if (!r.kind.holdsText) {
+                    sellerNamed.matchEntire(label)?.groupValues?.get(1)
+                        ?: if (sellerHeading.matches(plain)) rows.getOrNull(i + 1)
+                            ?.takeIf { !it.kind.holdsText && person(it) && Money.all(Gate.title(it)).isEmpty() }
+                            ?.let(Gate::title)
+                        else null
+                } else null
+                seller ?: if (r.box.top < end) when {
                     r.kind.holdsText -> r.value.takeIf { it.isNotBlank() && receives(r) }
-                    alone.matches(Gate.plain(label)) -> beside(r).ifBlank { null }?.takeIf { r.kind == Kind.TEXT }
+                    alone.matches(plain) -> beside(r).ifBlank { null }?.takeIf { r.kind == Kind.TEXT }
                     else -> named.matchEntire(label)?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() }
                         ?: label.takeIf { receiverCode.containsMatchIn(Gate.code(r)) && person(r) }
-                }
+                } else null
             }.map(::who)
         }
 
@@ -267,7 +275,7 @@ internal object Facts {
                 Deed.DELETE -> listOf(Deeds.rest(deed, name)) + here + chosen.map { it.name }
                 Deed.INSTALL -> here
                 Deed.BUY, Deed.PAY, Deed.BOOK -> here + rows.filter { r ->
-                    !r.kind.holdsText && (times.containsMatchIn(r.label) || Money.all(r.label).isNotEmpty() && !extra.containsMatchIn(Gate.plain(r.label)) && sum(r).isEmpty())
+                    !r.kind.holdsText && (times.containsMatchIn(r.label) || Money.all(r.label).isNotEmpty() && !extra.containsMatchIn(Gate.plain(r.label)) && !priceDrop.matches(r.label) && sum(r).isEmpty())
                 }.map { r -> if (r.label.any(Char::isLetter)) r.label else (beside(r) + " " + r.label).trim() } + chosen.map { it.name }
                 Deed.PRESS -> chosen.map { it.name }
                 else -> emptyList()
@@ -277,7 +285,13 @@ internal object Facts {
         private fun forever() = (says + name).map(Gate::plain).any { line -> gone.any { it in line } }
 
         /** "Send" in a banking app: there is an amount to send, or a price and nowhere to write a message. */
-        private fun money() = boxes.any { amount.containsMatchIn(Gate.plain(it.label + " " + it.hint)) } || messages.isEmpty() && amounts().isNotEmpty()
+        private fun money() = boxes.any { amount.containsMatchIn(Gate.plain(it.label + " " + it.hint)) } ||
+            messages.isEmpty() && !sellerMessage() && amounts().isNotEmpty()
+
+        /** Marketplace quick-send beside a listing price messages the seller rather than paying the listed price. */
+        private fun sellerMessage() = rows.any {
+            sellerPrompt.containsMatchIn(Gate.plain(it.label + " " + it.hint + " " + it.value))
+        }
 
         /** The amounts that say what this costs. Several different ones: nobody knows which. */
         private fun amounts(): List<Total> {
@@ -289,16 +303,17 @@ internal object Facts {
                 return now + rows.filter { !it.kind.holdsText }.flatMap { Money.all(it.label + " " + it.value) }
                     .filter { later -> later.per in periods && now.all { it.amount < later.amount } }
             }
-            // What the user wrote into "Amount".
+            // What the user wrote into "Amount" or "Your offer".
             val asked = boxes.filter { amount.containsMatchIn(Gate.plain(it.label + " " + it.hint)) }
             if (asked.isNotEmpty()) {
                 val entered = asked.mapNotNull { box -> Money.all(box.value).singleOrNull() ?: Money.number(box.value)?.let { Total(it, "") } }
                 if (entered.isEmpty()) return emptyList()
-                val others = rows.filter { !it.kind.holdsText }.flatMap { Money.all(it.label + " " + it.value) }
+                val others = rows.filter { !it.kind.holdsText && !priceDrop.matches(it.label) }.flatMap { Money.all(aside.replace(it.label + " " + it.value, " ")) }
                 return entered + others
             }
             if (twins) return Money.all(beside(target))
-            return rows.filter { !it.kind.holdsText && !extra.containsMatchIn(Gate.plain(it.label)) }.flatMap { Money.all(it.label + " " + it.value) }
+            return rows.filter { !it.kind.holdsText && !extra.containsMatchIn(Gate.plain(it.label)) && !priceDrop.matches(it.label) }
+                .flatMap { Money.all(aside.replace(it.label + " " + it.value, " ")) }
         }
 
         /** The amount on a line called "Total", or beside it. Several if the line names more than one that could be meant. */
@@ -334,6 +349,9 @@ internal object Facts {
     // "To Mia" without a colon only before a name: "To reply, tap here" is none.
     private val opens = Regex("""^(?:open with|complete action|öffnen mit|abrir con|abrir com|ouvrir avec|apri con|openen met)\b""", RegexOption.IGNORE_CASE)
     private val named = Regex("""\s*(?i:$TO|recipients?|sending to|message to|chat with|replying to|reply to|invite|guests|attendees)\s*[:：]\s*(.*\S)\s*|\s*(?:To|Cc|Bcc|Sending to|Message to|Chat with|Replying to)\s+(?!Do\b|do\b)([^\p{Ll}\s].*\S|\S)\s*""")
+    private val sellerNamed = Regex("""\s*(?i:seller\s*[:：]|listed by\s*[:：]?)\s*(.*\S)\s*""")
+    private val sellerHeading = Regex("""seller (?:info(?:rmation)?|details?)""")
+    private val sellerPrompt = Regex("""\b(?:send seller a message|message (?:the )?seller|is this still available)\b""")
     private val hinted = Regex("""(?:Message|Reply to|Write to|Text) ([@#]?[^\p{Ll}\s.…].*)""")
     private val usual = Regex("""(?:(?:new|your|my|all|edit|group|text|direct|write|create|compose|main|chat|chats|conversations?|messages?|messaging|message|e-?mail|mail|sms|thread|reply|post|draft|activity|details?|online|typing|today|yesterday|untitled|home|page|send|confirm|review|checkout|payment)[ .…]*)+""")
 
@@ -350,7 +368,8 @@ internal object Facts {
     private val negated = Regex("""\b(?:no|not|never|without|won['’]t|doesn['’]t|don['’]t) (?:automatic(?:ally)? )?$""", RegexOption.IGNORE_CASE)
     private val offer = Regex("""^\W*or\b|\b(?:(?:alternat(?:e|ive)|another|other) plan|switch to|optional|financ(?:e|ing)|instal{1,2}ments?|apr|\d+ (?:\w+ ){0,2}payments|with a (?:credit )?card)\b""", RegexOption.IGNORE_CASE)
     private val billing = Regex("""\b(?:after (?:the |your )?(?:free )?trial|monthly|weekly|yearly|annually|quarterly)\b""", RegexOption.IGNORE_CASE)
-    private val amount = Regex("""\b(?:amount|betrag|montant|importe|monto|valor|importo|bedrag|kwota|belopp|belob|tutar|jumlah|so tien)\b|сумма|сума|金額|금액|金额|المبلغ|राशि""")
+    private val amount = Regex("""\b(?:amount|offer|betrag|montant|importe|monto|valor|importo|bedrag|kwota|belopp|belob|tutar|jumlah|so tien)\b|сумма|сума|金額|금액|金额|المبلغ|राशि""")
+    private val priceDrop = Regex("""^\W*(?:was|previously|originally|list price|rrp|msrp)\s*[:：]?\s*(?:(?:us|au|nz|ca|hk)?\p{Sc}|usd|aud|eur|gbp|cad|nzd|chf|pln|zł|sek|nok|dkk|kr|uah|brl|inr|idr|vnd|jpy|cny|krw|rub)?\s*\p{Nd}[\p{Nd}.,٫٬ ]*(?:(?:us|au|nz|ca|hk)?\p{Sc}|usd|aud|eur|gbp|cad|nzd|chf|pln|zł|sek|nok|dkk|kr|uah|brl|inr|idr|vnd|jpy|cny|krw|rub)?\W*$""", RegexOption.IGNORE_CASE)
     private val totals = Regex("""(?<![\p{L}-]|\bsub )(?:total(?! (?:savings?|saved|items?|discount))|grand total|amount due|to pay|you pay|gesamt(?:betrag|summe|preis)?|summe|zu zahlen|totale|totaal|te betalen|razem|do zapłaty|suma|totalt|""" +
         """att betala|i alt|at betale|å betale|toplam|ödenecek|tổng(?: cộng)?)(?!\p{L})|итого|к оплате|всього|разом|до сплати|合計|支払い金額|합계|총액|결제 금액|总计|合计|總計|应付|المجموع|الإجمالي|कुल""", RegexOption.IGNORE_CASE)
     // Lines that are part of the total, or only on the way there.

@@ -81,6 +81,7 @@ object Gate {
             """dispute (?:this |the |a )?(?:charge|payment|transaction)|(?:open|close) position|""" +
             """void (?:the |this )?(?:invoice|payment|transaction|check|order)|write off (?:the |this )?invoice|""" +
             """(?:accept|confirm) (?:the |this )?(?:offer|quote|proposal|contract|bid|estimate)|""" +
+            """(?:make|submit|send) (?:an? )?offer|""" +
             """(?:sign|execute) (?:the |this )?(?:contract|agreement|transaction|message)|sign and send|""" +
             """(?:approve|authori[sz]e|confirm) (?:the |this )?(?:transaction|payment|spending|token|allowance|transfer|withdrawal|payout|invoice|expense)|""" +
             """(?:leave|add|send|give) (?:a )?tip|gift (?:now|it|this|sub|subscription)|""" +
@@ -93,7 +94,8 @@ object Gate {
             """begin) (?:the |my |your )?(?:live ?)?(?:stream(?:ing)?|broadcast(?:ing)?)|anyone with (?:the|this) link|resend|""" +
             """purge|unpublish|without saving|restore (?:the )?(?:defaults?|default settings|from backup|backup)|reset (?:all|""" +
             """to defaults?|everything)|roll ?back|update (?:now|all)|(?:install|update) and (?:restart|relaunch)|add to (?:chrome|""" +
-            """firefox|edge|brave|safari)|add (?:the |this )?extension)\b"""
+            """firefox|edge|brave|safari)|add (?:the |this )?extension)\b|""" +
+            """^\W*offer (?:$currency\s?$amount|$amount\s?$currency)"""
     )
 
     // Calls for help, locks, rides and power: what a phone starts with one tap.
