@@ -275,6 +275,12 @@ def enters(text):
     return f", and press Enter {more} more time{'s' * (more > 1)}" if more > 0 else ""
 
 
+def unrun(text):
+    """The last of several lines, when no line break follows it: it is typed, and does not run."""
+    rows = re.split(r"\r\n|\r|\n", text)
+    return rows[-1].strip() if len(rows) > 1 else ""
+
+
 class Typed(str):
     """Keep the spoken summary separate from the exact text for the approval card."""
 
@@ -291,7 +297,7 @@ def question(step, window):
     rows = [" ".join(x.split()) for x in re.split(r"\r\n|\r|\n", typed)]
     runs, rows = len(rows) > 1, [x for x in rows if x] or [""]
     said = '", then "'.join(rows)
-    verb, where = "Run" if runs else "Type", f"in {app}{waits(window)}{comes(window)}{enters(typed)}"
+    verb, where = "Run" if runs else "Type", f"in {app}{waits(window)}{comes(window)}{enters(typed)}{', but only type the last line and not run it' * bool(unrun(typed))}"
     question = Typed(f'{verb} "{said}" {where}')
     question.heading = f"{verb} this {where}"
     question.text = re.sub(r"\r\n?", "\n", typed)

@@ -9,6 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import native
 import page
+import pilot
 import terminal
 import termline
 
@@ -181,6 +182,69 @@ class Case(unittest.TestCase):
             self.assertTrue(self.put('ls')['ok'])
             self.assertIn('cannot read', self.put('ls\n')['text'])
         self.assertEqual(consoles[7].ran, [])
+
+
+class Shell(pilot.Window):
+    """A terminal as far as its program's name tells. What is typed arrives, and a line break runs the line."""
+    def __init__(self):
+        super().__init__(self, 1, 1)
+        self.keys, self.title, self.app = [], 'shop', 'WindowsTerminal.exe'
+        self.read()
+
+    def call(self, tool, **a):
+        self.keys.append(a.get('text') or a.get('key'))
+        return dict(ok=True, ms=1, text='', data={})
+
+    def read(self):
+        self.rows = {1: dict(role='Button', label='Close', value='', enabled=True)}
+        self.tree, self.snapshot, self.old, self.blind, self.options, self.labels, self.text = '', 's', False, False, {}, [], ''.join(self.keys)
+        return self
+    look = read
+
+
+class Brain:
+    long, name, short, slow, sees = 10 ** 9, 'script', True, False, False
+
+    def __init__(self, *answers):
+        self.answers, self.asked = list(answers), []
+
+    def ask(self, text, on_text=None, picture=None):
+        self.asked.append(text)
+        on_text((self.answers.pop(0) if self.answers else 'done "Typed it."') + '\n')
+        return dict(text='', final='')
+
+    def drop(self):
+        return True
+
+    def gone(self):
+        return False
+
+
+class LastLine(unittest.TestCase):
+    """Without a line break behind it the last of several lines is typed and not run. The card said "Run" about all of them, and nobody told him."""
+    def work(self, *answers):
+        window, brain, cards = Shell(), Brain(*answers), []
+        r = pilot.TerpPilot(window, brain, lambda what, chosen: cards.append(str(what)) or True).run('put these lines into the terminal', window, 5)
+        return r, window.keys, cards, brain.asked
+
+    def test_he_hears_that_it_has_not_run(self):
+        r, keys, cards, asked = self.work('type "cd src\\ngit tag"\ndone "Both ran."')
+        self.assertEqual(keys, ['cd src\ngit tag'])
+        self.assertIn('only type the last line and not run it', cards[0])
+        self.assertIn('"git tag", is typed in the terminal and has not run', r['say'])
+
+    def test_the_brain_hears_it_and_can_run_it(self):
+        r, keys, cards, asked = self.work('type "cd src\\ngit tag"\nlook', 'key enter\ndone "Both ran."')
+        self.assertIn('press enter', asked[1])
+        self.assertEqual(keys, ['cd src\ngit tag', 'enter'])
+        self.assertNotIn('has not run', r['say'])
+
+    def test_nothing_is_said_when_all_of_it_ran_or_one_line_was_typed(self):
+        for text in ('cd src\\ngit tag\\n', 'git tag', 'git tag\\n'):
+            r, keys, cards, asked = self.work(f'type "{text}"\ndone "Typed it."')
+            self.assertEqual(len(keys), 1, text)
+            self.assertNotIn('has not run', r['say'] + ''.join(asked[1:]), text)
+            self.assertNotIn('last line', cards[0], text)
 
 
 class Browser:

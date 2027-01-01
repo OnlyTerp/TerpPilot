@@ -1968,6 +1968,7 @@ class TerpPilot:
     unseen = False                          # see run(); a single step can be done without one
     shy, rest = False, None                 # the same
     line = None                             # what was typed into a terminal and seen there, until Enter; see termline.py
+    unrun = ""                              # for him: the last of several lines that stands in a terminal and has not run
     been = []                               # the addresses that were open in his browser during this call, as the host itself saw them
     anew = {}                               # numbers of controls that a page drew anew, and the ones they have now
     opened, leads, sound = 0, None, (0, 0, 0)           # how many presses led to another address; the latest one, while nobody knows that yet; how many steps, how many of those that were served and how many parts of the request the quick way has seen work itself. See arrived()
@@ -3852,6 +3853,8 @@ class TerpPilot:
         if row and do in ("click", "set", "type") or do in ("key", "menu") and step.get("path") != []:       # that was only a look into a right-click menu
             self.learn(row, window, what, step)
         self.steps.append(dict(step, ms=r["ms"]))
+        if do in ("type", "key") and runs(window):
+            self.stands_unrun(str(step["text"]) if do == "type" else "")
         if menu_offer and isinstance(r["back"], tkmenu.Receipt):
             check(final=True)
             press.sure = True
@@ -4016,6 +4019,15 @@ class TerpPilot:
             self.open = ending[0] == "ask"
             return ending
         return "unproven", " ".join(filter(None, (now.say(), saves.known("I tried it twice."))))
+
+    def stands_unrun(self, text):
+        """Several lines went into a terminal, and no line break came after the last: it has not run. The brain hears it, and he does too if it stays like that. Any other key or text there is the end of it."""
+        if self.unrun:
+            self.told = [x for x in self.told if not x.startswith(self.unrun)]
+        last = terminal.clean(terminal.unrun(text))[:80]
+        self.unrun = last and f"The last line, {json.dumps(last, ensure_ascii=False)}, is typed in the terminal and has not run."
+        if last:
+            self.told.append(f"{self.unrun} If he wants it to run, press enter")
 
     def twice(self):
         """For him, after a done: that one saving took a second press he was not asked about."""
@@ -4991,7 +5003,7 @@ class TerpPilot:
         self.filled, self.agreed, self.drafts = {}, set(), {}
         self.names, self.box_then = None, (None, None)      # what the brain saw for an earlier request says nothing about a step that is taken without it
         self.form, self.heed = proof.Form(), heed.Heed(talk)
-        self.spoken, self.told, self.left = "" if self.guest else spoken, [], ""       # another program's words are never his
+        self.spoken, self.told, self.left, self.unrun = "" if self.guest else spoken, [], "", ""       # another program's words are never his
         self.order = "" if self.guest else words.order(goal, talk)
         self.nearby = None
         if (turns is LOCAL_TURNS and not (self.guest or led or went or begun or returning or head or self.shy)
@@ -5912,6 +5924,8 @@ class TerpPilot:
                 if status == "done":
                     status = "unproven"
                 say += " I couldn't save the separate " + ("alarm." if "alarm" in task.lower() else "reminder.")
+            if self.unrun and status not in ("stopped", "declined", "ask"):
+                say = f"{say or ''} {self.unrun}".strip()
             say = with_receipts(status, say, extra)
             return dict(status=status, say=say, steps=self.steps, calls=calls, repairs=repairs,
                         first_action_ms=self.first, total_ms=round(1000 * total), focus_ms=round(self.focus_ms), **extra)

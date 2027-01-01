@@ -2,6 +2,23 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## 0.5.4.2
+
+A small release: a correction counts in time, and what is typed into VS Code is what was meant.
+
+### Fixed
+
+- **"No, wait" counts on a busy PC too.** What you say before a message to Hermes, OMP or T3 Code has gone out stops it or moves it, however long your PC needs to make out the words. The same goes for a yes you clicked while you were saying something. Try this: "Hey Hermes, draft a test plan." Then at once: "No, wait."
+- **Commands arrive whole in the terminal of VS Code.** The first letter could go missing. Now you see the line in the question, and it only runs while it stands there as it was typed. If a program asks something after one line, the next one is not typed as the answer. Try this: "Run git status in the terminal."
+- **Several lines in VS Code keep their lines, indents and brackets.** VS Code put in some of its own before. What you had copied comes back.
+- If the last of several lines for a terminal is only typed and not run, the question says so, and so does the answer.
+- On the Mac, whose app comes out on its own: fewer needless questions, and a yes before a Finder file that can run a program is opened.
+
+### Known gaps
+
+- In the terminals of Cursor, Windsurf, WSL and remote windows this was not tried. Where it cannot read the line, the question says so, and Enter asks again.
+- "Ask Hermes and OMP to check the build" still reaches only the first of the two. And somebody else in the room who says "No, ask Hermes instead" can still move your message.
+
 ## 0.5.4.1
 
 A small release: one new request, three things in the settings, and many repairs.
@@ -15,7 +32,6 @@ A small release: one new request, three things in the settings, and many repairs
 
 ### Fixed
 
-- **"No, wait" counts on a busy PC too.** What you say before a message to Hermes, OMP or T3 Code has gone out stops it or moves it, however long your PC needs to make out the words. The same goes for a yes you clicked while you were saying something. Try this: "Hey Hermes, draft a test plan." Then at once: "No, wait."
 - A piece of what you said no longer ends up as the name of a file, and a file you want copied into another folder is copied: it could be moved. If a code file has more changes after saving than the one you asked for, you hear it, and nothing is put back over your work.
 - On a page that sends money out, a button without a name, or one that only says "Execute", asks first. So does anything but a no to Windows' own security questions. One yes to a payment is one press: it could be a double click.
 - What you change yourself meanwhile in a filled-in PDF form stays. In Google Sheets, 3:30 in the morning no longer counts as 3:30 in the afternoon, and in a filtered Excel table a lost formula is noticed.

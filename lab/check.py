@@ -866,6 +866,7 @@ TESTS.append("spoken_files_test.py")
 TESTS.append("pictureproof_test.py")
 TESTS.append("ownway_test.py")
 TESTS += ["codeput_test.py", "termline_test.py"]
+TESTS += [f"lateread_test.py part {n} 4" for n in range(1, 5)]          # what he says behind a message that has not left, read late
 STRICT.add("agent_whole_request")
 TESTS.append("his_day_test.py")
 TESTS.append("codevalue_test.py")
