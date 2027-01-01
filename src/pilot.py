@@ -7252,6 +7252,9 @@ class TerpPilot:
                 trouble = "you said this was done and the check failed, so end with done and a check that holds now, or with fail"
             if not trouble and not self.guest and kind in ("ask", "fail") and (what := handover.meant(ending, self.window)):
                 return his(what, ending["say"])
+            # Keep the handover above. Never bind the next utterance to a model's request for a secret.
+            if not trouble and kind in ("ask", "fail", "answer", "done") and privacy.solicits(ending.get("say") or ""):
+                return finish("fail", "This needs your own sign-in or payment details. Enter them yourself; do not tell me.")
             opening_job = False
             if batch and not trouble and (kind in GOING or kind in ("answer", "think")):
                 # A navigation can itself return success, or replace the only
