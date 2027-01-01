@@ -30,6 +30,7 @@ def program(kind):
         if mute: continue
         if word == "slow": stop.clear(); threading.Thread(target=slow, args=(end,), daemon=True).start()
         else: end()
+        if word == "warn": threading.Thread(target=lambda: (time.sleep(.6), print("Warning: a line of its own, no answer", flush=True), out(type="result", result="w")), daemon=True).start()
 
 
 if sys.argv[1:2] in (["claude"], ["codex"]): program(sys.argv[1]); sys.exit()
@@ -119,6 +120,25 @@ def ending():
     check("a file that is not there is not", not brain.lost(still, FileNotFoundError(2, "No such file")))
 
 
+def resting():
+    """What is left after a stop is read with a watchdog as well: one that never says it heard must not keep rest() waiting for good, and a line of its own is no answer."""
+    b = made("Claude"); b.ask("say ok"); asked(b, "go mute"); until(lambda: b.asking); time.sleep(1.2)                    # now it is mute, and a late answer is still open
+    b.late, b.stopped, b.stops = True, 0, 0
+    done, t0 = [], time.monotonic(); t = threading.Thread(target=lambda: (b.rest(), done.append(1)), daemon=True); t.start(); t.join(6)
+    check("rest() does not wait for good on one that says nothing", done and time.monotonic() - t0 < 5, f"back after {time.monotonic() - t0:.1f}s")
+    t.is_alive() and brain.end(b.p)
+    b = made("Claude"); b.ask("say ok"); b.ask("go warn"); time.sleep(1.2)                                              # noise and a trailing result are in the pipe by now
+    b.late, b.stopped, b.stops = True, 0, 0
+    box = []
+    def go():
+        try: b.rest(); box.append("back")
+        except Exception as e: box.append(e)
+    t = threading.Thread(target=go, daemon=True); t.start(); t.join(5)
+    alive = b.p.poll() is None; time.sleep(1.0)                                                                          # longer than its patience: a watchdog that was not cancelled would end it now
+    check("a line of its own in the pipe is no answer, the rest ends with the result and the program lives on", box == ["back"] and alive and b.p.poll() is None, box[:1])
+    b.kill()
+
+
 # ---- the planner behind it ---------------------------------------------------------
 def planner():
     """Stop, then another request: it gets an answer from a new planner. Before, it waited for good."""
@@ -139,6 +159,6 @@ subprocess.Popen, accounts.program = popen, lambda who: "fake-codex" if who == "
 chatgpt.app_server = lambda *a, **kw: (popen(["fake-codex"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL), frozenset())
 line.reaches = lambda *a, **k: True
 chatgpt.HOME = Path(__file__).resolve().parent / "no such folder"        # the settings of whoever runs this can name a program for Codex to call, and that counts as a hook
-for part in (rules, lambda: brains("Claude"), first, ending, planner, without, lambda: brains("ChatGPT")): part()
+for part in (rules, lambda: brains("Claude"), first, ending, resting, planner, without, lambda: brains("ChatGPT")): part()
 print(f"\n{len(failed)} failed" if failed else "\nall fine", flush=True)
 sys.stdout.flush(); os._exit(bool(failed))

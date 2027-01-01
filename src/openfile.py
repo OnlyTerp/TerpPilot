@@ -73,14 +73,37 @@ def its_name(row):
     return re.split(r", (?=[^,]*$)", row.get("label") or "")[0]
 
 
+# A part that is this by itself is a private file, wherever it stands in the title: nobody calls a project folder ".env" or "id_rsa".
+# A folder can well be called like a word, "secrets" or "passwords", so those count only where the file name starts.
+NAMED = re.compile(r"(?i)\.env(?!\.(?:example|sample|template))|\.ssh|\.aws|id_(?:rsa|dsa|ed25519|ecdsa)|\.netrc|\.npmrc|\.pypirc|\.git(?:/|\\|$)|\.(?:pem|key|pfx|p12|kdbx|jks|crt|cer|ovpn|der|keystore|gpg|ppk)\b")
+
+
+def parts_of(text):
+    """The pieces of a title around its " - ", without the marks for unsaved changes."""
+    return [x.strip("* " + DOT) for x in str(text or "").split(" - ")]
+
+
+def beginnings(parts):
+    """Every start of the parts that could be the file name: a file can itself have " - " in its name, so the cut is never after the first part.
+    The last part is the project folder, and the whole of it is not a beginning either."""
+    return [" - ".join(parts[:n]) for n in range(1, len(parts))] or parts[:1]
+
+
+def private_part(parts):
+    """Is one of them itself the name of a private file? Then it is the file however deep it stands: "app - .env" is no app in a folder called .env."""
+    return any(NAMED.search(x) for x in parts)
+
+
 def shows_private(title):
     """Is a private file open in this window of a code editor? Then no model gets its picture either."""
-    if re.search(r" - (?:Notepad\+\+|Microsoft Visual Studio)(?: - .*)?$", title or ""):
-        return private(title.partition(" - ")[0].strip("* "))
+    if m := re.search(rf"[\s{DOT}]*(\S.*)\s+- (?:Notepad\+\+|Microsoft Visual Studio)(?: - .*)?$", title or ""):
+        parts = parts_of(m[1])
+        return any(private(x) for x in beginnings(parts)) or private_part(parts)
     if (title or "").startswith("Antigravity IDE - "):
-        return private(title.split(" - ")[1].lstrip(DOT + " "))
-    m = re.fullmatch(rf"[\s{DOT}]*(\S.*?)(?: - .*)? - (?:Visual Studio Code|Cursor|Grok Build|Windsurf|Antigravity(?: IDE)?|VSCodium)(?: - .*)?", title or "")
-    return bool(m) and private(m[1])
+        parts = parts_of((title or "").split(" - ", 1)[1])
+        return any(private(x) for x in beginnings(parts)) or private_part(parts)
+    m = re.fullmatch(rf"[\s{DOT}]*(\S.*)(?: - .*)? - (?:Visual Studio Code|Cursor|Grok Build|Windsurf|Antigravity(?: IDE)?|VSCodium)(?: - .*)?", title or "")
+    return bool(m) and (any(private(x) for x in beginnings(parts_of(m[1]))) or private_part(parts_of(m[1])))
 
 
 def unsaved(window):

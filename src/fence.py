@@ -523,7 +523,12 @@ def folder(root):
     tops = {os.path.normcase(os.path.abspath(x)) for x in (root, real)}
 
     def inside(p):
-        at = os.path.normcase(os.path.abspath(p))
+        at = os.path.abspath(p)
+        if os.path.lexists(at):                                 # a link inside that points outside is the outside, also a broken one or a junction whose target is gone: what is really there counts
+            at = os.path.realpath(at)
+        else:                                                   # what is not there yet has the real folder of its parent: a link can still be written into it later
+            at = os.path.join(os.path.realpath(os.path.dirname(at)), os.path.basename(at))
+        at = os.path.normcase(at)
         if not any(at == t or at.startswith(t.rstrip(os.sep) + os.sep) for t in tops):
             raise Bad("host.data is a folder of its own. What lies outside needs \"files\" in addon.toml, under may")
         return p
