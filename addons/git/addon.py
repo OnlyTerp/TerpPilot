@@ -331,7 +331,8 @@ class Addon:
     def stash_list(self, repo):
         """[(commit, what it says, when)], the newest first."""
         rows = [x.split("\x1f") for x in self.look(repo, "stash", "list", "-z", "--no-show-signature", "--format=%H%x1f%gs%x1f%cr").raw.decode("utf-8", "surrogateescape").split("\0") if x]
-        return [(r[0], re.sub(r"^(?:WIP on|On) [^:]+: (?:[0-9a-f]{7,40} )?", "", r[1]), r[2]) for r in rows if len(r) == 3]
+        # only Git's own message begins with a commit: "20261231 before the move" is all his
+        return [(r[0], re.sub(r"^(?:WIP on [^:]+: (?:[0-9a-f]{7,64} )?|On [^:]+: )", "", r[1]), r[2]) for r in rows if len(r) == 3]
 
     def stashes(self, repo, step, window):
         all_ = self.stash_list(repo)
