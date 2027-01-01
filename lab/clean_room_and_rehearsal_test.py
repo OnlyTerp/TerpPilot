@@ -217,6 +217,77 @@ def solve(api, cfg):
     assert res and res[0]["won"] and res[0]["steps"] >= 5, f"Busy-polling frame() failed to advance sim: {res}"
 
 
+def test_rehearsal_shadow_api_and_dead_env_rejection() -> None:
+    """SyntheticAPI exposes api.shadow(), rejects tick-0 instant-death worlds, and reports visual failure diff."""
+    dead_env_code = """
+class PracticeEnv:
+    def reset(self, seed):
+        return np.zeros((64, 64, 3), dtype=np.uint8)
+    def step(self, action):
+        return np.zeros((64, 64, 3), dtype=np.uint8), True, False, "instant_dead"
+"""
+    rejected = False
+    try:
+        rehearsal._compile_practice_env(
+            dead_env_code,
+            live_reflex.validate_reflex_ast,
+            live_reflex._make_safe_builtins,
+        )
+    except ValueError:
+        rejected = True
+    assert rejected, "PracticeEnv terminating on tick 0 noop must be rejected"
+
+    class _ShadowEnv:
+        def reset(self, seed: int):
+            self.t = 0
+            return np.zeros((64, 64, 3), dtype=np.uint8)
+        def step(self, action: dict):
+            self.t += 1
+            fr = np.zeros((64, 64, 3), dtype=np.uint8)
+            fr[10:20, min(50, 10 + self.t) : min(60, 20 + self.t)] = [255, 255, 255]
+            return fr, self.t >= 6, False, f"t={self.t}"
+
+    prelude_shadow = """
+def calibrate(frame):
+    return {}
+
+def solve(api, cfg):
+    mpc = api.shadow(64, 64, dt=1.0/30.0)
+    api.log(f"shadow_ok={mpc is not None}")
+    for _ in range(8):
+        api.frame()
+"""
+    res = rehearsal.evaluate_prelude_on_env(
+        prelude_shadow,
+        _ShadowEnv,
+        [0],
+        validate_ast_fn=live_reflex.validate_reflex_ast,
+        safe_builtins_fn=live_reflex._make_safe_builtins,
+        vision_kit=live_reflex.VisionKit,
+        max_steps=20,
+    )
+    assert res and not res[0]["error"], f"api.shadow() failed in SyntheticAPI: {res}"
+    assert any("shadow_ok=True" in ln for ln in res[0]["logs"]), res[0]
+    assert res[0].get("changed_px", 0) > 0 and "diff_center" in res[0], f"Missing visual failure diagnostic: {res[0]}"
+
+
+def test_jev_single_key_dict_noul_flattens_top_level() -> None:
+    """Single-key dict noul() exposes both top-level p/yes/no AND results[key] so scripts never KeyError on 'p'."""
+    import jev_system1
+
+    client = jev_system1.JevSystemOne(api_key="dummy-test-key")
+    client.ask = lambda state, qs, **kw: {  # type: ignore[method-assign]
+        "ok": True,
+        "model": "jev-1.16.0",
+        "latency_ms": 12.0,
+        "answers": {"is_match": {"noul": 0.84}},
+    }
+    out = client.noul({"x": 1}, {"is_match": "Matches condition?"})
+    assert out["ok"] is True
+    assert out["p"] == 0.84 and out["yes"] is True and out["no"] is False
+    assert out["results"]["is_match"]["p"] == 0.84
+
+
 if __name__ == "__main__":
     test_adversarial_clean_room_audit()
     print("[PASS] test_adversarial_clean_room_audit (0 banned task names, solvers, or prompt hints across src/ & native/)")
@@ -224,4 +295,8 @@ if __name__ == "__main__":
     print("[PASS] test_cross_model_rehearsal_fixes_buggy_solver_across_two_diverse_worlds (0/6 -> 6/6 across dark+light worlds)")
     test_synthetic_api_advances_time_on_back_to_back_frame_polls()
     print("[PASS] test_synthetic_api_advances_time_on_back_to_back_frame_polls")
+    test_rehearsal_shadow_api_and_dead_env_rejection()
+    print("[PASS] test_rehearsal_shadow_api_and_dead_env_rejection")
+    test_jev_single_key_dict_noul_flattens_top_level()
+    print("[PASS] test_jev_single_key_dict_noul_flattens_top_level")
     print("ALL CLEAN-ROOM & REHEARSAL TESTS PASSED")

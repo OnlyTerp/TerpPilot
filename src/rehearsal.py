@@ -37,6 +37,7 @@ import numpy as np
 from PIL import Image
 
 import hyper_world as _hyper_world
+import shadow_mpc as _shadow_mpc
 
 
 WORLD_GEN_PROMPT = """A real-time visual agent is about to perform an interactive canvas task it has never seen.
@@ -361,6 +362,23 @@ class SyntheticAPI:
         ents = [tr.to_dict() for tr in self.world._tracks.values()]
         return self.world.dream.check_surprise(ents, err_thresh_px=err_thresh_px)
 
+    def shadow(
+        self,
+        width: float = 800.0,
+        height: float = 600.0,
+        *,
+        dt: float = 1.0 / 30.0,
+        risk_aversion: float = 0.35,
+        theories_file: Any = None,
+    ) -> _shadow_mpc.ShadowMPC:
+        return _shadow_mpc.ShadowMPC(
+            width,
+            height,
+            dt=dt,
+            risk_aversion=risk_aversion,
+            theories_file=theories_file,
+        )
+
     def debug_frame(self, img: np.ndarray, **kwargs: Any) -> dict[str, Any]:
         return {"ok": True}
 
@@ -406,6 +424,8 @@ def _compile_practice_env(env_code: str, validate_ast_fn: Callable[..., ast.Modu
     out = env.step({"type": "noop"})
     if not isinstance(out, tuple) or len(out) < 3:
         raise ValueError("step() must return (frame, done, won, status)")
+    if bool(out[1]):
+        raise ValueError("PracticeEnv terminated immediately on tick 0 noop")
     return cls
 
 
@@ -467,6 +487,17 @@ def evaluate_prelude_on_env(
             rec["steps"] = api.steps
             rec["actions"] = api.actions_taken
             rec["logs"] = api.logs[-6:]
+            if not rec["won"]:
+                try:
+                    rec["shape"] = [int(fr0.shape[0]), int(fr0.shape[1])]
+                    diff_m = np.abs(api._frame.astype(np.int16) - fr0.astype(np.int16)).max(axis=2) > 18
+                    chg = int(diff_m.sum())
+                    rec["changed_px"] = chg
+                    if chg > 0:
+                        ys, xs = np.nonzero(diff_m)
+                        rec["diff_center"] = [round(float(xs.mean()), 1), round(float(ys.mean()), 1)]
+                except Exception:
+                    pass
         except Exception as exc:
             tb = traceback.format_exc().splitlines()[-3:]
             rec["error"] = f"{type(exc).__name__}: {exc} | {' / '.join(tb)}"[:240]
@@ -650,6 +681,14 @@ def rehearse_prelude(
                 "CRITICAL: `calibrate(frame)` returned None on every seed so `solve(api, cfg)` NEVER RAN! "
                 "NEVER stub `return None` — make `calibrate(frame)` dynamically infer colors/geometry from `frame` "
                 "or return `{'self_ground': True}` so `solve(api, cfg)` discovers entities and controls live in the first 0.4s!",
+            )
+        elif len(history) >= 2 and max(h["wins"] for h in history[-2:]) <= max(1, total_ep // 6):
+            report_lines.insert(
+                0,
+                "PARADIGM RESET REQUIRED: Two consecutive rounds stayed stagnant at near-zero wins. "
+                "DO NOT make minor parameter tweaks to the same failing heuristic — rethink the perception and control "
+                "strategy from scratch using empirical motion-diff (`api.world.step` / `api.cv.diff_blobs`), `api.world.probe_action`, "
+                "`api.shadow(...)` (online physics + risk-averse MPC), and adaptive online feedback from score/HUD/outcome changes!",
             )
         mend_prompt = MEND_PROMPT.format(
             task_text=task_text,

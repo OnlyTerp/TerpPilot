@@ -445,7 +445,10 @@ class JevSystemOne:
                 "uncertain": float(no_thresh) < p < float(yes_thresh),
             }
         if single:
-            return {"ok": True, "model": res["model"], "latency_ms": res["latency_ms"], **parsed["q"]}
+            return {"ok": True, "model": res["model"], "latency_ms": res["latency_ms"], **parsed["q"], "results": parsed}
+        if len(parsed) == 1:
+            only = next(iter(parsed.values()))
+            return {"ok": True, "model": res["model"], "latency_ms": res["latency_ms"], **only, "results": parsed}
         return {"ok": True, "model": res["model"], "latency_ms": res["latency_ms"], "results": parsed}
 
     def choice(

@@ -1970,7 +1970,7 @@ Sandbox constraints: no filesystem/os/sys/network/dunder access; never call `glo
 
 - **Fast Typed Visual & Semantic Classifier (`api.jev`, ~65 ms batched):**
   - `locs = api.jev.locate(img, {"target": "visual description of element"})` -> `{present, p_present, cx, cy, x0, y0, x1, y1, w, h}` in pixel coords.
-  - `api.jev.noul(state, {"is_match": "Does the update satisfy the user's condition?"}, img=None)` -> `{p, yes, no, uncertain}`
+  - `api.jev.noul(state, "Does the update satisfy the condition?", img=None)` or single-key dict `{"is_match": "..."}` -> `{ok, p, yes, no, uncertain, results}` (multi-key dict returns `results[k] -> {p, yes, no, uncertain}`).
   - `api.jev.choice(state, instructions, {"opt_a": "meaning A", "opt_b": "meaning B"}, img=None, null_question=...)`
   - `api.jev.classify_event(state, target_desc="exact user condition", decoy_desc="near-miss or unrelated update")` -> `{is_target, is_decoy, p_target, p_decoy, choice}`
   - `api.jev.score(state, instructions, ["level 0", "level 1", "level 2"], img=None)` / `api.jev.ask(state, questions_dict, images={"screen": img})`
@@ -1982,7 +1982,7 @@ Sandbox constraints: no filesystem/os/sys/network/dunder access; never call `glo
 
 ### General Principles
 1. **Read the full task carefully** and satisfy every stated requirement and constraint before calling `finish`.
-2. **Minimize LLM round-trips during live execution:** batch immediate UI actions, use verified form/dropdown helpers (`fill_form`, `choose`, `fill_verify`, `edit_inline_cell`), and run continuous polling or visual control loops inside `deploy_reflex` or `deploy_cortex`.
+2. **Minimize LLM round-trips during live execution:** batch up to 20 immediate UI actions in ONE `act` call (actions stream live as tokens arrive through `SecondLifeExecutor`), use verified form/dropdown helpers (`fill_form`, `choose`, `fill_verify`, `edit_inline_cell`), and run continuous polling, empirical rule discovery, or visual control loops inside ONE `deploy_reflex` or `deploy_cortex` so there are zero LLM pauses between state verification and final commit.
 3. **Never rewrite preloaded prelude functions:** if pre-flight already loaded helper functions in scope, call them concisely with observed parameters.
 4. **Verify state and assumptions empirically:** re-check DOM after critical actions, dismiss blocking dialogs before interacting with controls behind them, and on visual/canvas tasks use `probe_action`, `dream_surprise`, or `debug_frame` early if observed outcomes diverge from expectations rather than running blindly. On continuously updating interfaces, re-verify all required conditions right before clicking a final/terminal commit action (ideally inside the same reflex loop with zero LLM think-gap between verification and commit) and keep conservative margins below hard physical/rate limits.
 5. **Inspect all live updates:** when monitoring a dynamic DOM feed, inspect `diff["new_lines"]`, `diff["new_alerts"]`, and `diff["new_elements"]` together, using `api.jev.classify_event` or `api.jev.noul` to filter non-matching updates cleanly in-loop without unnecessary escalations.
@@ -2412,36 +2412,14 @@ class LiveAgent:
 
     def _run_act_batch(self, actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []
-        for act in actions[:12]:
+        for act in actions[:20]:
             if self.stop_event.is_set():
                 break
-            t = act.get("type")
-            try:
-                if t == "click_el":
-                    r = self.browser.click_el(str(act["uid"]))
-                elif t == "click":
-                    r = self.browser.click(float(act["x"]), float(act["y"]))
-                elif t == "fill_el":
-                    r = self.browser.fill_el(str(act["uid"]), str(act.get("value", "")), submit=bool(act.get("submit", False)))
-                elif t == "select_el":
-                    r = self.browser.select_el(str(act["uid"]), str(act.get("value", "")))
-                elif t == "key":
-                    r = self.browser.key(str(act["key"]), hold_ms=int(act.get("ms", 25)))
-                elif t == "key_hold":
-                    r = self.browser.key(str(act["key"]), hold_ms=int(act.get("ms", 200)))
-                elif t == "type_text":
-                    r = self.browser.type_text(str(act.get("value", "")))
-                elif t == "scroll":
-                    r = self.browser.scroll(float(act.get("x", 640)), float(act.get("y", 450)), float(act.get("dx", 0)), float(act.get("dy", 350)))
-                elif t == "wait_ms":
-                    time.sleep(min(float(act.get("ms", 200)), 5000.0) / 1000.0)
-                    r = {"ok": True}
-                else:
-                    r = {"ok": False, "reason": f"unknown_action:{t}"}
-            except Exception as exc:
-                r = {"ok": False, "reason": str(exc)}
-            results.append({"type": t, **r})
-            time.sleep(0.015)
+            r = self._exec_one_action(act)
+            results.append(r)
+            if not r.get("ok"):
+                break
+            time.sleep(0.012)
         return results
 
     def _run_claude_loop(self, task_prompt: str, t0: float, deadline: float) -> tuple[str, str]:
@@ -2617,7 +2595,8 @@ class LiveAgent:
                 self._trace("preflight_prelude_skip", {"reason": str(exc)[:180], "tide": True})
             # NOW start Tide streaming eye (sends first POST /look {} and starts the episode clock!)
             tide_b.start_eye(timeout_s=25.0)
-            deadline = time.monotonic() + self.max_seconds
+            t0 = time.monotonic()
+            deadline = t0 + self.max_seconds
             initial_dom = self.browser.sense_dom()
             if initial_dom.get("canvas"):
                 try:
@@ -2776,14 +2755,16 @@ class LiveAgent:
                 )
                 if has_frame_ui and (len(chk.get("elements") or []) >= 2 or len(txt_low) > 40):
                     break
-            # Reset episode deadline now that the real task clock has actually started (pre-flight is t=0.0s!)
-            deadline = time.monotonic() + self.max_seconds
+            # Reset episode clock & deadline now that the real task clock has actually started (pre-flight is t=0.0s!)
+            t0 = time.monotonic()
+            deadline = t0 + self.max_seconds
 
         summary = ""
         ended_reason = "max_turns"
         fast_fn = self._fast_judge_fn()
         turn1_spine_handoff = ""
         tier0_note = ""
+        tier0_debug_b64: str | None = None
 
         # TIER-0 ZERO-MS LAUNCH: if Opus pre-flight synthesized `auto_run(api)` OR a smoke-tested
         # self-calibrating `calibrate(frame) -> cfg` + `solve(api, cfg)` pair, launch IMMEDIATELY at
@@ -2833,7 +2814,15 @@ class LiveAgent:
                 jev=self.jev,
                 theories_file=self.theories_file,
             )
-            self._trace("tier0_auto_run_end", {**{k: v for k, v in r0.items() if k != "logs"}, "log_tail": r0["logs"][-8:]})
+            tier0_debug_b64 = r0.pop("debug_image_b64", None)
+            self._trace(
+                "tier0_auto_run_end",
+                {
+                    **{k: v for k, v in r0.items() if k != "logs"},
+                    "has_debug_image": tier0_debug_b64 is not None,
+                    "log_tail": r0["logs"][-8:],
+                },
+            )
             chk_d = self.browser.sense_dom()
             if r0["status"] == "page_ended" or chk_d.get("page_ended"):
                 return "page_ended", str(r0.get("reason") or f"completed by Tier-0 {tier0_mode}")
@@ -2848,11 +2837,21 @@ class LiveAgent:
             else:
                 tier0_note = (
                     f"\nTIER-0 ZERO-MS `{tier0_mode}` RAN FIRST (t=0.15s) AND HANDED OFF: {json.dumps(r0)}\n"
-                    "Inspect the live state & SoMO screenshot below, fix whatever caused the handoff, and complete the task!\n"
+                    "Inspect the live screenshot & HUD carefully, diagnose the exact root cause of the handoff, "
+                    "and deploy a FIXED reflex/cortex (do NOT blindly re-run the unchanged prelude function!).\n"
                 )
 
 
         dom, b64, motion = self._capture_observation(motion_probe=True, initial_frame=None if tier0_note else first_canvas_frame)
+        if tier0_note:
+            if tier0_debug_b64 is not None:
+                b64 = tier0_debug_b64
+            elif not dom.get("has_password"):
+                # Send a crisp full-res screenshot on Tier-0 escalation so HUD labels are legible on Turn 1 without an extra crop turn
+                try:
+                    b64, _ = self.browser.screenshot_b64(max_dim=1152, quality=80)
+                except Exception:
+                    pass
         last_seen_dom = dom
         if not tier0_note:
             self._trace("episode_start", {"url": dom.get("url"), "canvas": dom.get("canvas"), "motion": motion})
@@ -2943,26 +2942,26 @@ class LiveAgent:
                 if not can_stream_act or stream_q is None:
                     return
                 for act_obj in stream_extractor.feed(chunk):
-                    if len(stream_results) < 12:
+                    if len(stream_results) < 20:
                         stream_q.put(act_obj)
 
             # Dual-Brain Parallel Hemispheres:
-            # 1) When pre-flight ALREADY compiled `prelude_code`, OR on ANY live visual/canvas task (`area_ratio >= 0.15`),
-            #    dispatch Turn 1 on the fast spine model so real-time closed-loop control begins immediately.
-            # 2) Concurrently, fire a background primary-model analysis of Frame 0 while the reflex runs at 30 Hz.
+            # 1) When pre-flight ALREADY compiled `prelude_code` (and Tier-0 did not already hand off),
+            #    OR on Turn 1 of a live visual/canvas task (`area_ratio >= 0.15`), dispatch Turn 1 on
+            #    the fast spine model so real-time closed-loop control begins immediately.
+            # 2) On Turn 2+ (and any post-Tier-0 escalation), keep the continuous primary `_claude_main`
+            #    session so visual diagnoses & repair context are NEVER wiped by a blank spine session;
+            #    only fall back to `_claude_spine` on TimeoutError (passing the actual repair payload).
             is_visual_canvas = bool(
                 last_seen_dom.get("canvas")
                 and last_seen_dom["canvas"].get("tag") == "canvas"
                 and last_seen_dom["canvas"].get("area_ratio", 0) >= 0.15
             )
-            # On live visual canvas games, also use fast spine on rapid repair turns (turn >= 2)
-            # so blocking 25-32s primary turns never starve a 40-60s live game clock!
             use_fast_spine = bool(
                 self._claude_spine is not None
-                and (
-                    (turn == 1 and (not tier0_note) and (bool(prelude_fns) or is_visual_canvas))
-                    or (turn >= 2 and is_visual_canvas and (rem < 55.0 or (time.monotonic() - t0) > 15.0))
-                )
+                and turn == 1
+                and (not tier0_note)
+                and (bool(prelude_fns) or is_visual_canvas)
             )
             ask_session = self._claude_spine if use_fast_spine else self._claude_main
             prompt_payload = next_text
@@ -2981,7 +2980,7 @@ class LiveAgent:
                 prompt_payload = (
                     "FAST TURN 1 LAUNCH (target <4s, concise code):\n"
                     "The live canvas is running now. Emit ONE compact `deploy_reflex` (or `deploy_cortex`) built on "
-                    "`api.world.step`, `api.dream`, `api.world.probe_action`, `api.world.servo_to`, `api.cv.*`, and `api.jev.locate` "
+                    "`api.world.step`, `api.shadow`, `api.dream`, `api.world.probe_action`, `api.world.servo_to`, `api.cv.*`, and `api.jev.locate` "
                     "so closed-loop control starts immediately.\n\n"
                     + next_text
                 )
@@ -2990,7 +2989,7 @@ class LiveAgent:
                 turn1_spine_handoff = ""
             try:
                 assert ask_session is not None
-                ask_to = min(24.0 if use_fast_spine else (32.0 if is_visual_canvas else 52.0), max(12.0, rem))
+                ask_to = min(22.0 if use_fast_spine else (24.0 if is_visual_canvas else 28.0), max(10.0, rem))
                 try:
                     raw = ask_session.ask(
                         prompt_payload,
@@ -2999,12 +2998,17 @@ class LiveAgent:
                         on_delta=_on_delta if can_stream_act else None,
                     )
                 except TimeoutError:
-                    if (not use_fast_spine) and self._claude_spine is not None and (deadline - time.monotonic()) > 12.0:
+                    if (not use_fast_spine) and self._claude_spine is not None and (deadline - time.monotonic()) > 10.0:
                         self._trace("strategist_fast_fallback", {"turn": turn, "after_s": round(ask_to, 1)})
+                        fallback_payload = (
+                            f"FAST REPAIR FALLBACK (primary timed out after {ask_to:.0f}s; remaining={max(0, int(deadline - time.monotonic()))}s). "
+                            f"TASK:\n{task_prompt}\n\n"
+                            + prompt_payload
+                        )
                         raw = self._claude_spine.ask(
-                            prompt_payload,
+                            fallback_payload,
                             image_b64=next_img,
-                            timeout=min(22.0, max(10.0, deadline - time.monotonic())),
+                            timeout=min(20.0, max(9.0, deadline - time.monotonic())),
                             on_delta=_on_delta if can_stream_act else None,
                         )
                     else:
@@ -3093,7 +3097,7 @@ class LiveAgent:
                 break
             elif fn == "act":
                 self._stop_cortex()
-                all_acts = list(args.get("actions") or [])[:12]
+                all_acts = list(args.get("actions") or [])[:20]
                 # Only execute actions that were not already dispatched live during token streaming!
                 if stream_results:
                     res = list(stream_results)
