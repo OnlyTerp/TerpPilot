@@ -102,13 +102,17 @@ internal object Describe {
     private fun codes(lines: List<String>, shown: List<String>) = lines.zip(shown).filter { (line, now) -> line != now }
         .flatMap { (line, _) -> digits.findAll(unmarked(line)).map { it.value.filter(Char::isDigit) } + line.filter(Char::isDigit) }.filter { it.length >= 4 }
 
-    private fun veiled(s: Seen): Seen {
+    private fun veiled(page: Seen): Seen {
+        // Passwords and links first: a code is only digits, and would leave the rest of a password.
+        val mail = MailSecrets.hide(page)
+        val s = mail.page
         val names = s.rows.map { it.label }
         val labels = hideCodes(names)
         val typed = s.rows.map { it.value }
         val values = hideTyped(s)
         val dialog = s.dialog.orEmpty()
-        val known = (codes(names, labels) + codes(typed, values) + codes(dialog, hideCodes(dialog)) + codes(listOf(s.title), listOf(hideCodes(s.title)))).toSet()
+        val known = (codes(names, labels) + codes(typed, values) + codes(dialog, hideCodes(dialog)) + codes(listOf(s.title), listOf(hideCodes(s.title))) +
+            mail.values.filter { it.all(Char::isDigit) }).toSet()
         // The same code can stand again where nothing says what it is, as on the button “Copy 482913” of a notification.
         fun hide(text: String) = digits.replace(hideCodes(text)) { if (it.value.filter(Char::isDigit) in known) HIDDEN else it.value }
         // Somebody can mark a part of it.
@@ -170,7 +174,7 @@ internal object Describe {
     private fun appended(old: String, new: String): String? {
         val intro = "Same screen, with these controls added at the end"
         if (intro.length + (new.length - old.length) >= new.length / 2 ||
-            '\r' in new || HIDDEN in new || !heading.matches(old.substringBefore("\n["))) return null
+            '\r' in new || HIDDEN in new || MailSecrets.HIDDEN in new || !heading.matches(old.substringBefore("\n["))) return null
         val ids = mutableSetOf<Int>()
         for (line in new.lineSequence().dropWhile { !it.startsWith('[') }) {
             val id = control.matchEntire(line)?.groupValues?.get(1)?.toIntOrNull() ?: return null
