@@ -99,7 +99,10 @@ def path(text):
 
 
 def number_of(text):
-    return dict(first=1, second=2, third=3, fourth=4).get(text) or (int(n) if (n := (words.numbers(text) or [""])[0][:1]).isdigit() else None)
+    token = words.DIGITS.get(text, text)
+    if token.isdecimal():
+        return int(token) or None
+    return {"first": 1, "second": 2, "third": 3, "fourth": 4, "1st": 1, "2nd": 2, "3rd": 3}.get(text)
 
 
 def place(text):

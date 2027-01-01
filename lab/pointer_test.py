@@ -51,6 +51,12 @@ def the_words():
         check(t, act(t) == "place" and q(t)["at"] == want and q(t)["of"] == "screen", q(t))
     check("of the window", q("move the mouse to the center of the window").get("of") == "window")
     for t, want in {"move the mouse to the other screen": "other", "move the mouse to screen two": 2, "mouse to the second monitor": 2, "move the mouse to the left screen": "left", "move the mouse to the main screen": "main"}.items(): check(t, q(t).get("screen") == want, q(t))
+    step = q("move the mouse to screen 12 and click")
+    check("screen 12 and click", step == dict(do="pointer", act="place", screen=12, then="left"), step)
+    check("monitor ten", pointer.place("monitor ten") == dict(screen=10))
+    check("screen 20", pointer.place("screen 20") == dict(screen=20))
+    check("no zero or ambiguous screen", all(pointer.place(t) is None for t in ("screen 0", "screen zero", "screen 12a", "screen 1_2")))
+    check("ordinal and relative screens", pointer.place("second monitor") == pointer.place("2nd monitor") == dict(screen=2) and pointer.place("other screen") == dict(screen="other"))
     check("a move and a click", (q("move the mouse to the middle and click").get("then"), q("move the mouse up a little and then double click").get("then")) == ("left", "double"))
     for t in ("where is the mouse", "Where's my mouse?", "what is under the mouse", "find the mouse pointer", "what is the mouse on"): check(t, act(t) == "where", q(t))
     for t, how in {"click here": "left", "double click here": "double", "right click here": "right", "mouse click": "left", "click where the mouse is": "left", "press the right mouse button": "right", "drag from here": None, "start dragging here": None}.items():
@@ -88,6 +94,14 @@ def the_places():
     for which, scr in ((3, TWO), ("other", ONE)):
         try: glide.screen_named(scr, which, 5, 5); check(f"no such screen: {which}", False)
         except Trouble as e: check(f"no such screen: {which}", "only" in str(e))
+    mouse = Hand(screens=TWO)
+    p = pointer.Pointer(Fake(screens=lambda: TWO, terppilot=Fake(check=lambda: None)), mouse)
+    p.do_press = lambda step, window: mouse.click(step["how"])
+    try:
+        p.serve(p.quick("move the mouse to screen 12 and click", None), None)
+        check("missing screen 12", False)
+    except Trouble as e:
+        check("missing screen 12 prevents both move and click", "only 2 screens" in str(e) and not mouse.puts and not mouse.pressed, e)
     w = glide.whereabouts
     check("where it is", (w(ONE, 10, 10), w(ONE, 960, 540), w(ONE, 960, 1070), w(TWO, 4400, 300)) == ("at the top left of the screen", "in the middle of the screen", "at the bottom of the screen", "at the top right of the right screen"), (w(ONE, 10, 10), w(TWO, 4400, 300)))
 
