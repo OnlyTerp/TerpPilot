@@ -63,6 +63,126 @@ internal object Describe {
     private fun unmarked(text: String) = unseen.replace(text, "")
     private const val HIDDEN = "(hidden code)"
 
+    // Payment cards. A run is digits in groups, with a space or a hyphen between them. What passes the check digit is treated as a card.
+    private const val CARD = "(hidden number ending in "
+    private val run = Regex("""\p{Nd}+(?:[\t\p{Zs}\p{Pd}]{1,3}\p{Nd}+)*+""")
+    private val group = Regex("""\p{Nd}+""")
+    private fun plainDigits(text: String) = buildString { for (c in text) if (c.isDigit()) append(Character.digit(c, 10)) }
+
+    private fun luhn(number: String): Boolean {
+        if (number.length !in 13..19 || number.all { it == '0' }) return false
+        return number.reversed().mapIndexed { i, c -> (c - '0').let { if (i % 2 == 0) it else if (it > 4) it * 2 - 9 else it * 2 } }.sum() % 10 == 0
+    }
+
+    /** The last group of a card that begins with group [from]. A date or a security code can follow it in the same run. */
+    private fun cardEnd(groups: List<String>, from: Int): Int? {
+        val ends = mutableMapOf<Int, Int>()
+        var number = ""
+        for (i in from..groups.lastIndex) {
+            number += groups[i]
+            if (number.length > 19) break
+            val whole = from == 0 && i == groups.lastIndex
+            // Part of a longer run must look like a card. A parcel number has many parts that pass by chance.
+            val part = number[0] in '2'..'6' && (from until i).all { groups[it].length >= 4 }
+            if ((whole || part) && luhn(number)) ends[i] = number.length
+        }
+        return ends.entries.maxByOrNull { (_, size) -> if (size == 16) 21 else if (size == 15) 20 else size }?.key
+    }
+
+    /** Leaves the last four digits of each card. [found] gets the whole numbers. */
+    private fun hideNumbers(text: String, found: MutableSet<String> = mutableSetOf()): String {
+        if (text.count(Char::isDigit) < 13) return text
+        val plain = unmarked(text)
+        val shown = run.replace(plain) { match ->
+            val parts = group.findAll(match.value).toList()
+            val groups = parts.map { plainDigits(it.value) }
+            var card = false
+            var copied = 0
+            var i = 0
+            buildString {
+                while (i < parts.size) {
+                    val end = cardEnd(groups, i)
+                    append(match.value, copied, parts[i].range.first)
+                    if (end != null) {
+                        val number = groups.subList(i, end + 1).joinToString("")
+                        found += number
+                        append(CARD).append(number.takeLast(4)).append(')')
+                        card = true
+                        i = end
+                    // Three or four digits right behind a card are its security code.
+                    } else append(if (card && groups[i].length in 3..4) HIDDEN else parts[i].value)
+                    copied = parts[i].range.last + 1
+                    i++
+                }
+            }
+        }
+        return if (shown == plain) text else shown
+    }
+
+    private const val CVV = """(?<![\p{L}\p{N}])(?:(?i:cvv2?|cvc2?|card (?:verification|security) (?:code|number|value)|security code|""" +
+        """sicherheitscode|kartenpr(?:ü|ue)f(?:nummer|ziffer)|code de s[eé]curit[eé]|c[oó]digo de (?:seguridad|seguran[cç]a)|codice di sicurezza)|CID)(?!\p{L})"""
+    private val cvv = Regex(CVV)
+    // "CVV: 123", "CVV/CVC code is 123" and "CVV (3 digits) 123". In "CVV for Visa •••• 1234" the number belongs to the card.
+    private val afterCvv = Regex("""($CVV(?:[\s\p{Z}:=#()/,\p{Pd}]|(?i:code|number|value|no\.?|is|ist|est|es|or|[34][ -]?digits?)(?!\p{L})|$CVV){0,12})""" +
+        """(?<!\p{Nd})(\p{Nd}{3,4}(?:[ \u00a0-]\p{Nd}{3})?)(?!\p{Nd}|[.,:/]\p{Nd}|%)""")
+    private val beforeCvv = Regex("""(?<![\p{L}\p{N}.,:/-])(?:\p{Nd}{3}[ \u00a0-])?\p{Nd}{3,4}(?=[\s\p{Z}]{1,3}(?i:is)[\s\p{Z}]{1,3}(?:(?i:your|the|my|card|new)[\s\p{Z}]{1,3}){0,2}$CVV)""")
+    private val aloneCvv = Regex("""[\s\p{Z}(]*\p{Nd}{3,4}[\s\p{Z})]*""")
+    private val noName = Regex("""\W*(?:(?:[34]|three|four)[ -]?digits?|code|\d{3,4})?\W*""", RegexOption.IGNORE_CASE)
+    private val dots = Regex("""[\s•●∙·*]+""")
+
+    private fun hideCvv(text: String, found: MutableSet<String> = mutableSetOf()): String {
+        val plain = unmarked(text)
+        if (!cvv.containsMatchIn(plain)) return text
+        val shown = beforeCvv.replace(afterCvv.replace(plain) {
+            found += plainDigits(it.groupValues[2])
+            it.groupValues[1] + HIDDEN
+        }) {
+            found += plainDigits(it.value)
+            HIDDEN
+        }
+        return if (shown == plain) text else shown
+    }
+
+    /** Card numbers keep their last four digits. A security code beside its name goes completely. */
+    fun hideCards(text: String): String = hideCvv(hideNumbers(text))
+
+    /** What a row shows if that is nothing but three or four digits, and it has no name of its own that says what they are. */
+    private fun bare(r: Row?): String? = when {
+        r == null || r.secret -> null
+        r.kind.holdsText || r.label.isBlank() -> r.value.takeIf { noName.matches(unmarked(r.label)) }
+        else -> r.label.takeIf { r.value.isBlank() }
+    }?.takeIf { aloneCvv.matches(unmarked(it)) }
+
+    /** The rows with nothing but a security code: in a box with that name, or beside the name. */
+    private fun cvvRows(rows: List<Row>): Set<Int> {
+        val hide = mutableSetOf<Int>()
+        for ((i, r) in rows.withIndex()) {
+            if (r.secret || !cvv.containsMatchIn(unmarked(r.label + "\n" + r.hint))) continue
+            if (aloneCvv.matches(unmarked(r.value))) { hide += i; continue }
+            if (r.kind.holdsText || r.value.isNotBlank() || HIDDEN in r.label || r.label.length > 80) continue
+            // An icon that explains or shows the code can stand between the two.
+            val at = if (rows.getOrNull(i + 1)?.let { it.kind != Kind.TEXT && !it.kind.holdsText && bare(it) == null } == true) i + 2 else i + 1
+            val next = rows.getOrNull(at)
+            if (bare(next) != null) hide += at
+            else if (next?.kind?.holdsText != true && next?.label?.let(dots::matches) != true && bare(rows.getOrNull(i - 1)) != null) hide += i - 1
+        }
+        return hide
+    }
+
+    private fun hideCvvs(s: Seen, found: MutableSet<String>): Seen {
+        fun hide(text: String) = hideCvv(text, found)
+        fun all(text: String): String { found += plainDigits(text); return HIDDEN }
+        val rows = s.rows.map { it.copy(label = hide(it.label), value = hide(it.value), hint = hide(it.hint)) }
+        val alone = cvvRows(rows)
+        val dialog = s.dialog?.map(::hide)
+        val lines = cvvRows(dialog.orEmpty().mapIndexed { i, line -> Row(i, Kind.TEXT, line) })
+        return s.copy(title = hide(s.title), selection = s.selection?.let(::hide),
+            dialog = dialog?.mapIndexed { i, line -> if (i in lines) all(line) else line },
+            rows = rows.mapIndexed { i, r ->
+                if (i !in alone) r else if (aloneCvv.matches(unmarked(r.value))) r.copy(value = all(r.value)) else r.copy(label = all(r.label))
+            })
+    }
+
     // A code can also stand alone, under or above the line that says what it is.
     private val alone = Regex("""\W*(?:(?:\d[ \u00a0-]?){3,9}\d|[A-Z]-\d{4,8})\W*""")
     private fun hideCodes(lines: List<String>) = lines.mapIndexed { i, line ->
@@ -102,7 +222,24 @@ internal object Describe {
     private fun codes(lines: List<String>, shown: List<String>) = lines.zip(shown).filter { (line, now) -> line != now }
         .flatMap { (line, _) -> digits.findAll(unmarked(line)).map { it.value.filter(Char::isDigit) } + line.filter(Char::isDigit) }.filter { it.length >= 4 }
 
-    private fun veiled(s: Seen): Seen {
+    private fun veiled(page: Seen): Seen {
+        val cards = mutableSetOf<String>()
+        fun hide(text: String) = hideNumbers(text, cards)
+        val safe = hideCodes(page.copy(title = hide(page.title), selection = page.selection?.let(::hide), dialog = page.dialog?.map(::hide),
+            rows = page.rows.map { it.copy(label = hide(it.label), value = hide(it.value), hint = hide(it.hint)) }))
+        val cvvs = mutableSetOf<String>()
+        val shown = hideCvvs(safe, cvvs)
+        if (cards.isEmpty() && cvvs.isEmpty()) return shown
+        // Somebody can mark a part of a card number, or the security code.
+        return shown.copy(selection = shown.selection?.let { text ->
+            run.replace(unmarked(text)) { part ->
+                val number = plainDigits(part.value)
+                if (number in cvvs || number.length > 4 && cards.any { number in it }) HIDDEN else part.value
+            }
+        })
+    }
+
+    private fun hideCodes(s: Seen): Seen {
         val names = s.rows.map { it.label }
         val labels = hideCodes(names)
         val typed = s.rows.map { it.value }
@@ -170,7 +307,7 @@ internal object Describe {
     private fun appended(old: String, new: String): String? {
         val intro = "Same screen, with these controls added at the end"
         if (intro.length + (new.length - old.length) >= new.length / 2 ||
-            '\r' in new || HIDDEN in new || !heading.matches(old.substringBefore("\n["))) return null
+            '\r' in new || HIDDEN in new || CARD in new || !heading.matches(old.substringBefore("\n["))) return null
         val ids = mutableSetOf<Int>()
         for (line in new.lineSequence().dropWhile { !it.startsWith('[') }) {
             val id = control.matchEntire(line)?.groupValues?.get(1)?.toIntOrNull() ?: return null
