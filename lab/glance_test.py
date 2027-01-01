@@ -80,6 +80,10 @@ def test_input_mode_classification_has_no_word_list() -> None:
     mode2, wait2 = _glance.classify_input_mode(jev_wait, "Watch the glowing sequence then reproduce it.")
     assert mode2 == "click" and wait2
 
+    # Doubt means act (p=0.58 <= 0.65 keeps active guard awake)
+    jev_doubt = _StubJev(choice="click", noul=0.58)
+    assert _glance.classify_input_mode(jev_doubt, "Click the moving target ten times.") == ("click", False)
+
     jev_drag = _StubJev(choice="drag", noul=0.05)
     assert _glance.classify_input_mode(jev_drag, "Guide your spark along the tunnel.") == ("drag", False)
     print("PASS input_mode_classification_has_no_word_list")

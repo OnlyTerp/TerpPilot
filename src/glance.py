@@ -62,7 +62,8 @@ def classify_input_mode(jev: Any, task_prompt: str, *, timeout_s: float = 2.0) -
     )
     ans = r.get("answers") or {}
     mode = normalize_input_mode((ans.get("mode") or {}).get("choice"))
-    wait_first = float((ans.get("wait") or {}).get("noul", 0.0)) > 0.5
+    # Doubt means act: require clear wait_first evidence (>0.65) so active click guards are not silenced needlessly.
+    wait_first = float((ans.get("wait") or {}).get("noul", 0.0)) > 0.65
     return mode, wait_first
 
 
