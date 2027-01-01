@@ -69,6 +69,13 @@ def plain():
     h = hold(send=broken); h.thread.join(3); check("something fails in the middle: let go, and it is known why", until(lambda: b.has(0x101) == 1) and str(h.wrong) == "gone")
     why = []; h = hold(same=lambda: False, over=why.append); h.thread.join(3); check("another tab is showing: let go, and he is told", until(lambda: b.has(0x101) == 1) and why == ["that is no longer showing"], why)
     why, t = [], time.perf_counter(); h = hold(gone=lambda: time.perf_counter() - t > .62, over=why.append); h.thread.join(3); check("  where that can be asked quicker, not one more is sent to it", until(lambda: b.has(0x101) == 1) and b.got[-1][0] - t < .75 and why == ["that is no longer showing"], (b.got[-1][0] - t, why))
+    def pauses(cancelled, on_hold=None):         # the key comes up for a moment, as while he types himself
+        if on_hold and not away: on_hold(); away.append(1)
+        return True
+    for what, more, told in (("another tab is showing", dict(same=lambda: not away), ["that is no longer showing"]), ("the cursor is elsewhere", dict(gone=lambda: away and "the cursor is somewhere else"), ["the cursor is somewhere else"]),
+                             ("he says stop", dict(same=lambda: away and held.now.end.set()), [])):
+        away, why = [], []; h = hold(gate=pauses, over=why.append, **more); h.thread.join(3)
+        check(f"paused, and when it would go on {what}: it stays up, and he is told {told or 'nothing'}", until(lambda: b.has(0x101) == 1) and b.has(0x100) == 1 and not held.on() and why == told, (why, b.got))
     S = strokes.Strokes(host()); hold(); check("it counts as busy, so Escape twice and a typed stop reach it", S.busy()); S.stop(); check("and stop lets go", not held.on())
     import gaming; closed, gaming.closed, S.poke = gaming.closed, lambda h: "", lambda window, act, at, step: S.careful
     try: here = Fake(at=dict(window_id=1), url="", title="", rows={}); one = S.serve(dict(do="drag", act="double", at=[1, 1], careful="Drop that on number 12"), here); check("what an add-on wants asked is about that step alone", S.careful is None and S.serve(dict(do="drag", act="double", at=[1, 1]), here) is None, one)
