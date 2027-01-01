@@ -14,8 +14,11 @@ class Step(val raw: JsonObject) {
     /** 1.9 is no control, and neither is true. */
     fun int(k: String): Int? = (raw[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.trim()
         ?.takeIf(decimal::matches)?.let { s ->
-            s.toIntOrNull() ?: s.toDoubleOrNull()
-                ?.takeIf { it % 1.0 == 0.0 && kotlin.math.abs(it) < 1e9 }?.toInt()
+            s.toIntOrNull() ?: try {
+                s.toBigDecimalOrNull()?.intValueExact()?.takeIf { it in -999_999_999..999_999_999 }
+            } catch (_: ArithmeticException) {
+                null
+            }
         }
     fun double(k: String): Double? = string(k)?.trim()?.takeIf(decimal::matches)?.toDoubleOrNull()?.takeIf { it.isFinite() }
     fun bool(k: String): Boolean = string(k)?.trim()?.lowercase() == "true"
