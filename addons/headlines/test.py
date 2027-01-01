@@ -186,10 +186,11 @@ a.real.host = real
 # ---- the sentences
 go = dict(do="headlines", more=True)
 for text, step in {"What is in the news?": go, "what's in the news today": go, "please give me the news headlines": go, "tech headlines": dict(go, about="tech"), "read me the latest technology headlines, please": dict(go, about="tech"),
-                   "BBC headlines": {**go, "from": "BBC"}, "the headlines from the Guardian": {**go, "from": "The Guardian"}, "any new headlines since this morning?": dict(go, since="morning"), "are there any new headlines": dict(go, since="last")}.items():
+                   "BBC headlines": {**go, "from": "BBC"}, "the headlines from the Guardian": {**go, "from": "The Guardian"}, "any new headlines since this morning?": dict(go, since="morning"), "are there any new headlines": dict(go, since="last"),
+                   "Headlines from BBC": {**go, "from": "BBC"}, "Headlines from the Guardian": {**go, "from": "The Guardian"}, "Today's Headlines": go, "Tech Headlines": dict(go, about="tech")}.items():
     assert a.quick(text, None) == step, (text, a.quick(text, None))
 a.real.told_at, a.real.list = time.monotonic(), a.real.list[:1] * 3
-assert a.quick("Tell me more about the second headline", None) == dict(do="headlines", n=2) == a.quick("more about headline two", None)
+assert a.quick("Tell me more about the second headline", None) == dict(do="headlines", n=2) == a.quick("more about headline two", None) == a.quick("More about Headline 2", None)
 for text in ("tell me more about the second one", "tell me more about the fifth headline", "read me the headlines", "what is in the news about France", "what is in the news, wait, no", "anything new since this morning", "any news", "make the headline bigger", "what is in the newsletter",
              "open the news headlines", "write a headline", "any new mails since this morning", "bbc", "what is new", "headlines from the New York Times", "news headlines and then open mail", "news " * 5000):
     assert a.quick(text, None) is None, text
