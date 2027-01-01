@@ -1383,7 +1383,7 @@ object Gate {
     }
     private const val HELD = """(send|post|repost|submit|publish|shar|reply|tweet|retweet|text|messag|call|dial|delete|delet|remove|remov|erase|eras|archive|archiv|""" +
         """buy|order|pay|purchase|purchas|install|uninstall|update|updat|allow|grant|save|sav|clos|quit|forget|remember|open|cancel|change|chang|""" +
-        """forward|upload|book|reserv|subscrib|dismiss)"""
+        """forward|upload|book|reserv|subscrib|dismiss|comment|react|like|lik|block|report|unfriend|leave|leav|follow)"""
     private val hold = Regex("""\b(?:(?:don['’]?t|do not|never|without|avoid|not to|no)\b(?: \w+){0,3}?(?: (?:actually|really|ever|already))?|(?:and|but|must|should|to) not|neither(?! \w+ed\b)|stop before(?: you)?|hold off(?: on)?) $HELD""")
     private val PLAIN = HELD.replaceFirst("(", "(?:") + "e?\\b"
     // Other words for the same, right after the no.
@@ -1484,8 +1484,9 @@ object Gate {
         if (not != to && to in there(s.rows.filter { it.kind != Kind.AREA }) && not !in there(s.rows) && !s.partial && riskPrompt(step, s) != null) "$what to $to" else found.value
     }
     private val related = listOf(
-        setOf("send", "post", "repost", "submit", "publish", "share", "reply", "tweet", "retweet", "text", "message", "resend", "forward"),
-        setOf("delete", "remove", "erase", "trash", "discard", "wipe", "purge", "clear", "uninstall", "forget"),
+        setOf("send", "post", "repost", "submit", "publish", "share", "reply", "tweet", "retweet", "text", "message", "resend", "forward", "comment"),
+        setOf("react", "like", "love", "care", "haha", "wow", "sad", "angry", "heart", "upvote"),
+        setOf("delete", "remove", "erase", "trash", "discard", "wipe", "purge", "clear", "uninstall", "forget", "unfriend"),
         setOf("upload"), setOf("book", "reserve"), setOf("call", "dial"), setOf("buy", "order", "pay", "purchase", "checkout", "subscribe", "bid"),
         setOf("allow", "grant", "approve", "accept", "agree", "authorize"), setOf("close", "quit"),
         setOf("save"), setOf("update"), setOf("change"), setOf("archive")
@@ -1494,7 +1495,8 @@ object Gate {
     private val ruledOutKeys = mapOf(
         "send" to Line.Key.RULED_OUT_SEND, "post" to Line.Key.RULED_OUT_POST, "submit" to Line.Key.RULED_OUT_SUBMIT,
         "publish" to Line.Key.RULED_OUT_PUBLISH, "share" to Line.Key.RULED_OUT_SHARE, "reply" to Line.Key.RULED_OUT_REPLY,
-        "repost" to Line.Key.RULED_OUT_POST, "retweet" to Line.Key.RULED_OUT_TWEET,
+        "repost" to Line.Key.RULED_OUT_POST, "retweet" to Line.Key.RULED_OUT_TWEET, "comment" to Line.Key.RULED_OUT_POST,
+        "react" to Line.Key.RULED_OUT_POST, "like" to Line.Key.RULED_OUT_POST,
         "tweet" to Line.Key.RULED_OUT_TWEET, "text" to Line.Key.RULED_OUT_TEXT, "message" to Line.Key.RULED_OUT_MESSAGE,
         "call" to Line.Key.RULED_OUT_CALL, "dial" to Line.Key.RULED_OUT_DIAL, "delete" to Line.Key.RULED_OUT_DELETE,
         "remove" to Line.Key.RULED_OUT_REMOVE, "erase" to Line.Key.RULED_OUT_ERASE, "archive" to Line.Key.RULED_OUT_ARCHIVE,
@@ -1506,10 +1508,14 @@ object Gate {
         "cancel" to Line.Key.RULED_OUT_CANCEL, "change" to Line.Key.RULED_OUT_CHANGE,
         "forward" to Line.Key.RULED_OUT_SEND, "upload" to Line.Key.RULED_OUT_SHARE, "book" to Line.Key.RULED_OUT_ORDER,
         "reserve" to Line.Key.RULED_OUT_ORDER, "subscribe" to Line.Key.RULED_OUT_BUY, "dismiss" to Line.Key.RULED_OUT_REMOVE,
+        "block" to Line.Key.RULED_OUT_REMOVE, "report" to Line.Key.RULED_OUT_SEND, "unfriend" to Line.Key.RULED_OUT_REMOVE,
+        "leave" to Line.Key.RULED_OUT_REMOVE, "follow" to Line.Key.RULED_OUT_CHANGE,
     )
     /** These rule out only themselves: "don't forward it" still wants the answer, and "don't forget to delete it" wants it deleted. */
     private val itself = mapOf("forget" to setOf("forget"), "forward" to setOf("forward"), "subscrib" to setOf("subscribe"),
-        "dismiss" to setOf("dismiss", "clear"))
+        "dismiss" to setOf("dismiss", "clear"), "block" to setOf("block"), "report" to setOf("report"),
+        "unfriend" to setOf("unfriend"), "leave" to setOf("leave", "exit"), "leav" to setOf("leave", "exit"),
+        "follow" to setOf("follow"))
 
     private val draftRequest = Regex("""(?:^|(?:,? (?:and then|and|then)|,) )(?:(?:hey terp|please|just|can you|could you|would you|will you|i want you to|i need you to)[, ]+)*(?:(?:draft|compose)\b|(?:write|create|prepare|make) (?:me )?(?:a )?draft\b)""")
     // What was added while it ran stands behind " . ". There "send it" alone is enough.
