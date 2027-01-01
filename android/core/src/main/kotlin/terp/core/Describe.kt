@@ -52,12 +52,15 @@ internal object Describe {
     )
     private val otherCodes = Regex("""(?i)\b(?:post(?:al)?|zip|area|country|promo\w*|discount|coupon|voucher|dress|source|bar|qr|error|booking|gift) ?codes?\b""")
     private val digits = Regex("""(?<![A-Za-z\d.,:/$€£+-])(?:\d{3}[ \u00a0-]\d{3}|\d{4,10}|[A-Z]-\d{4,8})(?![A-Za-z\d:/%]|[.,]\d)""")
+    // Capitals and digits together: “K7QF2”, or two groups of four as in “AB12-CD34”. A word or a plain number is neither.
+    private const val MIXED = """(?:(?=[A-Z-]{0,8}\d)(?=[\d-]{0,8}[A-Z])[A-Z\d]{4}-[A-Z\d]{4}|(?=[A-Z]{0,9}\d)(?=\d{0,9}[A-Z])[A-Z\d]{5,10})"""
+    private val mixed = Regex("""(?<![A-Za-z\d])$MIXED(?![A-Za-z\d])""")
 
     private val strictly = Regex("""(?i)verification|security|one[\s-]?time|\botp\b|2fa|authenti|recovery|sign[\s-]?in|log[\s-]?in""")
     private fun aboutCode(text: String) = codeWords.containsMatchIn(text) && (!otherCodes.containsMatchIn(text) || strictly.containsMatchIn(text))
 
     /** A text message can show a sign-in code. The model gets the words around it, never the code. */
-    fun hideCodes(text: String): String = unmarked(text).let { if (aboutCode(it)) digits.replace(it, HIDDEN) else text }
+    fun hideCodes(text: String): String = unmarked(text).let { if (aboutCode(it)) digits.replace(mixed.replace(it, HIDDEN), HIDDEN) else text }
     // Marks that nobody sees can stand between the digits.
     private val unseen = Regex("""\p{Cf}+""")
     private fun unmarked(text: String) = unseen.replace(text, "")
@@ -65,8 +68,9 @@ internal object Describe {
 
     // A code can also stand alone, under or above the line that says what it is.
     private val alone = Regex("""\W*(?:(?:\d[ \u00a0-]?){3,9}\d|[A-Z]-\d{4,8})\W*""")
+    private val mixedAlone = Regex("""\W*$MIXED\W*""")
     private fun hideCodes(lines: List<String>) = lines.mapIndexed { i, line ->
-        val near = alone.matches(unmarked(line)) && around(lines, i).any { it != i && aboutCode(lines[it]) }
+        val near = unmarked(line).let { alone.matches(it) || mixedAlone.matches(it) } && around(lines, i).any { it != i && aboutCode(lines[it]) }
         if (near) HIDDEN else hideCodes(line)
     }
     private fun around(lines: List<*>, i: Int) = maxOf(0, i - 2)..minOf(lines.lastIndex, i + 2)
@@ -84,8 +88,12 @@ internal object Describe {
         val whole = page.any(::aboutCode) || names.any(::aboutCode) || page.any(codeBox::matches)
         val one = s.rows.map { it.kind.holdsText && it.value.trim().length <= 1 && it.value.trim().all(Char::isDigit) }
         return s.rows.mapIndexed { i, r ->
-            val typed = r.kind.holdsText && alone.matches(unmarked(r.value)) && (page.any(::aboutCode) || around(names, i).any { aboutCode(names[it]) } ||
-                codeBox.matches(r.label.trim()) || r.label.isBlank() && codeBox.matches(r.hint.trim()) || page.any(codeBox::matches))
+            fun explained() = page.any(::aboutCode) || around(names, i).any { aboutCode(names[it]) }
+            // A box that is only called "Code" can be for a voucher, so letters need a line that says more.
+            val typed = r.kind.holdsText && unmarked(r.value).let { value ->
+                mixedAlone.matches(value) && explained() || alone.matches(value) && (explained() ||
+                    codeBox.matches(r.label.trim()) || r.label.isBlank() && codeBox.matches(r.hint.trim()) || page.any(codeBox::matches))
+            }
             // Some pages have a box for each digit.
             val boxes = whole && one[i] && r.value.isNotBlank() && run {
                 var first = i
@@ -98,9 +106,16 @@ internal object Describe {
         }
     }
 
-    /** The digits of the codes that these lines gave away. */
+    private fun plain(code: String) = code.filter(Char::isLetterOrDigit)
+
+    /** The codes that these lines gave away: only the digits, or the letters and digits of a mixed one. */
     private fun codes(lines: List<String>, shown: List<String>) = lines.zip(shown).filter { (line, now) -> line != now }
-        .flatMap { (line, _) -> digits.findAll(unmarked(line)).map { it.value.filter(Char::isDigit) } + line.filter(Char::isDigit) }.filter { it.length >= 4 }
+        .flatMap { (line, _) ->
+            val bare = unmarked(line)
+            // The digits inside a mixed code are no code of their own.
+            val rest = mixed.replace(bare, " ")
+            mixed.findAll(bare).map { plain(it.value) } + digits.findAll(rest).map { it.value.filter(Char::isDigit) } + rest.filter(Char::isDigit)
+        }.filter { it.length >= 4 }
 
     private fun veiled(s: Seen): Seen {
         val names = s.rows.map { it.label }
@@ -110,9 +125,12 @@ internal object Describe {
         val dialog = s.dialog.orEmpty()
         val known = (codes(names, labels) + codes(typed, values) + codes(dialog, hideCodes(dialog)) + codes(listOf(s.title), listOf(hideCodes(s.title)))).toSet()
         // The same code can stand again where nothing says what it is, as on the button “Copy 482913” of a notification.
-        fun hide(text: String) = digits.replace(hideCodes(text)) { if (it.value.filter(Char::isDigit) in known) HIDDEN else it.value }
+        fun hide(text: String) = digits.replace(mixed.replace(hideCodes(text)) { if (plain(it.value) in known) HIDDEN else it.value }) {
+            if (it.value.filter(Char::isDigit) in known) HIDDEN else it.value
+        }
         // Somebody can mark a part of it.
-        fun marked(text: String) = if (alone.matches(text) && known.any { text.filter(Char::isDigit) in it }) HIDDEN else hide(text)
+        fun part(text: String) = plain(text).let { some -> some.length >= 4 && some.any(Char::isLetter) && known.any { some in it } }
+        fun marked(text: String) = if (alone.matches(text) && known.any { text.filter(Char::isDigit) in it } || part(text)) HIDDEN else hide(text)
         return s.copy(title = hide(s.title), selection = s.selection?.let(::marked), dialog = s.dialog?.let { hideCodes(it).map(::hide) },
             rows = s.rows.mapIndexed { i, r -> r.copy(label = hide(labels[i]), value = hide(values[i]), hint = hide(r.hint)) })
     }
