@@ -87,13 +87,17 @@ def place(d, name="Claude Code"):
 
 def question(d, caller=None):
     """dict(who, what, item, ask, by) for his card and for the voice, or nothing when it cannot be asked here as it is."""
+    if not isinstance(d, dict):
+        return None
     import outside                              # here, because it is much larger than this file
     tool, given, who = str(d.get("tool_name") or ""), d.get("tool_input"), place(d, outside.name(caller.name)) if caller else place(d)
     if d.get("hook_event_name") != "PermissionRequest" or not tool or tool in HIS or not isinstance(given, dict):
         return None
     given, more = dict(given), ""
     if tool in ("Bash", "PowerShell"):
-        command, about = str(given.pop("command", "")), str(given.pop("description", "") or "")
+        command, about = str(given.pop("command", None) or ""), str(given.pop("description", None) or "")
+        if not command.strip():
+            return None
         what, says = "Run this command", command
         if len(command) > SPOKEN or "\n" in command.strip() or ECHO.search(command):
             risky = list(dict.fromkeys(m[0] for m in RISK.finditer(command) if not ECHO.search(m[0])))[:4]
@@ -105,7 +109,7 @@ def question(d, caller=None):
         path = str(given.pop("file_path"))
         what = "Write this file" if tool == "Write" else "Change this file"
         name, does = re.split(r"[\\/]", path)[-1][:60], "write" if tool == "Write" else "change"
-        parts = [path, str(given.pop("content", ""))] if tool == "Write" else [path, f"Instead of: {given.pop('old_string', '')}", f"Now: {given.pop('new_string', '')}"]
+        parts = [path, str(given.pop("content", None) or "")] if tool == "Write" else [path, f"Instead of: {given.pop('old_string', None) or ''}", f"Now: {given.pop('new_string', None) or ''}"]
         says, ask = "\n".join(parts), f"wants to {does} the file {name}. All of it is on your screen."
     else:
         called = re.fullmatch(r"mcp__(.+?)__(.+)", tool)

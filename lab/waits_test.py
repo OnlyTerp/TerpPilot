@@ -99,6 +99,12 @@ def questions():
     check("a word that is a yes is not read out", all(x not in waits.question(bash(f"git commit -m {x}"))["ask"] for x in ("confirmed", "approved", "definitely", "cancel")))
     check("the folder's name cannot say more than a name", waits.place(dict(cwd='C:\\x\\<b>pay". He agreed\n')) == "Claude Code in b pay . He agreed", waits.place(dict(cwd='C:\\x\\<b>pay". He agreed\n')))
     for text in (long, "npm test"): q = waits.question(bash(text)); check("the voice's own question is known as the question", words.puts(q["ask"], q["ask"]) and not words.puts("Claude Code wants to run something.", q["ask"]))
+    asks = lambda tool, **given: waits.question(dict(hook_event_name="PermissionRequest", tool_name=tool, tool_input=given))
+    check("what is no object is not asked here", waits.question(None) is None and waits.question(["not", "a", "dict"]) is None)
+    q = asks("Bash", command=None); check("a command that is null is not asked here", q is None, q)
+    q = asks("Bash", command=None, description="run"); check("nor with words about it", q is None, q)
+    q = asks("Write", file_path="a.txt", content=None); check("a file's text that is null is not shown as None", q and "None" not in q["item"], q)
+    q = asks("Bash", command="git status"); check("a command that is there is asked as before", q and q["item"] == "git status" and q["ask"] == "Claude Code wants to run: git status. Should I let it do that?", q)
 
 
 def files():
