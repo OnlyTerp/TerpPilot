@@ -385,6 +385,8 @@ def front(me, window, tool, args):
             me.check()                         # restoring the user's focus on exit is cleanup, not a new job effect
             up = me.hands.call("bring_to_front", **window.at)
             if not up["ok"]:                    # Windows may refuse, and real keys go to whatever is in front
+                if native.locked() is True:
+                    raise ValueError(physical.LOCKED)
                 raise ValueError("this program hears that only while it is in front, and Windows kept another window there, so nothing was sent. He can click into it once")
             me.check()
             with physical.Session(hwnd, me.check) as hand:

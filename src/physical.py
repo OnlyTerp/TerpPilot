@@ -16,6 +16,8 @@ import sys
 import threading
 import time
 
+LOCKED = "The PC is locked. Unlock it, then ask again."
+
 
 class DeliveryError(ValueError):
     pass
@@ -705,6 +707,9 @@ class Windows:
         try:
             data = packet(event, mark)
             if self.u.SendInput(1, c.byref(data), c.sizeof(Input)) != 1:
+                import native
+                if native.locked() is True:
+                    raise DeliveryError(LOCKED)
                 raise DeliveryError("Windows refused input (possibly a higher-rights window)")
             if not seen.wait(.5):
                 raise DeliveryError("the input hook did not confirm delivery; no retry")
