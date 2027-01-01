@@ -483,7 +483,18 @@ def listed(line):
         row = json.loads(line) if line.startswith('{"window":') else None
     except ValueError:
         return None
-    return row if isinstance(row, dict) and "app" in row else None
+    if not isinstance(row, dict) or "app" not in row:
+        return None
+    win = row.get("window")
+    if not isinstance(win, (int, str)) or isinstance(win, bool):
+        return None
+    title = row.get("title")
+    if title is not None and not isinstance(title, str):
+        return None
+    tabs = row.get("tabs")
+    if tabs is not None and not (isinstance(tabs, dict) and all(isinstance(v, str) for v in tabs.values())):
+        return None
+    return row
 
 
 def pieces(text):

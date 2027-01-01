@@ -87,6 +87,19 @@ def counts():
     check("Forget clears even the calls without details", book.view()["attempts"] == dict(planner=0, other=1) and book.view()["left"] == 0)
 
 
+def window_rows():
+    import sent
+    bad_tabs = '{"window": 1, "app": "x", "tabs": ["a"]}'
+    check("a window with a list of tabs stays as plain text", sent.readable(bad_tabs) == [bad_tabs])
+    check("the question keeps the malformed window line", sent.pieces(bad_tabs)[0]["lines"] == [bad_tabs])
+    call = sent.Call({}, '{"window": [1], "app": "x"}', None, 0, ({}, {}))
+    check("covering titles ignores a list used as a window number", not sent.Cover(sent.Request("g"), [call], {}).titles)
+    check("invalid window numbers, titles and tab names are rejected", all(sent.listed(line) is None for line in (
+        '{"window": true, "app": "x"}', '{"window": 1, "app": "x", "title": []}', '{"window": 1, "app": "x", "tabs": {"1": 99}}')))
+    valid = '{"window": 1, "app": "chrome", "title": "Home", "tabs": {"1": "Docs"}}'
+    check("a window and its tabs still read the same", sent.listed(valid) == json.loads(valid) and sent.readable(valid) == ["1: chrome, Home", "    tab 1: Docs"])
+
+
 def rules():
     import soak_test as soak, app, parts, privacy, sent
     mind = dict(use="local", model="qwen3.8-27b-of-berta.gguf", address=f"http://127.0.0.1:{served()}/v1", context=200000, sees=True, effort="", extra={}); parts.where = lambda m: ("here", "127.0.0.1", int(m["address"].split(":")[2][:-3]))
@@ -96,6 +109,7 @@ def rules():
     # exactly what went over the wire, and nothing that did not
     check("before the first request the page is empty, warming up is no request", view()["of"] == 0, view())
     counts()
+    window_rows()
     for i in range(30):
         Model.says[:] = [[steps(dict(do="remember", note=f"thing {i}"), dict(do="look")), '{"do":"answer","say":"Noted."}'], ['{"do":"think","needs":"nothing"}', "It depends on you."], []][i % 3]; ask(f"request number {i}")
         kept = [(c.text, c.picture) for c in book.list[-1].calls]
