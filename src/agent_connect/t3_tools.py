@@ -9,6 +9,7 @@ import re
 from pathlib import PureWindowsPath
 
 _NAME = "terppilot"
+_BOM = "\ufeff"           # Notepad and Windows PowerShell can put it in front of UTF-8. The T3 adapter reads past it
 _SPACE = re.compile(r"\s*")
 _COLON = re.compile(r"\s*:\s*")
 
@@ -42,7 +43,7 @@ def _members(text, start):
 
 def existing_depth(text, project):
     """Count the parents in a validated project path that predate this link."""
-    node = json.loads(text or "{}")
+    node = json.loads(text.removeprefix(_BOM) or "{}")
     for depth, key in enumerate(("projectSettingsOverrides", project, "mcpServers")):
         if key not in node:
             return depth
@@ -113,7 +114,7 @@ def entry_scopes(text: str, visible) -> dict:
         return _NAME in servers
 
     try:
-        data = json.loads(text or "{}", object_pairs_hook=_unique, parse_constant=_invalid_number)
+        data = json.loads(text.removeprefix(_BOM) or "{}", object_pairs_hook=_unique, parse_constant=_invalid_number)
         projects = _child(data, "projectSettingsOverrides", {})
         if not isinstance(projects, dict):
             return {}
@@ -143,6 +144,9 @@ def configure(text: str, command: str, args: list[str], *, project: str, remove=
                 args[2] != "--instance" or not _local(args[3]) or not isinstance(args[4], str)
                 or not re.fullmatch(r"[0-9]{1,5}", args[4]) or not 0 < int(args[4]) <= 65535)):
         return "invalid", text
+    if text.startswith(_BOM) and not text.startswith(_BOM * 2):         # it stays where it is
+        state, proposed = configure(text[1:], command, args, project=project, remove=remove, keep=keep)
+        return state, _BOM + proposed
     try:
         data = json.loads(text or "{}", object_pairs_hook=_unique, parse_constant=_invalid_number)
         projects = _child(data, "projectSettingsOverrides", {})
