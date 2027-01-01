@@ -343,7 +343,7 @@ class PilotLaterTest {
         println("${slow.asked.size} turns with a word in every sixth")
         assertEquals(36, slow.asked.size)
         // Three bad endings are the end, as without any words.
-        phone.onRead = null
+        phone.onRead = {}
         phone.rows = baseRows
         val wrong = Scripted(*Array(50) { n -> { out: (String) -> Unit ->
             out(done(1, "Hello"))
