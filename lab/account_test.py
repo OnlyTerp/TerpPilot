@@ -111,6 +111,26 @@ def offline():
     check("a program that hangs is waited for once, not before every step", len(asked) == 1 and time.perf_counter() - start < .2, len(asked))
     accounts.ASKED[0] -= 11; accounts.address(); time.sleep(.1); check("and it is asked again a little later", len(asked) == 2, len(asked)); time.sleep(.4)
     accounts.program, accounts.subprocess = prog, subprocess
+    old_key, old_url = os.environ.get("ANTHROPIC_API_KEY"), os.environ.get("ANTHROPIC_BASE_URL")
+    setup = dict(brain=dict(use="claude"), thinker=dict(use="claude"), voice=dict(use="off"))
+    try:
+        os.environ["ANTHROPIC_API_KEY"] = "test-key"
+        for label, url, want in (
+            ("spoofed Anthropic host prefix is not billed as Anthropic", "https://api.anthropic.com.evil.example/v1", False),
+            ("uppercase Anthropic base URL is still billed as Anthropic", "HTTPS://API.ANTHROPIC.COM/v1", True),
+            ("whitespace around Anthropic base URL is still billed as Anthropic", "  https://api.anthropic.com/v1  ", True),
+            ("bare Anthropic hostname is still billed as Anthropic", "api.anthropic.com", True),
+            ("invalid IPv6 base URL does not crash billed()", "https://[::1", False),
+            ("empty base URL defaults to Anthropic", "", True),
+        ):
+            os.environ["ANTHROPIC_BASE_URL"] = url
+            got = accounts.billed(setup)
+            check(label, got is want, (url, got))
+    finally:
+        if old_key is None: os.environ.pop("ANTHROPIC_API_KEY", None)
+        else: os.environ["ANTHROPIC_API_KEY"] = old_key
+        if old_url is None: os.environ.pop("ANTHROPIC_BASE_URL", None)
+        else: os.environ["ANTHROPIC_BASE_URL"] = old_url
     print(f"{sum(good)}/{len(good)}", flush=True); return all(good)
 
 

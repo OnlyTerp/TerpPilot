@@ -14,6 +14,7 @@ import time
 import urllib.request
 import winreg
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import parts
 import silent
@@ -61,7 +62,12 @@ def billed(setup=None):
     Not with an address of his own for the service: the key belongs to that one."""
     s, have = setup or parts.now(), env()
     chosen = "ANTHROPIC_API_KEY" in (s["brain"].get("key"), s["thinker"].get("key"))         # its agents may run on that then, too
-    return bool(have.get("ANTHROPIC_API_KEY")) and (have.get("ANTHROPIC_BASE_URL") or "api.anthropic.com").split("//", 1)[-1].startswith("api.anthropic.com") and bool("claude" in used(s) or "claude" in ((s.get(x) or {}).get("use") for x in ("helper", "spare")) or parts.addons(["workers"], s) and not chosen)
+    raw = (have.get("ANTHROPIC_BASE_URL") or "").strip() or "https://api.anthropic.com"
+    try:
+        host = (urlsplit(raw if "://" in raw else "https://" + raw).hostname or "").casefold()
+    except ValueError:
+        host = ""
+    return bool(have.get("ANTHROPIC_API_KEY")) and host == "api.anthropic.com" and bool("claude" in used(s) or "claude" in ((s.get(x) or {}).get("use") for x in ("helper", "spare")) or parts.addons(["workers"], s) and not chosen)
 
 
 BILLED = "Claude is billed to your API key, not to your plan"
