@@ -1231,6 +1231,8 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
     # ---- words he says --------------------------------------------------------
     CLEAR = re.compile(r"(?:(?:clear|erase|remove|wipe|delete|hide|get rid of|take (?:away|off|down)|close) (?:off )?(?:all )?(?:of )?(?:the|that|this|your|those|these|all|every|all the|all those)? ?"
                        r"(?:drawings?|board|white ?board|diagram|annotations?|marks?|markings?|scribbles?|sketch|doodles?)(?: (?:off|from) (?:the|my) screen)?|clean (?:the|my) screen|(?:clear|wipe) (?:the|my) screen|stop drawing)")
+    # Also with nothing of ours up: the rest of CLEAR can then be about a board or the notes in an app of his.
+    SURELY = re.compile(r"(?:clear|erase|wipe)(?: off)?(?: all)?(?: (?:the|all|your|those|these|that|this))? drawings?|stop drawing")
     LAST = re.compile(r"(?:undo|undo (?:that|it)|erase (?:that|it|the last one)|(?:take|wipe) (?:that|it) (?:off|away)|remove (?:that|it)|clear (?:that|it|this)|get rid of (?:that|it))")
     # Looser: "just take that off my screen", "get rid of the arrow", "you can hide it now". Only while something of ours is up, and only if all of it is understood.
     OFF = r"(?: (?:(?:off|from|on)(?: of)? (?:the|my|this) screen|(?:that |which )?you(?:'ve)? (?:just )?(?:drew|drawn|made|wrote|put)(?: (?:there|up|here|on (?:the|my) screen))?|again|already))*(?: any ?more)?"
@@ -1268,7 +1270,7 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
             return dict(do="draw", diagram=what)
         if self.LAST.fullmatch(text) and self.art and not self.art.over.is_set():
             return dict(do="draw", undo=True)
-        if self.CLEAR.fullmatch(text) and (self.made or "draw" in text or "board" in text or "annotation" in text):
+        if self.CLEAR.fullmatch(text) and (self.busy() or self.making or self.SURELY.fullmatch(text)):
             return dict(do="draw", clear=True)
         if self.made and self.LAST.fullmatch(text) and (text.startswith("erase") or time.time() - self.drawn_at < 90):       # later than that, "undo" is about his own work
             return dict(do="draw", undo=True)
