@@ -178,6 +178,20 @@ for key, (failed, warned, one) in CODE.items():
 
 @test
 def _():
+    """a unittest that was expected to fail and passed is a failure, as it is for unittest"""
+    line = "=" * 70
+    for more, failed, first in (("unexpected successes=1", 1, "a: it passed, and it was expected to fail"), ("failures=1, expected failures=2, unexpected successes=1", 2, "b, in test_u.py line 4: AssertionError: 1 != 2")):
+        said = (f"{line}\nFAIL: test_b (test_u.T.test_b)\n{'-' * 70}\nTraceback (most recent call last):\n  File \"/srv/code/un/test_u.py\", line 4, in test_b\n    self.assertEqual(1, 2)\nAssertionError: 1 != 2\n\n" if failed > 1 else "") + f"{line}\nUNEXPECTED SUCCESS: test_a (test_u.T.test_a)\n{'-' * 70}\nRan 5 tests in 0.001s\n\nFAILED ({more})\n"
+        f = results.read(said, 1)
+        assert (f.tool, f.ran, f.failed, len(f.slips)) == ("unittest", 5, failed, failed) and results.one(f.slips[0]) == first and f.slips[-1].id == "test_u.T.test_a", f
+    f = results.read("Ran 2 tests in 0.001s\n\nFAILED (unexpected successes=1)\n", 1)           # before Python 3.11 it gives no name
+    assert f.failed == 1 and not f.slips and results.read("Ran 2 tests in 0.001s\n\nOK (expected failures=1)\n", 0).failed == 0
+    said = through(make("unexpected", pyproject__toml="[project]\nname = 'x'\n", tests__in__test_a__py="", plan__json=dict(says="Ran 2 tests in 0.001s\n\nFAILED (unexpected successes=1)\n", code=1)))
+    assert said.startswith("1 of 2 tests failed in unexpected") and "passed in" not in said, said
+
+
+@test
+def _():
     """an unknown output gives the last line that means something, and says what is not installed"""
     assert results.read("hello\nworld\n", 1) is None and results.last("start\nboom: it is broken Error here\n\nnpm error Lifecycle script failed\n") == "boom: it is broken Error here"
     assert results.last("'jest' is not recognized as an internal or external command,\noperable program or batch file.\n").startswith("jest was not found")
