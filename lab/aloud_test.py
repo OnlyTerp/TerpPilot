@@ -69,6 +69,8 @@ for text, want in {
     "Commit 8f3a2b9c1d is in.": "Commit 8 F 3 A, and so on, is in.", "Call (555) 123-4567.": "Call 5 5 5, 1 2 3, 4 5 6 7.",
     "Version 0.5.3.1 is here.": "Version 0 point 5 point 3 point 1 is here.", "It answers at 10.0.0.1 now.": "It answers at 10 dot 0 dot 0 dot 1 now.",
     "It takes 10-15 min, about 3.5 GB, on v3.11.9.": "It takes 10 to 15 minutes, about 3.5 gigabytes, on version 3 point 11 point 9.", "Mat x5, w/ 7/22 done": "Mat times 5, with 7 out of 22 done",
+    "60 km/h": "60 kilometers per hour", "3.5 GB/s": "3.5 gigabytes per second", "250 g of flour": "250 grams of flour", "5 G network": "5 G network",
+    "1 kWh": "1 kilowatt hour", "2 kWh": "2 kilowatt hours", "12 oz": "12 ounces", "2026-12-06T09:30:00Z": "December 6, 2026 at 9 30 UTC", "≈5": "about 5",
     "Settings > Privacy > Microphone": "Settings, then Privacy, then Microphone", "2. Close the app": "2, Close the app", "-5°C, +3.2%": "minus 5 degrees Celsius, plus 3.2 percent",
     # a sum, and an amount with a half in it
     "-5% - 8% = -13%": "minus 5 percent minus 8 percent equals minus 13 percent",

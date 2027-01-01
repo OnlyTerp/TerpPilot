@@ -16,14 +16,17 @@ MANY = dict(k="thousand", m="million", b="billion", bn="billion", t="trillion")
 SITES = "com|org|net|edu|gov|io|ai|dev|app|co|tv|gg|me|xyz|info|uk|de|fr|es|it|nl|eu|ca|au|ch|at|us|family|gl|ly|so|to|sh|be"
 FILES = dict(txt="text", py="pie", json="jason", jpg="jay peg", jpeg="jay peg", toml="tommel", yaml="yammel", yml="yammel", zip="zip", exe="E X E", log="log", bat="bat", docx="doc X", doc="doc", wav="wave", gif="gif", bin="bin")
 KINDS = "|".join([*FILES, *"pdf xlsx xls pptx csv md js ts tsx jsx html css png svg webp ico mp3 mp4 mov mkv ps1 cmd ini dll cpp rs lua sql db onnx gguf msi lnk".split()])
-UNITS = dict(ms="millisecond", sec="second", secs="second", min="minute", mins="minute", hr="hour", hrs="hour", KB="kilobyte", MB="megabyte", GB="gigabyte", TB="terabyte", MHz="megahertz", GHz="gigahertz",
-             kg="kilogram", km="kilometer", cm="centimeter", mm="millimeter", mph="mile per hour", fps="frame per second")
+UNITS = {**dict(ms="millisecond", sec="second", secs="second", min="minute", mins="minute", hr="hour", hrs="hour", KB="kilobyte", MB="megabyte", GB="gigabyte", TB="terabyte", MHz="megahertz", GHz="gigahertz",
+                kg="kilogram", km="kilometer", cm="centimeter", mm="millimeter", mph="mile per hour", fps="frame per second",
+                kWh="kilowatt hour", kW="kilowatt", ml="milliliter", g="gram", lb="pound", lbs="pound", oz="ounce"),
+         "km/h": "kilometer per hour", "m/s": "meter per second", "KB/s": "kilobyte per second", "MB/s": "megabyte per second", "GB/s": "gigabyte per second"}
+_UNITS = "|".join(map(re.escape, sorted(UNITS, key=len, reverse=True)))
 WORDS = {"e.g.": "for example", "i.e.": "that is", "vs.": "versus", "vs": "versus", "approx.": "about", "w/o": "without", "w/": "with", "&": "and", "≈": "about", "≥": "at least", "≤": "at most", "≠": "is not"}
 MONTH_SHORT = re.compile(r"\b(?:[Jj]an|[Ff]eb|[Mm]ar|[Aa]pr|[Jj]un|[Jj]ul|[Aa]ug|[Ss]ept?|[Oo]ct|[Nn]ov|[Dd]ec)\.$")
 SHORT = re.compile(rf"(?:\b(?:Dr|Mr|Mrs|Ms|Prof|St|Jr|Sr|No|Nr|vs|approx|e\.g|i\.e|Inc|Ltd)|\b[A-Z]|^\d{{1,2}})\.$|{MONTH_SHORT.pattern}")       # a full stop that ends no sentence
 LETTERS = 20                                    # a second, said fast. He can have it faster still, see speed in the setup
 NUM = r"\d+(?:,\d{3})*(?:\.\d+)?"
-MEASURE = rf"[-+−]?{NUM}(?:/\d+)?\s?(?:(?:{'|'.join(UNITS)}|days?|°[CF])\b|%)"
+MEASURE = rf"[-+−]?{NUM}(?:/\d+)?\s?(?:(?:{_UNITS}|days?|°[CF])\b|%)"
 EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u25A0-\u25FF\uFE0F\u200D\u20E3]+")
 
 
@@ -240,8 +243,8 @@ def full_code(m):
 def unit(m):
     word = UNITS[m[2]]
     if m[1] != "1" and not word.endswith("hertz"):
-        first, _, rest = word.partition(" ")            # miles per hour
-        word = first + "s" + (" " + rest if rest else "")
+        first, sep, rest = word.partition(" per ")      # miles per hour, kilowatt hours
+        word = first + "s" + sep + rest
     return f"{m[1]} {word}"
 
 
@@ -276,7 +279,7 @@ def spoken(text, whole=False):
     sub(r"(?<!\w)[-−](?=[$€£]\d)", "minus ")
     sub(r"([$€£])\s?(\d+(?:,\d{3})*)(\.\d+)?(?:(?!\s\w[-‑‐][^\W\d_])\s?([kKmMbBtT]|bn|thousand|million|billion|trillion)\b)?( \w)?", money)
     sub(r"\$(?=[A-Z]{2,12}\b)", "")
-    sub(r"\b((?:19|20)\d\d)-(\d\d)-(\d\d)(?:T(?=\d\d:\d\d))?", lambda m: (day(m[1], int(m[2]), int(m[3])) or m[0]) + (" at " if m[0].endswith("T") else ""))
+    sub(r"\b((?:19|20)\d\d)-(\d\d)-(\d\d)(?:T(\d\d:\d\d)(?::\d\d(?:\.\d+)?(?!\d))?(Z\b)?)?", lambda m: (f"{d} at {m[4]}" + (" UTC" if m[5] else "") if m[4] else d) if (d := day(m[1], int(m[2]), int(m[3]))) else m[0])
     sub(r"(?<![\d/])(\d{1,2})/(\d{1,2})/(\d{4}|\d\d)(?![\d/])", slashed)
     sub(r"(?i)(?<=\b(?:on|by) )(\d{1,2})/(\d{1,2})()(?![\d/]|(?:\s+|[-‑])days?\b)", slashed)
     sub(r"(?<=\d)\s?[-–]\s?(?=\d{1,2}:\d\d)", " to ")
@@ -299,7 +302,7 @@ def spoken(text, whole=False):
     sub(r"(?<![\w/.])(\d+)/(\d+)(?![\w/]|\.\d)", lambda m: f"{m[1]} out of {m[2]}" if int(m[1]) <= int(m[2]) else m[0])
     sub(r"(?<![\w.,-])(\d{1,4}(?:\.\d+)?)\s?[-–]\s?(\d{1,4}(?:\.\d+)?)(?![\d-])", lambda m: f"{m[1]} to {m[2]}" if float(m[1]) < float(m[2]) and (len(m[1]), len(m[2])) != (3, 4) else m[0])
     sub(r"(?i)\b(\d+)\s?h\s?(\d+)\s?m(?:in)?\b", lambda m: f"{m[1]} hour{'s' * (m[1] != '1')} and {m[2]} minute{'s' * (m[2] != '1')}")
-    sub(rf"(?<![\w.])({NUM})\s?({'|'.join(UNITS)})\b", unit)
+    sub(rf"(?<![\w.])({NUM})\s?({_UNITS})\b", unit)
     sub(r"(?i)(\d)\s?[x×]\s?(?=\d)", r"\1 by ")
     sub(r"(?i)(?<![\w.])(\d+(?:\.\d+)?)[x×](?!\w)", lambda m: m[1] + (" time" if m[1] == "1" else " times"))
     sub(r"(?i)(?<!\w)[x×](?=\d+\b)", "times ")
@@ -314,7 +317,7 @@ def spoken(text, whole=False):
     sub(r"(?i)(?<=[a-z0-9])\s?/\s?(?=(?:month|mo|year|yr|week|day|hour|hr|user|seat|person)\b)", " a ")
     sub(r"(?i)\ba mo\b", "a month")
     sub(r"(?i)\ba yr\b", "a year")
-    sub(r"(?<!\S)(?:" + "|".join(map(re.escape, sorted(WORDS, key=len, reverse=True))) + r")(?=\s|\d|,|$)", lambda m: WORDS[m[0]])
+    sub(r"(?<!\S)(" + "|".join(map(re.escape, sorted(WORDS, key=len, reverse=True))) + r")(?=\s|(\d)|,|$)", lambda m: WORDS[m[1]] + (" " if m[2] else ""))
     sub(r"\s*(?:[-=]>|→|⇒|➜|➔)\s*|(?<=[A-Za-z.…]) > (?=[A-Z])", ", then ")
     sub(r"\s*[—]\s*|\s+[–-]\s+", ", ")
     sub(r"(?<=\w) = (?=\w)", " equals ")
