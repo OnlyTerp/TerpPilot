@@ -273,6 +273,8 @@ def pick(edit, said):
         return edits[choices.index(n)] if n in choices else None
     some = re.findall(r"step \d+, (.*?)(?=, (?:or )?step \d+, |\?$)", edit["say"])
     hits = fits(re.sub(r" (?:one|step)$", "", said), some)
+    if not hits and re.fullmatch(r"(?:the )?(?:last|final)(?: one| step)?", said):
+        return edits[-1]                        # of the ones he was asked about
     return edits[hits[0]] if len(hits) == 1 and len(some) == len(edits) else None
 
 
