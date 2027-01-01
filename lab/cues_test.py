@@ -6,7 +6,7 @@ from here import ROOT
 import sys, time
 sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
 
-from cues import flatten, holds, parse
+from cues import flatten, holds, parse, within
 
 count, NAMES = [0, 0], ["stream mode", "Podcast Setup", "focus", "mute discord"]
 
@@ -89,6 +89,9 @@ for _, want in ARE:
     if want: per[want["kind"]] = per.get(want["kind"], 0) + 1
 ok("enough of each side", sum(per.values()) >= 50 and len(ARE_NOT) >= 50 and len(per) == 7, per)
 ok("nothing at all", parse("") is None and parse(None) is None and parse("  ...  ") is None and parse("\x02" + "0\x03") is None)
+ok("blank quoted ask returns None", parse('ask me "   "') is None)
+ok("comma-only quoted ask returns None", parse('ask me ","') is None)
+ok("non-empty quoted ask keeps text", parse('ask me "Camera on?"') == {"kind": "ask", "text": "Camera on?"})
 ok("no name is known without names", parse("stream mode") is None and parse("run stream mode") is None)
 ok("a sign of ours in a step is nothing special", parse("wait until it says \x025\x03 Ready") == until("5 Ready"))
 long_ = [("wait until " * 400), ("if it says " + "word " * 1000 + ", open OBS"), ("say " + "very " * 1000), ("repeat " + "press " * 700 + "twice"), ('"' * 3000), ("if " + "a is open " * 400), ("ask me if " + "x " * 1500), ("wait " + "one " * 900 + "seconds"),
@@ -166,6 +169,9 @@ for want, text, good in [("Ready", "all ready now", 1), ("done", "abandoned", 0)
                          ("\u00fcber", "UeBER \u00dcBER", 1), ("caf\u00e9", "cafe\u0301 open", 1), ("cafe", "cafe\u0301", 0), ("cafe", "caf\u00e9", 0), ("stra\u00dfe", "STRASSE", 1), ("\u5b8c\u4e86", "\u30a2\u30c3\u30d7\u30ed\u30fc\u30c9\u5b8c\u4e86\u3057\u307e\u3057\u305f", 1), ("\u0433\u043e\u0442\u043e\u0432\u043e", "\u0413\u041e\u0422\u041e\u0412\u041e!", 1),
                          ("\u0433\u043e\u0442\u043e\u0432", "\u0433\u043e\u0442\u043e\u0432\u043e", 0), ("it's live", "It\u2019s live", 1), ("Ready", "Re\u200bady", 1), ("ready", "\uff32\uff25\uff21\uff24\uff39", 1), ("C++ (x64) [ok]", "with c++ (x64) [OK] in it", 1), (".*", "anything", 0), ("Ready", "", 0), ("Ready", None, 0), ("\U0001f534 Live", "now \U0001f534 live", 1)]:
     ok(f"{want!r} in {str(text)[:40]!r}: {bool(good)}", shows(want, text) == bool(good))
+ok("negative numbers behind punctuation do not match", not within("50", "Total: (-50)") and not within("50", "delta=-50"))
+ok("negative numbers in brackets or at start do not match", not within("50", "[-50]") and not within("50", "-50"))
+ok("hyphenated words and ranges still match", within("50", "item-50") and within("50", "10-50"))
 ok("gone", holds(dict(kind="until", gone="Loading", most=1), "Ready") and not holds(dict(kind="until", gone="Loading", most=1), "Loading 5%"))
 ok("a window that cannot be read has lost nothing", not holds(dict(kind="until", gone="Loading", most=1), "") and not holds(dict(kind="if", gone="Loading"), " \n "))
 opened = lambda x, *some: holds(dict(kind="if", open=x, then="", other=""), "OBS Discord", some)
