@@ -16,6 +16,8 @@ object Gate {
     data class Prompt(val parts: List<Part>, val action: Event.Hold.Action = Event.Hold.Action.NONE) {
         sealed interface Part {
             data class Raw(val text: String) : Part
+            /** A control's or a person's name. It is shown in one line. */
+            data class Name(val text: String) : Part
             data class Text(val line: Line) : Part
             data class Joined(val lines: List<Line>) : Part
         }
@@ -34,9 +36,10 @@ object Gate {
         fun render(says: (Line) -> String, again: Boolean = false): String {
             val rendered = parts.flatMap { part ->
                 when (part) {
-                    is Part.Raw -> part.text.lines()
-                    is Part.Text -> says(part.line).lines()
-                    is Part.Joined -> listOf(part.lines.joinToString(" ", transform = says))
+                    is Part.Raw -> visible(part.text).lines()
+                    is Part.Name -> listOf(oneLine(part.text))
+                    is Part.Text -> says(shown(part.line)).lines()
+                    is Part.Joined -> listOf(part.lines.joinToString(" ") { says(shown(it)) })
                 }
             }
             val lines = if (!again) rendered else rendered.toMutableList().apply {
@@ -47,6 +50,35 @@ object Gate {
     }
 
     private val hidden = Regex("""\p{Cf}""")
+    // A joiner holds an emoji together, so a card keeps it.
+    private val unseen = Regex("""(?!\u200D)\p{Cf}""")
+    private val breaks = Regex("""[\n\r\u000B\u000C\u0085\u2028\u2029][\s\u0085\u2028\u2029]*""")
+    private val addressBox = Regex("""(?:to|cc|bcc|from|recipients?|recipient name|contact name|phone number|subject)\W*""")
+
+    private fun visible(text: String) = unseen.replace(text, "")
+    private fun oneLine(text: String) = breaks.replace(visible(text), " ")
+
+    /** Which argument is text that may have several lines. Everything else is a name, an address or a place. */
+    private fun body(line: Line): Int = when (line.key) {
+        Line.Key.GATE_TEXT_FIELD, Line.Key.GATE_TYPE, Line.Key.GATE_SHARE_TEXT, Line.Key.GATE_TIMER_LABEL, Line.Key.GATE_ALARM_LABEL -> 0
+        Line.Key.GATE_NAMED_FIELD -> if (addressBox.matches(plain(line.args[0].toString()))) -1 else 1
+        Line.Key.GATE_SET, Line.Key.GATE_SET_LINK, Line.Key.GATE_MESSAGE, Line.Key.GATE_ROUTINE -> 1
+        Line.Key.GATE_REPLACE_CHARS, Line.Key.GATE_EMAIL -> 2
+        else -> -1
+    }
+
+    /** How a line looks on a card. Only a copy changes: the prompt and the step keep the original, which is compared and typed. */
+    private fun shown(line: Line): Line {
+        val whole = body(line)
+        return Line(line.key, line.args.mapIndexed { i, arg ->
+            when (arg) {
+                is Line -> shown(arg)
+                is String -> if (i == whole) visible(arg) else oneLine(arg)
+                else -> arg
+            }
+        })
+    }
+
     private val marks = Regex("""\p{M}+""")
     private val spaces = Regex("""[\s\p{Z}_]+""")
     private val camel = Regex("""(?<=[a-z0-9])(?=[A-Z])""")
@@ -414,7 +446,8 @@ object Gate {
     private fun question(s: Screen, first: Line, action: Event.Hold.Action, typed: Typed?, why: Line? = null): Prompt {
         val parts = mutableListOf<Prompt.Part>(Prompt.Part.Text(first))
         val seenText = linkedSetOf<String>()
-        fun addRaw(text: String) { if (text.isNotBlank() && seenText.add(text)) parts += Prompt.Part.Raw(text) }
+        fun addRaw(text: String) { if (visible(text).isNotBlank() && seenText.add(text)) parts += Prompt.Part.Raw(text) }
+        fun addName(text: String) { if (visible(text).isNotBlank() && seenText.add(text)) parts += Prompt.Part.Name(text) }
         fun addLine(line: Line) { if (seenText.add(line.toString())) parts += Prompt.Part.Text(line) }
         s.dialog.orEmpty().forEach(::addRaw)
         var written = false
@@ -430,7 +463,7 @@ object Gate {
                 }
             } else if (r.selected == true || plain(name).let { (coined(it) && money.containsMatchIn(it)) || receiver.containsMatchIn(it) } ||
                 number.matches(name) || header.containsMatchIn(code(r))) {
-                addRaw(listOf(name, r.value).distinct().filter { it.isNotBlank() }.joinToString(" "))
+                addName(listOf(name, r.value).distinct().filter { it.isNotBlank() }.joinToString(" "))
             }
         }
         if (!written && typed != null && typed.text.isNotEmpty() && s.rows.none { it.secret }) {
@@ -706,7 +739,10 @@ object Gate {
                 it.box.top < r.box.bottom && it.box.bottom > r.box.top && (grave(it.label, s) || protects(s, it.label)) }) return ask()
         if (s.dialog.orEmpty().any { serious(it, s) || it.split(sentences).any { line -> does(line, s) } }) return ask()
         if (s.dialog == null && (onward && !returns.matches(name) || Trust.answer(n) == true || nods.containsMatchIn(name) || name in yeses)) asksItself(s, r, name)?.let { line ->
-            return ask().run { if (Prompt.Part.Raw(line) in parts) this else copy(parts = parts.take(1) + Prompt.Part.Raw(line) + parts.drop(1)) }
+            return ask().run {
+                if (Prompt.Part.Raw(line) in parts || parts.any { it is Prompt.Part.Name && oneLine(it.text) == line }) this
+                else copy(parts = parts.take(1) + Prompt.Part.Raw(line) + parts.drop(1))
+            }
         }
         if (number.matches(name) && name.count(Char::isDigit) >= 3 && !date.matches(name)) return ask()
         // The last key of a code for the network or the phone carries it out at once, without a call: a new PIN for the SIM, for one.
