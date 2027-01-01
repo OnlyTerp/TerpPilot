@@ -24,6 +24,13 @@ object ReflexApps {
             """\b(?:$TRAVEL|now|today|tonight)$|\b(?:$TRAVEL|bike|bicycle|cycle|walk|drive) (?:route|mode|directions)$"""
     )
     private const val MAP_PREFIX = "(?:use (?:google )?maps to )?"
+    // "The second result" points at a list, and "a cafe along the way" needs the current route.
+    // Match the whole destination so names like "The Second Cup" stay literal.
+    private val reference = pattern(
+        """(?:the )?(?:first|second|third|fourth|fifth|last|next|top|other|\d(?:st|nd|rd|th)) (?:one|result|option|place|station|charger|stop)|""" +
+            """(?:the )?(?:nearest|closest|cheapest|fastest|best|open) one|""" +
+            """.+ (?:along the (?:way|route)|en route(?: to .+)?)"""
+    )
     // Consume extra spaces in the command suffix without flattening a quoted place.
     private const val MAP_SUFFIX = " +(?:with|using|in|on) +(?:(?:a|the) +map|(?:google +)?maps)"
     private val place = pattern("(?:show(?: me)?|find|locate) (.+?)$MAP_SUFFIX")
@@ -120,6 +127,7 @@ object ReflexApps {
             val (mode, verb, raw) = it.destructured
             val name = destination(raw) ?: return null
             if (name == raw) {
+                if (reference.matches(raw)) return null
                 if ((mapText.equals("cycle to $raw", ignoreCase = true) ||
                         mapText.equals("navigate me to $raw", ignoreCase = true)) &&
                     (cycleControl.matches(raw) || ReflexTimes.timeOrDuration(raw.lowercase()))) return null
