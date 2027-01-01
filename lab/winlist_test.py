@@ -3,7 +3,7 @@
     python lab/winlist_test.py [times]        times: how long "open the calculator" takes in this pretended Windows, with a driver that needs 100 ms for its list
 """
 from here import ROOT
-import statistics, sys, time
+import statistics, sys, time, types
 sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
 import desktop, effects, native, privacy
 REAL_TITLES = native.titles
@@ -194,6 +194,30 @@ def check_foreground_window():
         check("new-window wait notices the foreground window",
               noticed is not None and noticed["title"] == "Windows Security" and noticed_at - appeared_at < .15,
               (noticed, None if noticed_at is None else round(1000 * (noticed_at - appeared_at))))
+
+        # 7. a driver that is missing or only just starting lists nothing: then no window can be worked in, the one in front neither
+        fake_u.front = 99
+        for name, rows in (("no window", []), ("only windows that Windows does not know", [dict(window_id=7, pid=11, title="Old", app_name="Notes.exe", minimized=False, is_on_screen=True, bounds=dict(width=800), z_index=1)])):
+            bare = object.__new__(desktop.Desktop); bare.__init__(type("Hands", (), dict(call=lambda self, tool, **how: dict(ok=True, data=dict(windows=rows))))(), only=set(range(100)))
+            got = [x["window_id"] for x in bare.windows()]
+            check(f"a driver that lists {name}: the window in front is not offered", got == [x["window_id"] for x in rows], got)
+
+        # 8. a window whose title is only spaces stays in the list as EnumWindows gives it, or the driver's list would never count as complete
+        fake_u.front, fake_u.meta[3] = 1, (11, " ", True); fake_u.enumerated.append(3)
+        d.windows(0); asked_once = w.asked; d.windows()
+        check("a listed window with a blank title does not make every look ask the driver again", 3 in [h for h, _, _ in native.titles()] and w.asked == asked_once, (native.titles(), asked_once, w.asked))
+        fake_u.enumerated.remove(3)
+
+        # 9. other tests put a stand-in there that knows only some calls of Windows
+        calls = {n: getattr(fake_u, n) for n in ("EnumWindows", "IsWindowVisible", "GetWindowTextW", "GetWindowThreadProcessId")}
+        native.u = types.SimpleNamespace(**calls)
+        try: got = [h for h, _, _ in native.titles()], [x["window_id"] for x in d.windows(0)]
+        except AttributeError as e: got = repr(e)
+        check("a stand-in without GetForegroundWindow: the windows it lists, and no error", got == ([1, 2], [1, 2]), got)
+        native.u = types.SimpleNamespace(EnumWindows=lambda *a: 1, GetForegroundWindow=lambda: 99, IsWindowVisible=lambda h: 1)
+        try: got = native.titles()
+        except AttributeError as e: got = repr(e)
+        check("a stand-in that cannot say a title: no window, and no error", got == [], got)
     finally:
         native.u, native.titles, native.shape, privacy.program = orig_u, orig_titles, orig_shape, orig_program
 

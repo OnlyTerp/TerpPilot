@@ -453,28 +453,21 @@ def kind(window_id):
 
 def titles():
     """Every window with a title that can be seen, in front first, as (window, process, title)."""
-    out, seen = [], set()
+    out = []
 
     def entry(h):
-        hwnd = getattr(h, "value", h)
-        if not hwnd:
-            return None
         name, pid = c.create_unicode_buffer(300), w.DWORD()
-        if u.IsWindowVisible(w.HWND(hwnd)) and u.GetWindowTextW(w.HWND(hwnd), name, 300) and name.value.strip():
-            u.GetWindowThreadProcessId(w.HWND(hwnd), c.byref(pid))
-            return hwnd, pid.value, name.value
-        return None
-
-    def visit(h, _):
-        if item := entry(h):
-            seen.add(item[0])
-            out.append(item)
-        return True
-    u.EnumWindows(PROC(visit), 0)
-    front = u.GetForegroundWindow()
-    front = getattr(front, "value", front)
-    if front and front not in seen and (item := entry(front)):
-        out.insert(0, item)
+        if u.IsWindowVisible(w.HWND(h)) and u.GetWindowTextW(w.HWND(h), name, 300):
+            u.GetWindowThreadProcessId(h, c.byref(pid))
+            return [(h, pid.value, name.value)]
+        return []
+    u.EnumWindows(PROC(lambda h, _: out.extend(entry(h)) or True), 0)
+    try:            # a security question of Windows is in front, and EnumWindows leaves it out
+        front = u.GetForegroundWindow()
+        if front and all(h != front for h, _, _ in out):
+            out = [x for x in entry(front) if x[2].strip()] + out
+    except AttributeError:          # a stand-in for Windows that only lists windows knows of none in front
+        pass
     return out
 
 
