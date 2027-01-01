@@ -81,10 +81,13 @@ def keyed(keys, page):
 def on(host, site):
     """Is this address on that site? "google.com/maps" stands for a part of a site."""
     name, _, path = site.partition("/")
-    at = urlsplit(host if "//" in host else "https://" + host)
+    try:
+        at = urlsplit(host if "://" in host else "https://" + host)
+    except ValueError:          # such as a bracket that never closes
+        return False
     if "\\" in host or re.search(r"/(?:\.|%2e){1,2}(?=/|$)|%5c", at.path, re.I):          # read in one way here and in another by a browser
         return False
-    where = (at.hostname or "").casefold()
+    where, name = (at.hostname or "").casefold(), name.casefold()
     return (where == name or where.endswith("." + name)) and (not path or (at.path.strip("/") + "/").startswith(path.strip("/") + "/"))
 
 
@@ -153,17 +156,21 @@ def wrong(app, stem=""):
                         out.append(f"{name}: here is a path such as /issues/, in place of url, in a file with a site")
                         continue
                     url = "https://" + app["site"][0].partition("/")[0] + x["here"]
-                if not isinstance(url, str) or not re.fullmatch(r"https://[^\s\"<>|^`\\]+", url) or "@" in urlsplit(url).netloc:
+                try:
+                    parsed = urlsplit(url) if isinstance(url, str) and re.fullmatch(r"https://[^\s\"<>|^`\\]+", url) else None
+                except ValueError:
+                    parsed = None
+                if parsed is None or "@" in parsed.netloc:
                     out.append(f"{name}: url is a whole https address")
                     continue
                 if not any(on(url, site) for site in app.get("site", [])):
                     out.append(f"{name}: {url} is not on {' or '.join(app.get('site', [])) or 'a site of this file'}")
-                if url.count("{}") != (sort == "find") or re.search(r"[{}]", url.replace("{}", "")) or "{}" in urlsplit(url).netloc:
+                if url.count("{}") != (sort == "find") or re.search(r"[{}]", url.replace("{}", "")) or "{}" in parsed.netloc:
                     out.append(f"{name}: " + ("the address holds {} once, where the words go" if sort == "find" else "a place has a fixed address, without {}"))
                 for s in x.get("asks", []):
                     if not isinstance(s, str) or not re.fullmatch(r"[a-z]+(?: [a-z]+)+ \{\}", s):
                         out.append(f"{name}: {s!r}: two words or more and then {{}}, such as 'directions to {{}}'")
-                if re.search(r"(?i)delet|log-?out|sign-?out|unsubscribe|checkout|deactivate", urlsplit(url).path + urlsplit(url).query):
+                if re.search(r"(?i)delet|log-?out|sign-?out|unsubscribe|checkout|deactivate", parsed.path + parsed.query):
                     out.append(f"{name}: an address that does something is not for here")
     if [x.get("main") for x in app.get("find", []) if "main" in x] not in ([], [True]):
         out.append("one find at most is the main one: main = true")
