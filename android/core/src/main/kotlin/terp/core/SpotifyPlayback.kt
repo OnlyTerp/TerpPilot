@@ -12,12 +12,18 @@ enum class SpotifyPlayback { PLAYING, DUPLICATE, FOUND, PAUSED, UNKNOWN }
 private val spaces = Regex("\\s+")
 private fun String.normalized() = trim().lowercase().replace(spaces, " ")
 
-// The playlist and its Pause button can stay visible throughout an ad break.
-private val advert = Regex("""(?i)\b(?:ad|ads|advert|advertisements?|adverts|sponsored|ad break|publicidad|werbung|publicité|anuncio|annuncio|propaganda)\b""")
+// The player can stay visible during an ad. Match a whole badge, not words in a title like "Ad Astra".
+private val badgeSeparator = Regex("""[•·|,]|:\s+|\s+[-–—]\s+""")
+private val advert = Regex("""(?:ads?|adverts?|advertisements?|sponsored|ad break|publicidad|werbung|publicité|anuncio|annuncio|propaganda)(?: \d+ of \d+| \d+:\d{2})?""")
 private val adControl = Regex("""(?i)(?:^|[_:/])(?:ads?|advert|advertisement|sponsored)(?:[_:/]|$)""")
 
+private fun String.hasAdBadge() = isNotBlank() && split(badgeSeparator).any {
+    val badge = it.normalized()
+    advert.matches(badge) || badge.startsWith("sponsored by ")
+}
+
 private fun Row.advertising() = adControl.containsMatchIn(code) ||
-    listOf(label, value, hint).any { advert.containsMatchIn(it) }
+    label.hasAdBadge() || value.hasAdBadge() || hint.hasAdBadge()
 
 /** A selected result can just be saved to the library. Require playback words on the exact title. */
 internal fun spotifyMatch(query: String, rows: List<Row>, active: Boolean): SpotifyPlayback {
@@ -76,7 +82,7 @@ internal suspend fun Services.playSpotify(phone: Phone, step: Step, source: Scre
 internal suspend fun Phone.spotifyPlayback(query: String, privateApps: Closed? = null, active: () -> Boolean): SpotifyPlayback {
     fun Screen.available() = !locked && pack == "com.spotify.music" && closed == null &&
         !isBrowser && url.isBlank() && dialog == null && !partial &&
-        privateApps?.coverLine(app, pack, title) == null && !advert.containsMatchIn(title)
+        privateApps?.coverLine(app, pack, title) == null && !title.hasAdBadge()
     if (query.isBlank() || query.length > 120 || containsSecret(query)) return SpotifyPlayback.UNKNOWN
     return withTimeoutOrNull(1500L) {
         var last = SpotifyPlayback.UNKNOWN

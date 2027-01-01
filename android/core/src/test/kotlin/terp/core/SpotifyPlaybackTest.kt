@@ -70,6 +70,45 @@ class SpotifyPlaybackTest {
             Row(10, Kind.TEXT, "Playing from playlist: Example Radio"), true))
     }
 
+    private fun trackPlayer(title: String, control: String = "Pause") = listOf(
+        Row(8, Kind.TEXT, title, code = "track_info_view_title"),
+        Row(9, Kind.BUTTON, control, code = "play_pause_button")
+    )
+
+    @Test fun adAstraCanBeThePlayingTrack() = runBlocking {
+        val rows = trackPlayer("Ad Astra")
+        assertEquals(SpotifyPlayback.PLAYING, spotifyMatch("Ad Astra", rows, true))
+        val phone = FakePhone(rows, "Spotify", "com.spotify.music").apply { title = "Ad Astra • Spotify" }
+        assertEquals(SpotifyPlayback.PLAYING, phone.spotifyPlayback("Ad Astra") { true })
+    }
+
+    @Test fun anUnrelatedAdAstraResultDoesNotHideThePlayingTrack() {
+        val result = Row(10, Kind.ROW, "Ad Astra")
+        assertEquals(SpotifyPlayback.PLAYING, spotifyMatch(query, trackPlayer(query) + result, true))
+    }
+
+    @Test fun anIndependentAdBadgeOverridesTheMatchingTrack() {
+        for (badge in listOf(
+            Row(10, Kind.TEXT, "Ad"),
+            Row(10, Kind.ROW, "", hint = "Sponsored · Example"),
+            Row(10, Kind.TEXT, "Sponsored by Example")
+        ))
+            assertEquals(SpotifyPlayback.UNKNOWN, spotifyMatch("Ad Astra", trackPlayer("Ad Astra") + badge, true))
+    }
+
+    @Test fun anAdResourceIdOverridesTheMatchingTrackEvenWithoutABadge() {
+        val ad = Row(10, Kind.ROW, "", code = "ad_label")
+        assertEquals(SpotifyPlayback.UNKNOWN, spotifyMatch("Ad Astra", trackPlayer("Ad Astra") + ad, true))
+    }
+
+    @Test fun adAstraStillRequiresActiveAudio() {
+        assertNotEquals(SpotifyPlayback.PLAYING, spotifyMatch("Ad Astra", trackPlayer("Ad Astra"), false))
+    }
+
+    @Test fun thePlayControlMeansAdAstraIsPaused() {
+        assertEquals(SpotifyPlayback.PAUSED, spotifyMatch("Ad Astra", trackPlayer("Ad Astra", "Play"), true))
+    }
+
     private fun player() = FakePhone(listOf(pause.copy(label = "Pause playlist Example Radio")), "Spotify", "com.spotify.music")
 
     @Test fun anAdvertInterruptsThePlaylistEvenWithMatchingPlaybackControls() {
