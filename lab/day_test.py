@@ -54,8 +54,13 @@ class Clip:                                         # never the real one: it is 
     def close(s): pass
 
 
+TOLD = []
+
+
 def number(text, name, role=""):
-    """The number a control has in what the planner was told."""
+    """The number a control has in what the planner was told, now or before: what stays as described is not told twice, and a planner remembers it."""
+    if "as described before" not in text and re.search(r'\[\d+\] \w+ "|"id":\d+', text): TOLD.clear()
+    TOLD[:0] = [text] * (text not in TOLD[:1]); text = "\n".join(TOLD)
     got = re.search(rf'\[(\d+)\] {role or "[a-z ]+"} "{re.escape(name)}', text) or re.search(rf'"id":(\d+),"role":"{role or "[A-Za-z]+"}","name":"{re.escape(name)}', text)
     if not got: raise RuntimeError(f"the planner was not told about {name!r}: {text[:1500]}")
     return int(got[1])

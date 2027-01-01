@@ -1023,7 +1023,7 @@ def main():
         time.sleep(1); sight.Sight.windows.clear()
     def run(goal, *answers, sees=True, yes=True, meanwhile=None):
         asked.clear(); says[0], during[0] = yes, meanwhile
-        L.brain = Hand(sees); L.brain.answers = list(answers); L.halted = False
+        L.brain = Hand(sees); L.brain.answers = list(answers); L.halted = False; L.ledger.orders.forget()         # each is the first order of a talk
         r = L.run(goal, d.current(), 5, d, []); r["S"], r["asked"], r["heard"] = json.loads(js("JSON.stringify(S)")), list(asked), L.brain.heard
         return r
     try:

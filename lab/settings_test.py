@@ -34,6 +34,7 @@ try:
             else: continue
             break
         check(f"{page}: it is known as Windows' own Settings", w and knobs.windows_settings(w))
+        if not w: continue
         find = lambda role, label: next(((i, r) for i, r in w.read().rows.items() if (r["role"], r.get("label")) == (role, label)), (None, {}))
         for role, label, new in some:
             i, r = find(role, label); was = r.get("selected") if new is None else r.get("value"); first = True
