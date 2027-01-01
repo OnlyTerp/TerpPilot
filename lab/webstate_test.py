@@ -99,11 +99,12 @@ def tab(name, *later):
 
     def show(name):
         p.title, p.url, rows = PRESS[name]; p.body = [row(r, x, n=n) for n, (r, x) in enumerate(rows, 1)]; p.rows = {r["id"]: r for r in p.body if r["role"] != "Text"}; p.labels = [r["label"] for r in p.body if r["role"] == "Text"]; p.text = "\n".join([p.title, p.url] + [r["label"] for r in p.body])
-    def travel(way): p.did.append(way); later and show(later.pop(0))
+    def travel(way, stay=None): stay and stay(); p.did.append(way); later and show(later.pop(0))
     p.show, p.travel, p.loading = show, travel, lambda: False; p.read = p.steady = p.recent = p.settle = p.filled = p.glance = lambda *a, **k: p; show(name); return p
 
 
 def on_the_page():
+    import page
     for name, words in (("gone", "does not exist"), ("bad", "do not send it again"), ("unsafe", "Never go past it"), ("line", "Do not load it again"), ("bye", "signed out")):
         d = tab(name).describe(); check(f"the planner is told: {name}", words in d and d.index(words) < d.index("Visible part"), d)
     check("and nothing about a page like any other", tab("home").describe().count("\n") == tab("home").describe().replace("This page", "").count("\n") and webstate.note(tab("home")) == "")
@@ -118,6 +119,192 @@ def on_the_page():
     p = tab("bad", "home"); p.steady = lambda *a: p.show("home"); check("not the page that he went on to meanwhile", not webstate.again(p, "https://kettle.example/old") and p.did == [], p.did)
     p = tab("bad"); p.quit = lambda: True; check("not after stop", not webstate.again(p, "https://kettle.example/") and p.did == [])
     before = tab("gone"); before.snapshot = True; check("an error he already had in front of him is no news", webstate.wrong(tab("gone"), before) == "" and webstate.wrong(tab("gone"), tab("home")) != "" and webstate.wrong(tab("gone")) != "" and webstate.wrong(tab("bye")) == "")
+
+    p = tab("bad")
+    def switched():
+        # Page.glance updates both fields on the same Page, leaving the document alone.
+        p.title, p.tabs = "Another tab", [dict(id=91, label="Another tab", selected=True)]
+        return p
+    p.glance = switched
+    check("a live switch leaves the last full reading with its own tab", not webstate.again(p, p.url) and not p.did and p.open_tab() == 90 and p.title == PRESS["bad"][0], (p.did, p.open_tab(), p.title))
+
+    class Tick:
+        t = 100.0
+        def perf_counter(self): self.t += .001; return self.t
+        def sleep(self, s): self.t += s
+
+    def strip(*picked, vivaldi=False):
+        cls = "tab-wrapper active" if vivaldi else "Tab"
+        return [dict(id=tid, label="Kettle", selected=tid in picked, el=Fake(CurrentClassName=cls)) for tid in (10, 11)]
+
+    def recover_same_url(p):
+        p.title, p.url = "Kettle & Co", "https://kettle.example/old"
+        p.body = [row(r, x, n=n) for n, (r, x) in enumerate(PRESS["home"][2], 1)]
+        p.rows = {r["id"]: r for r in p.body if r["role"] != "Text"}
+        p.labels = [r["label"] for r in p.body if r["role"] == "Text"]
+
+    def probe_travel(*, vivaldi=False, init_tabs=None, init_at=None, on_read=None, on_glance=None, on_stir=None, on_chord=None, url="https://kettle.example/old", page_url=None, recover_on_dispatch=False, second_call=False):
+        p = page.Page(None, 1, 7)
+        p.app, p.options, p.blind, p.snapshot, p.canvas, p.doc, p.asks = "chrome.exe", {}, False, True, None, 1, ""
+        p.tabs = strip(10, vivaldi=vivaldi) if init_tabs is None else init_tabs
+        if init_at is not None:
+            p.at = init_at
+        state = dict(live=list(p.tabs), stopped=False, reads=0, glances=0)
+        posts, chords = [], []
+
+        def show(name):
+            p.title, p.url, rows = PRESS[name]
+            p.body = [row(r, x, n=n) for n, (r, x) in enumerate(rows, 1)]
+            p.rows = {r["id"]: r for r in p.body if r["role"] != "Text"}
+            p.labels = [r["label"] for r in p.body if r["role"] == "Text"]
+            p.text = "\n".join([p.title, p.url] + [r["label"] for r in p.body])
+
+        show("bad")
+        if page_url is not None:
+            p.url = page_url
+        p.loading = lambda: False
+        p.settle = lambda *a, **k: p
+        p.quit = lambda: state["stopped"]
+
+        def steady():
+            state["reads"] += 1
+            if on_read:
+                on_read(state["reads"], p, state)
+            return p
+
+        def glance():
+            state["glances"] += 1
+            if on_glance:
+                on_glance(state["glances"], p, state)
+            return Fake(tabs=state["live"])
+
+        def stir():
+            if on_stir:
+                on_stir(p, state)
+
+        def fake_chord(keys, stay=None):
+            if on_chord:
+                on_chord(p, state)
+            if stay:
+                stay()
+            active = tuple(t.get("id") for t in state["live"] if isinstance(t, dict) and t.get("selected"))
+            chords.append((active, keys))
+            if recover_on_dispatch:
+                recover_same_url(p)
+
+        def fake_post(hwnd, msg, wparam, lparam):
+            active = tuple(t.get("id") for t in state["live"] if isinstance(t, dict) and t.get("selected"))
+            posts.append((active, hwnd, msg, wparam, lparam >> 16))
+            if recover_on_dispatch:
+                recover_same_url(p)
+            return 1
+
+        p.steady, p.glance, p.stir, p.chord = steady, glance, stir, fake_chord
+        was = page.time, page.u.PostMessageW, page.gecko.ours
+        page.time, page.u.PostMessageW, page.gecko.ours = Tick(), fake_post, lambda _: False
+        try:
+            first = webstate.again(p, url)
+            again_res = webstate.again(p, url) if second_call else None
+            return first, again_res, posts, chords
+        finally:
+            page.time, page.u.PostMessageW, page.gecko.ours = was
+            page.Known.windows.pop(7, None)
+
+    r1, r2, posts, chords = probe_travel(second_call=True)
+    check("real travel: unchanged 502 reloads tab 10 once, second call none", r1 is True and r2 is False and posts == [((10,), 7, 0x319, 7, 3)] and chords == [], (r1, r2, posts, chords))
+    r1, r2, posts, chords = probe_travel(vivaldi=True, second_call=True)
+    check("real travel Vivaldi: unchanged 502 sends ctrl+r once, second call none", r1 is True and r2 is False and chords == [((10,), "ctrl+r")] and posts == [], (r1, r2, posts, chords))
+    for which in (1, 2):
+        def switch_same_url(n, p, st, target=which):
+            if n == target:
+                p.tabs = st["live"] = strip(11)
+        r1, _, posts, chords = probe_travel(on_read=switch_same_url)
+        check(f"real travel: same-URL switch during read {which} sends no reload", r1 is False and posts == [] and chords == [], (r1, posts, chords))
+    for viv in (False, True):
+        r1, _, posts, chords = probe_travel(vivaldi=viv, on_stir=lambda p, st, v=viv: st.__setitem__("live", strip(11, vivaldi=v)))
+        check(f"real travel {'Vivaldi ' if viv else ''}live switch before dispatch sends no input", r1 is False and posts == [] and chords == [], (r1, posts, chords))
+    r1, _, posts, chords = probe_travel(vivaldi=True, on_chord=lambda p, st: st.__setitem__("live", strip(11, vivaldi=True)))
+    check("real travel Vivaldi: same-URL switch during shortcut wait sends no chord", r1 is False and posts == [] and chords == [], (r1, posts, chords))
+    r1, _, posts, chords = probe_travel(on_stir=lambda p, st: p.at.__setitem__("window_id", 8))
+    check("real travel: window change before dispatch sends no reload", r1 is False and posts == [] and chords == [], (r1, posts, chords))
+    for label, kwargs in (
+        ("0 selected initially", dict(init_tabs=strip())),
+        ("2 selected initially", dict(init_tabs=strip(10, 11))),
+        ("missing tab id initially", dict(init_tabs=[dict(label="Kettle", selected=True)])),
+        ("missing window id initially", dict(init_at={})),
+        ("2 selected during read 1", dict(on_read=lambda n, p, st: (setattr(p, "tabs", strip(10, 11)), st.__setitem__("live", strip(10, 11))) if n == 1 else None)),
+        ("0 selected during read 2", dict(on_read=lambda n, p, st: (setattr(p, "tabs", strip()), st.__setitem__("live", strip())) if n == 2 else None)),
+        ("ambiguous live selection before dispatch", dict(on_stir=lambda p, st: st.__setitem__("live", strip(10, 11)))),
+        ("ambiguous live selection during Vivaldi shortcut wait", dict(vivaldi=True, on_chord=lambda p, st: st.__setitem__("live", strip(10, 11, vivaldi=True)))),
+    ):
+        r1, _, posts, chords = probe_travel(**kwargs)
+        check(f"real travel ambiguous: {label}", r1 is False and posts == [] and chords == [], (r1, posts, chords))
+    for which in (1, 2):
+        r1, _, posts, chords = probe_travel(on_read=lambda n, p, st, target=which: recover_same_url(p) if n == target else None)
+        check(f"real travel: same-URL recovery during read {which} sends no reload", r1 is False and posts == [] and chords == [], (r1, posts, chords))
+    r1, _, posts, chords = probe_travel(on_read=lambda n, p, st: (setattr(p, "title", PRESS["gone"][0]), setattr(p, "body", [row(r, x, n=i) for i, (r, x) in enumerate(PRESS["gone"][2], 1)])) if n == 2 else None)
+    check("real travel: 502 changing to 404 during read 2 sends no reload", r1 is False and posts == [] and chords == [], (r1, posts, chords))
+    for which in (1, 2):
+        r1, _, posts, chords = probe_travel(on_read=lambda n, p, st, target=which: st.__setitem__("stopped", True) if n == target else None)
+        check(f"real travel: Stop during read {which} sends no reload", r1 is False and posts == [] and chords == [], (r1, posts, chords))
+    r1, _, posts, chords = probe_travel(on_stir=lambda p, st: st.__setitem__("stopped", True))
+    check("real travel: Stop just before dispatch sends no reload", r1 is False and posts == [] and chords == [], (r1, posts, chords))
+    r1, _, posts, chords = probe_travel(vivaldi=True, on_chord=lambda p, st: st.__setitem__("stopped", True))
+    check("real travel Vivaldi: Stop during shortcut wait sends no chord", r1 is False and posts == [] and chords == [], (r1, posts, chords))
+    r1, _, posts, chords = probe_travel(url="https://kettle.example/logout")
+    check("real travel: read-only request URL preserved", r1 is False and posts == [] and chords == [], (r1, posts, chords))
+    r1, _, posts, chords = probe_travel(page_url="https://kettle.example/checkout/complete?order=7")
+    check("real travel: read-only page URL preserved", r1 is False and posts == [] and chords == [], (r1, posts, chords))
+
+    def probe_vivaldi_held(during_wait):
+        p = page.Page(None, 1, 7)
+        p.app, p.options, p.blind, p.snapshot, p.canvas, p.doc, p.asks, p.fed_in = "vivaldi.exe", {}, False, True, None, 1, "", ""
+        p.tabs = strip(10, vivaldi=True)
+        p.title, p.url, rows = PRESS["bad"]
+        p.body = [row(r, x, n=n) for n, (r, x) in enumerate(rows, 1)]
+        p.rows = {r["id"]: r for r in p.body if r["role"] != "Text"}
+        p.labels = [r["label"] for r in p.body if r["role"] == "Text"]
+        st = dict(live=list(p.tabs), stopped=False, waited=0)
+        attached, sent_msgs = [], []
+        p.steady = lambda: p
+        p.glance = lambda: Fake(tabs=st["live"])
+        p.stir = lambda: None
+        p.loading = lambda: False
+        p.settle = lambda *a, **k: p
+        p.quit = lambda: st["stopped"]
+        p.hears = lambda *a, **k: True
+        p.lit = lambda *a, **k: False
+        p.aimed = lambda: None
+        p.disturbed = lambda: False
+        def let_go(them, minds):
+            st["waited"] += 1
+            if st["waited"] == 1 and during_wait:
+                during_wait(st)
+        p.let_go = let_go
+        was = (page.time, page.gecko.ours, page.u.GetWindowThreadProcessId, page.u.AttachThreadInput, page.u.GetKeyboardState, page.u.SetKeyboardState, page.u.SendMessageTimeoutW, page.u.MapVirtualKeyW)
+        page.time, page.gecko.ours = Tick(), lambda _: False
+        page.u.GetWindowThreadProcessId = lambda hwnd, ptr: 42
+        page.u.AttachThreadInput = lambda me, them, on: attached.append(on) or 1
+        page.u.GetKeyboardState = lambda buf: 1
+        page.u.SetKeyboardState = lambda buf: 1
+        page.u.SendMessageTimeoutW = lambda hwnd, msg, wp, lp, *rest: sent_msgs.append((msg, wp)) or 1
+        page.u.MapVirtualKeyW = lambda code, kind: 19
+        try:
+            res = webstate.again(p, "https://kettle.example/old")
+            res2 = webstate.again(p, "https://kettle.example/old")
+            return res, res2, attached, sent_msgs
+        finally:
+            (page.time, page.gecko.ours, page.u.GetWindowThreadProcessId, page.u.AttachThreadInput, page.u.GetKeyboardState, page.u.SetKeyboardState, page.u.SendMessageTimeoutW, page.u.MapVirtualKeyW) = was
+            page.Known.windows.pop(7, None)
+
+    r1, r2, att, msgs = probe_vivaldi_held(None)
+    check("real Vivaldi chord/stroke/held: unchanged 502 sends ctrl+r once", r1 is True and r2 is False and att == [True, False] and msgs == [(0x101, page.NO_KEY), (0x100, ord("R")), (0x101, ord("R"))], (r1, r2, att, msgs))
+    r1, _, att, msgs = probe_vivaldi_held(lambda st: st.__setitem__("stopped", True))
+    check("real Vivaldi chord/stroke/held: Stop during let_go wait aborts before attach/send", r1 is False and att == [] and msgs == [], (r1, att, msgs))
+    r1, _, att, msgs = probe_vivaldi_held(lambda st: st.__setitem__("live", strip(11, vivaldi=True)))
+    check("real Vivaldi chord/stroke/held: same-URL switch during let_go wait aborts before attach/send", r1 is False and att == [] and msgs == [], (r1, att, msgs))
+    r1, _, att, msgs = probe_vivaldi_held(lambda st: st.__setitem__("live", strip(10, 11, vivaldi=True)))
+    check("real Vivaldi chord/stroke/held: ambiguous selection during let_go wait aborts before attach/send", r1 is False and att == [] and msgs == [], (r1, att, msgs))
 
 
 def asked():

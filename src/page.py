@@ -4681,16 +4681,26 @@ class Page(Window):
         except comtypes.COMError:
             return False
 
-    def travel(self, way):
+    def travel(self, way, stay=None):
         """Back, forward or reload, the way a keyboard's own buttons ask for it. Works in the background."""
+        over = self.had_stop()
         self.steady()
+        if self.quit() and not over:
+            raise Stop("he said stop while the page was on its way")
+        if stay:
+            stay()
         self.stir()
         mark = lambda: (self.url, self.title, [r["id"] for r in self.body[:60]])      # an address alone can lag behind the page
-        was, self.left, over = mark(), (self.url, self.loading(), overlay.waiting(self.body)), self.quit()
+        was, self.left = mark(), (self.url, self.loading(), overlay.waiting(self.body))
         if self.dead_end(way):                  # a page with a clock on it would look as if it had gone somewhere
             raise Stop(f"there is no page to go {way} to")
+        if self.quit() and not over:
+            raise Stop("he said stop while the page was on its way")
+        if stay:
+            stay()
         if self.vivaldi:
-            self.chord(dict(back="alt+left", forward="alt+right", reload="ctrl+r")[way])
+            keys = dict(back="alt+left", forward="alt+right", reload="ctrl+r")[way]
+            self.chord(keys, stay=stay) if stay is not None else self.chord(keys)
         else:
             u.PostMessageW(self.at["window_id"], 0x319, self.at["window_id"], dict(back=1, forward=2, reload=3)[way] << 16)
         began = time.perf_counter()
