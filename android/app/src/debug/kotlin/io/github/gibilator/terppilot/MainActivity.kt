@@ -29,7 +29,7 @@ class MainActivity : Activity() {
     @Volatile internal var inFront = false
         private set
     internal var handedOff = false
-    private var recognizing = false
+    private var draft = SpeechDraft()
     private var resumed = false
 
     override fun onCreate(state: Bundle?) {
@@ -38,7 +38,11 @@ class MainActivity : Activity() {
         setContentView(R.layout.request)
         field = findViewById(R.id.request)
         result = findViewById(R.id.result)
-        field.setText(lastNonConfigurationInstance as? String)
+        (lastNonConfigurationInstance as? SpeechDraft)?.let {
+            draft = it
+            field.setText(it.text)
+            field.setSelection(it.start, it.end)
+        }
         val phone = IntentPhone(this, main)
         val memory = MemoryStore()
         val settings = Settings(memory).apply { all = all.copy(speaks = false, historyDays = 0) }
@@ -63,20 +67,21 @@ class MainActivity : Activity() {
             } else false
         }
         speak.setOnClickListener {
-            if (recognizing || !inFront) return@setOnClickListener
+            if (draft.pending || !inFront) return@setOnClickListener
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             try {
                 startActivityForResult(intent, SPEECH)
-                recognizing = true
+                draft.begin(field.text.toString(), selectionStart, selectionEnd)
             } catch (_: ActivityNotFoundException) {
                 result.setText(R.string.no_speech)
             } catch (_: SecurityException) {
                 result.setText(R.string.no_speech)
             }
         }
-        scope.launch {
+        // Show the first state now, or it would replace the hint of a speech result that arrives right after a rotation.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             session.view.collect { view ->
                 val prompt = view.question
                 val working = view.mode == State.Mode.WORKING
@@ -124,7 +129,7 @@ class MainActivity : Activity() {
     }
 
     private fun submitRequest() {
-        if (!inFront || recognizing || session.view.value.mode !in setOf(State.Mode.IDLE, State.Mode.DONE)) return
+        if (!inFront || draft.pending || session.view.value.mode !in setOf(State.Mode.IDLE, State.Mode.DONE)) return
         if (field.text.isBlank()) { field.requestFocus(); return }
         getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(field.windowToken, 0)
         handedOff = false
@@ -134,17 +139,17 @@ class MainActivity : Activity() {
     @Deprecated("Android delivers the speech activity result here")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != SPEECH || !recognizing) return
-        recognizing = false
+        if (requestCode != SPEECH) return
         val words = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (resultCode == RESULT_OK && !words.isNullOrBlank()) {
-            val start = minOf(field.selectionStart, field.selectionEnd).coerceAtLeast(0)
-            val end = maxOf(field.selectionStart, field.selectionEnd).coerceAtLeast(start)
-            field.text.replace(start, end, words)
-            field.setSelection(start + words.length)
-            result.setText(R.string.check_speech)
-        }
+        val edited = draft.finish(field.text.toString(), words.takeIf { resultCode == RESULT_OK }) ?: return
+        field.setText(edited)
+        field.setSelection(draft.start)
+        result.setText(R.string.check_speech)
     }
+
+    // Android gives -1 when there is no cursor yet.
+    private val selectionStart get() = field.selectionStart.coerceAtLeast(0)
+    private val selectionEnd get() = field.selectionEnd.coerceAtLeast(0)
 
     private fun loseFocus() {
         inFront = false
@@ -168,7 +173,11 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
-    override fun onRetainNonConfigurationInstance() = field.text.toString()
+    /** Only the draft outlives a rotation, and only in memory. The session and any question end with this activity. */
+    override fun onRetainNonConfigurationInstance(): SpeechDraft {
+        val text = field.text.toString()
+        return if (draft.pending && draft.text == text) draft else SpeechDraft(text, selectionStart, selectionEnd)
+    }
 
     override fun onDestroy() {
         session.stop()
