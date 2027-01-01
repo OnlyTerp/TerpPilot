@@ -200,6 +200,13 @@ object Reflexes {
     private fun actionQuestion(said: String) =
         questionMark.containsMatchIn(said) && Words.wantsWords(questionMark.replace(said, "?"))
 
+    // Only exclude a complete quoted title already accepted by ReflexApps.
+    private fun playbackQuestion(said: String, step: Step): Boolean {
+        val query = step.string("query") ?: return true
+        val title = listOf("\"$query\"", "“$query”", "'$query'", "‘$query’").firstOrNull { it in said } ?: return true
+        return actionQuestion(said.replaceFirst(title, ""))
+    }
+
     // "Where can I change Bluetooth? Show me." ends in a direction. "Show me?" does not.
     private fun settingsFollowUp(said: String) =
         where.matches(plain(said).lowercase().removeSuffix(" right now")) && questionMark.findAll(said).count() == 1
@@ -212,7 +219,11 @@ object Reflexes {
             when (it.act) {
                 "phone" -> it.string("act") != "battery"
                 "settings" -> !settingsFollowUp(said)
-                "app" -> it.string("kind") in setOf("alarms", "timers", "stopwatch")
+                "app" -> when (it.string("kind")) {
+                    "alarms", "timers", "stopwatch", "photo", "video" -> true
+                    "play" -> playbackQuestion(said, it)
+                    else -> false
+                }
                 "open", "click", "key", "scroll", "alarm", "timer", "dial", "navigate" -> true
                 else -> false
             }
