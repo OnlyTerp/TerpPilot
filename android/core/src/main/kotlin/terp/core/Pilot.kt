@@ -1,6 +1,7 @@
 package terp.core
 
 import java.net.URI
+import java.text.Normalizer
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
@@ -887,6 +888,10 @@ class Pilot(
             if (usedModel && step.act == "timer" && "cancel" in step.raw && isEnglishGoal(goal) &&
                 !timerCancelRequested(goal, step.string("cancel").orEmpty(), priorWasTimer))
                 throw Trouble("You did not ask to cancel a timer, so it stays as it is. Leave it alone.")
+            val phoneAct = if (step.act == "phone") step.string("act").orEmpty() else ""
+            // Only what the user said counts here, not the recent talk, the page or a notification.
+            if (usedModel && !restoring && !QuietWords.requested(phoneAct, later.all))
+                throw Trouble("You did not ask for $phoneAct, so the phone stays as it is. Leave it alone.")
             if (usedModel && allowed?.contains(step.act) == false) throw Trouble(Asks.REFUSED_LINE)
             if (step.act == "undo" && !restoring) {
                 undo()
@@ -1884,4 +1889,150 @@ class Pilot(
         val checked = adjustable + setOf("play", "pause")
         val phoneActions = checked + setOf("next", "previous", "screenshot", "lock", "battery")
     }
+}
+
+/** What makes the phone quiet or locks it, so that a call, a message or the screen can be missed.
+ * A brain may do it only if the user's own words ask for it. In doubt it stays undone, and the user can say it in a few words. */
+internal object QuietWords {
+    /** What was asked for, and what a brain may make of it. Turning it down is less than muting, never the other way round. */
+    private val enough = mapOf(
+        "quieter" to setOf("quieter", "mute", "silent"),
+        "mute" to setOf("mute", "silent"),
+        "silent" to setOf("mute", "silent"),
+        "do not disturb on" to setOf("do not disturb on"),
+        "lock" to setOf("lock"),
+    )
+
+    /** [said]: the request and what the user added to it, and nothing else. true for every act that needs no such words. */
+    fun requested(act: String, said: List<String>): Boolean {
+        val wanted = enough[act] ?: return true
+        return said.any { words ->
+            val text = plain(words)
+            wanted.any { english(it, text.split(breaks)) || elsewhere(it, text.split(joins)) } ||
+                text.split(joins).any { part -> direct(part) in wanted }
+        }
+    }
+
+    private fun fold(text: String) = Normalizer.normalize(text, Normalizer.Form.NFC)
+    private fun plain(said: String) = said.lowercase().replace('’', '\'').replace("i\u0307", "i").let(::fold)
+        .replace(quoted, " x ").replace(otherNames, " $OTHER ").replace(names, "dnd").replace(never, "don't").replace("don't forget to ", "").flat
+
+    /** The short commands know most of these in every language of the app. */
+    private fun direct(part: String): String? {
+        val step = (Reflexes.read(part.trim(), null, emptyList()) as? Move.Do)?.steps?.singleOrNull() ?: return null
+        return if (step.act == "phone") step.string("act") else null
+    }
+
+    private fun english(act: String, parts: List<String>): Boolean {
+        val ask = asks[act] ?: return false
+        return parts.withIndex().any { (i, raw) ->
+            val part = raw.trim().replace(courtesy, "")
+            // "Turn off Wi-Fi and do not disturb" turns both off.
+            if (lead.containsMatchIn(part) || bare.matches(part) && i > 0 && off.containsMatchIn(parts[i - 1])) false
+            else ask.findAll(part).any { hit ->
+                val before = part.substring(0, hit.range.first)
+                !reported.containsMatchIn(before) && !denied.containsMatchIn(before)
+            }
+        }
+    }
+
+    private fun elsewhere(act: String, parts: List<String>): Boolean {
+        val ask = others[act] ?: return false
+        return parts.withIndex().any { (i, part) ->
+            if (!ask.all { it.containsMatchIn(part) } || otherQuestion.containsMatchIn(part.trim())) false
+            else {
+                val rest = ask.fold(part) { text, word -> word.replace(text, " ") }
+                !otherOff.containsMatchIn(rest) && !otherNot.containsMatchIn(rest) &&
+                    (rest.isNotBlank() || i == 0 || !otherOff.containsMatchIn(parts[i - 1]))
+            }
+        }
+    }
+
+    // Quoted words are data, as in Asks.
+    private val quoted = Regex("""["“”„«][^"“”„«»]*["“”»]""")
+    private val never = Regex("""\b(?:do not|dont)\b""")
+    private const val MARKS = """[,;.!?¿¡…،؛؟。！？、，；।\n]+"""
+    private val breaks = Regex("""$MARKS|(?<![\p{L}'])(?:and|then|but|also|plus|afterwards|after that)(?![\p{L}'])""")
+    private val joins = Regex("""$MARKS|(?<![\p{L}\p{M}'])(?:and|then|but|also|plus|afterwards|after that|und|dann|y|luego|et|puis|e|poi|depois|potem|och|sedan|og|ve|sonra|и|потом|та|і|потім|lalu|và|rồi)(?![\p{L}\p{M}'])|그리고|然后|然後""")
+
+    private val courtesy = Regex("""^(?:(?:hey|hi|ok|okay|yes|yeah|no|well|so|now|please|kindly|just|quickly|terp ?pilot|terp|can you|could you|would you|will you|i want you to|i need you to|i'd like you to|go ahead) )+""")
+    /** A question about it, or words meant for somebody else. */
+    private val lead = Regex("""^(?:text|message|email|mail|note|reply|respond|post|tweet|remember|ask|is|are|was|were|did|does|do (?:i|you|we|they)|should|has|have (?:i|you|we|they)|what|who|where|why|how|which|when (?:do|does|did|is|was|will))\b""")
+    private val reported = Regex("""\b(?:said|says?|saying|told|tells?(?! me\b)|asks|asked|asking|whether|how|about|called|titled|named|writes?|wrote|type|dictate|search|google|look up|remind|translate|define|meaning|spell|words?|phrase)\b""")
+    private val denied = Regex("""\b(?:(?:don't|never|without|can't|cannot|couldn't|unless|instead of|rather than)(?: [\w']+){0,3}|not(?: to)?) ?$""")
+    private val off = Regex("""\b(?:off|disable|deactivate)\b""")
+    private val bare = Regex("""(?:the |my )?(?:dnd|(?:silent|quiet|mute) mode)""")
+
+    private val names = Regex("""\b(?:do[ -]not[ -]disturb|don't disturb|dnd)(?: mode)?\b""")
+    private const val END = """(?=$| (?:please|now|right|for|while|when|until|till|before|after|at|during|if|again|too|thanks|thank|so|because|as|once|instead|completely|immediately|quickly|first|a|all|down|by|on|in|to)\b)"""
+    private const val OWN = "(?:(?:all|the|my|this|that|its) ){0,2}"
+    /** All that sounds, but no single chat and no television. */
+    private const val SOUND = "(?:$OWN(?:(?:media|phone|phone's|system|audio|ringer|ringtone|notification|alarm|call) )?" +
+        "(?:volume|sounds?|audio|music|media|songs?|video|podcast|playback|ringer|ringtone|noise|notifications?|phone|device|tablet|speakers?)\\b" +
+        "(?! (?:apps?|chats?|groups?|calls?|channels?|conversations?|notifications?|lists?|settings?|buttons?)\\b)|(?:it|this|that|everything)$END)"
+    private const val LEVEL = "$OWN(?:(?:media|phone|phone's|system|ringer|notification) )?(?:volume|sounds?|audio|noise|ringer|ringtone)"
+    private const val PHONE = "(?:(?:the |my |this )?(?:(?:android|samsung|galaxy|pixel|mobile|cell) )?(?:phone|cellphone|mobile|device|tablet|handset)|(?:the |my |this )(?:phone's |phone )?(?:screen|display))\\b"
+    private const val PAGE = "(?! (?:off|settings?|schedules?|options?|page|menu)\\b)"
+
+    private const val MUTE = "\\b(?:mute|silence|hush|quiet|quieten) $SOUND|^mute$END|" +
+        "\\b(?:put|set|turn|switch|keep|leave|go|want|need|like)\\b(?: [\\w']+){0,4}? (?:on|to|in|into) (?:mute|silent|silence|quiet)(?: mode\\b|$END)|" +
+        "\\b(?:turn|switch) on (?:the |my )?(?:silent|mute|quiet)(?: mode\\b|$END)|\\b(?:enable|activate|start|use) (?:the |my )?(?:silent|mute|quiet)(?: mode\\b|$END)|" +
+        "^(?:silent|quiet|mute) mode$END|\\b(?:silent|mute|quiet)(?: mode)? on\\b|\\b(?:make|keep) $SOUND (?:silent|quiet|muted)\\b|" +
+        "\\b(?:turn|switch|shut) (?:off $LEVEL\\b|$LEVEL off\\b)|\\b(?:cut|kill) $LEVEL\\b|\\bvolume (?:all the way )?(?:down )?(?:(?:to|at) )?(?:zero|0)\\b(?!\\.)|" +
+        "\\bturn $SOUND all the way down\\b"
+    private val asks = mapOf(
+        "mute" to Regex(MUTE),
+        "silent" to Regex(MUTE),
+        "quieter" to Regex("\\b(?:turn|bring) (?:$SOUND (?:[\\w']+ ){0,3}?down\\b|down $SOUND)|\\b(?:lower|reduce|decrease|drop|soften) $SOUND|" +
+            "\\b(?:volume|sound|audio|music) (?:[\\w']+ ){0,2}?(?:down|lower)\\b|" +
+            "\\b(?:make|turn|set|put|get|play|keep)(?: [\\w']+){1,5}? (?:quieter|softer|less loud)$END|" +
+            "\\b(?:bit|little|touch|notch|much|even) (?:quieter|softer|less loud)$END|^(?:quieter|softer)$END|\\btoo loud\\b"),
+        "do not disturb on" to Regex("\\b(?:turn|switch|put|set|go|keep|leave|want|need|like)(?: (?!off\\b)[\\w']+){0,6}? dnd\\b$PAGE|" +
+            "\\b(?:enable|activate|start|use) (?:(?:the|my|phone's) )*dnd\\b$PAGE|\\bdnd on\\b|^dnd(?: me\\b|$END)|" +
+            "\\bdon't let (?:[\\w']+ ){1,3}?(?:disturb|interrupt|bother|distract) me\\b|\\bdon't want to be (?:disturbed|interrupted|bothered)\\b|" +
+            "\\bno (?:interruptions|disturbances)\\b|\\b(?:mute|silence|block) (?:(?:all|of|the|my) )*notifications?\\b"),
+        "lock" to Regex("\\block (?:up )?$PHONE(?! (?:orientation|rotation|numbers?|cases?|settings?|notifications?)\\b)|" +
+            "\\b(?:turn|switch|shut) (?:off (?:the |my |this )(?:phone's |phone )?(?:screen|display)|(?:the |my |this )(?:phone's |phone )?(?:screen|display) off)\\b(?! (?:orientation|rotation|notifications?)\\b)|" +
+            "\\bput (?:the |my |this )(?:phone|screen|device|tablet) to sleep\\b|\\b(?:keep|get|want|leave) $PHONE locked\\b"),
+    )
+
+    /** [whole] words with spaces around them, and [inside] for the scripts that join theirs. */
+    private fun other(whole: String, inside: String = "") = Regex(fold("""(?<![\p{L}\p{M}])(?:$whole)(?![\p{L}\p{M}])""" + if (inside.isEmpty()) "" else "|$inside"))
+
+    /** Stands for the name that the other languages give do not disturb. Many of those names have a "not" in them. */
+    private const val OTHER = "dndname"
+    private val otherNames = other("nicht[- ]stören|no molestar|ne pas déranger|não (?:perturbe|perturbar|incomode|incomodar)|non disturbare|niet storen|nie przeszkadzać|" +
+        "stör ej|forstyr ikke|(?:vil )?ikke forstyrr(?:es)?|rahatsız etme(?:yin)?|не беспокоить|не турбувати|jangan ganggu|(?:không|đừng) làm phiền",
+        "おやすみモード|応答不可(?:モード)?|방해 ?금지(?: ?모드)?|(?:请|請)?勿[扰擾](?:模式)?|免打[扰擾](?:模式)?|عدم الإزعاج|परेशान न करें|डू नॉट डिस्टर्ब")
+    private val otherMute = other("stumm|stummschalten|lautlos|ton aus|silencia|silencie|silenciar|en silencio|modo silencio|(?:no |en )?(?:modo )?silencioso|sin sonido|quita el sonido|" +
+        "(?:en )?(?:mode )?silencieux|muet|en sourdine|coupe[rz]? le son|sem som|mudo|silenzia|silenziare|silenzios[oa]|muto|togli l'audio|demp|dempen|op stil|stille modus|geluid uit|" +
+        "wycisz|wyciszyć|tryb cichy|wyłącz dźwięk|ljudlös|ljudlöst|på tyst|tyst läge|stäng av ljudet|lydløs|slå lyden fra|(?:skru|slå) av lyden|sessiz|sessize|sesi (?:kapat|kes)|" +
+        "без звука|беззвучный|(?:выключи|отключи|убери) звук|тихий режим|без звуку|беззвучний|(?:вимкни|виключи|прибери) звук|" +
+        "bisukan|senyapkan|heningkan|mode (?:senyap|hening|diam)|matikan suara|im lặng|tắt (?:tiếng|âm thanh|âm)",
+        "マナーモード|サイレント|ミュート|消音|무음|음소거|소리 ?꺼|[静靜]音|صامت|[اأ]?كتم الصوت|साइलेंट|(?<!अन)म्यूट|आवाज़ बंद|आवाज बंद")
+    private val otherDown = other("leiser|(?:baja|bajar|baje|reduce) (?:el |la )?(?:volumen|sonido|música)|menos volumen|moins fort|(?:baisse[rz]?|diminue[rz]?) (?:le |la )?(?:son|volume|musique)|" +
+        "mais baixo|(?:abaix[ae]r?|baix[ae]r?|diminu[ia]r?) (?:o |a )?(?:volume|som|música)|più basso|meno forte|(?:abbassa|abbassare|diminuisci) (?:il |la |l')?(?:volume|suono|audio|musica)|" +
+        "zachter|ciszej|przycisz|ścisz|(?:sänk|skruva ner) (?:volymen|ljudet|musiken)|skru (?:lidt |litt )?ned(?: for)? (?:lyden|volumet|musikken)|(?:sesi|müziği) (?:kıs|azalt|düşür)|ses kıs|" +
+        "тише|потише|тихіше|(?:turunkan|kecilkan) (?:volume|suara)|giảm (?:âm lượng|tiếng|âm thanh)",
+        "(?:音量?|ボリューム)を?下げ|(?:볼륨|소리|음량)[을를]? ?(?:내려|줄여|낮춰)|(?:[调調]小|降低|[调調]低|[关關]小)(?:音量|[声聲]音)|小[声聲]|(?:اخفض|خفض|قلل) (?:مستوى )?الصوت|(?:आवाज़|आवाज|वॉल्यूम) (?:कम|डाउन)")
+    /** The lock screen itself is a place and no request. */
+    private val otherLock = other("sperr|sperre|sperren|bloquea|bloquear|bloquee|verrouille[rz]?|bloque|bloqueia|bloqueie|blocca|bloccare|vergrendel|vergrendelen|zablokuj|zablokować|" +
+        "lås|låsa|kilitle|заблокируй(?:те)?|заблокировать|заблокуй(?:те)?|заблокувати|(?<!layar )kunci|(?<!màn hình )(?:khóa|khoá)",
+        "ロック(?!画面)|잠가|잠궈|잠금(?! ?화면)|(?<!解)[锁鎖](?!屏幕?(?:壁|[设設]|通|界|的))|[اأ]قفل|(?<!افتح )(?<!فك )قفل|(?<!अन)लॉक(?! स्क्रीन)")
+    private val otherPhone = other("handy|telefon|smartphone|bildschirm|display|gerät|teléfono|móvil|celular|pantalla|dispositivo|téléphone|écran|portable|appareil|telefone|telemóvel|tela|ecrã|aparelho|" +
+        "telefono|schermo|cellulare|telefoon|scherm|toestel|mobiel|ekran|telefonen|mobilen|skärmen|skærmen|skjermen|enheden|enheten|telefonu|telefonumu|ekranı|телефон|экран|смартфон|екран|" +
+        "ponsel|hp|telepon|layar|điện thoại|màn hình|máy",
+        "スマホ|電話|画面|携帯|端末|폰|전화|화면|手机|手機|屏|螢幕|الهاتف|هاتفي|الجوال|جوالي|الشاشة|फ़ोन|फोन|स्क्रीन|मोबाइल")
+    private val others = mapOf(
+        "mute" to listOf(otherMute), "silent" to listOf(otherMute), "quieter" to listOf(otherDown),
+        "do not disturb on" to listOf(Regex(OTHER)), "lock" to listOf(otherLock, otherPhone),
+    )
+    private val otherOff = other("aus|ausschalten|ausmachen|deaktivier\\p{L}*|beende\\p{L}*|aufheben|desactiv\\p{L}*|quita\\p{L}*|apaga\\p{L}*|saca\\p{L}*|désactive\\p{L}*|enlève\\p{L}*|retire\\p{L}*|arrête\\p{L}*|" +
+        "desativ\\p{L}*|deslig\\p{L}*|tira|tire|disattiva\\p{L}*|spegni|togli\\p{L}*|uit|uitschakelen|uitzetten|wyłącz\\p{L}*|av|stäng|fra|sluk|kapat\\p{L}*|çık\\p{L}*|" +
+        "выключ\\p{L}*|отключ\\p{L}*|убери|сними|вимкн\\p{L}*|виключ\\p{L}*|прибери|matikan|nonaktifkan|tắt|bỏ|hủy|off",
+        "オフ|解除|切って|꺼|끄|해제|[关關][闭閉掉]|取消|退出|أوقف|إيقاف|أغلق|عطل|تعطيل|ألغ|إلغاء|बंद|हटा|ऑफ")
+    private val otherNot = other("nicht|nie|niemals|no|nunca|ne|pas|jamais|não|non|mai|niet|nooit|nigdy|inte|aldrig|ikke|aldri|не|никогда|ніколи|jangan|đừng|không",
+        "ないで|지 ?마|不要|[别別]|لا ت|मत|नहीं")
+    private val otherQuestion = Regex(fold("""^(?:ist|sind|war|warum|wie|was|wann|está|están|por qué|cómo|qué|est-ce|est|pourquoi|comment|é|como|por que|o que|è|perché|come|cosa|is|staat|waarom|hoe|wat|czy|dlaczego|jak|co|är|varför|hur|vad|er|hvorfor|hvordan|hva|hvad|neden|nasıl|почему|как|что|чому|як|що|apakah|kenapa|mengapa|bagaimana|apa|tại sao|làm sao)(?![\p{L}\p{M}])""" +
+        "|なぜ|どうして|どうやって|(?:です|ています)か|왜|어떻게|[为為]什[么麼]|怎[么麼]|是不是|لماذا|كيف|क्यों|कैसे"))
 }
