@@ -494,7 +494,7 @@ class Bridge:
         if far is None:
             raise ValueError(f"{value!r} is not a number")
         real = lambda v: float(v) if re.fullmatch(r"-?\d+(?:\.\d+)?(?:E-?\d+)?", v) else None          # Java writes 1.0E7, and what is left of 0.3 after three steps of 0.1 as 2.7E-17
-        there = lambda v: v is not None and math.isclose(v, far, rel_tol=1e-12, abs_tol=1e-9)       # three steps of 0.1 are 0.30000000000000004
+        there = lambda v: v is not None and math.isclose(v, far, rel_tol=0 if v.is_integer() and float(far).is_integer() else 1e-12, abs_tol=1e-9)       # three steps of 0.1 are 0.30000000000000004
         least, most = real(low), real(high)
         if m[2] and x.role == "Slider" and None not in (least, most):
             far = round(least + far / 100 * (most - least))

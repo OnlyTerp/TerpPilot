@@ -420,6 +420,9 @@ def setting():
         s = why(put, "Many", value); check(f"{value!r} is refused, not read as its first digits", "is not a number" in (s or "") and many.value == "1003", (s, many.value))
     many.value = "999999"; put("Many", "1.000.000"); check("a million with points", many.value == "1000000", many.value)
     many.value = "1000000000"; many.high = ""; put("Many", "1000000001"); check("large numbers that differ by one are not the same", many.value == "1000000001", many.value)
+    many.value = "1000000000000"
+    put("Many", "1000000000001")
+    check("the last unit of a trillion still needs one step", many.value == "1000000000001", many.value)
     for value, end in (("0.3", .3), ("0,7", .7), ("0.1", .1), ("0.0", 0)):
         s = why(put, "Tenth", value); check(f"a counter in steps of 0.1 goes to {value}", s is None and abs(float(tenth.value) - end) < 1e-9, (s, tenth.value))
     n = len(tenth.did); s = why(put, "Tenth", "0"); check("and is known to stand there", s is None and len(tenth.did) == n, (s, tenth.value))
