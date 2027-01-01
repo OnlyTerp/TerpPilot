@@ -509,7 +509,7 @@ def quick(said, run, going=False):
                 step = place(AFTER.sub("", which) if act in ("from", "leave") else which, s, act, going)
                 if step is None or step < 0 or step >= len(s["steps"]) and not (fresh or named):
                     continue
-                if act == "without" and (going or s["state"][step] not in OPEN):
+                if act == "without" and (going or step >= len(s["steps"]) or s["state"][step] not in OPEN):
                     continue
             got = settle("alone" if act == "only" and ALONE.match(text) else act, step, s, some, going, left_)
             if got and not (righted and got not in ("resume", "again")):

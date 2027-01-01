@@ -302,6 +302,13 @@ def test_leaves():
         got = says(at(name=name), text); ok(f"a routine called {name}: {text!r} is left alone", got is None, got)
     ok("the last step: of all, or the one just now?", says(at(), "try the last step again") is None and says(at(state=(D, D, D, D, F), n=4), "try the last step again") == dict(act="resume"))
     ok("the next step after one that was stopped: which?", says(at("stopped", (D, N, N), 1), "go on with the next step") is None and says(at("paused", (D, N, N), 1), "go on with the next step") == dict(act="resume"))
+    r = at("paused", (N, N), 0)
+    r_done_step0 = at("paused", (D, N), 1)
+    ok("without out-of-range step 5 is left alone", course.quick("never mind step 5 and do the rest", r) is None)
+    ok("without out-of-range step 99 is left alone", course.quick("forget about step 99 and go on with the rest", r) is None)
+    ok("without open step 1 skips step 0", course.quick("never mind step 1 and do the rest", r) == {"act": "skip", "step": 0})
+    ok("without already-done step 1 is left alone", course.quick("never mind step 1 and do the rest", r_done_step0) is None)
+    ok("explicit leave out-of-range step 5 is preserved", course.quick("skip step 5", r) == {"act": "skip", "step": 4})
 
 
 def test_going():
