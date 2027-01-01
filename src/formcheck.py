@@ -1,6 +1,7 @@
 """A web form that does not go through: what is still empty, what the page marks as wrong and why, which tick it waits for, in the order of the page.
 Told from the names, marks and places on the page alone, without a model. It fills in and ticks nothing, and knows of a password only whether there is one."""
 from collections import namedtuple
+from datetime import date
 import re
 import time
 
@@ -241,7 +242,9 @@ class Box:
         if EMAIL.match(self.name) and not re.search(r"[,;]|\s\S+@", value):
             if "@" not in value:
                 return "there is no @ in it"
-            if not re.search(r"\S@[^\s@.]+(?:\.[^\s@.]+)+$", value):
+            if value.count("@") > 1:
+                return "there is more than one @ in it"
+            if not re.fullmatch(r"[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+", value):
                 return "the part behind the @ is not complete"
             return ""
         m = next((m for x in (r.get("note"), self.row["label"], hints) if x for m in [PATTERN.search(flat(x))] if m), None)
@@ -249,8 +252,16 @@ class Box:
         if m and got:
             order = "".join(UNIT.get(x[0], "") if x[0] != "j" else "d" if n == 0 and re.search("a{2}", m[0], re.I) else "y" for n, x in enumerate(p.casefold() for p in (m[1], m[3], m[4])))
             parts = dict(zip(order, (got[1], got[3], got[4])))
-            if len(parts) == 3 and (len(parts["y"]) == 3 or len(parts["d"]) > 2 or len(parts["m"]) > 2 or int(parts["m"]) > 12 or int(parts["d"]) > 31 or "yyyy" in re.sub("[aj]", "y", m[0].casefold()) and len(parts["y"]) < 4):
-                return f"it should look like {m[0]}"
+            if len(parts) == 3:
+                bad = len(parts["y"]) == 3 or len(parts["d"]) > 2 or len(parts["m"]) > 2 or "yyyy" in re.sub("[aj]", "y", m[0].casefold()) and len(parts["y"]) < 4
+                if not bad:
+                    try:
+                        y = int(parts["y"])
+                        date(y if len(parts["y"]) == 4 else 2000 + y, int(parts["m"]), int(parts["d"]))
+                    except ValueError:
+                        bad = True
+                if bad:
+                    return f"it should look like {m[0]}"
         return ""
 
 

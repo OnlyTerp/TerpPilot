@@ -198,6 +198,13 @@ def kinds_of_values():
     for note, value, odd in (("DD/MM/YYYY", "23/04/1988", False), ("DD/MM/YYYY", "04/23/1988", True), ("MM/DD/YYYY", "04/23/1988", False), ("MM/DD/YYYY", "23/04/1988", True), ("TT.MM.JJJJ", "1988-04-23", True), ("TT.MM.JJJJ", "23.4.1988", False), ("JJ/MM/AAAA", "23/04/1988", False), ("JJ/MM/AAAA", "1988/04/23", True), ("YYYY-MM-DD", "1988-04-23", False), ("YYYY-MM-DD", "23-04-1988", True), ("GG/MM/AAAA", "23/04/1988", False), ("DD/MM/YYYY", "23/04/88", True), ("DD/MM/YYYY", "05/06/1988", False), ("DD-MM-YYYY", "next week", False)):
         got = tells((E, "Date", dict(value=value, note=note)), (E, "A", dict(value="x")), SEND); check(f"{note}: {value}", bool(got) == odd, got)
     got = tells((E, "Card number*", dict(value="4111 1111")), (E, "Expiry date*", dict(value="13/45/99", note="DD/MM/YYYY")), (E, "Security code*"), SEND); check("nothing is said about what stands in a card's boxes", got == [("empty", "Security code")], got)
+    odd_of = lambda name, value, note="": formcheck.Box(made([(E, (100, 100, 400, 130), name, dict(value=value, **({"note": note} if note else {})))]), 0).odd()
+    check("email with multiple @ is flagged", odd_of("Email", "a@b@example.com") == "there is more than one @ in it")
+    check("valid single and multi-address emails stay valid", odd_of("Email", "ada@example.com") == "" and odd_of("Email", "a@example.com, c@example.com") == "")
+    check("zero day or month dates are flagged", odd_of("Date", "00/00/2025", "DD/MM/YYYY") == "it should look like DD/MM/YYYY" and odd_of("Date", "15/00/2025", "DD/MM/YYYY") == "it should look like DD/MM/YYYY")
+    check("impossible February dates are flagged", odd_of("Date", "31/02/2025", "DD/MM/YYYY") == "it should look like DD/MM/YYYY" and odd_of("Date", "29/02/2025", "DD/MM/YYYY") == "it should look like DD/MM/YYYY")
+    check("valid leap dates in 4-digit and 2-digit years stay valid", odd_of("Date", "29/02/2024", "DD/MM/YYYY") == "" and odd_of("Date", "29/02/24", "DD/MM/YY") == "")
+    check("card expiry date remains masked from odd() checks", odd_of("Expiry date*", "00/00/2025", "DD/MM/YYYY") == "")
 
 
 def passwords():
