@@ -16,7 +16,7 @@ MINE = r"(?:my|the) (?:dictated )?(?:text|words|dictation)"
 HERE = r"(?: (?:again|here|in here|back|back in))*"
 PASTE = re.compile(rf"{undo.FRONT}(?:(?:paste|type|insert|put|put back|put in|write out) {WHAT}{HERE}|(?:bring|get|give me) (?:{WHAT}|my (?:dictated )?(?:text|words|dictation)) back|(?:bring|get|give me) back (?:{WHAT}|my (?:dictated )?(?:text|words|dictation))){undo.END}")
 AGAIN = re.compile(rf"{undo.FRONT}(?:type|paste) that again{undo.END}")
-WHERE = re.compile(rf"{undo.FRONT}(?:where (?:did (?:{MINE}|{WHAT}) go|(?:is|are|has) (?:{MINE}|{WHAT})(?: gone)?|(?:has|have) (?:{MINE}) gone)|what happened to (?:{MINE}|{WHAT})){undo.END}")
+WHERE = re.compile(rf"{undo.FRONT}(?:where(?: did|'d) (?:{MINE}|{WHAT}) go|where(?: is| are| has|'s|'re) (?:{MINE}|{WHAT})(?: gone)?|where(?: have|'ve) (?:{MINE}) gone|what(?: has|'s)? happened to (?:{MINE}|{WHAT})){undo.END}")
 FORGET = re.compile(rf"{undo.FRONT}forget (?:everything (?:that )?(?:i|i've|i have) (?:just )?dictated|{WHAT}|(?:all )?(?:of )?my (?:last )?dictations){undo.END}")
 said, lock = [], threading.Lock()
 
