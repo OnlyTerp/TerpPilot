@@ -127,6 +127,27 @@ many("a box that does something and was left out: nobody knows what the server d
 many("unless it says that it is off by itself, or only counts or names", ((f"{n} {b}", why(tool(boxes={n: b}), {})) for n, b in [*itertools.product("delete purge delete_after markRead overwrite send_to action".split(), (dict(default=False), dict(default=None), dict(default=""))), *((n, {}) for n in "id query post_id deleted_at sent_by update_count limit page".split())]), False)
 many("nor when it was filled in as off", ((n, why(tool(boxes={n: {}}), {n: False})) for n in ("delete", "purge", "overwrite")), False)
 
+# ---- the first reason wins, even when several apply ------------------------------------
+FIELDS = dict(sendTo=dict(description="Deletes the item."), purge={})
+SOURCES = [
+    (tool(), {}, None),
+    (tool("sample_get_item"), {}, None),
+    (tool("getAndDelete", "Removes it.", FIELDS, destructiveHint=True), dict(sendTo="team"), ("annotation", "its maker says it changes something")),
+    (tool(readOnlyHint=False), {}, ("annotation", "its maker says it changes something")),
+    (tool("getAndDelete", "Removes it.", FIELDS), dict(sendTo="team"), ("name", "its name says delete")),
+    (tool(about="Removes it.", boxes=FIELDS), dict(sendTo="team"), ("description", "its description says Removes")),
+    (tool(title="Wipe the item."), {}, ("description", "its description says Wipe")),
+    (tool(boxes=FIELDS), dict(sendTo="team"), ("field_description", "its description says Deletes")),
+    (tool(boxes=dict(sendTo={}, purge={})), dict(sendTo="team"), ("supplied_argument", "it is given sendTo")),
+    (tool(boxes=dict(purge={})), {}, ("omitted_field", "it was not told purge")),
+]
+mismatches = []
+for t, args, want in SOURCES:
+    got, reason = toolrisk.classify(t, args, ("sample",)), why(t, args, ("sample",))
+    if got != want or reason != (want[1] if want else None):
+        mismatches.append((want, got, reason))
+check("the first source has a stable tag and why gives the same words as before", mismatches, len(SOURCES))
+
 # ---- broken and hostile tools --------------------------------------------------------
 JUNK = ["", " ", "\0", "_", "get", "get_item", "\u202e", "\ud800", "\U0001f4a3", "\u0130", "\u00df", "a\nb", "(((", "\\", "%s{0}", "\u0660", "x" * 2000, 0, -1, 1.5, float("nan"), None, True, False, [], {}, [None], [[]], {"a": None}, {"": ""}]
 trouble, odd = [], 0
