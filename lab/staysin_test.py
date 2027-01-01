@@ -1,7 +1,7 @@
 """What must not go out by the way: chats of apps on the private list, the way to an AI app on this PC, programs started by opening the settings with everything local, and what "What leaves this PC?" says.
 Made-up apps and servers on this PC. Nothing goes out, no window, no microphone.    python lab/staysin_test.py"""
 from here import ROOT
-import os, sys, tempfile, threading, time
+import os, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -26,8 +26,8 @@ for k in ("http_proxy", "HTTP_PROXY"): os.environ[k] = f"http://127.0.0.1:{liste
 for k in ("no_proxy", "NO_PROXY"): os.environ.pop(k, None)
 sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 import accounts, agents, choices, parts, privacy                                # noqa: E402
-from agent_connect.adapters import agy_client                                   # noqa: E402
-from agent_connect.core import IDLE, Adapter                                    # noqa: E402
+from agent_connect.adapters import agy, agy_client                              # noqa: E402
+from agent_connect.core import IDLE, Adapter, ConnectError                      # noqa: E402
 from agent_connect.hub import Hub                                               # noqa: E402
 good = bad = 0
 
@@ -54,6 +54,16 @@ LOCAL = '[brain]\nuse="local"\nmodel="m"\n[voice]\nuse="none"\n[ears]\nuse="off"
 # an AI app on this PC is asked directly, whatever way the PC has to the outside
 agy_client.Agy(agy_client.Hub(1, listens("app"), "made up")).rpc("GetAll", dict(text="hi"))
 check("Antigravity is asked on this PC, past the proxy", [who for who, _ in heard] == ["app"], heard)
+
+# a new chat with a model he names goes through Antigravity's command, with the message on its command line. What went wrong is said aloud and kept in the log
+def hangs(command, **k): return ran_out([sys.executable, "-c", "import time; time.sleep(9)", *command[1:]], **dict(k, timeout=.2))
+
+
+ran_out, ad = subprocess.run, agy.AgyAdapter(); ad._agy = agy_client.Agy(agy_client.Hub(1, 1, "made up", exe=sys.executable)); why = ""
+with patch.object(agy_client.subprocess, "run", hangs):
+    try: ad.new("The offer for Miller is 40,000", model="pro")
+    except ConnectError as e: why = str(e)
+check("Antigravity's command hangs: he hears that, without the message he sent", "did not answer in time" in why and not any(x in why for x in ("Miller", "40,000", sys.executable)), why)
 
 # the private list holds for the chats of the AI apps as well
 privacy.names = privacy.Names(HOME / "private.txt")
