@@ -273,7 +273,11 @@ for said, want in (("x is greater than or equal to y", "x >= y"), ("x is less th
 for lang, said, want in (("javascript", "x is between 1 and 5", "(x >= 1 && x <= 5)"), ("javascript", "the list is empty", "list.length === 0"), ("sql", "x is between 1 and 5", "x BETWEEN 1 AND 5"), ("java", "names does not contain x", "!names.contains(x)"), ("bash", "x is at least 5", '[[ "$x" -ge 5 ]]'),
                          ("go", "the list is empty", "len(list) == 0"), ("powershell", "x is not between 1 and 5", "($x -lt 1 -or $x -gt 5)")):
     same(f"condition in {lang}: {said}", names.condition(said, lang), want)
-for lang, said in (("python", "x is 5 or 6"), ("python", "x is either a or b"), ("python", "password matches pattern"), ("python", "x is even"), ("python", "is between 1"), ("bash", "name contains part"), ("c", "the list is empty")):
+for lang, said, want in (("python", "count is less than -5", "count < -5"), ("python", "count is less than minus 5", "count < -5"), ("python", "count is less than minus five", "count < -5"), ("javascript", "x is between -5 and 5", "(x >= -5 && x <= 5)"), ("python", "x is between -5 and -1", "-5 <= x <= -1"),
+                         ("java", "total is at least -2.5 and not done", "total >= -2.5 && !done"), ("javascript", "x equals -1", "x === -1"), ("python", "x is -1 or x is -2", "x == -1 or x == -2"), ("sql", "balance is below negative 10", "balance < -10"), ("powershell", "x is not -1", "$x -ne -1"), ("bash", "x is less than -5", '[[ "$x" -lt "-5" ]]'),
+                         ("python", "x < -5", "x < -5"), ("python", "x - 5 > y", "x - 5 > y"), ("python", "x > 3 and y", "x > 3 and y"), ("python", "x -5", "x -5")):
+    same(f"condition below zero in {lang}: {said}", names.condition(said, lang), want)
+for lang, said in (("python", "x is 5 or -6"), ("python", "x is -5 or minus 6"), ("python", "x is 5 or 6"), ("python", "x is either a or b"), ("python", "password matches pattern"), ("python", "x is even"), ("python", "is between 1"), ("bash", "name contains part"), ("c", "the list is empty")):
     fails(f"a condition nobody can be sure of: {said} in {lang}", "", lambda: names.condition(said, lang))
 
 
