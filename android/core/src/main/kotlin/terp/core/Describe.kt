@@ -267,6 +267,29 @@ internal object Describe {
 
     private fun complains(line: String) = wrong.containsMatchIn(fine.replace(line, " "))
 
+    private const val connector = """(?:CCS(?:\s?[12])?|CHAdeMO|Type\s?2|NACS|J1772)"""
+    private val connectorCue = Regex("""(?i)\b$connector\b""")
+    private val chargingCue = Regex("""(?i)\b$connector\b|(?:\b|\d)kW\b""")
+    private val connectorCount = Regex(
+        """(?i)(?:$connector(?:\s*[·•–:,-]\s*|\s+))?\d+ (?:of \d+ )?(?:unavailable|in use|out of order)"""
+    )
+    private val unavailable = Regex("""(?i)(?:temporarily )?unavailable""")
+    private val mapRequirement = Regex("""(?i)(?:membership|parking fee|toll|app|rfid card) required""")
+
+    private fun mapStatus(page: Seen, line: Int): Boolean {
+        val text = page.rows[line].label.trim()
+        fun cueAt(index: Int, cue: Regex): Boolean {
+            val row = page.rows.getOrNull(index) ?: return false
+            return !row.secret && (cue.containsMatchIn(row.label) || cue.containsMatchIn(row.value))
+        }
+        if (unavailable.matches(text)) {
+            if (!cueAt(line - 1, connectorCue) && !cueAt(line + 1, connectorCue)) return false
+        } else if (!connectorCount.matches(text) && !mapRequirement.matches(text)) return false
+
+        if (page.pack == "com.google.android.apps.maps" || page.pack == "com.waze") return true
+        return page.rows.indices.asSequence().filter { it != line && cueAt(it, chargingCue) }.take(2).count() == 2
+    }
+
     fun complaint(before: Seen, now: Seen): String? {
         if (now.dialog != null && before.dialog != null && before.key == now.key) {
             // The same dialog, still open: choosing a day in a calendar changes it too. Only a new line that says what is wrong counts.
@@ -275,10 +298,12 @@ internal object Describe {
         }
         if (now.dialog != null) return veiled(now).let { it.dialog.orEmpty().joinToString(" ").ifBlank { it.title.ifBlank { "A dialog opened." } } }
         if (!before.samePage(now)) return null
-        val at = now.rows.indexOfFirst { r ->
+        val at = now.rows.indices.firstOrNull { i ->
+            val r = now.rows[i]
             r.kind == Kind.TEXT && !r.secret && r.label.isNotBlank() && r.label.length <= 240 &&
-                complains(r.label) && before.rows.none { it.label == r.label || it.value == r.label }
-        }
-        return if (at < 0) null else veiled(now).rows[at].label
+                complains(r.label) && before.rows.none { it.label == r.label || it.value == r.label } &&
+                !mapStatus(now, i)
+        } ?: return null
+        return veiled(now).rows[at].label
     }
 }
