@@ -154,6 +154,9 @@ out = say("What do my notes say about rye?")
 assert out == "None of your 5,000 notes says anything about rye.", out
 put(WORK / "Korea.md", "김치는 소금에 절인다. 배추 두 포기.")
 assert "\"Korea\" says:" in say("내 노트에서 소금 찾아줘", act="ask", words="소금") and "배추" in say("내 노트", act="ask", words="배추 소금")
+for words in ("what's the size of the gasket", "the boiler's gasket", "what’s the gasket's size", "we've a gasket of what size"):
+    out = say("What do my notes say?", act="ask", words=words)
+    assert out.startswith("\"New\" says: \"A gasket for the boiler") and "\n" not in out, (words, out)          # the letters behind an apostrophe are no words that a note has to have
 out = say("What do my notes say about the gasket of the submarine?")
 assert out.startswith("No note has all of those words. This comes closest.") and "\"New\"" in out, out
 assert "\"Note 17\"" in say("What do my notes say about note 17?").splitlines()[1]
