@@ -57,7 +57,8 @@ FILES.append(("think-ahead-asked", "that I asked once whether the AI may read al
 _PASS = r"passwor[dt]|kennwort|mots? de passe|contrase[nñ]a|senha|palavra-passe|parola d'ordine|clave (?:secreta|de acceso|del? wi-?fi)|passcode|passphrase"          # in the six languages he can speak
 _CARDS = r"card number|kartennummer|num[eé]ro de (?:ma |la )?carte|n[uú]mero de (?:mi |la )?tarjeta|n[uú]mero do (?:meu )?cartão|numero (?:della (?:mia )?|di )carta"
 _ONCE = r"(?:best[aä]tigungs|sicherheits|einmal|verifizierungs)code|c[oó]digo de (?:verificaci[oó]n|seguridad|acceso|confirmaci[oó]n|verificação|segurança|confirmação)|codice (?:di (?:verifica|sicurezza|accesso|conferma)|otp)"
-BOX = re.compile(r"(?i)pass ?(?:word|code|phrase)|\bpin\b|\bcv[vc]2?\b|security code|card (?:number|no)|\botp\b|one[- ]time|verification code|(?:2fa|two[- ]factor|authenticat\w+|auth) code|"
+_CREDENTIAL = r"pass ?(?:word|code|phrase)|\bpin\b|\bcv[vc]2?\b|security code|card (?:number|no)|\botp\b|verification code|(?:2fa|two[- ]factor|authenticat\w+|auth) code"
+BOX = re.compile(r"(?i)" + _CREDENTIAL + r"|one[- ]time|"
                  r"social security|\bssn\b|(?:secret|private|api|access|recovery) (?:key|token|code)|(?:seed|recovery|secret|backup) (?:phrase|words)|\biban\b|account number|routing number|"
                  r"passw[oö]rt|karten(?:pr[uü]f)?nummer|^pr[uü]f(?:nummer|ziffer)$|cryptogramme|code de (?:v[eé]rification|s[eé]curit[eé])|" + "|".join((_PASS, _CARDS, _ONCE)))
 KEYS = re.compile(r"-----BEGIN [\w ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [\w ]*-----|$)|\b(?:sk|pk|rk)[-_][\w-]{16,}|\bgh[pousr]_\w{20,}|\bgithub_pat_\w{20,}|\bglpat-[\w-]{16,}|\bA(?:KIA|SIA)[A-Z0-9]{16}\b|"
@@ -90,6 +91,21 @@ WITH = re.compile(r"(?i)\b((?:password|passcode|passphrase)(?: to| as| with)? )(
                   r"\b((?:change|set) (?:my|the|his|her|our|your|its) (?:[\w'-]{1,20} ){0,2}(?:password|passcode|passphrase)(?: for [\w' ]{1,20}?)? to )(?!(?:something|anything|whatever|what|a|an|one|the|this|that|it|its|default|auto|never|always|expire|match|include|contain|have|keep|make|allow|avoid|open|unlock|protect|prevent|stop|get|stay|remain|be|require|start|access|enter|use|log|sign|let|help|see|show|work|no|not|none|blank|empty|required|optional|visible|hidden)\b)[^\n]{4,60}?(?=,? (?:and|then|on|for|in|at)\b|[.,;!?](?:\s|$)|[\"\n]|$)")
 HINT = re.compile(r"(?i)\d{4}|\d{3}-\d\d|[\w-]{18}|pass|\bpin\b|code|\bcv|\botp|key|phrase|words|secret|social|bearer|token|://|card|pwd|mnemonic|kennwort|geheimzahl|karte|cart[ãae]|tarjeta|contrase|senha|clave|parola|c[oó]di[gc]|authorization")       # without any of these there is nothing to look for
 typed = set()                   # what went into a password box since the start; in memory only, so that no later line repeats it
+
+
+_CODE_PREFIX = r"one[- ]time|(?:\d{1,2}|six)[- ]digit|sms|mfa|sign[- ]?in|login"
+_REQUEST = re.compile(
+    r"(?i)\b(?:(?<!not )(?<!n't )(?<!never )(?:say|tell|give|read|type|send|share|provide|dictate)"
+    r"(?: out(?: loud)?| aloud| in)?(?: to)?(?: me| us)?|what(?:'s| is| was)|can i have|i need) "
+    r"(?:(?:your|the|that) )?(?:(?:full|current|account|credit|debit|bank|windows|" + _CODE_PREFIX + r") ){0,3}"
+    r"(?:" + _CREDENTIAL + r"|(?:" + _CODE_PREFIX + r") code|"
+    r"code (?:from|in|on|(?:(?:that )?was )?sent to) (?:the |your )?(?:text|sms|phone|email|message|authenticator)|code (?:you received|we sent|texted to you))"
+    r"\b(?! (?:box|field|manager|reset|requirements|policy)\b)")
+
+
+def solicits(text):
+    """Does the model ask the user to supply a secret?"""
+    return bool(_REQUEST.search(" ".join(text.replace("’", "'").split())))
 
 
 def luhn(text):
