@@ -62,6 +62,7 @@ import second_life as _second_life
 import shadow_mpc as _shadow_mpc
 import canvas_hud_ocr as _canvas_hud_ocr
 import frame0_grounder as _frame0_grounder
+import survival_cerebellum as _survival_cerebellum
 import watch_metrics as _watch_metrics
 import web_ghost as _web_ghost
 
@@ -2355,6 +2356,7 @@ class LiveAgent:
         theories_file: Path | str | None = None,
         verify_finish: bool = False,
         log_web_calibration: bool = False,
+        survival_cerebellum: bool = False,
     ) -> None:
         self.browser = browser
         self.client = client
@@ -2374,6 +2376,7 @@ class LiveAgent:
         self.theories_file = Path(theories_file) if theories_file else None
         self.verify_finish = bool(verify_finish)
         self.log_web_calibration = bool(log_web_calibration)
+        self.survival_cerebellum = bool(survival_cerebellum)
         self._learned_block = (
             _lesson_evolution.LessonStore(self.lessons_file).render_prompt_block(max_lessons=6)
             if self.lessons_file is not None
@@ -2386,6 +2389,7 @@ class LiveAgent:
         self._claude_spine: ClaudeStreamSession | None = None
         self._claude_canvas: ClaudeStreamSession | None = None
         self._cortex: _cortex.CortexRuntime | None = None
+        self._survival_bridge: _survival_cerebellum.SurvivalCortexBridge | None = None
         self.world: _hyper_world.HyperWorld = _hyper_world.HyperWorld()
         self.jev: _jev_s1.JevSystemOne = _jev_s1.JevSystemOne(shared_stats=client)
         self._second_life = _second_life.SecondLifeExecutor(browser)
@@ -2393,8 +2397,17 @@ class LiveAgent:
         self._last_web_calibration: dict[str, Any] | None = None
 
     def _stop_cortex(self) -> dict[str, Any] | None:
+        br = self._survival_bridge
+        self._survival_bridge = None
         cx = self._cortex
         self._cortex = None
+        if br is not None:
+            try:
+                snap = br.snapshot()
+                br.stop()
+                return snap
+            except Exception:
+                pass
         if cx is not None:
             return cx.stop()
         return None
@@ -3070,6 +3083,42 @@ class LiveAgent:
         finish_bounces = 0
         self._last_web_calibration = None
 
+        if self.survival_cerebellum and has_big_canvas and not last_seen_dom.get("page_ended"):
+            rem_boot = max(2.0, deadline - time.monotonic() - 1.5)
+            base_globs_boot = {
+                "np": np, "math": math, "re": re, "time": time,
+                "collections": collections, "heapq": heapq, "itertools": itertools,
+                "functools": functools, "statistics": statistics, "json": json, "Image": Image,
+            }
+            try:
+                br = _survival_cerebellum.SurvivalCortexBridge(
+                    api_factory=lambda ev, sig_fn: ReflexAPI(
+                        self.browser, self.client, self.fast_model,
+                        deadline=time.monotonic() + rem_boot,
+                        stop_event=ev,
+                        judge_cache=self.judge_cache,
+                        fast_fn=fast_fn,
+                        initial_dom=last_seen_dom,
+                        signal_fn=sig_fn,
+                        world=self.world,
+                        jev=self.jev,
+                        theories_file=self.theories_file,
+                    ),
+                    validate_fn=validate_reflex_ast,
+                    builtins_fn=_make_safe_builtins,
+                    release_keys_fn=self.browser.release_all_keys,
+                    hz=30.0,
+                    max_seconds=rem_boot,
+                    base_globals=base_globs_boot,
+                )
+                self._survival_bridge = br
+                self._cortex = br.runtime
+                br.start()
+                self._trace("survival_cerebellum_start", {"hz": 30.0, "max_seconds": round(rem_boot, 1)})
+            except Exception as exc:
+                self._survival_bridge = None
+                self._trace("survival_cerebellum_skip", {"error": str(exc)[:140]})
+
         for turn in range(1, self.max_turns + 1):
             if self.stop_event.is_set():
                 ended_reason = "stopped"
@@ -3391,7 +3440,6 @@ class LiveAgent:
                 )
                 next_img = debug_b64 or img_b64
             elif fn == "deploy_cortex":
-                self._stop_cortex()
                 rem_now = max(1.0, deadline - time.monotonic() - 1.5)
                 req_s = min(float(args.get("max_seconds") or 120.0), rem_now)
                 hz = float(args.get("hz") or 30.0)
@@ -3407,33 +3455,43 @@ class LiveAgent:
                     "functools": functools, "statistics": statistics, "json": json, "Image": Image,
                 }
                 try:
-                    cx = _cortex.CortexRuntime(
-                        code=code,
-                        initial_state=init_state,
-                        api_factory=lambda ev, sig_fn: ReflexAPI(
-                            self.browser, self.client, self.fast_model,
-                            deadline=time.monotonic() + req_s,
-                            stop_event=ev,
-                            judge_cache=self.judge_cache,
-                            fast_fn=fast_fn,
-                            script_source=code,
-                            initial_dom=last_seen_dom,
-                            signal_fn=sig_fn,
-                            world=self.world,
-                            jev=self.jev,
-                            theories_file=self.theories_file,
-                        ),
-                        validate_fn=validate_reflex_ast,
-                        builtins_fn=_make_safe_builtins,
-                        prelude_code=prelude_code,
-                        hz=hz,
-                        max_seconds=req_s,
-                        release_keys_fn=self.browser.release_all_keys,
-                        base_globals=base_globs,
-                    )
-                    self._cortex = cx
-                    cx.start()
-                    self._trace("cortex_start", {"turn": turn, "label": label, "hz": hz, "max_seconds": req_s})
+                    if self._survival_bridge is not None and self._survival_bridge.runtime.is_alive():
+                        full_code = (prelude_code + "\n\n" + code) if prelude_code else code
+                        swap_res = self._survival_bridge.patch_cortex(code=full_code, state_updates=init_state)
+                        if not swap_res.get("ok"):
+                            raise RuntimeError(str(swap_res.get("error") or "survival hot-swap failed"))
+                        cx = self._survival_bridge.runtime
+                        self._cortex = cx
+                        self._trace("cortex_hot_swap", {"turn": turn, "label": label, "swap": swap_res})
+                    else:
+                        self._stop_cortex()
+                        cx = _cortex.CortexRuntime(
+                            code=code,
+                            initial_state=init_state,
+                            api_factory=lambda ev, sig_fn: ReflexAPI(
+                                self.browser, self.client, self.fast_model,
+                                deadline=time.monotonic() + req_s,
+                                stop_event=ev,
+                                judge_cache=self.judge_cache,
+                                fast_fn=fast_fn,
+                                script_source=code,
+                                initial_dom=last_seen_dom,
+                                signal_fn=sig_fn,
+                                world=self.world,
+                                jev=self.jev,
+                                theories_file=self.theories_file,
+                            ),
+                            validate_fn=validate_reflex_ast,
+                            builtins_fn=_make_safe_builtins,
+                            prelude_code=prelude_code,
+                            hz=hz,
+                            max_seconds=req_s,
+                            release_keys_fn=self.browser.release_all_keys,
+                            base_globals=base_globs,
+                        )
+                        self._cortex = cx
+                        cx.start()
+                        self._trace("cortex_start", {"turn": turn, "label": label, "hz": hz, "max_seconds": req_s})
                     req_wait = float(args.get("wait_seconds") or 10.0)
                     sig = cx.wait_signal(timeout_s=min(req_wait, max(3.0, rem_now * 0.35), rem_now))
                     snap = cx.snapshot_status()

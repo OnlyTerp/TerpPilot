@@ -32,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--theories-file", default="")
     ap.add_argument("--verify-finish", action="store_true")
     ap.add_argument("--log-web-calibration", action="store_true")
+    ap.add_argument("--survival-cerebellum", action="store_true")
     ap.add_argument("--headed", action="store_true")
     args = ap.parse_args(argv)
 
@@ -67,6 +68,7 @@ def main(argv: list[str] | None = None) -> int:
         theories_file=args.theories_file or None,
         verify_finish=args.verify_finish,
         log_web_calibration=args.log_web_calibration,
+        survival_cerebellum=args.survival_cerebellum,
     )
     try:
         res = agent.run(task_text)
