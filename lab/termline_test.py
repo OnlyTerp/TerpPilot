@@ -1,5 +1,6 @@
 """No desktop: a command in the terminal of VS Code is seen before Enter, and a browser that waits for the end of a key loses no letter. The console and the browser are made up,
 and behave as the real ones were seen to on 31 Dec 2026 (VS Code 1.151)."""
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -352,6 +353,11 @@ class Letters(unittest.TestCase):
 
     def test_ctrl_is_held(self):
         self.assertEqual(self.do(lambda t: t.chord('ctrl+c')), ['ctrl+c'])
+
+    def test_imports_without_psutil(self):
+        src = str(Path(__file__).resolve().parents[1] / 'src')
+        code = f"import sys; sys.path.insert(0, {src!r}); sys.modules['psutil'] = None; import termline, pilot, page, reflex"
+        subprocess.run([sys.executable, '-c', code], check=True)
 
 
 if __name__ == '__main__':

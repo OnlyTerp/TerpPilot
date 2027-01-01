@@ -11,8 +11,6 @@ import threading
 import time
 from types import SimpleNamespace
 
-import psutil
-
 import terminal
 from terminal import EDITORS
 
@@ -89,6 +87,7 @@ def shells(window):
     import frontterm
     if frontterm.lent("build", "project").REMOTE.search(window.title or ""):
         return []
+    import psutil
     try:
         owner = psutil.Process(terminal.owner(window.at["window_id"]))
         while (parent := owner.parent()) and parent.name().casefold() == owner.name().casefold():
@@ -137,6 +136,7 @@ def stands(was, now, typed):
 
 
 def idle(shell):
+    import psutil
     try:
         return all(terminal.plain(p.name()) == "conhost" for p in shell.children())
     except psutil.Error:
