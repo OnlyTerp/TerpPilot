@@ -248,6 +248,8 @@ def lines(c: socket.socket, timeout: float | None, most: int = MOST) -> Iterator
     kept = b""
     while True:
         at = kept.find(b"\n")
+        if at > most:
+            raise ValueError("too long")
         if at >= 0:
             line, kept = kept[:at], kept[at + 1:]
             if line.strip():
