@@ -82,7 +82,10 @@ class Closer:
     def now(self):
         return self.page.glance().tabs
 
-    front = staticmethod(lambda tabs: next((t["id"] for t in tabs if t["selected"]), None))
+    @staticmethod
+    def front(tabs):
+        hits = [t["id"] for t in tabs if t["selected"]]
+        return hits[0] if len(hits) == 1 else None
 
     def show(self, tab):
         """Bring it up. If he went to another tab meanwhile he is using this window, and nothing more is done in it."""
@@ -131,7 +134,7 @@ class Closer:
         try:
             tabs = self.now()
             hit = next((t for t in tabs if t["id"] == id), None)
-            if hit and not hit["selected"] and self.front(tabs) == self.at:
+            if hit and not hit["selected"] and self.at is not None and self.front(tabs) == self.at:
                 self.surf.show(self.page, hit)
         except (pages.Stop, comtypes.COMError):
             pass
@@ -271,8 +274,9 @@ class Closer:
         def back():
             if not undo.there(self.hwnd):
                 raise undo.Left("That browser window is closed, so I did not open its tabs again.")
-            his, bad = bool(left - {t["id"] for t in self.now()}), []
-            self.at = was = self.front(self.now())
+            tabs = self.now()
+            his, bad = bool(left - {t["id"] for t in tabs}), []
+            self.at = was = self.front(tabs)
             while todo and not his:
                 self.surf.check()
                 before = {t["id"] for t in self.now()}
@@ -293,20 +297,61 @@ class Closer:
                 except (pages.Stop, comtypes.COMError):
                     bad.append(f"{urlsplit(todo[-1]).hostname} is in a tab again, but it did not load.")
                 todo.pop()
-                self.at = self.front(self.now())
             self.back(was)
             return bad
         return back
 
     def open(self, url):
         """This address in a new tab of this window. Handed to Windows it would open in the browser that is set there, and that may be another one."""
+        self.surf.check()
         try:
+            tabs = self.now()
+            if self.at is not None and self.front(tabs) != self.at:
+                raise pages.NoBar("you went to another tab")
             if self.page.fox:               # it takes an address only while it is in front
                 self.host.desktop.view(self.host.desktop.numbers.get(self.hwnd), True)
-            before = {t["id"] for t in self.now()}
+                self.surf.check()
+                tabs = self.now()
+                if self.at is not None and self.front(tabs) != self.at:
+                    raise pages.NoBar("you went to another tab")
+            before = {t["id"] for t in tabs}
             self.page.chord("ctrl+t")
-        except pages.Stop as e:
+        except pages.NoBar:
+            raise
+        except (pages.Stop, comtypes.COMError) as e:
             raise pages.NoBar(str(e))
-        if not undo.until(lambda: self.front(self.now()) not in before | {None}, 3):
-            raise pages.NoBar("the browser did not open another tab")
+
+        def created():
+            self.surf.check()
+            tabs = self.now()
+            added = [t["id"] for t in tabs if t["id"] not in before]
+            if len(added) > 1:
+                raise pages.NoBar("another tab opened at the same time")
+            picked = self.front(tabs)
+            if added:
+                if picked == added[0]:
+                    return (added[0],)
+                if picked not in (None, self.at):
+                    raise pages.NoBar("you went to another tab")
+                return None
+            if self.at is not None and picked not in (None, self.at):
+                raise pages.NoBar("you went to another tab")
+            return None
+
+        try:
+            found = undo.until(created, 3)
+            if not found:
+                raise pages.NoBar("the browser did not open another tab")
+            tab = found[0]
+            self.surf.check()
+            tabs = self.now()
+        except pages.NoBar:
+            raise
+        except (pages.Stop, comtypes.COMError) as e:
+            raise pages.NoBar(str(e))
+        added = [t["id"] for t in tabs if t["id"] not in before]
+        if added != [tab] or self.front(tabs) != tab:
+            raise pages.NoBar("another tab opened at the same time" if len(added) > 1 else "you went to another tab")
+        self.surf.check()
+        self.at = tab
         self.page.visit(url)

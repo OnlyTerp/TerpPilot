@@ -230,6 +230,149 @@ def his_tab():
     tabs = [1, 2]; w = types.SimpleNamespace(tabs=[dict(id=1), dict(id=2)], at=dict(window_id=1)); w.glance = lambda: types.SimpleNamespace(tabs=[dict(id=x) for x in tabs]); w.chord = lambda keys: tabs.append(3); tabs.remove(2); p.begin(); undo.on_pc(me, "close tab", w, {1, 2})
     return not none and written is None and kept == 1 and undo.take(me, dict(do="undo")) == (True, "Put back the tab I closed.") and tabs == [1, 3] and [d.said for d in p.done] == ["photo.png"] or print("    ", none, written, kept, tabs, p.done)
 check("he closed a tab himself: nothing else goes back for it, and one that I closed still does", his_tab)
+
+def manytabs_fallback(urls, *, on_chord=None, on_glance=None, on_visit=None, on_check=None):
+    import manytabs
+    tabs, selected, visits, clicks = ["A", "B"], ["A"], [], []
+    me = types.SimpleNamespace(past=undo.Past(), check=lambda: state.live and on_check and on_check(state), goal="undo that")
+    me.past.begin()
+    h = types.SimpleNamespace(terppilot=me)
+    def show(w, tab):
+        clicks.append(tab["id"])
+        selected[:] = [tab["id"]]
+    surf = types.SimpleNamespace(host=h, check=me.check, show=show)
+    def glance():
+        if state.live:
+            state.glances += 1
+            on_glance and on_glance(state)
+        return types.SimpleNamespace(tabs=[dict(id=i, label=i, selected=i in selected) for i in tabs])
+    def chord(keys):
+        assert keys == "ctrl+t"
+        state.chords += 1
+        if on_chord:
+            on_chord(state)
+        else:
+            name = next(x for x in ("C", "E", "F") if x not in tabs)
+            tabs.append(name)
+            selected[:] = [name]
+    def visit(url):
+        visits.append((list(selected), url))
+        on_visit and on_visit(state, url)
+    w = types.SimpleNamespace(at=dict(window_id=7), fox=False, glance=glance, chord=chord, visit=visit)
+    closer = manytabs.Closer(surf, w)
+    closer.done = list(urls)
+    state = types.SimpleNamespace(tabs=tabs, selected=selected, visits=visits, clicks=clicks, closer=closer, me=me, live=False, glances=0, chords=0, checks=0)
+    def run():
+        was_there = undo.there
+        undo.there = lambda hwnd: True
+        state.live = True
+        try:
+            return undo.take(me, dict(do="undo"))
+        finally:
+            state.live = False
+            undo.there = was_there
+    undo.note(h, "tab", "the tabs I closed", closer.reopen("A"))
+    tabs.remove("B")
+    state.run = run
+    return state
+
+def manytabs_c_alone():
+    s = manytabs_fallback(["https://one.test/"])
+    ok, said_ = s.run()
+    return (ok and s.visits == [(["C"], "https://one.test/")] and s.clicks == ["A"]
+            and s.selected == ["A"] and s.closer.done == [] and not s.me.past.done) or print("    ", ok, said_, s.visits, s.clicks, s.selected, s.closer.done)
+check("multi-tab undo fallback: C alone visits C once and returns to A", manytabs_c_alone)
+
+def manytabs_concurrent_cd():
+    def both(s):
+        s.tabs.extend(["C", "D"])
+        s.selected[:] = ["D"]
+    s = manytabs_fallback(["https://one.test/"], on_chord=both)
+    ok, said_ = s.run()
+    return (not ok and not s.visits and not s.clicks and s.selected == ["D"]
+            and s.tabs == ["A", "C", "D"] and s.closer.done == ["https://one.test/"]
+            and len(s.me.past.done) == 1) or print("    ", ok, said_, s.visits, s.clicks, s.selected, s.tabs, s.closer.done)
+check("multi-tab undo fallback: concurrent C+D skips visit, keeps D selected, and retains pending undo", manytabs_concurrent_cd)
+
+def manytabs_recheck_changed():
+    cases = (
+        ("new D", lambda s: (s.tabs.append("D"), s.selected.__setitem__(slice(None), ["D"])), ["D"], ["A", "C", "D"]),
+        ("back to A", lambda s: s.selected.__setitem__(slice(None), ["A"]), ["A"], ["A", "C"]),
+        ("ambiguous", lambda s: s.selected.__setitem__(slice(None), ["A", "C"]), ["A", "C"], ["A", "C"]),
+        ("replaced by D", lambda s: (s.tabs.remove("C"), s.tabs.append("D"), s.selected.__setitem__(slice(None), ["D"])), ["D"], ["A", "D"]),
+    )
+    for label, mutate, want_sel, want_tabs in cases:
+        seen_c = [False]
+        def on_glance(s):
+            if "C" in s.tabs and not seen_c[0]:
+                seen_c[0] = True
+            elif seen_c[0]:
+                seen_c[0] = False
+                mutate(s)
+        s = manytabs_fallback(["https://one.test/"], on_glance=on_glance)
+        ok, said_ = s.run()
+        if ok or s.visits or s.clicks or s.selected != want_sel or s.tabs != want_tabs or s.closer.done != ["https://one.test/"] or len(s.me.past.done) != 1:
+            print("    ", label, ok, said_, s.visits, s.clicks, s.selected, s.tabs, s.closer.done)
+            return False
+    return True
+check("multi-tab undo fallback: selection or tab change before visit skips visit and retains undo", manytabs_recheck_changed)
+
+def manytabs_stop_before_visit():
+    seen_c = [0]
+    def on_glance(s):
+        if "C" in s.tabs:
+            seen_c[0] += 1
+    def on_check(s):
+        if seen_c[0] >= 2:
+            raise letgo.Halt()
+    s = manytabs_fallback(["https://one.test/"], on_glance=on_glance, on_check=on_check)
+    try:
+        s.run()
+        return False
+    except letgo.Halt:
+        return (not s.visits and not s.clicks and s.selected == ["C"]
+                and s.closer.done == ["https://one.test/"] and len(s.me.past.done) == 1) or print("    ", s.visits, s.clicks, s.selected, s.closer.done)
+check("multi-tab undo fallback: Stop immediately before visit aborts with zero visits", manytabs_stop_before_visit)
+
+def manytabs_switch_during_load():
+    import page
+    # Single URL: visit C once, no restore click, D stays selected
+    def to_d(s, url):
+        s.tabs.append("D")
+        s.selected[:] = ["D"]
+    s1 = manytabs_fallback(["https://one.test/"], on_visit=to_d)
+    ok1, said1 = s1.run()
+    if not (ok1 and s1.visits == [(["C"], "https://one.test/")] and not s1.clicks
+            and s1.selected == ["D"] and s1.tabs == ["A", "C", "D"] and not s1.closer.done and not s1.me.past.done):
+        return print("    single:", ok1, said1, s1.visits, s1.clicks, s1.selected, s1.tabs, s1.closer.done)
+    # Multiple URLs: count C once, no restore click, pause remaining URLs, then resume cleanly on next undo
+    switched = [False]
+    def to_d_once(s, url):
+        if not switched[0]:
+            switched[0] = True
+            s.tabs.append("D")
+            s.selected[:] = ["D"]
+    s2 = manytabs_fallback(["https://two.test/", "https://one.test/"], on_visit=to_d_once)
+    ok2, said2 = s2.run()
+    if not (not ok2 and s2.visits == [(["C"], "https://one.test/")] and not s2.clicks
+            and s2.selected == ["D"] and s2.tabs == ["A", "C", "D"]
+            and s2.closer.done == ["https://two.test/"] and len(s2.me.past.done) == 1):
+        return print("    multi:", ok2, said2, s2.visits, s2.clicks, s2.selected, s2.tabs, s2.closer.done)
+    ok2b, said2b = s2.run()
+    if not (ok2b and s2.visits == [(["C"], "https://one.test/"), (["E"], "https://two.test/")]
+            and s2.clicks == ["D"] and s2.selected == ["D"] and not s2.closer.done and not s2.me.past.done):
+        return print("    resume:", ok2b, said2b, s2.visits, s2.clicks, s2.selected, s2.closer.done)
+    # Failed load + switch during C's load: count C once, no restore click, leave remaining URL pending
+    def fail_and_switch(s, url):
+        s.tabs.append("D")
+        s.selected[:] = ["D"]
+        raise page.Stop("timed out")
+    s3 = manytabs_fallback(["https://two.test/", "https://one.test/"], on_visit=fail_and_switch)
+    ok3, said3 = s3.run()
+    return (not ok3 and s3.visits == [(["C"], "https://one.test/")] and not s3.clicks
+            and s3.selected == ["D"] and s3.closer.done == ["https://two.test/"]
+            and len(s3.me.past.done) == 1) or print("    stop:", ok3, said3, s3.visits, s3.clicks, s3.selected, s3.closer.done)
+check("multi-tab undo fallback: switch during load counts C once, yields back(), and leaves remaining URLs pending", manytabs_switch_during_load)
 def twins(first="", second="his other note", more=0, put=None, now=None, typed="hello world", add=False):
     acts, w = [], types.SimpleNamespace(rows={n: dict(role="Edit", label="", value=v) for n, v in ((1, first), (2, second))}, at=dict(window_id=1), app="own.exe"); w.read = lambda: w
     me, was = types.SimpleNamespace(past=undo.Past(), check=lambda: None, act=lambda step, window: acts.append((step["id"], step["value"]))), (undo.there, undo.native); me.past.begin(); undo.there, undo.native = lambda h: True, types.SimpleNamespace(kind=lambda h: "Own")
