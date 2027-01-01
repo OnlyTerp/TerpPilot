@@ -124,13 +124,15 @@ def steady(typed, text, near=12):
     if len(typed) - same < near:
         return text
     a, b = list(re.finditer(r"\S+", typed)), list(re.finditer(r"\S+", text))
-    if len(b) < len(a) or any(key(x[0]) != key(y[0]) or re.search(r"\d", x[0] + y[0]) and x[0].strip(".,") != y[0].strip(".,") for x, y in zip(a, b)):
+    if not a or len(b) < len(a) or any(key(x[0]) != key(y[0]) or re.search(r"\d", x[0] + y[0]) and x[0].strip(".,") != y[0].strip(".,") for x, y in zip(a, b)):
         return text
     end = b[len(a) - 1].end()
     if re.findall(r"\n+", typed) != re.findall(r"\n+", text[:end]):
         return text
     one, two = a[-1][0], b[len(a) - 1][0]       # of the last word at least the mark behind it can still be had for nothing
-    return typed + (two[len(one):] if two.startswith(one) and not typed[-1:].isspace() else "") + text[end + len(typed) - a[-1].end():]
+    rest = text[end:]
+    blanks = len(re.match(r"[^\S\r\n]*", rest)[0])       # only blanks that stand there already are left out, never a letter or a line break
+    return typed + (two[len(one):] if two.startswith(one) and not typed[-1:].isspace() else "") + rest[min(blanks, len(typed) - a[-1].end()):]
 
 
 def same_start(shown, text):
