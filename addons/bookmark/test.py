@@ -287,7 +287,11 @@ put("sub/Lamp novel.txt", story)
 
 # ---- the list of places cut off half way ------------------------------------------------------
 whole = (r.host.data / m.PLACES).read_text("utf-8")
-for damage in (whole[:len(whole) // 2], "[]", json.dumps({"x": dict(name="x", at=5, of=2, mark="", whole="", when=1)}), json.dumps({**json.loads(whole), "y": None}), "[" * 100_000):
+for damage in (whole[:len(whole) // 2], "[]", json.dumps({"x": dict(name="x", at=5, of=2, mark="", whole="", when=1)}),
+               json.dumps({"x": dict(name="x", at=False, of=True, mark="", whole="", when=1)}),
+               json.dumps({"x": dict(name="x", at=0, of=2, mark="", whole="", when=float("nan"))}),
+               json.dumps({"x": dict(name="x", at=0, of=2, mark="", whole="", when=float("inf"))}),
+               json.dumps({**json.loads(whole), "y": None}), "[" * 100_000):
     (r.host.data / m.PLACES).write_text(damage, "utf-8")
     r = restart()
     assert "damaged" in do("list"), damage[:40]

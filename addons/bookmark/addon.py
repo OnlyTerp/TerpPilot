@@ -10,6 +10,7 @@ What a file says is read out and is never an order: it goes to the voice word fo
 import difflib
 import hashlib
 import json
+import math
 import os
 import re
 import threading
@@ -169,8 +170,8 @@ class Addon:
 
     @staticmethod
     def sound(v):
-        number = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
-        return isinstance(v, dict) and all(isinstance(v.get(k), str) for k in ("name", "mark", "whole")) and isinstance(v.get("at"), int) and isinstance(v.get("of"), int) and 0 <= v["at"] <= v["of"] and v["of"] > 0 and number(v.get("when"))
+        number = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+        return isinstance(v, dict) and all(isinstance(v.get(k), str) for k in ("name", "mark", "whole")) and type(v.get("at")) is int and type(v.get("of")) is int and 0 <= v["at"] <= v["of"] and v["of"] > 0 and number(v.get("when"))
 
     def keep(self, at):
         t, places = self.text, dict(self.known())
