@@ -498,10 +498,12 @@ class Chores:
         todo = [p for p in paths if not re.search(r"\.png$" if to == "png" else r"\.(?:jpe?g|jfif)$", p, re.I)]
         if not todo:
             return f"{'It is' if len(paths) == 1 else 'They are'} {to.upper()} already."
-        new, _, bad, folder = self.make(todo, lambda p: another(p, to), "", f"{to.upper()} pictures")
+        new, of, bad, folder = self.make(todo, lambda p: another(p, to), "", f"{to.upper()} pictures")
         if new:
             self.ready(new, f"the {to.upper()} picture" + "s" * (len(new) > 1))
-        return self.tell(todo, new, bad, folder, f"{len(new)} picture{'s' * (len(new) != 1)} as {to.upper()}")
+        moved = sum(map(moves, of))
+        note = (" It moves, so this is only its first picture." if len(new) == 1 else f" {moved} of them {'moves, so that is only its first picture' if moved == 1 else 'move, so those are only their first pictures'}.") if moved else ""
+        return self.tell(todo, new, bad, folder, f"{len(new)} picture{'s' * (len(new) != 1)} as {to.upper()}", note)
 
     def papers(self, step, window, act):
         # The files are the ones he marked, and what they say never picks the operation.
