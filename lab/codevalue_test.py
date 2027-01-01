@@ -31,6 +31,41 @@ class Editor(unittest.TestCase):
         self.assertEqual(len(codevalue.find('{"hp":3,"hp":4}', 'json', 'hp')), 2)
         self.assertEqual(len(codevalue.find('wolf_speed=1\nwolfSpeed = 2', 'py', 'wolf speed')), 2)
 
+    def values(self, text, ext, name):
+        return [text[start:end] for start, end in codevalue.find(text, ext, name)]
+
+    def test_outer_identity_stays_out_of_a_named_entity(self):
+        for text in ['{"name":"Hero","enemies":[{"name":"Wolf","hp":5}]}',
+                     '{"enemies":[{"hp":5,"name":"Wolf"}],"name":"Hero"}',
+                     '{"name":"Hero","enemies":[{"id":2,"hp":5}]}']:
+            with self.subTest(text=text):
+                self.assertEqual(codevalue.find(text, 'json', 'hero hp'), [])
+        self.assertEqual(self.values('{"name":"Hero","stats":{"hp":10}}', 'json', 'hero hp'), ['10'])
+
+    def test_inner_identity_still_matches(self):
+        text = '{"name":"Hero","enemies":[{"name":"Wolf","hp":5}]}'
+        start = text.index('5')
+        self.assertEqual(codevalue.find(text, 'json', 'wolf hp'), [(start, start + 1)])
+
+    def test_nested_keys(self):
+        for name in ['player hp', 'stats hp']:
+            self.assertEqual(self.values('{"player":{"stats":{"hp":10}}}', 'json', name), ['10'])
+
+    def test_ini_section_stays_on_its_line(self):
+        text = '[player\nhp = 10\n'
+        self.assertEqual(self.values(text, 'ini', 'hp'), ['10'])
+        self.assertEqual(codevalue.find(text, 'ini', 'player hp 10 hp'), [])
+        self.assertEqual(self.values('[player\nvals = [1, 2]\n[enemy]\nhp = 5\n', 'ini', 'enemy hp'), ['5'])
+        self.assertEqual(self.values('[enemy]\nhp = 5\n[player\nhp = 10\n', 'ini', 'enemy hp'), ['5'])
+        self.assertEqual(self.values('[player]\nhp = 10', 'ini', 'player hp'), ['10'])
+
+    def test_unsupported_extension(self):
+        for ext in ['js', 'ts', 'toml', 'yaml']:
+            self.assertEqual(codevalue.find('x = 1', ext, 'x'), [])
+
+    def test_identity_after_the_value(self):
+        self.assertEqual(self.values('{"hp":5,"name":"Wolf"}', 'json', 'wolf hp'), ['5'])
+
     def test_not_a_literal(self):
         for text in ['speed == 4', 'speed = 4 + 3', 'speed = "4"', 'speedy = 4', '"""\nspeed=4\n"""']:
             self.assertFalse(codevalue.find(text, 'py', 'speed'))
