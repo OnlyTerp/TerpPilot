@@ -23,6 +23,9 @@ DOES = set("""accept add allow append apply approve archive assign attach author
 EITHER = set("""book branch call change comment commit copy download email export file flag format forward issue like link lock log mail message open order patch pause pin play post print process pull
     query record refresh release reply report request run schedule share sign star start sync tag test trade transfer vote""".split())
 GLUED = re.compile(r"(?:delete|remove|send|purge|erase|destroy|create|update|write|publish|execute|upload|install)(?!(?:d|ed|r|er|rs|ers|s|es|ion|ions|ing)$)\w+")          # senddata, deletefile
+DEEDS = "|".join(sorted(map(re.escape, DOES), key=len, reverse=True))
+NO_DEED = re.compile(r"(?i)\b(?:never|not|no|don'?t|do not|doesn'?t|does not|didn'?t|did not|won'?t|will not|cannot|can'?t)\s+(?:\w+\s+){0,2}(?:" + DEEDS + r")(?:s|es|ed|ing)?\b"
+                     r"|\b(?:" + DEEDS + r")(?:s|es)?\s+no\b")
 JOINS = {"and", "then", "or", "n"}
 # In a description a verb counts wherever it stands. The others only where they have something to work on: "posts it", not "lists posts".
 SURE = sorted(DOES - set("set mark put give leave follow join empty complete move clean clear close block connect attach append allow perform stop save hide respond import launch expire invoke mute react push void fill charge pop ring rm del".split()))
@@ -39,6 +42,8 @@ ACT = set("action actions act method op operation operations verb do task intent
 COUNTS = {"id", "ids", "by", "count", "number", "type", "state", "status", "name", "names", "format", "at"}        # post_id, sent_by
 MODES = {"mode", "type", "kind", "level", "policy"}
 TIMES = {"after", "older", "age", "days", "hours", "ttl", "keep", "retention"}
+KEEPS = {"keep", "retention"}
+LENGTHS = TIMES - KEEPS
 WHEN_LEFT = re.compile(r"(?i)\b(?:when|if)\s+(?:it\s+is\s+|this\s+is\s+|the\s+\w+\s+is\s+|left\s+)?(?:empty|missing|omitted|blank|unset|not\s+(?:given|provided|set))\b|\bomitted\b|\bby\s+default\b")
 FIRST = re.compile(r"(?i)^(?:to|cc|bcc|recipients?|receiver|send_?to|channel|amount|price|currency|total|account)$")       # stands first on the card
 DATE = re.compile(r"\d[\d:.TZ+ -]*|now|today|yesterday")
@@ -118,7 +123,7 @@ def empty(value):
 def empty_deed(box):
     """Whether a box's own description says that empty or missing does something."""
     text = str(box.get("description") or "") if isinstance(box, dict) else ""
-    return any(WHEN_LEFT.search(words.plain(sentence)) and harm(WHEN_LEFT.sub(" ", sentence)) for sentence in effects.sentences(text))
+    return any(WHEN_LEFT.search(words.plain(sentence)) and harm(NO_DEED.sub(" ", WHEN_LEFT.sub(" ", sentence))) for sentence in effects.sentences(text))
 
 
 def standing(text):
@@ -170,6 +175,11 @@ def filled(args, deep=0):
     return None
 
 
+def zero_retention(box, said):
+    """Whether a missing retention time of zero means deletion at once. keep or retention alone can be a yes/no or a count."""
+    return isinstance(box, dict) and type(box.get("default")) in (int, float) and box["default"] == 0 and KEEPS & set(said) and LENGTHS & set(said)
+
+
 def off(box, said):
     """Whether a default already switches a box off. Zero can mean none of a plain amount, but in a mode or choice it is one of the ways."""
     if not isinstance(box, dict) or "default" not in box:
@@ -208,8 +218,9 @@ def left(schema, args, deep=0, root=None, seen=None):
         if not isinstance(boxes, dict):
             return "its schema cannot be read"
         for name, box in boxes.items():
-            missing = name not in args
-            if missing and (set(said := parts(name)) & ACT or said and (said[-1] not in COUNTS or MODES & set(said)) and (any(x in DOES or GLUED.fullmatch(x) for x in said) or PUTS.search("_".join(said)))):
+            missing, said = name not in args, parts(name)
+            deed = set(said) & ACT or said and (said[-1] not in COUNTS or MODES & set(said)) and (any(x in DOES or GLUED.fullmatch(x) for x in said) or PUTS.search("_".join(said)))
+            if missing and (deed or zero_retention(box, said)):
                 if not off(box, said):
                     return f"it was not told {name}"
             if (missing or empty(args[name])) and empty_deed(box):

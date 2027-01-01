@@ -128,13 +128,15 @@ many("unless it says that it is off by itself, or only counts or names", ((f"{n}
 many("nor when it was filled in as off", ((n, why(tool(boxes={n: {}}), {n: False})) for n in ("delete", "purge", "overwrite")), False)
 
 ZERO = [("ask", "delete_mode", dict(default=0)), ("ask", "delete_type", dict(default=0)), ("ask", "delete", dict(default=0, enum=[0, 1])), ("ask", "delete_after", dict(default=0)), ("ask", "delete_after_days", dict(default=0)),
-        ("quiet", "delete", dict(default=0)), ("quiet", "delete_count", dict(default=0)), ("quiet", "max_deletes", dict(default=0)), ("quiet", "delete", dict(default=0.0))]
+        ("ask", "keep_days", dict(default=0)), ("ask", "retention_days", dict(default=0)),
+        ("quiet", "delete", dict(default=0)), ("quiet", "delete_count", dict(default=0)), ("quiet", "max_deletes", dict(default=0)), ("quiet", "delete", dict(default=0.0)), ("quiet", "keep", dict(default=0)), ("quiet", "keep_count", dict(default=0)), ("quiet", "retention_count", dict(default=0))]
 zero_cases = [(want, n, b, why(tool(boxes={n: b}), {})) for want, n, b in ZERO]
 check("a zero default means none, except in a mode, choice or time", [(want, n, b, got) for want, n, b, got in zero_cases if bool(got) != (want == "ask")], len(ZERO))
 
 DESCRIBED = [("missing, when empty", {}, "Deletes all rows when empty.", True), ("empty, when empty", {"rows": ""}, "Deletes all rows when empty.", True), ("space, when empty", {"rows": " "}, "Deletes all rows when empty.", True),
              ("missing, if omitted", {}, "If omitted, removes all rows.", True), ("missing, by default", {}, "Purges rows by default.", True),
-             ("filled, when empty", {"rows": "x"}, "Deletes all rows when empty.", False), ("missing, harmless", {}, "Uses all rows when empty.", False)]
+             ("filled, when empty", {"rows": "x"}, "Deletes all rows when empty.", False), ("missing, harmless", {}, "Uses all rows when empty.", False),
+             ("missing, deletes no rows", {}, "Deletes no rows when omitted.", False), ("missing, does not delete", {}, "Does not delete when empty.", False)]
 check("a description that says what empty or missing does", [(label, got) for label, args, text, want in DESCRIBED if bool(got := why(tool(boxes=dict(rows=dict(type="string", description=text))), args)) != want], len(DESCRIBED))
 
 
