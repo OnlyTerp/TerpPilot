@@ -112,6 +112,7 @@ class Pilot(
     }
     private class NeedField(val line: Line) : Exception()
     private class SheetOpened : Exception()
+    private class SecretSolicit : Exception()
     /** Stop the stream without returning private words to the planner, even for a repair. */
     private class LocalReply(val status: Status, val shown: String, val english: String = shown) : Exception()
     private data class Window(val screen: Screen?, val seen: Seen?)
@@ -213,6 +214,20 @@ class Pilot(
             // "I stay out of passwords" is no secret, but what is kept is searched for that word. So it is shown, and goes nowhere else.
             val own = containsSecret(line.key.english) && line.args.none { containsSecret(it.toString()) }
             return finish(status, shown, if (own) "" else shown, line.toString()).copy(localOnly = own)
+        }
+
+        fun refuseSignIn(): Outcome {
+            unanswered = null
+            choice = null
+            which = null
+            lastRemembered = null
+            sawTimer = false
+            lastWasTimer = false
+            seal()
+            later.read()
+            later.close()
+            val line = Line(Line.Key.REFUSE_SIGN_IN)
+            return finish(Status.FAIL, says(line), aloud = "", english = line.toString()).copy(localOnly = true)
         }
 
         suspend fun start(): Outcome = try {
@@ -1448,16 +1463,26 @@ class Pilot(
                             delay(120)
                         }
                         "see" -> see = true
-                        "ask" -> return finish(Status.ASK, end.need("say"))
-                        "fail" -> return if (end.say.isBlank()) finish(Status.FAIL, Line(Line.Key.COULD_NOT_DO)) else finish(Status.FAIL, end.say)
+                        "ask" -> {
+                            val said = end.need("say")
+                            if (ThinkSolicits.solicits(said)) return refuseSignIn()
+                            return finish(Status.ASK, said)
+                        }
+                        "fail" -> {
+                            if (ThinkSolicits.solicits(end.say)) return refuseSignIn()
+                            return if (end.say.isBlank()) finish(Status.FAIL, Line(Line.Key.COULD_NOT_DO)) else finish(Status.FAIL, end.say)
+                        }
                         "answer", "think" -> {
                             if (failedProof || before != null && (allowed == null && !Words.wantsWords(goal) || complaint != null || lastPress != null))
                                 throw Trouble(Line(Line.Key.CHECK_WITH_DONE))
                             if (end.act == "think") return think(end.need("needs"))
-                            return finish(Status.ANSWER, end.need("say"))
+                            val said = end.need("say")
+                            if (ThinkSolicits.solicits(said)) return refuseSignIn()
+                            return finish(Status.ANSWER, said)
                         }
                         "done" -> {
                             if (allowed != null) throw Trouble(Asks.REFUSED_LINE)
+                            if (ThinkSolicits.solicits(end.say)) return refuseSignIn()
                             // A timer, a note or the volume said itself what came of it, and no page was touched that could prove more.
                             if (before == null && undone == null && englishResults.isNotEmpty() && englishResults.size == englishLines.size) return localResult()
                             if (!proof(end)) {
@@ -1616,11 +1641,19 @@ class Pilot(
             val model = model(thinker)
             val screen = if (needs == "nothing") "" else "\n" + view(model, needs == "picture")
             val answer = SpokenAnswer()
-            stream(model, runInterruptible { prompt() } + screen, picture.takeUnless { needs == "nothing" }, later.bell) { chunk ->
-                answer.add(chunk) { emit(Event.Said(it)) }
+            try {
+                stream(model, runInterruptible { prompt() } + screen, picture.takeUnless { needs == "nothing" }, later.bell) { chunk ->
+                    answer.add(chunk) { sentence ->
+                        if (ThinkSolicits.solicits(sentence) || ThinkSolicits.solicits(answer.answer())) throw SecretSolicit()
+                        emit(Event.Said(sentence))
+                    }
+                }
+            } catch (_: SecretSolicit) {
+                return refuseSignIn()
             }
             val full = answer.answer()
             if (full.isEmpty()) throw Down(silentLine)
+            if (ThinkSolicits.solicits(full)) return refuseSignIn()
             return finish(Status.ANSWER, full, answer.remaining())
         }
     }
