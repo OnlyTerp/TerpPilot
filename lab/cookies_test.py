@@ -352,6 +352,7 @@ def switches():
                              ("one that says it is not essential", head + "C+ Essential | C+ Non-essential | C+ Required for advertising" + save, ["Non-essential", "Required for advertising"]),
                              ("functional ones", head + "C+ Functional | C+ Funktional | C+ Cookies fonctionnels" + save, ["Functional", "Funktional", "Cookies fonctionnels"]), ("legitimate interest, switched on", head + "C- Consent | C+ Legitimate interest" + save, ["Legitimate interest"]), ("nicht notwendige", head + "B+ Notwendig | B+ Nicht notwendige Cookies" + save, ["Nicht notwendige Cookies"]),
                              ("the No beside a round Yes", head + "T Ads | R+ Yes, ads | R- No, ads" + save, ["No, ads"]), ("two pairs of round ones", head + "T Ads | R+ Yes, ads | R- No, ads | B Info | R+ Yes, letters | R- No, letters" + save, ["No, ads", "No, letters"]), ("a round one without a No", head + "T Ads | R+ Relevant ads | R- Other ads" + save, None),
+                             ("a round one whose Off cannot be pressed", head + "T Ads | R+ On | R-! Off" + save, None), ("nor is the No of the pair before it taken instead", head + "T Letters | R+ Yes, letters | R- No, letters | T Ads | R+ Yes, ads | R-! No, ads" + save, None),
                              ("no switch to be seen", head + "B Analytics | B Agree | B Disagree" + save, None), ("one that stands behind the button", head + "C- Ads" + save + " | C+ Remember my kettle", None), ("no words about cookies", "T Settings | C+ Ads | B Save my choices", None)):
         got = left(text); check(f"what is still on: {what}", got == want, got)
     far = head + " | ".join(f"B+ Purpose {n} | T We may use what you read on this site for purpose {n}, together with what our partners know. | T More about it" for n in range(30)) + save
@@ -359,6 +360,12 @@ def switches():
     check("a page for legitimate interest", overlay.claims(rows_in("B LEGITIMATE INTEREST")[0]) and overlay.claims(rows_in("A Berechtigtes Interesse")[0]) and not overlay.claims(rows_in("T They say it is their legitimate interest | B OBJECT ALL")[0]))
     link = lambda to: dict(role="Hyperlink", value=to)
     check("links that stay and links that leave", not any(overlay.leaves(link(x), URL) for x in ("", "#", URL + "#", URL + "?cookies=no", "javascript:void(0)", "https://frame.example/notice#")) and all(overlay.leaves(link(x), URL) for x in (URL + "cookies", "https://else.example/#no")))
+    shop = "https://shop.example/page"
+    for to, at, want in (("https://frame.example/notice#", shop, False), (" https://frame.example/notice# ", shop, False), (shop + "?step=payment", shop, True), (shop + "#", shop, False), (shop + "#top", shop, False), ("#", shop, False), (shop + "?consent=no#", shop, False),
+                         ("JAVASCRIPT:void(0)", shop, False), (" JavaScript:void(0)", shop, False), ("https://[bad", shop, True), ("https://[bad#", shop, True), ("https://[bad", "", True), ("https://[bad?step=2", "https://[bad", True), ("https://frame.example/notice#", "", False)):
+        try: got = overlay.leaves(link(to), at)
+        except ValueError as e: got = e
+        check(f"a link to {to!r} from {at!r}", got is want, got)
     check("saying no costs money", overlay.paid(rows_in("B Accept | B Refuser et s'abonner")[0]) and not overlay.paid(rows_in("B Accept | B Subscribe | B Reject all")[0]))
 
 
