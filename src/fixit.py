@@ -822,21 +822,23 @@ MY, NOT = r"(?:(?:my|the|our) )?", r"(?:doesn't|does not|don't|do not|won't|will
 WIFI, NET = r"(?:wi ?-?fi|wireless)", r"(?:internet|network)"
 THINGS = dict(printer=MY + r"(?:(?!(?:my|the|our|why|fix|this|a|does|is)\b)(?P<name>[\w-]+(?: [\w-]+)?) )??printer", wifi=MY + WIFI + "(?: connection| network)?", internet=MY + NET + "(?: connection)?",
               sound=MY + "(?:sound|audio|speakers?|headphones|headset)", update="(?:(?:my|the|this|a|every) )?(?:windows )?updates?")
-GONE = rf"gone|missing|offline|broken|stuck|dead|down|disappeared|vanished|{NOT} (?:work|working|there|show up|showing up|respond|responding)"
-CUT = rf"off|out|dropping(?: out| off)?|dropped|going out|dying|acting up|drops(?: out)?|disconnecting|disconnects|cutting out|cuts out|{NOT} (?:connect|connecting|connected|stay connected|load|loading)"
-ILL = dict(printer=rf"{GONE}|jammed|jamming|paused|disconnected|(?:showing|going|says) offline|{NOT} (?:print|printing|connect|connecting|found)", wifi=f"{GONE}|{CUT}", internet=f"{GONE}|{CUT}", sound=rf"{GONE}|off|out|{NOT} (?:play|playing|come out|coming out)",
+GONE = rf"gone|missing|offline|broken|stuck|dead|down|disappeared|vanished|{NOT} (?:work|working|there|show up|showing up|respond|responding)|stopped (?:working|responding)"
+CUT = rf"off|out|(?:going|went) (?:down|off)|went out|dropping(?: out| off)?|dropped|going out|dying|acting up|drops(?: out)?|disconnecting|disconnects|cutting out|cuts out|{NOT} (?:connect|connecting|connected|stay connected|load|loading)"
+ILL = dict(printer=rf"{GONE}|jammed|jamming|paused|disconnected|(?:showing|going|says) offline|{NOT} (?:print(?: anything)?|printing|connect|connecting|found)|stopped printing", wifi=f"{GONE}|{CUT}", internet=f"{GONE}|{CUT}", sound=rf"{GONE}|off|out|{NOT} (?:play|playing|come out|coming out)",
            update=rf"fail|fails|failed|failing|stuck|broken|{NOT} (?:work|working|install|installing|download|downloading|finish|finishing|go through|going through)")
 IS = r"(?:(?:is|are|has|have|was|keeps?|just|still|always|suddenly|all|again|been|be|seems?|to) )*"
 STILL = r"(?: (?:any ?more|at all|again|now|today|properly|right|suddenly|all of a sudden|all the time|constantly|all day|lately|every few minutes|with an error|for me))*"
 PLACE, SLOW = r"(?:windows|(?:my|the|this) (?:pc|computer|laptop|machine|windows|system))", r"(?:(?:so|very|really|super|running|being|damn) )*(?:slow(?: as (?:hell|shit)| af)?|slowly|sluggish|laggy|lagging|slowed down)"
+LOST = r"(?:(?:i|we)(?: have|'ve)? lost|(?:i am|i'm|we are|we're) not connected to)"
 I_HAVE, CANNOT = r"(?:(?:i (?:have|get|got|hear)|there(?:'s| is)|why (?:is there|do i have)) )?", r"i (?:can't|cannot|can not|don't)"
 SAID = [(what, re.compile(rf"(?:{thing}(?:'s|'re)? {IS}(?:{ILL[what]})|why (?:(?:is|are|does|do|did|has|have|won't|can't|doesn't|don't|isn't|aren't) )?{thing.replace('<name>', '<other>')} {IS}(?:{ILL[what]}|print|work|working|connect|install|play|drop)|"
                           rf"(?:(?:fix|repair|troubleshoot|diagnose)|what(?:'s| is) wrong with|(?:something(?:'s| is)|there(?:'s| is) something) wrong with|(?:i have|i've got|i got|i'm having) (?:problems|trouble|issues) with) "
                           rf"{'(?:(?:my|the) )?windows updates?' if what == 'update' else thing.replace('<name>', '<third>')}){STILL}")) for what, thing in THINGS.items()]
 SAID += [(what, re.compile(f"(?:{rule}){STILL}")) for what, rule in dict(
-    printer=f"{CANNOT} print(?: anything)?|nothing (?:prints|is printing|gets printed)", wifi=f"{I_HAVE}no {WIFI}(?: connection)?|{CANNOT} (?:connect|get) (?:to|on) {MY}{WIFI}", internet=f"{I_HAVE}no {NET}(?: connection)?|{CANNOT} (?:get online|connect to {MY}internet)|(?:i am|i'm) {IS}offline",
-    sound=f"{I_HAVE}no (?:sound|audio)|{CANNOT} hear (?:anything|any sound|a thing)|nothing (?:plays|is playing|makes) any sound",
-    slow=rf"why (?:is|are) (?:{PLACE}|it|everything) {IS}{SLOW}|(?:{PLACE}|everything)(?:'s)? {IS}{SLOW}|(?:make|get) {PLACE} (?:run )?(?:fast|faster)|speed (?:up {PLACE}|{PLACE} up)|fix {PLACE}|fix (?:my|the) slow (?:pc|computer|laptop)|what(?:'s| is) (?:slowing (?:down )?{PLACE}(?: down)?|making {PLACE} {SLOW}|wrong with {PLACE})").items()]
+    printer=f"{CANNOT} print(?: anything)?|nothing (?:prints|is printing|gets printed)", wifi=f"{I_HAVE}no {WIFI}(?: connection)?|{CANNOT} (?:connect|get) (?:to|on) {MY}{WIFI}|{LOST} {MY}{WIFI}(?: connection)?", internet=f"{I_HAVE}no {NET}(?: connection)?|{CANNOT} (?:get online|connect to {MY}internet)|(?:i am|i'm) {IS}offline|{LOST} {MY}{NET}(?: connection)?",
+    sound=f"{I_HAVE}no (?:sound|audio)(?: (?:is )?(?:coming )?(?:from|out of|through|in|on) {MY}(?:speakers?|headphones|headset|pc|computer|laptop))?|{CANNOT} hear (?:anything|any sound|a thing)|nothing (?:plays|is playing|makes) any sound",
+    update=rf"(?:why )?{PLACE} {NOT} update|why (?:won't|can't|doesn't) {PLACE} update",
+    slow=rf"{PLACE} {IS}(?:freezing(?: up)?|freezes(?: up)?|frozen|hanging)|why (?:is|are) (?:{PLACE}|it|everything) {IS}{SLOW}|(?:{PLACE}|everything)(?:'s)? {IS}{SLOW}|(?:make|get) {PLACE} (?:run )?(?:fast|faster)|speed (?:up {PLACE}|{PLACE} up)|fix {PLACE}|fix (?:my|the) slow (?:pc|computer|laptop)|what(?:'s| is) (?:slowing (?:down )?{PLACE}(?: down)?|making {PLACE} {SLOW}|wrong with {PLACE})").items()]
 HEAD = re.compile(r"^(?:(?:hey|hi|hello|ok|okay|so|well|oh|um|uh|help|please|and|terp|terppilot) )+")
 ORDER = re.compile(rf"(?:my |the |our )?(?:{WIFI}|{NET}|sound|audio|speakers?|headphones|headset)(?: connection| network)? (?:off|out)")       # "sound off" is what he wants, not what is wrong
 TAIL = re.compile(r" (?:why|(?:(?:can|could|will|would) you )?(?:please )?(?:(?:fix|repair) (?:it|this|that)|help(?: me)?|(?:have|take) a look))(?: please)?")         # what often comes behind it
