@@ -394,6 +394,8 @@ class Speakers:
         if not self.on or ended - self.sounding > 2:       # nothing plays here: it may come out of a television
             return None
         first, end = int(began * RATE / HOP), int(ended * RATE / HOP) + 2
+        if end <= first or ended <= began:
+            return None
         self.wait(end)
         with self.lock:
             if not self.path:                   # headphones: it has played for a while, and none of it came to the microphone
@@ -402,6 +404,8 @@ class Speakers:
             if self.loud.at < end - late - 6 or self.loud.lost[np.arange(first - late, end - late) % KEEP].any():
                 return None                     # nobody knows what played then
             size, theirs = self.mic.last(first, end).sum(1), ringing(self.loud.last(first - late - 9, end - late))[9:] @ share
+        if not len(size):
+            return None
         talks = size > .1 * np.percentile(size, 95)
         return bool((talks & (size > MORE * theirs)).sum() > .4 * talks.sum())
 
