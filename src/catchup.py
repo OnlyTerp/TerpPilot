@@ -135,6 +135,8 @@ def span(words, now=None):
         return (clock(0), now) if text == "today" else (clock(0, 0, -1), now if since else clock(0))
     if m := re.fullmatch(r"(?:this )?(morning|afternoon|evening)|tonight", text):
         start, end = dict(morning=(5, 12), afternoon=(12, 18)).get(m[1], (17, 23))
+        if not since and end > 18 and now < clock(5):
+            return clock(17, 0, -1), now
         return (past(start) if since else clock(start), now if since or end > 18 else min(now, clock(end))) if clock(start) <= now or since else None
     if not since:
         return None
