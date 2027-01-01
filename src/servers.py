@@ -315,7 +315,17 @@ def complains(text, args):
     except ValueError:
         m = None
     if isinstance(m, dict):
-        return m.get("ok") is False or m.get("success") is False or bool(m.get("error") or m.get("errors"))
+        for reply in (m, m.get("result")):
+            if not isinstance(reply, dict):
+                continue
+            if reply.get("isError") is True or reply.get("error") or reply.get("errors"):
+                return True
+            if any(flag is False or flag == "false" for flag in (reply.get("ok"), reply.get("success"))):
+                return True
+            status = reply.get("status")
+            if isinstance(status, str) and status.lower() in ("error", "failed", "failure", "declined", "denied", "rejected"):
+                return True
+        return False
     return bool(NOT.match(text)) and not any(isinstance(v, str) and v.strip() and flat(text).startswith(flat(v)) for v in args.values())
 
 

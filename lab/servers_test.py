@@ -6,6 +6,7 @@
 import json, os, shutil, sys, tempfile, threading, time, tomllib
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import app, choices, host, pilot, parts, pc, servers, toolrisk
 HOME = Path(tempfile.mkdtemp(prefix="servers-", dir=os.environ.get("TERPPILOT_OUT") or None)); LOG = HOME / "calls.jsonl"; LOG.touch(); STAND = str(Path(__file__).with_name("servers_stand.py")); good = bad = 0
@@ -185,7 +186,19 @@ def faults():
     pipes()
     odd = [(t, no) for t, no in (("Created issue 12: Error at the start", 0), ("Error at the start (issue 12)", 0), ('{"id":12,"title":"Error at the start","error":null}', 0), ("Sent. 0 errors", 0), ("Issue created: could not open file", 0), ("", 0), ("Error: rate limit exceeded", 1), ("Failed to create issue", 1), ('{"ok":false,"error":"not_in_channel"}', 1), ("**Permission denied**", 1), ("Can't do that", 1))
            if servers.complains(t, dict(title="Error at the start")) != bool(no)]; check("an answer is taken for a no only when it is one", not odd, odd)
+    refused = [dict(status="error", message="card declined"), dict(status="FAILED"), dict(status="failure"),
+               dict(status="declined"), dict(status="denied"), dict(status="rejected"), dict(ok="false"),
+               dict(success="false"), dict(result=dict(success=False)), dict(isError=True)]
+    fine = [dict(status="ok"), dict(status="closed"), dict(id=12, error=None), dict(status="failed previously"),
+            dict(message="card declined"), dict(result=dict(result=dict(success=False)))]
+    for reply in refused + fine:
+        check(f"structured answer {reply}", servers.complains(json.dumps(reply), {}) == (reply in refused))
     LOG.write_text(""); os.environ.update(MY_SECRET_TOKEN="a", GIVEN_TOKEN="b", SLOW="4"); r = Rig(yes=True, notes=conf("notes", keys=["Given_Token", "SLOW"])); notes = r.s.all["notes"]; env = str(r.do("show_env")); check("it gets the key that was named and no other", "GIVEN_TOKEN" in env and "MY_SECRET" not in env and "TERPPILOT" not in env and "PATH" in env, env)
+    with patch.object(notes.run, "ask", return_value=dict(structuredContent=dict(status="failed"))):
+        out = r.do("get_note", dict(id="5"))
+        check("a failed status in a record is a successful lookup", isinstance(out, str) and '"status": "failed"' in out and r.logged[-1]["end"] == "done", out)
+        out = r.do("create_note", dict(title="test"))
+        check("the same status refuses a change", says(out, "notes says:", "failed") and r.logged[-1]["end"] == "complained", out)
     servers.CALL, was = 1, servers.CALL; t = time.time(); out = r.do("slow_save"); servers.CALL = was; check("no answer in time: it says that it may have worked", says(out, "may have been done", "look") and time.time() - t < 3, out)
     r.yes = False; r.do("slow_save"); check("and the next try tells him so", "may have worked" in r.asked[-1][1] and len(calls("slow_save")) == 1, r.asked[-1])
     r.yes = True; check("it says no", says(r.do("refuse_save"), "notes says: ok")); r.do("refuse_save"); check("  then nothing was done", r.asked[-1][1] == "", r.asked[-1]); check("it says no only in words: that is no success either", says(r.do("mutter_save"), "rate limit")); n = len(calls())
