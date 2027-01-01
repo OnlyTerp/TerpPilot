@@ -89,7 +89,33 @@ def plain():
         clock[0], down[:] = 0, [99]
         try: deaf.quiet(stop); check("stop ends the waiting", False)
         except PermissionError: check("stop ends the waiting", clock[0] < .1)
+        # Japanese IME mode keys (0xF0-0xF6) can stay latched with 0x8000; only fresh presses (0x1) count.
+        deaf.u = types.SimpleNamespace(GetAsyncKeyState=lambda k: 0x8000 if k == 0xF2 else 0)
+        clock[0] = 0.0; deaf.quiet(lambda: None)
+        check("latched IME mode key 0xF2 finishes quiet after normal 0.5 s", .45 < clock[0] < .6, clock)
+        fired = [False]
+        def fresh_f3(k):
+            if k != 0xF3: return 0
+            if clock[0] >= .25 and not fired[0]:
+                fired[0] = True
+                return 0x8001
+            return 0x8000
+        deaf.u = types.SimpleNamespace(GetAsyncKeyState=fresh_f3)
+        clock[0] = 0.0; deaf.quiet(lambda: None)
+        check("fresh 0xF3 press restarts the quiet period", fired[0] and .72 < clock[0] < .85, (fired, clock))
+        deaf.u = types.SimpleNamespace(GetAsyncKeyState=lambda k: 0x8000 if k == 65 else 0)
+        clock[0] = 0.0
+        check("held letter still times out", "he is typing" in error(deaf.quiet, lambda: None, 1) and clock[0] >= 1.0, clock)
+        deaf.u = types.SimpleNamespace(GetAsyncKeyState=lambda k: 0x8000 if k == 17 else 0)
+        clock[0] = 0.0
+        check("held Ctrl still times out", "he is typing" in error(deaf.quiet, lambda: None, 1) and clock[0] >= 1.0, clock)
     finally: deaf.u, deaf.time = was
+    import page
+    from unittest.mock import patch
+    with patch.object(native, "u", types.SimpleNamespace(GetAsyncKeyState=lambda k: 0x8000 if k == 0xF4 else 0)):
+        check("held_keys is false with only latched 0xF4", not page.held_keys())
+    with patch.object(native, "u", types.SimpleNamespace(GetAsyncKeyState=lambda k: 0x8000 if k == 65 else 0)):
+        check("held_keys is true with a held letter", bool(page.held_keys()))
     # to the front, with a pretend window and driver
     names = "u name native gaming Watch quiet watched path physical"; was, sent, said, sees, asks = {n: getattr(deaf, n) for n in names.split()}, [], [], [False], []
     class Foreground:
