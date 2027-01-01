@@ -493,6 +493,70 @@ ok("one is through while the other runs: it is not shown as going", not (look["n
 gate.set(); over(h); until(lambda: any("Say try again" in x for x in host.told)); had = say(h, "try again"); over(h)
 ok("'say try again' is about the one that stopped, not the one that came between", host.did[-3:] == FOUR[1:] and not had, (had, host.told, host.did)); h.close()
 
+host, h = begin("ask_two", first=["ask me before you go on", "open OBS"], second=["open Twitch", "ask me if the message is ready", "send hello to Sam"])
+ask_gate = host.gates["approve"] = threading.Event()
+twitch_gate = host.gates["open Twitch"] = threading.Event()
+h.begin("first"); until(lambda: len(host.asked) == 1)
+run_a = h.state["course"]; run_a["created"] -= 1
+h.begin("second"); until(lambda: "open Twitch" in host.did)
+run_b = h.state["course"]
+host.yes = False; ask_gate.set(); until(lambda: "first" not in h.running)
+ok("a no to the first routine marks its own run and leaves the second unmarked",
+   run_a.get("asked") is True and not run_b.get("asked"), (run_a.get("asked"), run_b.get("asked")))
+say(h, "pause the routine"); twitch_gate.set(); over(h)
+host.gates.pop("approve", None)
+host.yes = False; say(h, "go on with second"); over(h)
+ok("go on with the second routine still asks its own question after the first got no",
+   len(host.asked) == 2 and "message" in host.asked[-1][1].lower(), host.asked)
+ok("a no to the second routine's question keeps send hello to Sam from running",
+   "send hello to Sam" not in host.did and run_b["how"] == "paused" and run_b.get("asked") is True, (host.did, run_b))
+say(h, "go on with first"); over(h)
+ok("go on with the first routine after its own no continues without a second question",
+   "open OBS" in host.did and len(host.asked) == 2 and run_a["how"] == "finished" and "send hello to Sam" not in host.did, (host.did, host.asked, run_a))
+ok("run records stay json-safe after overlapping asks", bool(json.loads((host.data / "habits.json").read_text("utf-8")).get("course")))
+h.close()
+
+host, h = begin("ask_yes_keeps_other", first=["ask me if first is ready", "open OBS"], second=["open Twitch", "ask me if the message is ready", "send hello to Sam"])
+ask_a = threading.Event()
+def approve_a_yes_b_no(what, item=""):
+    host.asked.append((what, item))
+    if "first" in item.lower():
+        ask_a.wait(8)
+        return True
+    return False
+host.approve = approve_a_yes_b_no
+h.begin("first"); until(lambda: len(host.asked) == 1)
+run_a = h.state["course"]; run_a["created"] -= 1
+h.begin("second"); until(lambda: "second" not in h.running and len(host.asked) == 2)
+run_b = h.state["course"]
+ask_a.set(); over(h)
+ok("a yes to the first routine leaves the second routine's asked mark untouched",
+   run_b.get("asked") is True and not run_a.get("asked") and "open OBS" in host.did and "send hello to Sam" not in host.did,
+   (run_a.get("asked"), run_b.get("asked"), host.did))
+say(h, "go on"); over(h)
+ok("the second routine still continues on go on without re-asking after the first got yes",
+   "send hello to Sam" in host.did and len(host.asked) == 2, (host.did, host.asked))
+h.close()
+
+host, h = begin("ask_nested_if", first=["if it says Offline, ask me before you go on", "open OBS"], second=["open Twitch", "ask me if the message is ready", "send hello to Sam"])
+h.window = "Offline"
+ask_gate = host.gates["approve"] = threading.Event()
+twitch_gate = host.gates["open Twitch"] = threading.Event()
+h.begin("first"); until(lambda: len(host.asked) == 1)
+run_a = h.state["course"]; run_a["created"] -= 1
+h.begin("second"); until(lambda: "open Twitch" in host.did)
+run_b = h.state["course"]
+host.yes = False; ask_gate.set(); until(lambda: "first" not in h.running)
+say(h, "pause the routine"); twitch_gate.set(); over(h)
+ok("an ask nested in an if of the first routine marks its own run while the second is selected",
+   run_a.get("asked") is True and not run_b.get("asked") and run_a["how"] == "paused" and h.state["course"] is run_b,
+   (run_a.get("asked"), run_b.get("asked"), run_a["how"], h.state["course"].get("name")))
+host.gates.pop("approve", None)
+say(h, "go on with first"); over(h)
+ok("resuming the first routine after a nested ask no continues without asking again",
+   "open OBS" in host.did and len(host.asked) == 1 and "send hello to Sam" not in host.did, (host.did, host.asked))
+h.close()
+
 # ---- changed, deleted or forgotten
 host, h = begin("changed", stream_mode=FOUR); host.answers["open Twitch"] = LATE; h.begin("stream mode"); over(h)
 h.store("stream mode", ["open OBS", "start the recording", "open YouTube", "mute Discord"]); had = len(host.did); say(h, "go on with stream mode"); over(h)
