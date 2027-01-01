@@ -25,6 +25,15 @@ object Gate {
         internal fun checked(asked: Asked?): Prompt {
             if (asked == null) return this
             if (!asked.yes) return Prompt(listOf(Part.Joined(asked.byHandLines())) + parts.drop(1))
+            if (asked.deed == Asked.Deed.ALLOW) {
+                val shown = parts.asSequence().filterIsInstance<Part.Raw>().flatMap { it.text.lineSequence() }.toSet()
+                val extra = asked.says.distinct().filter { it.isNotBlank() && it !in shown }
+                val nextAction = if (action == Event.Hold.Action.PRESS) Event.Hold.Action.ALLOW else action
+                if (extra.isNotEmpty() || nextAction != action) {
+                    return Prompt(parts.take(1) + extra.map(Part::Raw) + parts.drop(1), nextAction)
+                }
+                return this
+            }
             if (!asked.form) return this
             val where = asked.app.site.ifBlank { asked.app.name }
             val place = if (asked.page.isBlank()) where else Line(Line.Key.PLACE_WITH_TITLE, where, asked.page)
@@ -1364,7 +1373,7 @@ object Gate {
         val page = Seen.read(s, 0, 0)
         val target = page.row(if (step.act == "key") page.focus else step.id)
         val asked = Facts.read(step, page, target, known)
-        return prompt.checked(asked?.takeIf { it.deed == Asked.Deed.SEND }).render(Line::toString)
+        return prompt.checked(asked?.takeIf { it.deed == Asked.Deed.SEND || it.deed == Asked.Deed.ALLOW && it.yes }).render(Line::toString)
     }
 
     private val keeps = Regex("""\b(?:remember|memori[sz]e|note|keep in mind|don['’]?t forget|routine|always|never|save)\b""")

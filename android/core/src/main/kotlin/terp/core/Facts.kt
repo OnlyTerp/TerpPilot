@@ -65,12 +65,13 @@ internal object Facts {
         val messages = boxes.filter { !receives(it) && Gate.message(it, pack) }
         /** The same button once more, so a name at the top of the page cannot tell which one this is. */
         val twins = word.isNotEmpty() && rows.any { it.kind == target.kind && Gate.plain(Gate.title(it)) == word }
-        val says = page.dialog.orEmpty().filter { line ->
+        val dialogSays = page.dialog.orEmpty().filter { line ->
             line.isNotBlank() && page.rows.none { (it.kind.pressable || it.kind.holdsText) && it.label == line }
         }
 
         fun asked(value: String): Asked {
             val deed = deed().let { if (it == Deed.SEND && how != How.ENTER && money()) Deed.PAY else it }
+            val says = if (page.dialog != null) dialogSays else permissionPageSays(deed)
             // Money goes to somebody.
             val given = deed == Deed.PAY && gives.containsMatchIn(word)
             val to = when (deed) {
@@ -87,7 +88,7 @@ internal object Facts {
                 else -> written.firstOrNull { it in messages }
             }
             val things = things(deed, body == null)
-            val here = heading(deed)
+            val here = heading(deed, says)
             val refundOrPayout = deed == Deed.PAY && Deeds.isRefundOrPayout(word)
             val money = if (!refundOrPayout && (deed == Deed.BUY || deed == Deed.PAY || deed == Deed.BOOK || deed == Deed.PRESS)) amounts() else emptyList()
             val total = Money.one(money)
@@ -98,7 +99,8 @@ internal object Facts {
                 if (people && to.any(::ambiguous)) add(Part.WHICH)
                 when (deed) {
                     Deed.SEND, Deed.POST -> if (!what) add(Part.WHAT)
-                    Deed.DELETE, Deed.INSTALL, Deed.ALLOW -> if (things.isEmpty() && says.isEmpty() && here.isEmpty()) add(Part.WHAT)
+                    Deed.DELETE, Deed.INSTALL -> if (things.isEmpty() && says.isEmpty() && here.isEmpty()) add(Part.WHAT)
+                    Deed.ALLOW -> if (says.isEmpty()) add(Part.WHAT)
                     Deed.BOOK -> {
                         if (things.isEmpty() && says.isEmpty() && here.isEmpty() && written.isEmpty()) add(Part.WHAT)
                         // A table at a restaurant has no price.
@@ -110,7 +112,7 @@ internal object Facts {
             }
             return Asked(deed, name.ifBlank { code }, app, how, to, if (how == How.SET) value else body?.value.orEmpty(),
                 written.filter { it.id != body?.id }.map { Gate.Typed(Gate.title(it), it.value) }, things, says,
-                here.takeUnless { h -> to.any { it.name == h } }.orEmpty(), total, forever(), unknown)
+                here.takeUnless { h -> to.any { it.name == h } }.orEmpty(), total, forever(says), unknown)
         }
 
         private fun deed(): Deed {
@@ -137,7 +139,7 @@ internal object Facts {
         private fun receives(r: Row) = r.kind.holdsText && (receiverBox.containsMatchIn(Gate.plain(r.label.ifBlank { r.hint })) || Gate.code(r).let { receiverCode.containsMatchIn(it) || it in copies })
 
         /** The name on the button or in the app's own question: "Send photo to Priya?" */
-        private fun told(deed: Deed) = (listOf(name) + says).map { Deeds.rest(deed, it) }.firstOrNull { it.isNotEmpty() }?.let(::who)
+        private fun told(deed: Deed) = (listOf(name) + dialogSays).map { Deeds.rest(deed, it) }.firstOrNull { it.isNotEmpty() }?.let(::who)
 
         /** A box called "To" counts first, then the heading of a chat. */
         private fun people(): List<Who> {
@@ -244,12 +246,31 @@ internal object Facts {
                 .map { if (it.kind.holdsText) it.value else it.label }.filter { it.isNotBlank() }.joinToString(", ")
         }
 
+        /** Full-page Android permission review: accept only one static complete question for an explicit allow choice. */
+        private fun permissionPageSays(deed: Deed): List<String> {
+            if (deed != Deed.ALLOW || page.partial || page.dialog != null || page.url.isNotBlank() ||
+                page.pack !in permissionControllers || twins || !explicitAllow()) return emptyList()
+            val match = rows.filter { r ->
+                r.kind == Kind.TEXT && !r.secret && !r.web && r.selected == null && r.value.isBlank() &&
+                    permissionQuestion.matches(r.label) &&
+                    r.label.indexOf(" to use your ") == r.label.lastIndexOf(" to use your ")
+            }.singleOrNull() ?: return emptyList()
+            return listOf(match.label)
+        }
+
+        private fun explicitAllow(): Boolean {
+            if (how !in setOf(How.TAP, How.ENTER) || target.web || target.kind.holdsText || target.selected != null) return false
+            if (target.kind !in setOf(Kind.BUTTON, Kind.ROW)) return false
+            val content = target.kind == Kind.ROW && word.count { it == ' ' } > 3
+            return !content && Deeds.of(word, boxes.isNotEmpty()) == Deed.ALLOW
+        }
+
         // What it is about
 
-        private fun heading(deed: Deed): String {
+        private fun heading(deed: Deed, says: List<String>): String {
             if (own(page.title)) return page.title
             (open(rows.filter { !it.kind.holdsText && Gate.header.containsMatchIn(Gate.code(it)) && person(it) }) ?: bar())?.let { return Gate.title(it) }
-            if (twins || says.isNotEmpty() || deed !in setOf(Deed.DELETE, Deed.INSTALL, Deed.BOOK, Deed.ALLOW)) return ""
+            if (twins || says.isNotEmpty() || deed !in setOf(Deed.DELETE, Deed.INSTALL, Deed.BOOK)) return ""
             return rows.firstOrNull { it.kind == Kind.TEXT && person(it) && Money.all(it.label).isEmpty() }?.label.orEmpty()
         }
 
@@ -274,7 +295,7 @@ internal object Facts {
             }.filter { it.isNotBlank() }.distinct()
         }
 
-        private fun forever() = (says + name).map(Gate::plain).any { line -> gone.any { it in line } }
+        private fun forever(says: List<String>) = (says + name).map(Gate::plain).any { line -> gone.any { it in line } }
 
         /** "Send" in a banking app: there is an amount to send, or a price and nowhere to write a message. */
         private fun money() = boxes.any { amount.containsMatchIn(Gate.plain(it.label + " " + it.hint)) } || messages.isEmpty() && amounts().isNotEmpty()
@@ -321,6 +342,9 @@ internal object Facts {
             return Who(empty.replace(words.replaceFirst(one, " "), " ").flat.trim(*" ,;:<>()·•|-".toCharArray()), one)
         }
     }
+
+    private val permissionControllers = setOf("com.android.permissioncontroller", "com.google.android.permissioncontroller")
+    private val permissionQuestion = Regex("""Allow [^\s\p{Z}\p{C}?](?:[^\r\n\u0085\u2028\u2029?]*[^\s\p{Z}\p{C}?])? to use your (?:location|camera|microphone)\?""")
 
     private val mail = Regex("""[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+""")
     private val digits = Regex("""\+?[\d() *#.-]*\d[\d() *#.-]{2,}""")
