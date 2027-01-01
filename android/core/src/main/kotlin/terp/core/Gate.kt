@@ -586,6 +586,7 @@ object Gate {
         if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
             copyShareLink(page, target)) return asked.copy(copyLink = true)
+        packageUninstall(asked, page, target, act)?.let { return it }
         saving(asked, page, target, act)?.let { return it }
         val missing = asked.copy(unknown = setOf(Asked.Part.WHAT))
         // Only an explicit submit on a simple, complete form. No guesses from a resource id, a gesture or an earlier screen.
@@ -597,6 +598,115 @@ object Gate {
         val fields = page.rows.filter { it.kind.holdsText }.map { Typed(title(it), it.value) }
         if (fields != asked.boxes || fields.any { it.box.isBlank() || it.text.isBlank() } || fields.distinctBy { it.box }.size != fields.size) return missing
         return asked.copy(deed = Asked.Deed.SEND, form = true)
+    }
+
+    private val packageInstallers = setOf("com.android.packageinstaller", "com.google.android.packageinstaller")
+    private val uninstallPrompt = Regex("""^uninstall\s+(.+?)\s*\?$""", RegexOption.IGNORE_CASE)
+    private val uninstallPackageLine = Regex("""^package\s*:\s*(\S+)$""", RegexOption.IGNORE_CASE)
+    private val uninstallAppRow = Regex("""^app\s*:\s*(.+)$""", RegexOption.IGNORE_CASE)
+    private val validAndroidPackage = Regex("""^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$""")
+    private val uninstallPackagePrefix = Regex("""\bpackages?\s*:""", RegexOption.IGNORE_CASE)
+    private val uninstallAppPrefix = Regex("""\bapps?\s*:""", RegexOption.IGNORE_CASE)
+    private val uninstallSideEffect = Regex(
+        """\b(?:keep (?:app )?data|uninstall updates|factory version|replace (?:this app )?with|all users|work profile)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val genericUninstallTarget = Regex("""^(?:(?:this|the|all) )?(?:app|apps|package|packages|updates?|it|them)$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Final package-installer uninstall confirmation: exact "Uninstall" button inside Android's package installer,
+     * a two-part dialog naming the app and valid package, a matching static "App: <name>" row, no choices/side effects,
+     * no web imitation, and never for protected vault/authenticator packages.
+     */
+    private fun packageUninstall(asked: Asked, page: Seen, target: Row, act: String): Asked? {
+        if (act != "click" || asked.deed != Asked.Deed.PRESS || asked.how != Asked.How.TAP || !asked.yes || asked.forever) return null
+        if (asked.total != null || asked.to.isNotEmpty() || asked.boxes.isNotEmpty() || asked.body.isNotBlank() || asked.things.isNotEmpty()) return null
+        if (page.pack !in packageInstallers || page.partial || page.hidden != 0 || page.url.isNotBlank() || page.app.isBlank()) return null
+        if (target.kind != Kind.BUTTON || !target.enabled || target.secret || target.web || target.holds ||
+            target.selected != null || target.url.isNotBlank() || target.value.isNotBlank() ||
+            target.hint.isNotBlank() && !target.hint.equals(target.label, ignoreCase = true) ||
+            !target.label.trim().equals("uninstall", ignoreCase = true)) return null
+        if (page.rows.count { it.kind == Kind.BUTTON && it.label.trim().equals("uninstall", ignoreCase = true) } != 1) return null
+
+        val dialog = page.dialog?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() } ?: return null
+        val says = asked.says.map(String::trim).filter(String::isNotEmpty)
+        if (says.size != 2) return null
+
+        // Reject secrets, web content, editable inputs, and any choice/side-effect controls (e.g. "Keep app data").
+        if (page.rows.any { row ->
+                row.secret || row.web || row.url.isNotBlank() || row.kind.holdsText ||
+                    row.kind in setOf(Kind.CHECKBOX, Kind.RADIO, Kind.POPUP, Kind.SLIDER) ||
+                    row.selected != null && row.kind != Kind.TAB
+            }) return null
+
+        fun rowText(row: Row): String =
+            if (row.value.isBlank()) row.label.trim() else "${row.label.trim()} ${row.value.trim()}"
+
+        // Parse the two-part dialog: "Uninstall <App>?" and "Package: <pkg>".
+        var dialogApp: String? = null
+        var dialogPackage: String? = null
+        for (line in says) {
+            val app = uninstallPrompt.matchEntire(line)?.groupValues?.get(1)?.trim()
+            val pkg = uninstallPackageLine.matchEntire(line)?.groupValues?.get(1)?.trim()
+            when {
+                app != null -> {
+                    if (dialogApp != null || app.isBlank() || app.none(Char::isLetterOrDigit) ||
+                        genericUninstallTarget.matches(app) || uninstallSideEffect.containsMatchIn(line)) return null
+                    dialogApp = app
+                }
+                pkg != null -> {
+                    if (dialogPackage != null || pkg.length > 255 || !validAndroidPackage.matches(pkg)) return null
+                    dialogPackage = pkg
+                }
+                else -> return null
+            }
+        }
+        val appName = dialogApp ?: return null
+        val packageName = dialogPackage ?: return null
+        if (Vaults.app(packageName, appName) || own(packageName)) return null
+
+        // Require exactly one matching static "App: <name>" row.
+        val staticRows = page.rows.filter {
+            it.id != target.id && (it.kind == Kind.TEXT || it.kind == Kind.ROW && it.selected == null && it.url.isBlank())
+        }
+        val appRows = staticRows.mapNotNull { row ->
+            val name = uninstallAppRow.matchEntire(rowText(row))?.groupValues?.get(1)?.trim() ?: return@mapNotNull null
+            row to name
+        }
+        val (appRowNode, rowAppName) = appRows.singleOrNull() ?: return null
+        if (rowAppName != appName) return null
+
+        // Reject any extra "App:" rows, multiple or conflicting "Package:" rows, side effects, or amounts.
+        val nonTargetRows = page.rows.filter { it.id != target.id }
+        if (nonTargetRows.any { it.id != appRowNode.id && uninstallAppPrefix.containsMatchIn(rowText(it)) }) return null
+        val packageRows = nonTargetRows.filter { uninstallPackagePrefix.containsMatchIn(rowText(it)) }
+        if (packageRows.size > 1) return null
+        if (packageRows.any { row ->
+                val rowPkg = uninstallPackageLine.matchEntire(rowText(row))?.groupValues?.get(1)?.trim()
+                row !in staticRows || rowPkg != packageName
+            }) return null
+
+        val allTexts = buildList {
+            if (page.title.isNotBlank()) add(page.title.trim())
+            addAll(dialog.map(String::trim))
+            for (row in nonTargetRows) {
+                val text = rowText(row)
+                if (text.isNotBlank()) add(text)
+                if (row.hint.isNotBlank() && !row.hint.equals(row.label, ignoreCase = true)) add(row.hint.trim())
+            }
+        }
+        for (text in allTexts) {
+            val folded = plain(text)
+            if (uninstallSideEffect.containsMatchIn(text) || money.containsMatchIn(folded) || payment.containsMatchIn(folded)) return null
+            val promptApp = uninstallPrompt.matchEntire(text)?.groupValues?.get(1)?.trim()
+            if (promptApp != null && promptApp != appName) return null
+        }
+
+        return asked.copy(
+            deed = Asked.Deed.DELETE,
+            things = listOf(appName, packageName),
+            says = asked.says,
+        )
     }
 
     /**
