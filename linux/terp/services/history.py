@@ -45,7 +45,7 @@ class History:
         private = private or outcome.status == "declined" or getattr(outcome, "withheld", False)
         line = lambda s, n: cut(scrub(str(s or "")).strip(), n)
         r = dict(id=uuid.uuid4().hex[:12], at=self.now(), goal=PRIVATE if private else line(flat(goal), 1000), say="" if private else line(outcome.say, 4000), status=outcome.status,
-                 steps=[] if private else [line(flat(str(s)), 300) for s in outcome.steps[:40]], ms=int(outcome.ms), used_model=bool(outcome.used_model), app="" if private else cut(flat(app), 80))
+                 steps=[] if private else [line(flat(str(s)), 300) for s in outcome.steps[:40]], ms=int(outcome.ms), used_model=bool(outcome.used_model), app="" if private else line(flat(app), 80))
         self._change(lambda d: [r, *d][:MOST])
         return r
 
