@@ -93,6 +93,8 @@ _NO = re.compile(rf"(?i)\b(?:no|non|não|nao)\s+(?P<to>{_PREP})$")
 _BACK = re.compile(r"(?i)\s+(?:no|nicht|pas|non|não|nao|not)\s*(?:[,.;!]|$)")
 _I_MEANT = re.compile(r"(?i)\W*(?:(?:no|nope|nah|wait|sorry|actually|oh|if|nein|non|não|nao)\W+)*(?:i (?:meant?|said)|ich (?:meinte|sagte)|quise decir|dije|he dicho|je voulais dire|j['’]ai dit|intendevo|volevo dire|ho detto|quis dizer|eu disse)\W+(?P<rest>.+)")
 # A name alone, however the "Hey" was written down, begins a new request: "A T3 Code."
+# "Not Alex." holds a message that has not left. "Not a problem" and "No rush, I need coffee" take nothing back
+_NOT_THAT = re.compile(r"(?i)(?:not|nicht) (?!(?:a |an |eine? |so |that |too )?(?:problem|worries|idea|way|bad|bothered|really|yet|schlimm|schlecht|eilig|wichtig)\b)[\w'\u2019 -]{1,40}[.!]?")
 _BARE = re.compile(rf"(?i)\W*(?:(?:hey|hay|he|hi|hello|a|ay|aye|eh|ey|8|okay|ok|yo|oh|um|uh|uhm|well|so|and|then|now|also|und|dann|et|puis|y|e|poi|then|the|they|may|pay|say|use|ask|tell)\W+){{0,3}}(?P<app>{_ANY})\W*")
 # He says where it goes, also without a no before it: "send it to OMP". Or "I'm in OMP", which is how "I meant OMP" is written down
 _TOWARDS = re.compile(r"(?i)\W*(?:(?:send|give|schick|gib)\b|(?:to|an)\s|i['’]?m (?:in|an?|on)\b)")
@@ -494,8 +496,7 @@ class Recall:
             self.began = "", 0.0
             what = meant(text, unsent=not f.left and not f.over, origin=f.app)
             if (not what and not f.left and not f.over and not words.quotes(text)
-                    and (words.clean(text)[:1] in (["not"], ["nicht"]) and words.corrects(text)             # "Not Alex." But "No rush, I need coffee" takes nothing back
-                         or mends.points(text) or mends.replaced(f.body, text) or mends.bare(f.body, text))):
+                    and (_NOT_THAT.fullmatch(text.strip()) or mends.points(text) or mends.replaced(f.body, text) or mends.bare(f.body, text))):
                 what = "back"
             if not what or what == f.app:
                 return bool(what) and self.mark(text)       # "yes, I meant Hermes"
