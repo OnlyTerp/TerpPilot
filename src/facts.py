@@ -147,6 +147,12 @@ def measured(text):
 TENS = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}
 
 
+def alike_units(a, b):
+    """One unit in common is enough, but not the currency alone when each amount has a scale of its own: $5 million is not $5 billion."""
+    big = {"thousand", "million", "billion"}
+    return bool(a & b) and not (a & set(MONEY) and b & set(MONEY) and a & big and b & big and not a & b & big)
+
+
 def units(old, new):
     """The same number with another unit: 5 kg and 5 lb. A number whose unit went is fine as long as the unit still stands somewhere: "5 to 7 kg"."""
     a, b, turned, gone = measured(old), measured(new), [], []
@@ -154,10 +160,10 @@ def units(old, new):
     for n, them in a.items():
         now = b.get(n)
         for have, how in them:
-            if not have or not now or any(have & u for u, _ in now):
+            if not have or not now or any(alike_units(have, u) for u, _ in now):
                 continue
             others = [u for u, _ in now if u]
-            if len(others) == len(now) and not any(u & v for u in others for v, _ in them):         # each one of them has another unit now
+            if len(others) == len(now) and not any(alike_units(u, v) for u in others for v, _ in them):         # each one of them has another unit now
                 turned.append(how.strip())
             elif not have & every and (have & set(MONEY) or not have & {"am", "pm", "sec", "min", "hour", "day", "week", "month", "year"}):
                 gone.append(how.strip())
