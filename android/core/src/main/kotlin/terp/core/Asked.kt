@@ -39,6 +39,8 @@ data class Asked(
     val forceStopConfirm: Boolean = false,
     /** YouTube's own Copy link row in its share sheet. It overwrites the clipboard, so it still needs a yes. */
     val copyLink: Boolean = false,
+    /** A named change to the route that is open in Google Maps, such as "Remove stop". It still needs a yes. */
+    val mapsRouteEdit: Boolean = false,
 ) {
     enum class Deed { SEND, POST, SHARE, CALL, BUY, PAY, BOOK, DELETE, INSTALL, ALLOW, SAVE, PRESS }
     enum class How { TAP, HOLD, SWIPE, ENTER, ON, OFF, SET }
