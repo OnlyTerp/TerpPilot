@@ -61,6 +61,7 @@ internal object Facts {
         val word = Gate.plain(name)
         val code = Gate.code(target)
         val rows = page.rows.filter { !it.secret && it.id != target.id }
+        val chosen = rows.filter { it.selected == true && it.kind != Kind.TAB && !it.kind.holdsText }
         val boxes = page.rows.filter { it.kind.holdsText && !it.secret && !Gate.searches(it.label, it.hint) }
         val messages = boxes.filter { !receives(it) && Gate.message(it, pack) }
         /** The same button once more, so a name at the top of the page cannot tell which one this is. */
@@ -247,6 +248,8 @@ internal object Facts {
         // What it is about
 
         private fun heading(deed: Deed): String {
+            // In an open mail only its subject says what goes, also when that reads like a button.
+            if (deed == Deed.DELETE && page.dialog == null && chosen.isEmpty() && MailSubject.open(page)) return if (twins) "" else MailSubject.of(page)
             if (own(page.title)) return page.title
             (open(rows.filter { !it.kind.holdsText && Gate.header.containsMatchIn(Gate.code(it)) && person(it) }) ?: bar())?.let { return Gate.title(it) }
             if (twins || says.isNotEmpty() || deed !in setOf(Deed.DELETE, Deed.INSTALL, Deed.BOOK, Deed.ALLOW)) return ""
@@ -254,7 +257,6 @@ internal object Facts {
         }
 
         private fun things(deed: Deed, bare: Boolean): List<String> {
-            val chosen = rows.filter { it.selected == true && it.kind != Kind.TAB && !it.kind.holdsText }
             val here = if (twins) listOf(beside(target)) else emptyList()
             return when (deed) {
                 Deed.SEND, Deed.POST -> chosen.map { it.name } + rows.filter { r ->
