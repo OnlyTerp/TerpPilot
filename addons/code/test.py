@@ -201,6 +201,11 @@ python|wait for user open close paren|wait_for_user()
 |x equals two thousand twenty six|x = 2026
 |x equals four two|x = 42
 |x equals three point one four|x = 3.14
+|x equals ten point twenty five|x = 10.25
+|x equals nineteen point ninety nine|x = 19.99
+|x equals zero point fifteen|x = 0.15
+|x equals two point fifty plus y|x = 2.50 + y
+|x equals one point twenty five comma y equals two|x = 1.25, y = 2
 |x equals 3.14|x = 3.14
 |port equals 8080|port = 8080
 |x equals 1,000|x = 1000
