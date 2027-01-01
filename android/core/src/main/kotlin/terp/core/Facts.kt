@@ -1,5 +1,6 @@
 package terp.core
 
+import java.text.Normalizer
 import terp.core.Asked.*
 
 /** Reads what a question is about off the page and the control in it. What it cannot see it calls unknown, and never fills in from anywhere else. */
@@ -37,13 +38,20 @@ internal object Facts {
             (it.selected != false || it.kind !in setOf(Kind.RADIO, Kind.CHECKBOX, Kind.TAB)) }
             .map { (it.label + " " + it.value).flat }
         // An offer in a different sentence does not cancel an explicit renewal.
-        val later = lines.flatMap { sentences.splitToSequence(it) }.firstNotNullOfOrNull(::futureCharge) ?: return false
-        // Set aside one occurrence of the future price. The total must also be visible independently.
-        val prices = lines.flatMap { Money.all(it) }
-        return (prices - later).any { Money.one(listOf(total, it)) != null }
+        val later = lines.flatMap { sentences.splitToSequence(it) }.mapNotNull(::futureCharge)
+        // Set aside one occurrence of each candidate in turn. Two matching prices always leave one independent total.
+        val matching by lazy {
+            lines.flatMap { Money.all(it) }.filter { Money.one(listOf(total, it)) != null }.take(2).toList()
+        }
+        return later.any { (matching - it).isNotEmpty() }
     }
 
     private fun futureCharge(line: String): Total? {
+        val clause = Normalizer.normalize(line, Normalizer.Form.NFC)
+        if (renewal.containsMatchIn(clause) && !offer.containsMatchIn(clause) && !optionalRenewal.containsMatchIn(clause)) {
+            // Read the original price: composing accents can change the length of the cue.
+            Money.all(line).firstOrNull()?.takeIf { it.per in periods }?.let { return it }
+        }
         val cue = future.find(line) ?: return null
         val before = line.take(cue.range.first)
         if (negated.containsMatchIn(before) || offer.containsMatchIn(line)) return null
@@ -346,6 +354,8 @@ internal object Facts {
 
     private val times = Regex("""\d ?[×x] ?\p{L}|\p{L} ?[×x] ?\d""")
     private val sentences = Regex("""[.!?;] +""")
+    private val renewal = Regex("""^(?:verlängert sich für|renouvellement automatique à|se renueva por) """, RegexOption.IGNORE_CASE)
+    private val optionalRenewal = Regex("""\b(?:nicht|wahlweise|auf wunsch|oder|pas|facultatif|optionnel|au choix|ou|no|opcional|si quieres|o)\b""", RegexOption.IGNORE_CASE)
     private val future = Regex("""\b(?:(?:auto[- ]?)?renew(?:s|al)?|then|after (?:the |your )?(?:free )?trial)\b""", RegexOption.IGNORE_CASE)
     private val negated = Regex("""\b(?:no|not|never|without|won['’]t|doesn['’]t|don['’]t) (?:automatic(?:ally)? )?$""", RegexOption.IGNORE_CASE)
     private val offer = Regex("""^\W*or\b|\b(?:(?:alternat(?:e|ive)|another|other) plan|switch to|optional|financ(?:e|ing)|instal{1,2}ments?|apr|\d+ (?:\w+ ){0,2}payments|with a (?:credit )?card)\b""", RegexOption.IGNORE_CASE)
