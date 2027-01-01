@@ -1,5 +1,7 @@
 package terp.core
 
+import java.time.DateTimeException
+import java.time.LocalDateTime
 import terp.core.Asked.*
 
 /** Reads what a question is about off the page and the control in it. What it cannot see it calls unknown, and never fills in from anywhere else. */
@@ -24,8 +26,9 @@ internal object Facts {
         // A bare place on a map or a drawing. The user sees it marked.
         if (target == null) return if (gesture) Asked(Deed.PRESS, "", app, how) else null
         if (target.secret || step.act == "set" && target.kind.holdsText) return null
-        val facts = Reading(page, target, how, app, known).asked(step.string("value").orEmpty())
-        val checked = Gate.effect(facts, page, target, step.act)
+        val reading = Reading(page, target, how, app, known)
+        val facts = reading.asked(step.string("value").orEmpty())
+        val checked = Gate.effect(facts, page, target, step.act, reading.calendarInvitation(step.act))
         if (checked.total != null && checked.deed in setOf(Deed.BUY, Deed.PAY, Deed.BOOK) && separateCharges(page, checked.total))
             return checked.copy(total = null, unknown = checked.unknown + Part.TOTAL)
         return checked
@@ -111,6 +114,46 @@ internal object Facts {
             return Asked(deed, name.ifBlank { code }, app, how, to, if (how == How.SET) value else body?.value.orEmpty(),
                 written.filter { it.id != body?.id }.map { Gate.Typed(Gate.title(it), it.value) }, things, says,
                 here.takeUnless { h -> to.any { it.name == h } }.orEmpty(), total, forever(), unknown)
+        }
+
+        fun calendarInvitation(act: String): Asked? {
+            if (act != "click" || how != How.TAP || pack != "com.google.android.calendar" ||
+                target.kind != Kind.BUTTON || !target.enabled || target.web || target.selected != null ||
+                target.holds || target.value.isNotBlank() || word != "send invitations" ||
+                !name.trim().equals("Send invitations", ignoreCase = true) || twins ||
+                page.partial || page.hidden != 0 || page.dialog != null || page.url.isNotBlank() ||
+                page.rows.any { it.secret || it.web || it.url.isNotBlank() }) return null
+            if (rows.any { !it.kind.holdsText || Gate.plain(Gate.title(it)) !in invitationFields ||
+                    Money.all(it.label + " " + it.value).isNotEmpty() }) return null
+            val titles = rows.filter { Gate.plain(Gate.title(it)) == "title" }
+            val starts = rows.filter { Gate.plain(Gate.title(it)) == "starts" }
+            val ends = rows.filter { Gate.plain(Gate.title(it)) == "ends" }
+            val guests = rows.filter { Gate.plain(Gate.title(it)) == "guests" }
+            if (titles.size != 1 || starts.size != 1 || ends.size != 1) return null
+            val titleRow = titles.single()
+            val startRow = starts.single()
+            val endRow = ends.single()
+            if (titleRow.value.isBlank()) return null
+            val startAt = parseUtc(startRow.value) ?: return null
+            val endAt = parseUtc(endRow.value) ?: return null
+            if (!endAt.isAfter(startAt)) return null
+            val to = guests.filterNot(::missingGuest).map { who(it.value) }.distinct()
+            val unknown = buildSet {
+                if (guests.isEmpty() || guests.any(::missingGuest) || to.isEmpty()) add(Part.WHO)
+                if (to.any(::ambiguous)) add(Part.WHICH)
+            }
+            val eventIds = setOf(titleRow.id, startRow.id, endRow.id)
+            val eventBoxes = rows.filter { it.id in eventIds }.map { Gate.Typed(Gate.title(it), it.value) }
+            val here = heading(Deed.SEND)
+            return Asked(Deed.SEND, name, app, how, to, "", eventBoxes, emptyList(), emptyList(),
+                here.takeUnless { h -> to.any { it.name == h } }.orEmpty(), null, false, unknown)
+        }
+
+        private fun missingGuest(r: Row): Boolean {
+            val text = r.value.trim()
+            if (text.isEmpty() || ellipsis.containsMatchIn(text)) return true
+            val person = who(text)
+            return person.name.isEmpty() && person.number.isEmpty()
         }
 
         private fun deed(): Deed {
@@ -319,6 +362,20 @@ internal object Facts {
             if (digits.matches(words)) return Who("", words)
             val one = (mail.findAll(words).map { it.value } + Gate.numbers(words)).toList().singleOrNull()?.let { if (')' in it) it else it.trimStart('(') } ?: return Who(words)
             return Who(empty.replace(words.replaceFirst(one, " "), " ").flat.trim(*" ,;:<>()·•|-".toCharArray()), one)
+        }
+    }
+
+    private val invitationFields = setOf("title", "starts", "ends", "guests")
+    private val utcTime = Regex("""^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}) UTC$""")
+    private val ellipsis = Regex("""(?:…|\.{3})\s*$""")
+
+    private fun parseUtc(text: String): LocalDateTime? {
+        val hit = utcTime.matchEntire(text) ?: return null
+        val (y, m, d, h, min) = hit.destructured
+        return try {
+            LocalDateTime.of(y.toInt(), m.toInt(), d.toInt(), h.toInt(), min.toInt())
+        } catch (_: DateTimeException) {
+            null
         }
     }
 
