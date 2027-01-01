@@ -34,6 +34,18 @@ def stutter():
     start = time.perf_counter(); [words.steadied(x) for x in ("a " * 3000, "s-" * 3000, "go " * 199, "s, " * 199, "play " * 119)]; check("no text keeps it busy", time.perf_counter() - start < .5, time.perf_counter() - start)
 
 
+def turned():
+    """A "don't" turns the wish around, and each way to say it counts the same."""
+    U = unhurried.Unhurried(Fake()); pace("longer")
+    try:
+        for said in ("don't wait less before you answer", "do not wait less time before you answer", "don't wait shorter before you answer"):
+            got = U.quick(said, None); check(f"not understood as its opposite: {said}", got is None, got)
+        for said in ("don't cut me off", "do not cut me off", "stop cutting me off"):
+            got = U.quick(said, None); check(f"more time: {said}", bool(got) and got.get("to") == "longest", got)
+        got = [U.quick(x, None) for x in ("wait less before you answer", "don't wait so long before you answer")]; check("less is still less", [x and x["to"] for x in got] == ["usual"] * 2, got)
+    finally: pace("usual")
+
+
 def setting():
     for bad in ("forever", 3, True, None, ""): check(f"{bad!r} is no choice", not access.fits("patience", bad))
     access.use(dict(access.wants, patience="nonsense")); check("a broken file changes nothing", words.extra() == 0)
@@ -166,5 +178,5 @@ def asked():
 
 
 if __name__ == "__main__":
-    for part in (stutter, setting, said, asked, dictating, phrase, local, live): part()
+    for part in (stutter, turned, setting, said, asked, dictating, phrase, local, live): part()
     print("all good" if all(good) else f"{good.count(False)} failed"); sys.stdout.flush(); os._exit(not all(good))
