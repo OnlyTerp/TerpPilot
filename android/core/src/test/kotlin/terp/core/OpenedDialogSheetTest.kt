@@ -83,7 +83,7 @@ class OpenedDialogSheetTest {
     }
 
     @Test fun cleanFilterSheetOverInboxContainingFailedEmailSubjectSucceeds() = runBlocking {
-        val subject = Row(1, Kind.TEXT, "Payment failed - Invoice 42")
+        val subject = Row(1, Kind.TEXT, "Delivery failed - Package 42")
         val filters = Row(2, Kind.BUTTON, "Filters")
         val phone = FakePhone(listOf(subject, filters), "Mail", "example.mail").apply {
             onPress = { r ->
