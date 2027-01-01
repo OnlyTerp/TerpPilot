@@ -794,10 +794,15 @@ class Teamchat:
                 return None
             over = [r for r in v.side(v.box) if r["at"][3] > v.box["at"][1] - 90]
             said = " ".join(words.shown(r["label"]) for r in over)
+            who, text = flat(root.who), flat(root.text)[:40]
             if app == "discord":
                 m = re.search(r"(?i)replying to (.+)", said)
-                return v.box if m and flat(m[1]).startswith(flat(root.who)) else None
-            return v.box if any(re.match(r"(?i)begin reference\b", r["label"]) and flat(root.text)[:40] in flat(r["label"]) for r in over) else None
+                return v.box if who and m and re.match(rf"{re.escape(who)}(?!\w)", flat(m[1])) else None          # Ben is not Benjamin. "@ON" can stand behind the name
+            needle = text or (flat(root.files[0])[:40] if root.files else "")
+            if not text and (not who or root.files and not needle):
+                return None                 # nothing to know it by, and an empty text is in every reference
+            refs = [flat(r["label"]) for r in over if re.match(r"(?i)begin reference\b", r["label"])]
+            return v.box if any(needle in ref and (text or re.search(rf"(?<!\w){re.escape(who)}(?!\w)", ref)) for ref in refs) else None
         first = next(iter(v.thread()), None)
         ticked = [r for r in v.rows if r["role"] == "CheckBox" and re.match(r"(?i)also send (?:to|as)\b", r["label"]) and r["selected"]]
         return v.reply if first and same(first.who, root.who) and flat(first.text) == flat(root.text) and not ticked else None
