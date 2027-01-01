@@ -457,6 +457,13 @@ def stashing():
     git(at, "stash", "drop", "-q")
     put(at, "readme.md", "mine\n"), do("stash", at)
     ok("pop: yes", do("pop", at).startswith("It is back") and (at / "readme.md").read_text() == "mine\n" and not git(at, "stash", "list"))
+    for day in ("20261230", "20261231"):        # digits that could be a commit as well
+        put(at, "readme.md", day + "\n"), do("stash", at, message=day + " before the move", yes=True)
+    r = do("stashes", at)
+    ok("a message that begins with a date is told whole", "1. 20261231 before the move" in r and "2. 20261230 before the move" in r, r)
+    r = do("pop", at, message="20261230 before the move", yes=True)
+    ok("and the right one of two comes back", r.startswith("It is back") and (at / "readme.md").read_text() == "20261230\n", (r, host.asked))
+    git(at, "reset", "-q", "--hard"), git(at, "stash", "clear"), put(at, "readme.md", "mine\n")
     # taking one file back
     put(at, "src/app.py", "precious\n")
     ok("discard: no is no", "stays as it is" in do("discard", at, file="app dot py", yes=False) and "cannot be undone" in host.asked[0] and (at / "src/app.py").read_text() == "precious\n", host.asked)
