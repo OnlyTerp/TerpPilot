@@ -160,3 +160,16 @@ def test_what_is_lent_is_marked(board):
     c.lend(long, 30)
     assert c._read(c._tool(), "UTF8_STRING").decode() == long
     assert c.get() == "mine"
+
+
+@pytest.mark.parametrize("kinds,back", [(["TARGETS", "TIMESTAMP", "text/html"], "text/html"), (["application/x-drawing"], "application/x-drawing"), (["text/html", "image/png"], "image/png"), (["TARGETS", "TIMESTAMP"], None), ([], None)])
+def test_what_is_no_text_picture_or_file_comes_back_too(monkeypatch, kinds, back):
+    ran = []
+    monkeypatch.setattr(c, "_tool", lambda: "wl")
+    monkeypatch.setattr(c, "_kinds", lambda tool: kinds)
+    monkeypatch.setattr(c, "_wait", lambda tool, text: None)
+    monkeypatch.setattr(c, "_run", lambda cmd, give=None, **more: ran.append((cmd, give)) or (0, b"mine"))
+    give_back = c._lend_tool("lent", None)[1]
+    ran.clear()
+    give_back()
+    assert ran == ([(["wl-copy", "--type", back], b"mine")] if back else [(["wl-copy", "--clear"], None)])
