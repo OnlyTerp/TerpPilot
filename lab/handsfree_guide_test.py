@@ -98,7 +98,7 @@ def load():
 def before(state=""):
     """Nothing is up and nothing was said just now, but for this one thing."""
     glide.now = None; A["digits"].shown, A["digits"].gone = None, 0.0; A["pointer"].spoken, A["pointer"].held = -1e9, None; A["windowing"].at = A["headings"].when = 0.0; A["menuing"].now = A["scrolls"].last = A["listen"].book = None
-    A["listen"].reading = False; A["formfill"].offered, A["dwell"].on, A["barsize"].changed, access.wants["size"] = (0.0, 0, None, []), None, -1e9, 100; now, window = time.time(), Page(); Desktop.now, S.lastly = window, "Hello there."
+    A["listen"].reading = False; A["formfill"].offered, A["dwell"].on, A["barsize"].changed, access.wants["size"] = None, None, -1e9, 100; now, window = time.time(), Page(); Desktop.now, S.lastly = window, "Hello there."
     items = [dict(id=(n,), name=x, kind="link", off=False) for n, x in enumerate(("Prices", "News", "Help"), 1)]
     if state in ("numbers", "grid"): A["digits"].shown = Fake(grid=[(0, 0, 900, 900)] if state == "grid" else None, marks={n: dict(label="") for n in range(1, 60)}, hwnd=1)
     elif state == "mouse": A["pointer"].spoken = time.monotonic()
@@ -108,7 +108,7 @@ def before(state=""):
     elif state in ("links", "table"): o = A["headings"]; o.when, o.last, o.kind, o.talk = now, 1, "link", Fake(what="link", those=items, n=9, at=3); o.places[1] = dict(id=(1,), table=state == "table")
     elif state == "menu": A["menuing"].now = menuing.Offer(window, "page", ["New", "Open", "Save as"])
     elif state == "list": A["menuing"].now = menuing.Offer(window, "rows", ["Budget", "Letter", "Notes", "Plan"])
-    elif state == "choices": A["formfill"].offered = now, 1, (3,), ["Small", "Medium", "Large"]
+    elif state == "choices": A["formfill"].offered = Fake(when=time.monotonic(), hwnd=1, serial=1, names=("Small", "Medium", "Large"))
     elif state == "reading": A["listen"].book = b = listen.Book("Shop", window.url, [(False, "One. Two. Three.")]); b.at, b.when, b.hwnd = 1, time.monotonic(), 1; A["listen"].reading = True
     elif state == "paused": before("reading"); A["listen"].reading = False
     elif state == "resting": A["dwell"].on = object()
