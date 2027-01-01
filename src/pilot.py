@@ -2909,7 +2909,7 @@ class TerpPilot:
                 return None                     # an empty box is one, and the words beside it are its name
             row = dict(row, role="Button", label=read_as(row) if row["role"] == "Edit" else row["label"])
         role, to = row["role"], str(row.get("value") or "")
-        names = {called(row), str(row.get("label") or "")}      # as it is read, and as it is written
+        names = {y for x in (called(row), str(row.get("label") or "")) for y in plainly(x)}      # as it is read, as it is written, and both without accents that hide a word: "Páy"
         name, some = whole(called(row), 160), lambda test: any(test(x) for x in names)      # so that a very long one cannot push the question off the card
         if row.get("seen"):
             names |= {read_as(row)}

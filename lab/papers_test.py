@@ -64,7 +64,7 @@ def plain():
     rows = [(n, "txt", 1, 0, 1) for n in (".env", ".env.local", "id_rsa", "id_ed25519", "Token economy.txt", "Secretary.txt")]
     files = F(roots=[str(D)], all=lambda: ([(str(D / "Documents"), rows)], False)); system = F(files=files); host = F(data=ROOT / "unit", system=system, addons={"system": system})
     one = object.__new__(papers.Papers); one.host = host; there = one.there()
-    check("exact key files are private through the folder scan itself, and lookalike titles are not", lambda: not any(n in there for n in (".env", ".env.local", "id_rsa", "id_ed25519")) and str(D / "Documents/Token economy.txt") in there and str(D / "Documents/Secretary.txt") in there, there)
+    check("exact key files are private through the folder scan itself, and lookalike titles are not", lambda: not any(n in there for n in (".env", ".env.local", "id_rsa", "id_ed25519")) and str(D / "Documents/Token economy.txt") in there and str(D / "Documents/Secretary.txt") in there)
     for text in ("What does my lease say about pets?", "Hey Terp, what does my rental agreement say about subletting?", "Does my car insurance cover a rental car?", "How much is the deposit in my lease?", "According to my contract, how many vacation days do I get?", "How much notice do I have to give according to my lease?",
                  "Look in my documents and tell me when the lease ends", "Do my documents say anything about the boiler?", "Does my policy cover burst pipes", "When does it end according to my work contract?", "Search my files to find out who fixed the roof"):
         check(f"{text} -> papers", lambda: ask(text) == "papers")

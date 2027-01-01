@@ -41,6 +41,7 @@ own[0] = 0; check("a window that is gone is not", native.stretch(5) == 1)
 at(2.25, 1.5); check("  and is as large as its screen shows it", native.zoom(5) == 2.25, native.zoom(5))
 small = np.full((300, 450, 3), 0, np.uint8); small[:200, :300] = 240; small[50:60, 20:90] = 10          # 200 x 300 of its own pixels, in the corner of 300 x 450
 r = dict(ok=True, image=base64.b64encode(cv2.imencode(".png", small)[1]).decode(), text="")
+sight.c = Fake(ctypes, windll=Fake(ctypes.windll, dwmapi=types.SimpleNamespace(DwmGetWindowAttribute=lambda *a: 0)))         # window 5 is made up: Windows itself knows nothing of it
 image, _, k, size = sight.capture(types.SimpleNamespace(at=dict(pid=1, window_id=5), hands=types.SimpleNamespace(call=lambda *a, **b: r)))
 check("  its picture is cut to what is in it, and the places in it count in its own pixels", (image.shape[:2], k, size) == ((200, 300), 1.5, 1.5), (image.shape, k, size))
 at(2, 1); small = np.zeros((400, 600, 3), np.uint8); small[:200, :300] = 240; small[50, 20:90] = 10; r["image"] = base64.b64encode(cv2.imencode(".png", small)[1]).decode()
