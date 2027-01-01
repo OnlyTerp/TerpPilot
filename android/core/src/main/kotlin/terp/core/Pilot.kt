@@ -678,6 +678,8 @@ class Pilot(
             reversible = false
         }
 
+        fun matchesEdit(row: Row?, expected: Row) = row != null && row.copy(box = expected.box) == expected
+
         suspend fun undo() {
             if (serviceUndo) {
                 act(Step("do" to "undo"), restoring = true)
@@ -685,16 +687,18 @@ class Pilot(
             }
             if (edits.isEmpty()) throw Trouble(Line(Line.Key.NOTHING_TO_UNDO))
             val restore = edits.asReversed().toList()
-            seal()
             val initial = look().seen
             val verified = mutableSetOf<Int>()
             for (edit in restore) {
-                if (verified.add(edit.after.id) && (!edit.screen.samePage(initial) || initial?.row(edit.after.id) != edit.after))
+                if (verified.add(edit.after.id) && (!edit.screen.samePage(initial) || !matchesEdit(initial?.row(edit.after.id), edit.after))) {
+                    if (initial != null) seal()
                     throw Trouble(Line(Line.Key.UNDO_CHANGED))
+                }
             }
+            seal()
             for ((index, edit) in restore.withIndex()) {
                 val page = if (index == 0) initial else look().seen
-                if (!edit.screen.samePage(page) || page?.row(edit.after.id) != edit.after)
+                if (!edit.screen.samePage(page) || !matchesEdit(page?.row(edit.after.id), edit.after))
                     throw Trouble(Line(Line.Key.UNDO_CHANGED))
                 shown = page
                 act(edit.reverse, restoring = true)
