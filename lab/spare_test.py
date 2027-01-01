@@ -103,6 +103,33 @@ def limit():
     meter.book.plans.clear(); o.wait = spare.TRY; waits = []
     for _ in range(6): o.plan(); waits.append(round(o.at - time.time()))
     check("nobody knows until when: less and less often", waits == [120, 240, 480, 960, 1800, 1800], waits); s.close()
+    from unittest.mock import patch
+    base = 1_700_000_000.0
+    parts.NOW = setup()
+    with patch.object(spare, "time", Fake(time=lambda: base, monotonic=time.monotonic)):
+        o = spare.Out("brain", RuntimeError(LIMIT), "limit")
+        with patch.object(spare, "again_at", return_value=base - 60):
+            o.plan()
+        check("past again_at schedules in the future with wait", o.at == base + spare.TRY and o.at > base, o.at - base)
+        o = spare.Out("brain", RuntimeError(LIMIT), "limit")
+        with patch.object(spare, "again_at", return_value=base):
+            o.plan()
+        check("boundary again_at == now falls back to wait", o.at == base + spare.TRY, o.at - base)
+        o = spare.Out("brain", RuntimeError(LIMIT), "limit")
+        waits = []
+        with patch.object(spare, "again_at", return_value=base - 60):
+            for _ in range(6):
+                o.plan()
+                waits.append(round(o.at - base))
+        check("repeated plan() calls with stale again_at double backoff up to MOST", waits == [120, 240, 480, 960, 1800, 1800], waits)
+        o = spare.Out("brain", RuntimeError(LIMIT), "limit")
+        with patch.object(spare, "again_at", return_value=base + 30):
+            o.plan()
+        check("near-future again_at schedules at again + 5", o.at == base + 35, o.at - base)
+        o = spare.Out("brain", RuntimeError(LIMIT), "limit")
+        with patch.object(spare, "again_at", return_value=base + spare.RECHECK + 7200):
+            o.plan()
+        check("far-future again_at caps at now + RECHECK", o.at == base + spare.RECHECK, o.at - base)
     s = day(said=None); HOW["claude"] = dict(wrong=LIMIT); r = soak.ask(s); check("without a spare it is as before", r[0] == "error" and "resets 3pm" in r[1] and not told() and not spare.OUT, r); return s
 
 

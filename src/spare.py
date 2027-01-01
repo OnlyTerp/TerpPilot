@@ -37,7 +37,7 @@ class Out:
     def plan(self):
         """When to look again."""
         now, again = time.time(), again_at(self.usual) if self.kind == "limit" else 0
-        self.at = min(again + 5, now + RECHECK) if again else now + self.wait
+        self.at = min(again + 5, now + RECHECK) if again > now else now + self.wait
         self.wait = min(MOST, 2 * self.wait)
 
 
