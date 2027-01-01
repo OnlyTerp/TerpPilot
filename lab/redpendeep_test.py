@@ -93,6 +93,15 @@ def quoted(case):
     return sorted(s.quote for s in found) == sorted(p[1] for p in mine) and all(there(L, s) and L.thread[s.at:s.at + len(s.quote)] == s.quote for s in found) or short(found)
 every("what others wrote is not checked, and moves nothing", LETTERS[:300], quoted)
 
+name = slips.greeting(Letter("Hi Henry,\nThanks.", to=["Tom Baker <tom@example.com>"]))
+check("Henry is not Tom Baker", name == ((3, 8), "Tom Baker"), name)
+name = slips.greeting(Letter("Hi Tom,\nThanks.", to=["Henry Baker <henry@example.com>"]))
+check("Tom is not Henry Baker", name == ((3, 6), "Henry Baker"), name)
+name = slips.greeting(Letter("Hi Harry,\nThanks.", to=["Henry Baker <henry@example.com>"]))
+check("Harry is a nickname for Henry", name == ((3, 8), ""), name)
+name = slips.greeting(Letter("Hi Harry,\nThanks.", to=["Sam Baker <sam@example.com>"]))
+check("Harry is not Sam Baker", name == ((3, 8), "Sam Baker"), name)
+
 SAYS = {"the the": "The word the stands there twice.", "[Name]": "Name still has to be filled in.", "3 x 120 = 380": "The sum 3 x 120 makes 360, not 380.", "20% of 450 is 80": "The sum 20% of 450 makes 90, not 80.", "thirty (60)": "You wrote thirty, but the number says 60.",
         "Monday, March 2, 2027": "You wrote Monday, March 2, 2027, but that day is a Tuesday.", "31 April 2027": "The day 31 April 2027 does not exist."}
 every("the sentence names what is wrong and what is right", [p for p in PLANT if p[1] in SAYS], lambda p: (lambda got: got == [SAYS[p[1]]] or got)([s.say for s in checks(Letter("Caf\u00e9 \U0001f600\r\n" + p[0] + p[1] + p[2]), TODAY)]))
@@ -128,6 +137,10 @@ def reckoned(n):
     if [(s.quote, slips.value(s.note)) for s in found] != [(f"{left} = {off}", real)]: return L.text, short(found)
     s = found[0]; now = put(L.text, s, s.quote[:-len(str(off))] + s.note[2:]); return checks(Letter(now), TODAY) == [] or now
 every("a wrong sum: the offered result, put in, is accepted", range(300), reckoned)
+
+found = list(slips.sums(Letter("5 - 5 = 2 apples")))
+check("a wrong sum with a unit is flagged when the answer is zero", short(found) == [("sum", "5 - 5 = 2", 0, "= 0")], short(found))
+check("a correct zero with a unit is accepted", list(slips.sums(Letter("10 - 10 = 0 apples"))) == [])
 
 FORM = dict(en="{w}, {d} {m} {y}", de="{w}, den {d}. {m} {y}", fr="le {w} {d} {m} {y}", es="el {w} {d} de {m} de {y}", pt="{w}, {d} de {m} de {y}", it="{w} {d} {m} {y}")
 OPEN = dict(en="We will be there for you on ", de="Wir sind für dich und die anderen da: ", fr="Nous sommes là pour vous et les autres ", es="Estamos para los que vienen con el equipo ", pt="Estamos com voce para os que vem ", it="Siamo con il gruppo che viene per una cena ")
