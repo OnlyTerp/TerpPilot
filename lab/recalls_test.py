@@ -282,5 +282,15 @@ def nearby_labels():
         check(f"forget exact {wanted}", not pc.Notes(r.m.notes.path).all())
 
 
-asking(); forgetting(); whole_way(); learned(); panel(); round_two(); long_notes(); real_run(); short_and_numbers(); nearby_labels()
+def curly_names():
+    """An editor writes \u2019 for '. A name with one in it is still the name."""
+    for mark in ("'", "\u2019"):
+        mine = [f"My cat is called O{mark}Malley", f"O{mark}Malley is allergic to fish"]
+        r = Room(f"curly{ord(mark)}", *mine, "I like fish")
+        check(f"what is noted under the cat's name is about the cat {mark!a}", (r.quick("What do you know about my cat?") or {}).get("notes") == mine, r.quick("What do you know about my cat?"))
+        r.says("Forget everything about my cat")
+        check(f"  and goes with the rest {mark!a}", r.m.notes.all() == ["I like fish"], r.m.notes.all())
+
+
+asking(); forgetting(); whole_way(); learned(); panel(); round_two(); long_notes(); real_run(); short_and_numbers(); nearby_labels(); curly_names()
 print(f"{good}/{good + bad}"); sys.exit(bool(bad))
