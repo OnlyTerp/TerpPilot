@@ -242,10 +242,12 @@ def plan(tabs, which, but=()):
     kept, sure, named, stay = [t["id"] for t in kept], True, isinstance(which, (list, tuple)), []
     if "this" in but or which == "others":
         kept.append(tabs[here]["id"])
-    if named and all(isinstance(x, int) for x in which):
+    if named and which and all(type(x) is int for x in which):
         meant = [t for t in tabs if t["id"] in which]
         if len(meant) < len(set(which)):
             raise Trouble("some of these tabs are not there any more; look first")
+    elif named and any(isinstance(x, bool) for x in which):
+        return Plan([], [], 0, False)
     elif named:
         meant, sure, none = named_in(tabs, which)
         if none:
@@ -501,11 +503,11 @@ class Tabkeeper:
     @staticmethod
     def which(step):
         """What the step says, in one form. The planner writes a word or a list, and numbers now and then as text."""
-        which = step.get("which") or step.get("id")
+        which = step.get("which") if step.get("which") not in (None, "", []) else step.get("id")
         if isinstance(which, str) and which.replace("_", " ").casefold() in ("others", "right", "left", "duplicates", "all but", "empty"):
             return which.replace("_", " ").casefold()
         some = which if isinstance(which, list) else [] if which is None else [which]
-        return [int(x) for x in some] if some and all(str(x).isdigit() for x in some) else [str(x) for x in some]
+        return [int(x) for x in some] if some and all(type(x) is int or isinstance(x, str) and x.isdecimal() for x in some) else [str(x) for x in some]
 
     # ---- closing --------------------------------------------------------------
     def close_many(self, step, page):
