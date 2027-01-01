@@ -30,10 +30,21 @@ internal object ReflexForms {
     private val excludedSwitch = setOf("phone", "device", "my phone", "my device", "this phone", "this device", "it", "this", "that", "on", "off")
     private val unclear = Regex("""\b(?:and|or|then|but|unless|if|not|never|when|after|before|until|later|tomorrow|instead|without)\b""", RegexOption.IGNORE_CASE)
     private val hidden = Regex("""[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]""")
+    private val aiSearch = Regex("""\b(?:ask (?:meta )?ai|ask (?:gemini|copilot)|or search)\b""")
 
     private fun number(raw: String) = raw.filter { it == '+' || it.isDigit() }.takeUnless { it.startsWith("+0") }
 
     private fun literal(raw: String) = raw.drop(1).dropLast(1).takeUnless { it.isBlank() || hidden.containsMatchIn(it) }
+
+    private fun isAiSearch(field: Row): Boolean =
+        aiSearch.containsMatchIn(Gate.plain("${field.label} ${field.hint}"))
+
+    private fun isFacebookAaComposer(field: Row, pack: String): Boolean {
+        if (!pack.startsWith("com.facebook.")) return false
+        val label = Gate.plain(field.label)
+        val hint = Gate.plain(field.hint)
+        return label == "aa" && (hint.isEmpty() || hint == "aa") || label.isEmpty() && hint == "aa"
+    }
 
     fun read(text: String, screen: Screen?): Step? {
         (enter.matchEntire(text) ?: open.matchEntire(text))?.let {
@@ -56,8 +67,18 @@ internal object ReflexForms {
         }
 
         chat.matchEntire(text)?.let {
+            val value = literal(it.groupValues[1]) ?: return null
+            val pack = screen.pack.lowercase()
+            if (Gate.chats(pack)) {
+                val field = screen.rows.singleOrNull { row -> row.kind.holdsText }
+                    ?.takeIf { row -> row.enabled && !row.secret && !row.web }
+                    ?: return null
+                if (field.value.isNotBlank() || Gate.searches(field.label, field.hint) || isAiSearch(field)) return null
+                if (!Gate.message(field, "") && !isFacebookAaComposer(field, pack)) return null
+                return Step("do" to "set", "id" to field.id, "value" to value)
+            }
             if (screen.rows.count { row -> row.kind.holdsText } != 1 || target("Send")?.kind != Kind.BUTTON) return null
-            return write("Message", literal(it.groupValues[1]) ?: return null)
+            return write("Message", value)
         }
         box.matchEntire(text)?.let {
             return write(it.groupValues[2], literal(it.groupValues[1]) ?: return null)
