@@ -245,7 +245,9 @@ class Timers:
     def _clean(d: dict) -> dict:
         """Only whole entries. One broken by hand does not cost the others."""
         def good(t: Any) -> bool:
-            if not (isinstance(t, dict) and isinstance(t.get("id"), str) and isinstance(t.get("what"), str) and isinstance(t.get("at"), (int, float)) and math.isfinite(t["at"])):
+            if not (isinstance(t, dict) and all(isinstance(t.get(k), str) for k in ("id", "what", "kind")) and isinstance(t.get("at"), (int, float)) and math.isfinite(t["at"])):
+                return False
+            if t.get("boot") and not t.get("wall") and not isinstance(t.get("up"), (int, float)):
                 return False
             try:
                 if t.get("wall"):
