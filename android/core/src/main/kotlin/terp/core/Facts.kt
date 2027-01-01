@@ -119,6 +119,7 @@ internal object Facts {
             // What a list shows reads like a sentence. That is no button.
             val content = target.kind == Kind.ROW && word.count { it == ' ' } > 3
             if (!content) Deeds.of(word, boxes.isNotEmpty())?.let { return it }
+            if (Gate.quickSend(target, pack, page.rows)) return Deed.SEND
             val calm = Verbs.harmless(word, Tongue.ENGLISH) || Gate.denied(word)
             if (!calm && Gate.permits(pack)) return Deed.ALLOW
             // "Just once" beside the list chooses nobody.
@@ -167,7 +168,7 @@ internal object Facts {
         /** Whose chat this is, from its heading. */
         private fun partner(): Who? {
             val heading = open(rows.filter { !it.kind.holdsText && Gate.header.containsMatchIn(Gate.code(it)) && person(it) })
-                ?: if (Gate.chats(pack)) bar() else null
+                ?: if (Gate.chats(pack) || Gate.hasChatComposer(pack, page.rows)) bar() else null
             if (heading != null) {
                 // Some apps show the number in a line of its own under the name.
                 val next = rows.getOrNull(rows.indexOf(heading) + 1)?.takeIf { !it.kind.holdsText }?.let { who(it.label) }
@@ -256,8 +257,10 @@ internal object Facts {
         private fun things(deed: Deed, bare: Boolean): List<String> {
             val chosen = rows.filter { it.selected == true && it.kind != Kind.TAB && !it.kind.holdsText }
             val here = if (twins) listOf(beside(target)) else emptyList()
+            val quick = if (deed == Deed.SEND && (Gate.quickSend(target, pack, page.rows) || Gate.quickSendLabel(name) || Gate.quickSendCode(code)))
+                listOf(name.ifBlank { "👍" }) else emptyList()
             return when (deed) {
-                Deed.SEND, Deed.POST -> chosen.map { it.name } + rows.filter { r ->
+                Deed.SEND, Deed.POST -> quick + chosen.map { it.name } + rows.filter { r ->
                     val label = Gate.plain(r.label)
                     !r.kind.holdsText && r.label.isNotBlank() && !Verbs.harmless(label, Tongue.ENGLISH) && (attached.containsMatchIn(label) && (r.kind != Kind.BUTTON || file.containsMatchIn(r.label)) || attachedCode.containsMatchIn(Gate.code(r)) ||
                         // Without a text the picture or the file is the message. In an open chat it can also be an old one.

@@ -39,7 +39,7 @@ internal object Deeds {
         DELETE to """(?:(?:yes|ok|okay)$NONE+)?(?:permanently )?(?:delete|erase)(?: .+)?|(?:move )?to (?:the )?(?:trash|bin)|empty (?:the )?(?:trash|bin)|waste ?basket|🗑$NONE*""",
         INSTALL to """install(?: now| app| anyway)?""",
         ALLOW to """(?:yes$NONE+)?(?:always )?allow(?: .+)?|while using the app|only this time|grant(?: .+)?""",
-        SEND to """(?:re)?send(?: now| it| anyway| to .+)?|paper ?(?:air)?plane""",
+        SEND to """(?:re)?send(?: now| it| anyway| (?:a )?(?:like|thumbs[- ]?up|custom emoji|emoji|👍(?:🏻|🏼|🏽|🏾|🏿)?)| to .+)?|paper ?(?:air)?plane""",
     ).map { (deed, names) -> deed to Regex("""$NONE*(?:$names)$NONE*""") }
 
     // These need a box to write in. Without one "Post" and "Send message" only open the page for it.
@@ -76,7 +76,7 @@ internal object Deeds {
     ).flatMap { (deed, names) -> names.split('|').map { Gate.plain(it) to deed } }.toMap()
 
     // The app's own name for a control: "send_button", "btnBuy".
-    private val coded = listOf(SEND to "send", POST to "post|publish|tweet", CALL to "call|dial|dialpad fab", DELETE to "delete|trash", BUY to "buy|purchase", PAY to "pay", INSTALL to "install", ALLOW to "allow")
+    private val coded = listOf(SEND to "send|(?:composer|hot|quick) like", POST to "post|publish|tweet", CALL to "call|dial|dialpad fab", DELETE to "delete|trash", BUY to "buy|purchase", PAY to "pay", INSTALL to "install", ALLOW to "allow")
         .map { (deed, names) -> deed to Regex("""\b(?:$names)\b|(?:btn|fab|action|icon|button)(?:$names)\b|\b(?:$names)(?:btn|button|icon)\b""") }
 
     /** [name] as [Gate.plain] writes it. [writing]: there is a box for a message on the page. */

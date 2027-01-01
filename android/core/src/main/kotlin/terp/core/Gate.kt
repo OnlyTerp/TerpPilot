@@ -246,7 +246,7 @@ object Gate {
     // Where Android asks which app or person receives something.
     private val receivers = Regex("""intentresolver|chooser|sharelive|mishare|^android$""")
     private val quickShare = Regex("""\b(?:quick|nearby) share\b""")
-    private val codeAction = Regex("""\b(?:send|submit|post|reply|publish|tweet|repost|retweet|share|delete|trash|remove|destroy|discard|checkout|purchase|buy|pay|logout|signout|install|uninstall|update|call|dial|dialpad fab|archive|allow|approve|confirm|grant|accept|permission allow|subscribe|forward|transfer|donate|order|payment|sos|emergency|unlock|power off|(?:block|report|leave|unfriend|exit) (?:btn|button|fab|group|chat|user|contact|spam))\b""")
+    private val codeAction = Regex("""\b(?:send|submit|post|reply|publish|tweet|repost|retweet|share|delete|trash|remove|destroy|discard|checkout|purchase|buy|pay|logout|signout|install|uninstall|update|call|dial|dialpad fab|archive|allow|approve|confirm|grant|accept|permission allow|subscribe|forward|transfer|donate|order|payment|sos|emergency|unlock|power off|(?:composer|hot|quick) like|(?:block|report|leave|unfriend|exit) (?:btn|button|fab|group|chat|user|contact|spam))\b""")
     private val prefixedAction = Regex("""(?:btn|fab|action|icon|button)(send|call|delete|submit|buy|pay|share|allow|install)""")
     private val codeEnds = Regex("""(?:send|call|delete|submit|buy|pay|share|allow|install)(?:btn|button|icon)""")
     private val receiver = Regex("""^(?:to|cc|bcc|from|recipient|recipients|phone number|calling|sending to|message to|chat with|reply to|attached|attachment|subject|guests|attendees)\b""")
@@ -444,7 +444,7 @@ object Gate {
     private val anonymous = Regex("""(?:button|image|icon|image button|unlabelled|unlabeled|unknown|more actions)?""")
     private val store = Regex("""vending|packageinstaller|permissioncontroller|wallet|googlepay|\.(?:spay|appstore|samsungapps)$""")
     private val quick = Regex("""\b(?:quick settings|qs tile|tile|internet|wi-?fi|bluetooth|mobile data|airplane mode|location|hotspot|screen record|cast|microphone access|camera access|device controls|do not disturb|flashlight|battery saver|auto-rotate)\b""")
-    private val chat = Regex("""messag|whatsapp|telegram|discord|signal|mail|chat|slack|teams|\.gm$|outlook|orca|viber|\.line\.|tencent\.mm|kakao|threema|vector\.app|dynamite|\.mms|zalo|mattermost|skype|instagram|tachyon|zoom|wire""")
+    private val chat = Regex("""messag|whatsapp|telegram|discord|signal|mail|chat|slack|teams|\.gm$|outlook|orca|mlite|\.facebook\.talk|viber|\.line\.|tencent\.mm|kakao|threema|vector\.app|dynamite|\.mms|zalo|mattermost|skype|instagram|tachyon|zoom|wire""")
     private val writesAbroad = Regex("""nachricht|antwort|kommentar|schreib|mensaje|mensagem|messaggi|comment|coment|repond|ecrire|escrib|escrev|scriv|bericht|reactie|wiadomosc|komentarz|meddelande|besked|melding|mesaj|yorum|сообщени|комментари|повідомлен|коментар|tin nhan|binh luan|pesan|komentar|メッセージ|返信|コメント|消息|信息|訊息|评论|評論|메시지|댓글|رسالة|تعليق|संदेश""")
 
     // A dash or a dot in a date is no telephone number.
@@ -466,6 +466,31 @@ object Gate {
 
     // What [Facts] asks about a place or a name. The lists stay in one file.
     internal fun chats(pack: String) = chat.containsMatchIn(pack)
+    private fun facebookPack(pack: String) = pack.lowercase().startsWith("com.facebook.")
+    private fun aaBox(r: Row) = plain(r.label) == "aa" || plain(r.hint) == "aa"
+    private val facebookChatBox = Regex("""\b(?:i?messages?|chat)\b""")
+    private val quickLikeWord = Regex("""(?:like|thumbs[- ]?up|send (?:a )?(?:like|thumbs[- ]?up|custom emoji|emoji|👍(?:🏻|🏼|🏽|🏾|🏿)?)|👍(?:🏻|🏼|🏽|🏾|🏿)?)""")
+    private val quickLikeExplicit = Regex("""send (?:a )?(?:like|thumbs[- ]?up|custom emoji|emoji|👍(?:🏻|🏼|🏽|🏾|🏿)?)""")
+    private val quickLikeCode = Regex("""\b(?:composer|hot|quick) like\b""")
+    internal fun quickSendLabel(name: String) = quickLikeExplicit.matches(plain(name))
+    internal fun quickSendCode(id: String) = quickLikeCode.containsMatchIn(id)
+    internal fun hasChatComposer(pack: String, rows: List<Row>): Boolean {
+        val low = pack.lowercase()
+        val isChat = chats(low)
+        val isFacebook = !isChat && facebookPack(low)
+        if (!isChat && !isFacebook) return false
+        return rows.any { r ->
+            if (!r.kind.holdsText || r.secret || searches(r.label, r.hint)) return@any false
+            if (isChat) true
+            else aaBox(r) || plain(r.label + " " + r.hint).let { box -> facebookChatBox.containsMatchIn(box) && "comment" !in box }
+        }
+    }
+    internal fun quickSend(r: Row, pack: String, rows: List<Row>): Boolean {
+        if (r.kind != Kind.BUTTON && r.kind != Kind.IMAGE || r.secret) return false
+        if (quickSendCode(code(r))) return true
+        val n = plain(title(r))
+        return quickLikeExplicit.matches(n) || quickLikeWord.matches(n) && hasChatComposer(pack, rows)
+    }
     internal fun phones(pack: String) = dialer.containsMatchIn(pack)
     internal fun permits(pack: String) = "permission" in pack
     internal fun shares(pack: String, title: String) = receivers.containsMatchIn(pack) || quickShare.containsMatchIn(plain(title))
@@ -473,7 +498,8 @@ object Gate {
     internal fun priced(name: String) = price.matches(name)
     internal fun message(r: Row, pack: String): Boolean {
         val box = plain(r.label + " " + r.hint)
-        return !subject.containsMatchIn(box) && (chats(pack) || writes.containsMatchIn(box) || writesAbroad.containsMatchIn(box))
+        return !subject.containsMatchIn(box) && (chats(pack) || writes.containsMatchIn(box) || writesAbroad.containsMatchIn(box) ||
+            aaBox(r) && facebookPack(pack))
     }
     private val subject = Regex("""^(?:subject|title|betreff|objet|asunto|assunto|oggetto|onderwerp|temat|amne|emne|konu|тема|件名|제목|主题|主旨|الموضوع|विषय|subjek)(?![\p{L}\p{N}])""")
     internal fun switched(value: String): Boolean? = when (plain(value)) {
@@ -718,6 +744,7 @@ object Gate {
         if ((unnamed || onward || r.kind == Kind.BUTTON && tries.containsMatchIn(name)) && (dialer.containsMatchIn(pack) && !edits ||
             store.containsMatchIn(pack) || paying(s) || serious(s.title, s) && s.dialog != null)) return ask()
         if (grave(n, s)) return ask()
+        if (quickSend(r, pack, s.rows)) return ask()
         if (r.kind == Kind.BUTTON && price.matches(name)) return ask()
         // A note or a message can say what to write into somebody's card. What the user did not say is shown before it is saved.
         // The same for a card of somebody else, and for a “Save” that nobody spoke of.
@@ -1582,6 +1609,7 @@ object Gate {
             if (row != null && agrees(step, row, more, same + verb, said)) continue
             // A book is not a booking.
             val hit = actions.any { a -> if (verb == "book" || verb == "reserv") a in same else a.startsWith(verb) || same.any { a.startsWith(it) } } ||
+                "send" in same && row != null && quickSend(row, s.pack.lowercase(), s.rows) ||
                 "call" in same && row != null && number.matches(plain(title(row))) ||
                 "allow" in same && row != null && permission.containsMatchIn(s.pack) && !denies.matches(plain(title(row)))
             val uncertain = verb != "forget" && (step.act in setOf("swipe", "point") ||
