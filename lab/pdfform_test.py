@@ -204,7 +204,18 @@ def form():
     # going on
     r.brain.say = {"City or town": ("Berkeley", "the city is Berkeley")}; w2 = r.front(copy); say = r.says("no, the city is Berkeley", w2); got = r.reads(copy, was)
     check("a correction goes into the same copy, the rest stays, and the page is loaded again", got["City or town"] == "Berkeley" and got["Last name"] == "Lovelace" and r.turned == ["reload"] and "I changed City or town" in say and len(list(p.parent.iterdir())) == 2, (say, got, r.turned))
-    r.l.spoken = "undo that"; undo.take(r.l, dict(do="undo")); got = r.reads(copy, was); check("undo: the city is as it was", got["City or town"] == "Oakland", got)
+    direct, real_open = [], open
+    def opening(path, mode="r", *args, **kwargs):
+        try:
+            if os.fspath(path) == str(copy) and any(x in mode for x in "wa+"):
+                direct.append(mode)
+        except TypeError:
+            pass
+        return real_open(path, mode, *args, **kwargs)
+    with patch("builtins.open", opening):
+        r.l.spoken = "undo that"; undo.take(r.l, dict(do="undo"))
+    check("undo restores the PDF as one piece, never by writing into the file that is there", not direct, direct)
+    got = r.reads(copy, was); check("undo: the city is as it was", got["City or town"] == "Oakland", got)
     r.brain.say = {"State": ("NV", "Nevada")}; r.notes.append("I once lived in Nevada"); say = r.says("fill it in", w2); check("a note does not replace what is there already, only his word now does", r.reads(copy, was)["State"] == "CA" and "nothing" in say, say)
     r.brain.say = {"Daytime phone": ("", "take my phone out")}; r.says("take my phone out", w2); check("he can have a blank emptied", r.reads(copy, was)["Daytime phone"] == "", r.reads(copy, was))
     copy.write_bytes(copy.read_bytes() + b"\n% changed by somebody\n"); r.brain.say = {"City or town": ("Alameda", "city is Alameda")}; before = copy.read_bytes(); r.says("the city is Alameda", w2)

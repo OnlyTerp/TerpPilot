@@ -472,12 +472,29 @@ class Pdfform:
                 changed = undo.Left(f"{os.path.basename(dest)} has changed since, so I left it.")
                 if not os.path.exists(dest) or stamp(dest) != new.stamp:
                     raise changed
-                with open(dest, "r+b") as f:
-                    if digest(f.read()) != new.saved_digest:
+                def same():
+                    try:
+                        if stamp(dest) != new.stamp:
+                            raise changed
+                        with open(dest, "rb") as f:
+                            if digest(f.read()) != new.saved_digest:
+                                raise changed
+                    except FileNotFoundError:
                         raise changed
-                    f.seek(0)
-                    f.write(old)
-                    f.truncate()
+                same()
+                temp = os.path.join(os.path.dirname(dest), f"~{os.getpid()}-{time.time_ns()}.tmp")
+                try:
+                    with open(temp, "xb") as f:     # a crash may leave this, never half of the PDF
+                        f.write(old)
+                        f.flush()
+                        os.fsync(f.fileno())
+                    def put():
+                        same()                  # again on each Windows sharing retry
+                        os.replace(temp, dest)
+                    patient(put, .5)
+                finally:
+                    if os.path.exists(temp):
+                        os.remove(temp)
                 os.utime(dest, ns=(copy.stamp[1],) * 2)
                 self.copies[key(dest)] = copy
             undo.note(self.host, "files", f"Took back the last change in {os.path.basename(dest)}.", back)
