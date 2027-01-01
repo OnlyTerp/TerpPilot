@@ -304,7 +304,9 @@ def tell(c, moved=True):
     changed = [x for x in lines if x.sign != " " and x.text.strip()]
     if more and not changed:
         return ". ".join(more) + "."
-    first = next((x for x in lines if x.sign != " " and x.text.strip()), next(x for x in h.lines if x.sign != " "))
+    first = next((x for x in lines if x.sign != " " and x.text.strip()), next((x for x in h.lines if x.sign != " "), None))
+    if first is None:
+        return "Only the beginning of this change was read." if f.part else "No changed lines in this part."
     at, text = where(h, first, f.ends), did(h, lines, f.ends)
     if at and named("function", at)[13:] not in text:
         text = f"In {clean(own(at) if f.ends not in SECTION else at)}, {text[0].lower() if not re.match(r'[A-Z]{2}|HTTP', text) else text[0]}{text[1:]}"
