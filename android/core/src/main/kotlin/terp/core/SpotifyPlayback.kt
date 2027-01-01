@@ -11,6 +11,7 @@ enum class SpotifyPlayback { PLAYING, DUPLICATE, FOUND, PAUSED, UNKNOWN }
 
 private val spaces = Regex("\\s+")
 private fun String.normalized() = trim().lowercase().replace(spaces, " ")
+private val playlistSource = Regex("""playing from playlist[,:]? (.+)""")
 
 // The playlist and its Pause button can stay visible throughout an ad break.
 private val advert = Regex("""(?i)\b(?:ad|ads|advert|advertisements?|adverts|sponsored|ad break|publicidad|werbung|publicité|anuncio|annuncio|propaganda)\b""")
@@ -43,9 +44,17 @@ internal fun spotifyMatch(query: String, rows: List<Row>, active: Boolean): Spot
         controls.isNotEmpty() && control != "pause") return matches
     val title = items.singleOrNull { it.code == "track_info_view_title" }?.label?.normalized()
     if (title == wanted && control == "pause") return SpotifyPlayback.PLAYING
+    // Only explicit playlist controls and sources identify the playlist, not ordinary results.
     val sources = labels.filter { it.startsWith("playing from ") }
-    val sourceMatches = sources.singleOrNull() in setOf("playing from playlist $wanted", "playing from playlist, $wanted",
-        "playing from playlist: $wanted")
+    val sourceTitles = sources.mapNotNull { playlistSource.matchEntire(it)?.groupValues?.get(1) }
+    val playlists = sourceTitles.toMutableSet()
+    items.forEachIndexed { index, item ->
+        val label = labels[index]
+        if (item.kind == Kind.BUTTON && label.startsWith("pause playlist "))
+            playlists.add(label.removePrefix("pause playlist "))
+    }
+    if (playlists.size > 1) return SpotifyPlayback.UNKNOWN
+    val sourceMatches = sources.size == 1 && sourceTitles.singleOrNull() == wanted
     if (sources.isNotEmpty() && !sourceMatches) return matches
     val pause = items.count { (it.kind == Kind.BUTTON || it.code == "play_pause_button") && it.label.normalized() == "pause" }
     val named = items.count {
