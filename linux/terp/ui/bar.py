@@ -506,7 +506,7 @@ class Bar:
             _, x, y = d.get_default_seat().get_pointer().get_position()
             here = d.get_monitor_at_point(x, y)
             name = next((n for n, m in all_.items() if m == here), None)
-        elif last in all_:
+        elif isinstance(last, str) and last in all_:
             name = last
         name = name or next((n for n, m in all_.items() if m.is_primary()), next(iter(all_), ""))
         spot = spots.get(name) if isinstance(spots, dict) else None
