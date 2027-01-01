@@ -84,7 +84,7 @@ def press_lets_go():
 
 # ---- the clipboard is not emptied before its replacement exists --------------------
 def memory_clipboard(fail_second_lock=False, fail_html=False):
-    events, memory, published = [], {}, set()
+    events, memory, published, open_now = [], {}, set(), [False]
 
     def alloc(flags, size):
         h = 0x100 + 4 * len(memory)
@@ -106,24 +106,38 @@ def memory_clipboard(fail_second_lock=False, fail_html=False):
         return 0
 
     def empty():
-        events.append(("empty",))
-        published.clear()
-        return 1
+        inside = open_now[0]
+        events.append(("empty", inside))
+        if inside:
+            published.clear()
+        return int(inside)                  # like Windows: closed is refused, and nothing changes
 
     def set_data(number, h):
-        events.append(("set", number, h))
-        if fail_html and number == borrow.HTML:
+        inside = open_now[0]
+        events.append(("set", number, h, inside))
+        if not inside or fail_html and number == borrow.HTML:
             return 0
         published.add(number)
         return h
 
-    return events, memory, published, dict(GlobalAlloc=alloc, GlobalLock=lock, GlobalUnlock=unlock, GlobalFree=free), dict(EmptyClipboard=empty, SetClipboardData=set_data)
+    return events, memory, published, open_now, dict(GlobalAlloc=alloc, GlobalLock=lock, GlobalUnlock=unlock, GlobalFree=free), dict(EmptyClipboard=empty, SetClipboardData=set_data)
 
 
 @contextlib.contextmanager
-def clipboard_open_alone():
+def clipboard_open_membrane(events, open_now):
     old = borrow.Clip.open
-    borrow.Clip.open = lambda self: contextlib.nullcontext()
+
+    @contextlib.contextmanager
+    def open(self):
+        events.append(("open",))
+        open_now[0] = True
+        try:
+            yield
+        finally:
+            open_now[0] = False
+            events.append(("close",))
+
+    borrow.Clip.open = open
     try:
         yield
     finally:
@@ -131,8 +145,8 @@ def clipboard_open_alone():
 
 
 def clipboard_prepares_first():
-    events, memory, published, kernel, user = memory_clipboard(fail_second_lock=True)
-    with clipboard_open_alone(), swapped(borrow, k=types.SimpleNamespace(**kernel), u=types.SimpleNamespace(**user)):
+    events, memory, published, open_now, kernel, user = memory_clipboard(fail_second_lock=True)
+    with clipboard_open_membrane(events, open_now), swapped(borrow, k=types.SimpleNamespace(**kernel), u=types.SimpleNamespace(**user)):
         try:
             borrow.Clip().fill([(borrow.TEXT, "one\0".encode("utf-16-le")), (borrow.HTML, b"two\0")])
             outcome = "returned"
@@ -146,19 +160,25 @@ def clipboard_prepares_first():
 
 
 def clipboard_failure_leaves_no_partial_formats():
-    events, memory, published, kernel, user = memory_clipboard(fail_html=True)
-    with clipboard_open_alone(), swapped(borrow, k=types.SimpleNamespace(**kernel), u=types.SimpleNamespace(**user)):
+    events, memory, published, open_now, kernel, user = memory_clipboard(fail_html=True)
+    with clipboard_open_membrane(events, open_now), swapped(borrow, k=types.SimpleNamespace(**kernel), u=types.SimpleNamespace(**user)):
         try:
             borrow.Clip().fill([(borrow.TEXT, "one\0".encode("utf-16-le")), (borrow.HTML, b"two\0")])
             outcome = "returned"
         except Trouble as e:
             outcome = str(e)
-    check("clipboard failure does not leave half of the new formats published", outcome != "returned" and not published,
-          dict(outcome=outcome, events=events, published=published))
+    sets = [x for x in events if x[0] == "set"]
+    text_h = next(x[2] for x in sets if x[1] == borrow.TEXT)
+    html_h = next(x[2] for x in sets if x[1] == borrow.HTML)
+    frees = [x[1] for x in events if x[0] == "free"]
+    open_empties = sum(x[0] == "empty" and x[1] for x in events)
+    check("clipboard failure does not leave half of the new formats published",
+          outcome != "returned" and not published and open_empties == 2 and frees.count(html_h) == 1 and text_h not in frees,
+          dict(outcome=outcome, events=events, published=published, frees=frees, open_empties=open_empties))
 
 
 def clipboard_open_failure_frees_prepared():
-    events, memory, published, kernel, user = memory_clipboard()
+    events, memory, published, _open_now, kernel, user = memory_clipboard()
 
     def held_clipboard(self):
         raise Trouble("another program is holding the clipboard")
