@@ -298,7 +298,6 @@ def doubtful(rows, unread):
         tail = [m[1] if (m := re.search(r"[.,](\d+)\D*$", t)) else "" for t in sure]
         sign = [m[0][0] if (m := re.search(r"[.,]\d{1,2}(?!\d)\D*$", t)) else "" for t in sure]
         two = sum(len(q) == 2 for q in tail) >= .75 * len(sure) and len(sure) > 2
-        usual = max(set(sign), key=sign.count)
         for r, t in cells:
             if not NUMBER.fullmatch(t):
                 if digits(t) or MISREAD.fullmatch(t):
@@ -307,7 +306,7 @@ def doubtful(rows, unread):
                 out.setdefault((r, c), "there is a gap in the number")
             elif two and not re.search(r"[.,]\d\d\D*$", t):
                 out.setdefault((r, c), "the others have two digits after the point")
-            elif usual and (m := re.search(r"([.,])\d{1,2}\D*$", t)) and m[1] != usual:
+            elif (m := re.search(r"([.,])\d{1,2}\D*$", t)) and (n := sign.count(",." .replace(m[1], ""))) and n >= max(sign.count(m[1]), sign.count("")):         # as many of each: both are named
                 out.setdefault((r, c), "a comma and a point may be mixed up")
     return [(r, c, why) for (r, c), why in sorted(out.items())]
 
