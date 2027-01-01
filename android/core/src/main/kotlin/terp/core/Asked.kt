@@ -39,6 +39,8 @@ data class Asked(
     val forceStopConfirm: Boolean = false,
     /** YouTube's own Copy link row in its share sheet. It overwrites the clipboard, so it still needs a yes. */
     val copyLink: Boolean = false,
+    /** Names that need a choice, in the order they appear in [to]. */
+    val ambiguousNames: List<String> = emptyList(),
 ) {
     enum class Deed { SEND, POST, SHARE, CALL, BUY, PAY, BOOK, DELETE, INSTALL, ALLOW, SAVE, PRESS }
     enum class How { TAP, HOLD, SWIPE, ENTER, ON, OFF, SET }
@@ -62,11 +64,15 @@ data class Asked(
 
     /** Why there is no yes, and what the user can do instead, as translatable [Line]s. */
     fun byHandLines(): List<Line> {
-        val why = unknown.map {
+        fun missingRecipient() = Line(if (deed == Deed.CALL) Line.Key.ASKED_WHO_CALL else Line.Key.ASKED_WHO_TO)
+        val why = unknown.flatMap {
             when (it) {
-                Part.WHO -> Line(if (deed == Deed.CALL) Line.Key.ASKED_WHO_CALL else Line.Key.ASKED_WHO_TO)
-                Part.WHICH -> Line(Line.Key.ASKED_WHICH, to.first().name)
-                Part.WHAT -> Line(when (deed) {
+                Part.WHO -> listOf(missingRecipient())
+                Part.WHICH -> {
+                    val names = ambiguousNames.ifEmpty { listOfNotNull(to.singleOrNull()?.name?.takeIf(String::isNotBlank)) }
+                    names.distinct().map { name -> Line(Line.Key.ASKED_WHICH, name) }.ifEmpty { listOf(missingRecipient()) }
+                }
+                Part.WHAT -> listOf(Line(when (deed) {
                     Deed.SEND -> Line.Key.ASKED_WHAT_SEND
                     Deed.POST -> Line.Key.ASKED_WHAT_POST
                     Deed.SHARE -> Line.Key.ASKED_WHAT_SHARE
@@ -78,8 +84,8 @@ data class Asked(
                     Deed.INSTALL -> Line.Key.ASKED_WHAT_INSTALL
                     Deed.ALLOW -> Line.Key.ASKED_WHAT_ALLOW
                     Deed.SAVE, Deed.PRESS -> Line.Key.ASKED_WHAT_PRESS
-                })
-                Part.TOTAL -> Line(Line.Key.ASKED_TOTAL)
+                }))
+                Part.TOTAL -> listOf(Line(Line.Key.ASKED_TOTAL))
             }
         }
         val press = word.isNotBlank() && how != How.ENTER
@@ -100,5 +106,5 @@ data class Asked(
 
     /** Every text in it, to look through for what must never be shown. */
     internal val texts: List<String> get() = listOf(word, body, page) + to.flatMap { listOf(it.name, it.number) } +
-        boxes.flatMap { listOf(it.box, it.text) } + things + says
+        boxes.flatMap { listOf(it.box, it.text) } + things + says + ambiguousNames
 }

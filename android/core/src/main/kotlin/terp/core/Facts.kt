@@ -92,10 +92,15 @@ internal object Facts {
             val money = if (!refundOrPayout && (deed == Deed.BUY || deed == Deed.PAY || deed == Deed.BOOK || deed == Deed.PRESS)) amounts() else emptyList()
             val total = Money.one(money)
             val what = written.isNotEmpty() || things.isNotEmpty() || told(Deed.SEND) != null
+            val people = deed == Deed.SEND || deed == Deed.SHARE || deed == Deed.CALL || given
+            val ambiguousNames = buildList {
+                if (people) {
+                    for (who in to) if (ambiguous(who)) add(who.name)
+                }
+            }
             val unknown = buildSet {
-                val people = deed == Deed.SEND || deed == Deed.SHARE || deed == Deed.CALL || given
                 if (people && to.isEmpty()) add(Part.WHO)
-                if (people && to.any(::ambiguous)) add(Part.WHICH)
+                if (ambiguousNames.isNotEmpty()) add(Part.WHICH)
                 when (deed) {
                     Deed.SEND, Deed.POST -> if (!what) add(Part.WHAT)
                     Deed.DELETE, Deed.INSTALL, Deed.ALLOW -> if (things.isEmpty() && says.isEmpty() && here.isEmpty()) add(Part.WHAT)
@@ -110,7 +115,8 @@ internal object Facts {
             }
             return Asked(deed, name.ifBlank { code }, app, how, to, if (how == How.SET) value else body?.value.orEmpty(),
                 written.filter { it.id != body?.id }.map { Gate.Typed(Gate.title(it), it.value) }, things, says,
-                here.takeUnless { h -> to.any { it.name == h } }.orEmpty(), total, forever(), unknown)
+                here.takeUnless { h -> to.any { it.name == h } }.orEmpty(), total, forever(), unknown,
+                ambiguousNames = ambiguousNames)
         }
 
         private fun deed(): Deed {
