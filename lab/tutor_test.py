@@ -105,6 +105,9 @@ for raw, want in (("Okay, and then open Twitch", "open Twitch"), ("First, open O
     x = on(); x.add(raw, DONE); ok(f"noted as: {want}", x.steps() == [want], x.steps())
 x = on(*[f"open page number {n} of it" for n in range(25)]); ok("25 steps and no more", len(x.steps()) == 25 and not x.add("open OBS", DONE) and "room for 25" in x.why)
 
+for raw, want in {"run the podcast setup routine": True, "Start my podcast setup": True, "Launch the podcast setup routine": True, "run routine podcast setup": True, "start the podcast setup checklist": False, "open podcast setup": False, "run the morning routine": False}.items():
+    x = on(name="podcast setup"); got = x.add(raw, DONE); ok(f"{raw}: {'it would start itself' if want else 'a step'}", got is not want and ("itself" in x.why) is want, (got, x.why))
+
 print("-- whole lessons")
 
 
