@@ -246,6 +246,7 @@ class Obs:
             # can start in either mode, so take the newest log across both locations.
             program = self.program()
             if not self.pid:
+                self.on, self.dead = False, self.log
                 return False
             if program:
                 folders.append(Path(program).parent.parent.parent / "config/obs-studio/logs")
@@ -253,6 +254,8 @@ class Obs:
             newest = max(((x.stat().st_mtime, x.path) for folder in folders if folder.is_dir() for x in os.scandir(folder) if x.name.endswith(".txt")), default=(0, None))[1]
             if newest != self.log:
                 self.log, self.read, self.on = newest, 0, False
+            if self.log == self.dead:
+                return False
             if newest and os.path.getsize(newest) > self.read:
                 with open(newest, "rb") as f:
                     f.seek(max(0, self.read - 40))              # a mark may have been half written
@@ -343,10 +346,11 @@ class Gaming:
     def turn_down(self, game):
         if game in self.old.get("sound", {}):   # closed while it was quiet, and Windows starts it as quiet as that: what it has now is not what he had
             self.turn_up(game)
-        self.low, mine = game, [(v, v.GetMasterVolume()) for v in self.volumes(game)]
+        mine = [(v, v.GetMasterVolume()) for v in self.volumes(game)]
         mine = [(v, was) for v, was in mine if was > .02]
         if not mine:
             return
+        self.low = game
         self.note("sound", {**self.old.get("sound", {}), game: [was for _, was in mine]})
         self.slide([(v, was, was * self.LOW) for v, was in mine])
 
@@ -395,11 +399,14 @@ class Gaming:
                 self.host.log("note", text=f"do not disturb: {e!r}"[:200])
                 self.host.push(t="note", text=f"You are live, and I could not turn Windows' pop-ups off.{seen}{hid}")
         elif self.old.get("quiet") and not (live and wants["quiet"]):
-            q = self.quiet()
-            if q.get() == q.ON:                 # he may have switched it himself since
-                q.put(self.old["quiet"])
-                self.host.push(t="note", text="Windows' pop-ups are back on")
-            self.note("quiet", None)
+            try:
+                q = self.quiet()
+                if q.get() == q.ON:             # he may have switched it himself since
+                    q.put(self.old["quiet"])
+                    self.host.push(t="note", text="Windows' pop-ups are back on")
+                self.note("quiet", None)
+            except Exception as e:
+                self.host.log("note", text=f"do not disturb: {e!r}"[:200])
         if hid and not wants["quiet"]:
             self.host.push(t="note", text=f"You are live.{hid}")
 
