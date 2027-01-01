@@ -47,6 +47,11 @@ def words_alone():
     for what, want, w in [
         ("a password", "password", on([edit("Password", is_password=True)])), ("a password in a usual window", "password", on([edit("Password", is_password=True)], page=False)),
         ("a code by phone", "code", on([edit("Verification code")])), ("a code in German", "code", on([edit("Bestätigungscode")])), ("a box called code while signing in", "code", on([edit("Enter code")], **login)),
+        ("a verification PIN", "code", on([edit("Enter your verification PIN")])), ("a debit card PIN", None, on([edit("Debit card PIN")], title="Checkout")),
+        ("a QR sign-in without a login title", "phone", on([text("Scan the QR code to sign in")])),
+        ("a payment QR code", None, on([text("Scan the QR code to continue"), edit("Card number")], title="Checkout")),
+        ("a security key mentioned in passing", None, on([text("Manage your security key")], **login)),
+        ("the code box comes first", "code", on([text("Open the authenticator app"), edit("Verification PIN")], **login)),
         ("I'm not a robot", "human", on([box("I'm not a robot")])), ("with a curly apostrophe", "human", on([box("I\u2019m not a robot")])), ("in German", "human", on([box("Ich bin kein Roboter.")])), ("already ticked", None, on([box("I'm not a robot", selected=True)])),
         ("letters in a picture", "human", on([edit("Type the characters you see in the image"), button("Go on")])), ("a picture puzzle", "human", on([text("Select all images with"), text("traffic lights"), button("Verify")])), ("the page before the page", "human", on([text("Checking your browser")], title="Just a moment...")),
         ("a yes on the phone", "phone", on([text("Check your phone")], **login)), ("email first", "signin", on([edit("Email or phone"), button("Next")], **login)), ("only other accounts", "signin", on([button("Continue with Google")], **login)),
@@ -55,6 +60,15 @@ def words_alone():
         ("the browser asks whether to save the password", None, on([text("Welcome back"), button("Show invoice"), edit("Password", is_password=True, win=7)])), ("the browser's own box for signing in", "password", on([edit("Username", win=7), edit("Password", is_password=True, win=7)])),
         ("a filter for code scanning", None, on([edit("Security code scanning filter")])), ("a game to join", None, on([edit("Game PIN")], **login)), ("a newsletter", None, on([edit("Email"), button("Subscribe")], title="Garden news")), ("a code editor", None, on([edit("Code")], title="main.py - Editor")), ("account settings", None, on([edit("Email"), edit("Name"), edit("Town"), edit("Street")], title="Settings", url="https://accounts.shop.test/me"))]:
         check(f"{what}: {want}", h.wall(w) == want, h.wall(w))
+    for want, title, prompts in [
+        ("phone", "Special offers", ("Scan the QR code to continue", "Scan this QR-code to continue", "Scan QRCode to continue")),
+        ("phone", "App downloads", ("Open the authenticator app", "Open your authenticator app", "Open authenticator app")),
+        ("phone", "Notification settings", ("Approve the push notification", "Approve this push notification", "Approve push notification")),
+        ("other", "Security key setup", ("Touch your security key", "Touch or insert your security key", "Insert your security key", "Insert and touch your security key"))]:
+        for prompt in prompts:
+            check(f"{prompt} at sign-in", h.wall(on([text(prompt)], title="Sign in")) == want)
+            check(f"{prompt} on a challenge page", h.wall(on([text(prompt)], url="https://shop.test/challenge")) == want)
+            check(f"{prompt} on {title}", h.wall(on([text(prompt), link("Sign in")], title=title)) is None)
     for t in ("done", "i'm done", "okay done", "go on", "continue", "i'm in", "i'm signed in", "finished", "it's done", "okay i'm logged in now", "i signed in", "i've entered it"): check(f"{t!r} goes on", h.DONE.fullmatch(t))
     for t in ("is it done", "go on youtube", "continue reading", "sign in", "in", "what's done", "i'm in paris", "done with work open spotify"): check(f"{t!r} does not", not h.DONE.fullmatch(t))
     w = on([edit("Password", is_password=True)])
