@@ -604,7 +604,6 @@ def _savequestion(job, brain):
 
 def _outright_denied(name, turns):
     """He said this one and denied it outright: a no-word or an instead-word within a few words before it, no reversal after."""
-    low = name.casefold()
     for flat in turns:
         pieces = _pieces(flat)
         if not pieces:
@@ -625,7 +624,6 @@ def _provenanced(name, turns):
 
 def _newer_other(turns, name):
     """A different dotted name he says after the last time this one stands in his words, and it is not itself denied: then this one is superseded, whoever says otherwise."""
-    low = name.casefold()
     at_name, at_other = (-1, -1), (-1, -1)
     for tno, flat in enumerate(turns):
         pieces = _pieces(flat)
@@ -658,7 +656,6 @@ _TAKENAME = re.compile(r"(?i)(?<![\w+-])(?:scratch|cancel|forget|vergiss\w*|verw
 
 def _withdrawn_before(turns, name):
     """He took the name itself back after this one was said, and never said it again: then it is no longer his, whoever says otherwise."""
-    low = name.casefold()
     at_name, at_take = (-1, -1), (-1, -1)
     for tno, flat in enumerate(turns):
         pieces = _pieces(flat)
