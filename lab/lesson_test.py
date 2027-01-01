@@ -61,6 +61,7 @@ def test_file():
     ok(f"{len(bad)} files that are not a lesson, or lead somewhere else, are refused", not let, let)
     x = lesson.parsed(json.dumps(good(title="a\nStart now: yes\u202e", steps=[dict(do="press", kind="button", name='Cancel"\n2. Press "OK', at=0)]))); ok("no line of its own on the card, nothing turned around", len(lesson.shown(x)) == 3 and "\u202e" not in str(x) and "\n" not in "".join(lesson.shown(x)), lesson.shown(x))
     x = lesson.parsed(one(do="open", address="https://p\u0430ypal.com/")); ok("a name with a foreign letter is shown as what it is", "xn--" in lesson.shown(x)[1], lesson.shown(x))
+    for url in ("http://[::1]:5173/a", "http://[2001:db8::1]/a?b=c", "http://localhost:5173/a"): x = lesson.parsed(one(do="open", address=url)); ok(f"{url} leads to the same place", x["steps"][0]["address"] == url, x["steps"][0])
     long = "x" * 150 + " end"; x = lesson.parsed(one(do="press", kind="button", name=long, at=0)); ok("a long name stands on the card in full", long in lesson.shown(x)[2])
     ok("more than the card can show does not start", "too long" in (refused(lambda: lesson.parsed(json.dumps(good(steps=[dict(do="open", address="https://a.example/" + "a" * 470, note="b" * 140)] * 60)))) or ""))
     big = HOME / "big.lesson.json"; big.write_text(" " * 200_001); ok("a file that is too big is not read", "too big" in (refused(lambda: lesson.read(big)) or "")); big.unlink()
