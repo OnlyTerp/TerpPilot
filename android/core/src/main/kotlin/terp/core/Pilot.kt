@@ -127,6 +127,8 @@ class Pilot(
         if (metadataOnly) return@runInterruptible Window(s, null)
         s.readAll()
         checkPrivacy(s)
+        val seenIds = mutableSetOf<Int>()
+        for (row in s.rows) if (!seenIds.add(row.id)) throw Blocked(changedLine)
         Window(s, Seen.read(s, phone.width, phone.height).let { if (closed == null) it else Shade.veiled(it, closed, phone::apps) })
     }
 
