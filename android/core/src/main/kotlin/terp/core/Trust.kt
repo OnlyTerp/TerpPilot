@@ -29,17 +29,25 @@ object Trust {
         "it" to setOf(
             "sì", "sì certo", "certo che sì", "procedi", "confermo", "confermato"
         ),
+        "nl" to setOf("ja hoor", "doe maar", "doe het", "ga je gang"),
+        "pl" to setOf("tak zrób to", "potwierdzam", "zrób to"),
+        "sv" to setOf("japp", "ja visst", "ja absolut"),
+        "da" to setOf("ja tak", "ja gerne"),
+        "no" to setOf("ja takk", "gjør det"),
+        "tr" to setOf("evet", "evet yap", "onaylıyorum"),
+        "ru" to setOf("да", "да конечно", "подтверждаю"),
+        "uk" to setOf("так", "так звісно", "підтверджую"),
+        "ja" to setOf("はい", "はいお願いします", "はいそうしてください"),
+        "ko" to setOf("해 줘", "해줘", "해 주세요", "해주세요", "진행해", "승인합니다"),
+        "zh" to setOf("是的", "确认", "確認", "我确认", "我確認", "确定", "確定", "执行", "執行", "就这么做", "就這麼做"),
+        "ar" to setOf("نعم", "نعم بالتأكيد", "أؤكد"),
+        "hi" to setOf("हाँ", "हां", "जी हाँ", "जी हां", "कर दो"),
+        "id" to setOf("iya", "ya tentu", "iya tentu"),
+        "vi" to setOf("có", "đồng ý", "xác nhận"),
     )
     private val yes = replies.values.flatten().toSet() + setOf(
-        "fes-ho", "ja hoor", "doe maar", "doe het", "ga je gang", "ja tak", "ja gerne", "ja takk", "gjør det",
-        "japp", "ja visst", "ja absolut", "kyllä", "kyllä vain", "tee se", "vahvistan",
-        "ano", "áno", "udělej to", "potvrzuji", "tak zrób to", "potwierdzam", "zrób to",
-        "da", "da sigur", "da može", "igen", "ναι", "evet", "evet yap", "onaylıyorum",
-        "да", "да конечно", "подтверждаю", "так", "так звісно", "підтверджую", "да разбира се",
-        "כן", "כן בהחלט", "نعم", "نعم بالتأكيد", "أؤكد", "हाँ", "हां", "जी हाँ", "जी हां", "कर दो",
-        "iya", "ya tentu", "iya tentu", "ใช่", "ใช่แล้ว", "ทำเลย", "có", "đồng ý", "xác nhận",
-        "是的", "确认", "確認", "我确认", "我確認", "确定", "確定", "执行", "執行", "就这么做", "就這麼做",
-        "はい", "はいお願いします", "はいそうしてください", "해 줘", "해줘", "해 주세요", "해주세요", "진행해", "승인합니다"
+        "fes-ho", "kyllä", "kyllä vain", "tee se", "vahvistan", "ano", "áno", "udělej to", "potvrzuji",
+        "da", "da sigur", "da može", "igen", "ναι", "да разбира се", "כן", "כן בהחלט", "ใช่", "ใช่แล้ว", "ทำเลย"
     )
     private val no = setOf(
         "no", "nope", "nah", "don't", "dont", "never", "stop", "cancel", "abort", "wait", "hold on",
@@ -70,10 +78,16 @@ object Trust {
         }
     }
 
+    private fun languageGroup(language: String) = when (val tag = language.trim().lowercase().substringBefore('-').substringBefore('_')) {
+        "nb", "nn" -> "no"
+        "in" -> "id"
+        else -> tag
+    }
+
     internal fun confirmation(said: String, language: String, hold: Event.Hold): Boolean? {
         answer(said, language)?.let { return it }
         if (said.length > 64 || ".." in said || hold.asked?.yes == false) return null
-        val primary = language.trim().lowercase().substringBefore('-').substringBefore('_')
+        val primary = languageGroup(language)
         if (primary.isNotEmpty() && primary != "en") return null
         val words = said.trim().lowercase().replace(punctuation, "").replace(spaces, " ")
         val reply = words.removePrefix("yes ")
@@ -89,8 +103,7 @@ object Trust {
         if (said.length > 64) return null
         val reply = Normalizer.normalize(said.trim().lowercase(), Normalizer.Form.NFC).replace('’', '\'')
         val words = reply.replace(punctuation, "").replace(spaces, " ")
-        val primary = language.trim().lowercase().substringBefore('-').substringBefore('_')
-        val affirmative = replies[primary] ?: yes
+        val affirmative = replies[languageGroup(language)] ?: yes
         return when {
             words in no || words.substringBefore(' ') in refusals -> false
             words in affirmative && ".." !in reply -> true
