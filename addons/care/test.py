@@ -179,5 +179,17 @@ for wrong in (dict(every="3", unit="days", done=[]), dict(every=3, unit="miles",
 file.write_text(json.dumps(dict(good, things={"descale the kettle": dict(every=None, unit="days", done=["2026-12-01"])})), "utf-8")
 assert "Descale the kettle: last done Tuesday, 1 December, 24 days ago." == do("show", name="kettle"), "without how often it only remembers"
 assert "Nothing is due now." == do("due")
+
+# ---- longer ago than the file takes: one such day made the whole file count as damaged
+fresh()
+do("start", name="descale the kettle", every=1, unit="years")
+for day in ("500 months ago", "40 years ago", "999 years ago"):
+    fails("do not know which day", "done", name="kettle", day=day)
+    fails("do not know which day", "start", name="paint the fence", last=day)
+assert "damaged" not in do("show") and not list(file.parent.glob("care.damaged *"))
+assert say("I descaled the kettle two years ago.") == dict(do="care", act="done", name="descale the kettle", day="two years ago")
+for day, want in (("2 years ago", "2024-12-25"), ("a year ago", "2025-12-25"), ("36 years ago", "1990-12-25")):
+    do("done", name="kettle", day=day)
+    assert want in done("descale the kettle"), (day, done("descale the kettle"))
 assert not host.aloud and not host.steps and not host.logged
 print("ok")
