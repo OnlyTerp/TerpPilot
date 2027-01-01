@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass
+from os import environ
 from pathlib import Path
 from typing import Callable
 
@@ -31,6 +32,8 @@ TAKEN = "Another program holds the microphone, so I cannot use it. Close that on
 SHUT = "This system does not let me use the microphone."
 NO_TOOL = "I cannot reach a microphone here. Install pulseaudio-utils, pipewire-bin or alsa-utils, then try again."
 
+ENGLISH = {"LC_ALL": "C.UTF-8", "LANGUAGE": ""}         # what these programs say is read here, so they say it in English
+
 
 @dataclass(frozen=True)
 class Device:
@@ -42,7 +45,7 @@ class Device:
 def run(*cmd: str, wait: float = 2) -> str:
     """What a small program prints, or "" if it is not there, fails or hangs."""
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=wait, stdin=subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C.UTF-8"})
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=wait, stdin=subprocess.DEVNULL, env={**environ, **ENGLISH})
         return r.stdout if r.returncode == 0 else ""
     except (OSError, subprocess.SubprocessError):
         return ""
@@ -212,7 +215,7 @@ class Mic:
             if name.endswith(".monitor") or name in ("", "auto_null", "n/a"):       # with no microphone at all, the "default" is what the loudspeaker plays
                 return "none", NONE
         try:
-            p = subprocess.Popen(self.command(how, device), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0, start_new_session=True)
+            p = subprocess.Popen(self.command(how, device), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0, start_new_session=True, env={**environ, **ENGLISH})
         except OSError:
             return "none", NO_TOOL
         self.used = f"{how} {device}".strip()
