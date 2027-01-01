@@ -4,7 +4,7 @@
     python lab/outside_test.py rules        only who may do what: no window, no app
 """
 from here import LAB, ROOT, SCRATCH
-import asyncio, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+import asyncio, contextlib, io, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 from pathlib import Path
 from types import SimpleNamespace as Fake
 ROOT = Path(ROOT)
@@ -98,6 +98,18 @@ def entry_log():
               job.result["status"] == row["status"] == "declined" and row["who"] == job.who and row["verb"] == "task"
               and "Canary Lease" not in text and "Private Label" not in text
               and not job.ask and not job.text, row)
+
+
+def left_out():
+    """A value that was forgotten on the command line is a mistake, and never an order to empty the box."""
+    from unittest.mock import patch
+    check("set without a value is no step", terppilot.step(["set", "Quantity"]) is None, terppilot.step(["set", "Quantity"]))
+    check("with one it is, and so with an empty one that was written out", [terppilot.step(["set", "Quantity", x]) for x in ("5", "")] == [dict(name="Quantity", do="set", value="5"), dict(name="Quantity", do="set", value="")])
+    sent, said = [], io.StringIO()
+    with patch.object(terppilot, "follow", lambda *a, **k: sent.append(k) or dict(status="done")), patch.object(sys, "argv", ["terppilot.py", "act", "set", "Quantity"]), contextlib.redirect_stderr(said), contextlib.redirect_stdout(io.StringIO()):
+        try: terppilot.main()
+        except SystemExit as e: code = e.code
+    check("and nothing is sent: how it is written is told instead", not sent and code == 2 and "act needs one step" in said.getvalue(), (sent, code, said.getvalue()[-200:]))
 
 
 def client_boundaries():
@@ -362,6 +374,7 @@ def rules():
     with patch.object(outside.native, "locked", return_value=False):
         entry_log()
     client_boundaries()
+    left_out()
     closeups()
     omp_permissions()
     check("nobody can call itself TerpPilot or the user", [outside.name(x) for x in ("TerpPilot", "the user", "", "Codex", "<b>Codex</b>\n")] == ["Another program"] * 3 + ["Codex", "b Codex b"], outside.name("<b>Codex</b>\n"))
