@@ -274,9 +274,8 @@ class Names:
             self.sites[hwnd] = title.value, url
         old = self.sites.get(hwnd, ("", ""))
         if old[1] and old[0] != title.value:    # another title: the same site or another one? Only the address says it
-            if self.list or self.hides("", old[0], old[1]):
-                import page                     # here, because it needs this file
-                self.sites[hwnd] = old = title.value, page.address(hwnd) or old[1]
+            import page                         # here, because it needs this file. Also with an empty list: a password store is private for everybody
+            self.sites[hwnd] = old = title.value, page.address(hwnd) or old[1]
         app = self.programs.get((hwnd, pid.value))
         if app is None:
             self.programs[hwnd, pid.value] = app = program(pid.value)

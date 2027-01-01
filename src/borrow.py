@@ -57,6 +57,10 @@ def home():
 atexit.register(home)
 
 
+class Lost(Trouble):
+    """A part of it could not go back onto the clipboard. The rest is there."""
+
+
 class Clip:
     """window: the page that will be asked to copy something, if any."""
     owing = None                                # the last one, while it could not be given back yet or an answer to it is still to come
@@ -202,7 +206,7 @@ class Clip:
         for number, h in waiting:
             (g.DeleteEnhMetaFile if number == DRAWING else k.GlobalFree)(h)
         if lost:
-            raise Trouble("Windows did not take it onto the clipboard")
+            raise (Lost if len(waiting) < len(made) else Trouble)("Windows did not take it onto the clipboard")
 
     def text(self):
         with self.open():
@@ -243,6 +247,8 @@ class Clip:
             with self.open(wait):
                 if self.ours() and (self.used or turn() != self.seen):
                     self.fill(self.kept)
+        except Lost:                            # what could go back is back: trying again would only empty his clipboard over and over
+            pass
         except Trouble:
             return False
         self.back = True
@@ -320,13 +326,17 @@ class Clip:
         return self
 
     def __exit__(self, *_):
-        self.give()
-        live.remove(self)
-        if self.owed or not self.back:
-            self.watch()
-        if not live:
-            free.set()
-        ONE.release()
+        try:
+            self.give()
+        finally:                                # also when he ends it right here: nobody may wait for this loan for ever
+            live.remove(self)
+            try:
+                if self.owed or not self.back:
+                    self.watch()
+            finally:
+                if not live:
+                    free.set()
+                ONE.release()
 
     def watch(self):
         """Another program had the clipboard open, or the PC is so busy that an answer comes long after we are done here."""
