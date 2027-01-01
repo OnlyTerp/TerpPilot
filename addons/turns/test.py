@@ -198,6 +198,7 @@ a.stop()
 start = lambda who, more=False, **long: dict(do="turns", act="start", who=who, **long, **(dict(more=True) if more else {}))
 for text, step in {
         "Give Anna, Ben and Cleo two minutes each.": start(["Anna", "Ben", "Cleo"], each=120), "Can you give Anna and Mary Ann 90 seconds each, please?": start(["Anna", "Mary Ann"], each=90),
+        "Give Three people one minute each": start(3, each=60),
         "Two minutes each for five people": start(5, True, each=120), "Split 15 minutes between Sam, Kim, and me": start(["Sam", "Kim", "You"], True, total=900),
         "Divide ten minutes equally among me and Sam": start(["You", "Sam"], True, total=600), "Start a standup with Anna and Ben, a minute each": start(["Anna", "Ben"], each=60), "Give six people one and a half minutes each": start(6, each=90)}.items():
     assert ask(text) == step, (text, ask(text))
