@@ -90,6 +90,9 @@ def money():
     for text, want in (("4.5 out of 5\n$29.99", (4.5, 5)), ("4,8 sur 5\r\n€14", (4.8, 5)), ("8/10\n£20", (8, 10)),
                        ("4/5  $20", (None, 5)), ("4/5\t%", (None, 5)), ("4/5/2026", (None, 5)), ("4/5 0", (None, 5))):
         check(f"rating and next line: {text!r}", R.rated(text)[:2] == want, R.rated(text))
+    for text, want in (("4.5 stars 1 200k reviews", (4.5, 5, 1200000)), ("4.5 stars 1,234,567k reviews", (4.5, 5, 1234567000)),
+                       ("4.5 stars 2.1k reviews", (4.5, 5, 2100)), ("4.5 stars 2,1k reviews", (4.5, 5, 2100))):
+        check(f"scaled review count: {text!r}", R.rated(text) == want, R.rated(text))
 
 
 def keys():
@@ -97,6 +100,8 @@ def keys():
     check("one thing has one key", len({h("https://www.shop.example/Blue-Kettle/dp/B0123/ref=sr_1_3?qid=1&sr=8-3"), h("https://shop.example/dp/B0123?th=1"), h("https://shop.example/aclk?pos=1&url=/Kettle/dp/B0123/ref=x"), h("https://shop.example/dp/B0123#reviews")}) == 1)
     check("another one has another", h("https://a.example/viewjob?jk=1&from=serp") != h("https://a.example/viewjob?jk=2&from=serp") and h("https://a.example/p/1") != h("https://a.example/p/2"))
     check("the same path elsewhere is another thing", h("https://a.example/p/1") != h("https://b.example/p/1"))
+    check("a malformed URL does not crash home()", h("http://[::1") == "http://[::1")
+    check("a malformed redirect URL does not crash home()", bool(h("https://shop.example/r?url=http%3A%2F%2F%5B%3A%3A1")))
 
 
 def lists():
