@@ -1056,9 +1056,13 @@ More: specific ids, per-item buttons, columns, skip.'''
         system, self.source = getattr(self.host, "system", None), ""        # source: the file they came from, for the card
         self.beyond_it = ""                 # what that sheet has besides its list
         if isinstance(source, list):
-            rows = [list(r.values()) if isinstance(r, dict) else r if isinstance(r, list) else [r] for r in source]
-            if source and isinstance(source[0], dict):
-                rows.insert(0, list(source[0]))
+            if any(isinstance(r, dict) for r in source):
+                head = source[0]
+                if not isinstance(head, dict) or any(not isinstance(r, dict) or r.keys() != head.keys() for r in source):
+                    raise Trouble("the rows need the same column names")
+                rows = [list(head)] + [[r[k] for k in head] for r in source]
+            else:
+                rows = [r if isinstance(r, list) else [r] for r in source]
             return [[str(x if x is not None else "").strip() for x in r] for r in rows]
         name = str(source).strip()
         self.host.private()                 # what is in the rows is his business, not the log's

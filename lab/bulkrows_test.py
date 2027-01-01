@@ -274,6 +274,12 @@ def reloads_again():
 
 
 def tables():
+    form = Form("Name", "City")
+    Room(form).go([dict(Name="Ada", City="Bern"), dict(City="Graz", Name="Bo")])
+    check("each row follows its column names even in a different order", form.saved == [("Ada", "Bern"), ("Bo", "Graz")], form.saved)
+    form = Form("Name", "City")
+    Room(form).go([dict(Name="Ada", City="Bern"), dict(Name="Bo", Country="Austria")])
+    check("inconsistent headings stop the batch before any submission", not form.saved, form.saved)
     form = Form("Name", "City"); r = Room(form, "\tName\tCity\n1\tAda\tBern\n2\tBo\tGraz\n"); a = r.go()
     check("copied with a column of numbers that has no heading: nothing moves over by one", form.saved == [("Ada", "Bern"), ("Bo", "Graz")], (form.saved, a))
     form = Form("Name", "City"); r = Room(form); a = r.go([["", ""], ["Ada", "Bern"]]); check("no column has a name: nothing is sent off empty", form.saved == [] and not r.asked and "Say with fill" in a, (form.saved, a))
