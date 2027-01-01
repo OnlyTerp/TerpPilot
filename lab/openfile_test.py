@@ -47,6 +47,21 @@ class Known(unittest.TestCase):
         # Unsaved, on the last page of it, where few lines show: that is not all of the file.
         self.assertFalse(known(part(LONG, 1501, 1700), LONG, dirty=True, line=1600).whole)
 
+    def test_the_place_is_read_in_the_language_of_vs_code(self):
+        """In a German one no line was known, and the last page of a file with unsaved changes was taken for all of it."""
+        shown = part(LONG, 501, 700).replace('row_600 = 600', 'row_600 = 7')
+        row = dict(role='Edit', label='orders.py', focused=True, el=Box(GetCurrentPattern=lambda _: Box(QueryInterface=lambda _: Box(DocumentRange=Box(GetText=lambda n: shown)))))
+        for label, line, marks in (('Ln 600, Col 7', 600, False), ('Ln 1,600, Col 7 (3 selected)', 1600, True), ('Zeile 600, Spalte 7', 600, False), ('Zeile 600, Spalte 7 (3 ausgew\u00e4hlt)', 600, True),
+                                   ('L\u00edn. 600, col. 7 (3 seleccionada)', 600, True)):
+            window = Box(title='orders.py - shop', at=dict(window_id=1), body=[row, dict(role='Text', label='Row 3, column 4'), dict(role='Button', label='Spaces: 4'), dict(role='Button', label=label)])
+            with patch.object(openfile, 'box', lambda w: row), patch.object(openfile, 'tab', lambda *a: (r'C:\shop\orders.py', True)), patch.object(openfile, 'on_disk', lambda p: LONG), \
+                    patch.object(page, 'client', lambda: Box(ElementFromHandle=lambda h: None)):
+                file = openfile.of(window)
+            with self.subTest(label=label):
+                self.assertEqual((file.line, file.marks, file.whole), (line, marks, False))
+                self.assertIn(f'The cursor is in line {line}.', file.state())
+                self.assertIn('unsaved changes', file.missing())
+
     def test_what_git_says_behind_the_path_is_no_part_of_it(self):
         with tempfile.TemporaryDirectory() as d:
             file = Path(d) / 'orders.py'

@@ -15,7 +15,6 @@ INSIDE = "vscode-file://vscode-app/"
 PAGE = 500                                  # lines of it that VS Code shows to other programs at a time
 MOST = 3_000_000                            # letters. A longer file is a log or a dump
 DOT = "\u25cf"                                # in the title of a window whose file is not saved
-AT = re.compile(r"Ln ([\d.,\u202f\xa0' ]+), Col ")
 
 
 class File:
@@ -187,6 +186,7 @@ def on_disk(path):
 def of(window):
     """The open file, or nothing when no code is in front."""
     import page
+    from codeput import PLACE                   # it imports this
     row = box(window)
     if not row:
         return None
@@ -205,9 +205,9 @@ def of(window):
     if path and os.path.basename(path).casefold() != name.casefold():
         path = ""                               # a comparison, or a tab that has just changed
     file = File(name, path, shown, row)
-    if m := next(filter(None, (AT.match(r.get("label") or "") for r in window.body if r.get("role") != "Edit")), None):
+    if m := next(filter(None, (PLACE.fullmatch(r.get("label") or "") for r in window.body if r.get("role") == "Button")), None):
         file.line = int(re.sub(r"\D", "", m[1]))
-        file.marks = "selected)" in m.string
+        file.marks = m.string.endswith(")")
     if file.private:
         file.text = file.shown = ""
         return file
