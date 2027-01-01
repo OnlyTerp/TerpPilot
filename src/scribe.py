@@ -32,9 +32,12 @@ def hints(seen):
     out = {n.casefold(): n for n in OWN}
     room = ROOM - sum(map(len, OWN))
     for text in seen:
-        if getattr(text, "typed", False) or "://" in text or privacy.secret(str(text)):
+        if getattr(text, "typed", False):
             continue
-        for part in re.split(r"[\n|\u2022\u00b7()\[\]{}:;,!?\"<>]+| [-\u2013\u2014] ", str(text)[:400]):
+        raw = "" if text is None else str(text)
+        if not raw or "://" in raw or privacy.secret(raw):
+            continue
+        for part in re.split(r"[\n|\u2022\u00b7()\[\]{}:;,!?\"<>]+| [-\u2013\u2014] ", raw[:400]):
             said = part.split()
             name = " ".join(said).strip(" .-\u2013\u2014")
             if not 0 < len(said) <= 5 or not 3 <= len(name) <= 48 or not re.search(r"[^\W\d_]{2}", name) or re.search(r"[@/\\_=]|\d{4,}|\.\w{2,4}$", name) or name.casefold() in words.SMALL:
@@ -137,8 +140,9 @@ class Scribe:
         asyncio.run_coroutine_threadsafe(self.hang_up(), self.loop).add_done_callback(lambda _: self.loop.call_soon_threadsafe(self.loop.stop))
 
     # ---- on its own thread ----
-    async def hang_up(self):
-        line, self.line = self.line, None
+    async def hang_up(self, line=None):
+        if line is None:
+            line, self.line = self.line, None
         if line:
             await line[0].close()
             await line[1].close()
@@ -151,7 +155,9 @@ class Scribe:
                 return self.line[0]
             except Exception:               # it hung up since the last phrase. That is no reason to lose this one
                 pass
-        asyncio.ensure_future(self.hang_up())       # saying goodbye can take seconds
+        if self.line:
+            old, self.line = self.line, None
+            asyncio.ensure_future(self.hang_up(old))       # saying goodbye can take seconds
         ask = dict(model_id=MODEL, audio_format=f"pcm_{RATE}", commit_strategy="manual", no_verbatim="true", language_code=self.language, keepalive_interval_ms=5000)
         at = urlsplit(self.where)
         way = await asyncio.to_thread(parts.proxy, at.hostname, at.port or (443 if at.scheme == "wss" else 80))        # aiohttp looks for none by itself
@@ -167,7 +173,8 @@ class Scribe:
                     ws = await asyncio.wait_for(web.ws_connect(f"{self.where}?{urlencode(ask)}", headers={"xi-api-key": self.key}, proxy=through), 4)
                     break
                 except aiohttp.ClientProxyConnectionError:         # a VPN that was closed leaves its address behind
-                    pass
+                    if through is None:
+                        raise
         except BaseException:
             await web.close()
             raise

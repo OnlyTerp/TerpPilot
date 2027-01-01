@@ -84,6 +84,81 @@ def while_opening(s):
 got = scribe.hints(["MARLO - KUBEK", "Marlo - River's End", page.Typed("my private note"), "someone@example.com", "sk-ant-api03-" + "a" * 40, "4111 1111 1111 1111", "https://x.com/abc", "Marlo", "a sentence that is much too long to be a name of anything"])
 check("hints", got == ["TerpPilot", "Terp", "Marlo", "Kubek", "River's End"], got)
 many = scribe.hints([f"Song number {chr(65 + i // 26)}{chr(97 + i % 26)}{'xyz' * 3}" for i in range(400)]); check("never more than they take", len(many) <= 100 and sum(map(len, many)) <= 1000, (len(many), sum(map(len, many))))
+
+
+def open_proxy_and_hints_regressions():
+    import aiohttp
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    def run_open(proxy_url, fail_on):
+        calls, closed, fake_ws = [], [], SimpleNamespace(closed=False)
+
+        class FakeSession:
+            def __init__(self, *a, **k): pass
+            async def ws_connect(self, url, *, headers=None, proxy=None):
+                calls.append(proxy)
+                if proxy in fail_on:
+                    raise aiohttp.ClientProxyConnectionError(None, OSError("proxy down"))
+                return fake_ws
+            async def close(self):
+                closed.append(True)
+
+        client = object.__new__(scribe.Scribe)
+        client.key, client.where, client.language, client.line, client.told = "test-key", "ws://127.0.0.1:1/", "en", None, []
+        with patch.object(scribe.parts, "proxy", return_value=proxy_url), patch.object(aiohttp, "ClientSession", FakeSession):
+            try:
+                return asyncio.run(client.open()), None, calls, closed, client.line
+            except BaseException as exc:
+                return None, exc, calls, closed, client.line
+
+    ws1, err1, calls1, closed1, line1 = run_open("http://127.0.0.1:9999", {"http://127.0.0.1:9999"})
+    check("open: proxy failure falls back to direct without closing live session", err1 is None and ws1 is not None and calls1 == ["http://127.0.0.1:9999", None] and not closed1 and line1 and line1[0] is ws1, (err1, calls1, closed1, line1))
+    old_closed, new_closed, new_ws = [], [], SimpleNamespace(closed=False)
+
+    class OldHandle:
+        def __init__(self, name): self.name, self.closed = name, False
+        async def close(self):
+            self.closed = True
+            old_closed.append(self.name)
+
+    class ReplaceSession:
+        def __init__(self, *a, **k): pass
+        async def ws_connect(self, url, *, headers=None, proxy=None):
+            return new_ws
+        async def close(self):
+            new_closed.append(True)
+
+    replacer = object.__new__(scribe.Scribe)
+    replacer.key, replacer.where, replacer.language, replacer.line, replacer.told = "test-key", "ws://127.0.0.1:1/", "en", (OldHandle("ws"), OldHandle("web"), "de"), []
+
+    async def replace_open():
+        got_ws = await replacer.open()
+        await asyncio.sleep(0)
+        return got_ws
+
+    with patch.object(scribe.parts, "proxy", return_value=""), patch.object(aiohttp, "ClientSession", ReplaceSession):
+        got_new = asyncio.run(replace_open())
+    check("open: replacing an old line closes the old one and keeps the new one", got_new is new_ws and old_closed == ["ws", "web"] and not new_closed and replacer.line and replacer.line[0] is new_ws, (got_new, old_closed, new_closed, replacer.line))
+    ws2, err2, calls2, closed2, line2 = run_open("http://127.0.0.1:9999", {"http://127.0.0.1:9999", None})
+    check("open: proxy and direct ClientProxyConnectionError closes session and re-raises", ws2 is None and isinstance(err2, aiohttp.ClientProxyConnectionError) and calls2 == ["http://127.0.0.1:9999", None] and closed2 == [True] and line2 is None, (err2, calls2, closed2))
+    ws3, err3, calls3, closed3, line3 = run_open("", {None})
+    check("open: no proxy with direct ClientProxyConnectionError closes session and re-raises", ws3 is None and isinstance(err3, aiohttp.ClientProxyConnectionError) and calls3 == [None] and closed3 == [True] and line3 is None, (err3, calls3, closed3))
+
+    got_none = scribe.hints([None, "TerpPilot"]), scribe.hints([None, "TerpPilot", "Kubek"])
+    check("hints: ignores None without TypeError and extracts valid words", got_none == (["TerpPilot", "Terp"], ["TerpPilot", "Terp", "Kubek"]), got_none)
+    got_url = scribe.hints(["https://secret.example/token", "Excalidraw"])
+    check("hints: still skips URLs", got_url == ["TerpPilot", "Terp", "Excalidraw"], got_url)
+
+    class TypedItem:
+        typed = True
+        def __str__(self): return "SecretNote"
+
+    got_typed = scribe.hints([page.Typed("PrivateDraft"), TypedItem(), "Excalidraw"])
+    check("hints: still skips items with .typed = True", got_typed == ["TerpPilot", "Terp", "Excalidraw"], got_typed)
+
+
+open_proxy_and_hints_regressions()
 s = new(); check("his words", once(s) == "Click Kubek.", f"{1000 * s.took:.0f} ms"); check("the hints come before the sound", [x[0] for x in seen] == ["open", "hints", "sound"] and seen[1][1:] == (["Kubek"], 0)); check("all of the sound", seen[2][1] == 30 * 512 * 2)
 seen.clear(); once(s); check("the same line, the same hints are not told twice", [x[0] for x in seen] == ["sound"])
 while_opening(s)
