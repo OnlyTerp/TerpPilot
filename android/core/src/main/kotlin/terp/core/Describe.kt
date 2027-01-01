@@ -197,7 +197,9 @@ internal object Describe {
     /** Every check must hold, and at least one must have become true. */
     fun proved(checks: List<Step>, before: Seen, after: Seen): Boolean {
         if (checks.size !in 1..3 || before.partial || after.partial) return false
-        val sameWindow = before.pack == after.pack && before.key == after.key
+        val prev = veiled(before)
+        val curr = veiled(after)
+        val sameWindow = prev.pack == curr.pack && prev.key == curr.key
         var fresh = false
         for (c in checks) {
             // Another window can reuse a row number or simply lack the old text.
@@ -205,15 +207,15 @@ internal object Describe {
             if (c.raw.keys == setOf("changed")) {
                 val id = c.int("changed") ?: return false
                 if (id == 0) {
-                    if (before.rows.map { it.looks } == after.rows.map { it.looks }) return false
+                    if (prev.rows.map { it.looks } == curr.rows.map { it.looks }) return false
                 } else {
-                    val old = before.row(id)?.takeUnless { it.secret } ?: return false
-                    if (old.looks == after.row(id)?.looks) return false
+                    val old = prev.row(id)?.takeUnless { it.secret } ?: return false
+                    if (old.looks == curr.row(id)?.looks) return false
                 }
                 fresh = true
             } else {
-                if (!holds(c, after)) return false
-                if (!holds(c, before)) fresh = true
+                if (!holds(c, curr)) return false
+                if (!holds(c, prev)) fresh = true
             }
         }
         return fresh
@@ -252,7 +254,7 @@ internal object Describe {
             setOf("shows"), setOf("gone") -> {
                 val key = c.raw.keys.single()
                 val needle = text(key)?.flat?.takeIf { it.isNotBlank() } ?: return false
-                val found = s.text.lineSequence().any { contains(it.flat, needle) }
+                val found = (sequenceOf(s.title) + s.dialog.orEmpty().asSequence() + s.text.lineSequence()).any { contains(it.flat, needle) }
                 found == (key == "shows")
             }
             setOf("address") -> text("address")?.let { it.isNotBlank() && s.url.contains(it, true) } == true
