@@ -201,7 +201,7 @@ class Hello:
         if window is None:
             return ""
         address, app = urlsplit(getattr(window, "url", "") or ""), (window.app or "").casefold()
-        host = lambda url: (urlsplit(url).hostname or "").removeprefix("www.")
+        host = lambda url: re.sub(r"^amazon\.(?:com?\.)?[a-z]{2}$", "amazon.com", re.sub(r"^(?:www|old)\.", "", urlsplit(url).hostname or ""))        # amazon.co.uk and old.reddit.com are the same places
         if app in APPS:
             return APPS[app]
         if address.hostname:
