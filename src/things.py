@@ -1,8 +1,9 @@
 """Object permanence for canvases: a thing turns up, gets one look, and keeps its name for as long as it exists.
 
 A name bound to a colour breaks as soon as one kind comes in several colours, or a colour is there to mislead. Here
-the empty scene is remembered instead. Whatever differs from it is a thing, followed from frame to frame; what it is
-gets asked once per thing, off-thread, and a thing that looks just like an earlier one has its name at once.
+the empty scene is remembered instead. Whatever differs from it is a thing, followed from frame to frame; things
+of the same colour, size and shape are one kind. What a kind is called gets asked off-thread, its first three members
+vote, and every later one has its name at once.
 """
 
 from __future__ import annotations
@@ -22,12 +23,12 @@ SETTLE_S = 0.6  # what has not changed for this long is scenery
 MOVED_PX = 4.0
 SURE = 0.5
 SURE_IF_STILL = 0.85
+VOTES = 3
 _WORK_PX = 360  # longest side the scene is compared at
 _MAX_SHARE = 0.35  # more of the picture changing than this is the view moving, not things in it
 _LOST_S = 0.25
 _FLASH = 5
-_LOOK_PX = 10
-_SAME_LOOK = 16.0
+_SAME_COLOUR = 34
 
 
 _NEAR = np.ones((3, 3), np.uint8)
@@ -35,15 +36,43 @@ _NEAR = np.ones((3, 3), np.uint8)
 Box = tuple[float, float, float, float, int]  # centre x, centre y, width, height, pixels
 
 
+class Kind:
+    """What things of one colour, size and shape are called."""
+
+    def __init__(self, colour: np.ndarray, w: float, h: float, fill: float) -> None:
+        self.colour, self.w, self.h, self.fill = colour, w, h, fill
+        self.asked = 0
+        self.votes: dict[str, float] = {}
+        self.name: str | None = None
+
+    def fits(self, colour: np.ndarray, w: float, h: float, fill: float) -> bool:
+        return (
+            float(np.abs(self.colour - colour).max()) <= _SAME_COLOUR
+            and max(w / self.w, self.w / w, h / self.h, self.h / h) <= 1.3
+            and abs(self.fill - fill) <= 0.12  # a disc fills 0.79 of its box, a square all of it, a triangle half
+        )
+
+    def vote(self, answer: dict[str, Any], sure: float) -> None:
+        for name, p in (answer.get("probabilities") or {}).items():
+            self.votes[name] = self.votes.get(name, 0.0) + float(p)
+        best = max(self.votes, key=lambda n: self.votes[n], default=None)
+        if best is not None and self.votes[best] >= sure * sum(self.votes.values()):
+            self.name = best
+
+
 class Thing:
-    __slots__ = ("id", "x", "y", "w", "h", "area", "vx", "vy", "x0", "y0", "born", "seen", "frames", "moved", "name", "asked")
+    __slots__ = ("id", "x", "y", "w", "h", "area", "vx", "vy", "x0", "y0", "born", "seen", "frames", "moved", "kind")
 
     def __init__(self, id_: int, box: Box, now: float) -> None:
         self.id, self.born, self.seen, self.frames = id_, now, now, 1
         self.x, self.y, self.w, self.h, self.area = box
         self.x0, self.y0, self.vx, self.vy = self.x, self.y, 0.0, 0.0
-        self.moved, self.asked = False, 0
-        self.name: str | None = None
+        self.moved = False
+        self.kind: Kind | None = None
+
+    @property
+    def name(self) -> str | None:
+        return self.kind.name if self.kind is not None else None
 
     def seen_as(self) -> dict[str, Any]:
         """The form in which plans get it."""
@@ -105,12 +134,13 @@ class Things:
         self.known: set[str] = set()  # kinds of which at least one thing has been named
         self.asks = 0
         self.view_moves = False
-        self._looks: list[tuple[np.ndarray, str]] = []
+        self._kinds: list[Kind] = []
         self._ids = itertools.count(1)
         self._all = Follower(self._ids)
         self._by_colour: dict[str, Follower] = {}
         self._scene: np.ndarray | None = None
-        self._last = self._calm = np.zeros((0, 0))
+        self._last = self._calm = self._differs = np.zeros((0, 0))
+        self._scale = 1.0
         self._now = 0.0
         self._busy = 0
         self._dull: list[tuple[float, float]] = []
@@ -147,8 +177,9 @@ class Things:
         for x, y, w, h, area in stats[1:n].tolist():
             if area >= 20 and min(w, h) >= 4 and area >= 0.12 * w * h:
                 boxes.append(((x + w / 2) / scale, (y + h / 2) / scale, w / scale, h / scale, int(area / scale**2)))
+        self._differs, self._scale = mask, scale
         for t in self._all.follow(boxes, now):
-            if t.frames == 2 and not t.moved:
+            if t.frames in (2, 7, 20) and t.kind is None and not t.moved:
                 x0, x1 = max(0, int((t.x - t.w / 2) * scale)), int((t.x + t.w / 2) * scale) + 1
                 y0, y1 = max(0, int((t.y - t.h / 2) * scale)), int((t.y + t.h / 2) * scale) + 1
                 if _stands_out(self._scene, x0, y0, x1, y1) > 1.3 * _stands_out(small, x0, y0, x1, y1):
@@ -157,66 +188,84 @@ class Things:
                     del self._all.live[t.id]
 
     def name_new(self, img: np.ndarray) -> None:
-        """Give names: at once to what looks like an earlier thing, by one look in the background to the rest."""
-        ask: list[tuple[Thing, np.ndarray, np.ndarray]] = []
-        live = list(self._all.live.values())
-        flash = sum(not t.moved and t.name is None for t in live) > _FLASH  # the whole picture changed, nothing turned up
+        """Put every new thing with its kind and ask, in the background, what kinds without a clear name are."""
+        ask: list[tuple[Thing, Kind, np.ndarray]] = []
+        live = [t for t in self._all.live.values() if t.seen == self._now]
+        flash = sum(not t.moved and t.kind is None for t in live) > _FLASH  # the whole picture changed, nothing turned up
         for t in live:
-            if t.name is not None or t.asked >= 3 or t.frames < 3 or _at_edge(t, img):
+            if t.frames < (3 if t.moved else 8) or _at_edge(t, img):
                 continue
-            if not t.moved:  # mostly a clock or a score: one look says so for that place
-                if any(math.hypot(t.x - x, t.y - y) < 14 for x, y in self._dull):
-                    t.name = NOTHING
-                if flash or t.name is not None or t.frames < 8:
-                    continue
-            look = cv2.resize(_crop(t, img, 0.0), (_LOOK_PX, _LOOK_PX), interpolation=cv2.INTER_AREA).astype(np.float32)
-            same = next((name for known, name in reversed(self._looks) if _same_look(known, look)), None)
-            if same is not None:
-                t.name = same
-            elif self._busy < 3 and len(ask) < 4:
-                t.asked += 1
-                ask.append((t, _crop(t, img, 0.25), look))
+            if t.kind is None:
+                if not t.moved and (flash or any(math.hypot(t.x - x, t.y - y) < 14 for x, y in self._dull)):
+                    continue  # mostly a clock or a score: one look says so for that place
+                t.kind = self._kind_of(t, img)
+                if t.kind.asked < VOTES and self._busy < 2 and len(ask) < 4:
+                    t.kind.asked += 1
+                    ask.append((t, t.kind, _crop(t, img, 0.25)))
+            elif t.kind.asked == 0 and self._busy < 2 and len(ask) < 4:
+                t.kind.asked += 1
+                ask.append((t, t.kind, _crop(t, img, 0.25)))
         if ask and self._jev is not None:
             self._busy += 1
             self.asks += 1
             threading.Thread(target=self._ask, args=(ask,), name="thing-names", daemon=True).start()
 
-    def _ask(self, ask: list[tuple[Thing, np.ndarray, np.ndarray]]) -> None:
+    def _kind_of(self, t: Thing, img: np.ndarray) -> Kind:
+        k = self._scale
+        x0, y0 = max(0, int((t.x - t.w / 2) * k)), max(0, int((t.y - t.h / 2) * k))
+        inside = self._differs[y0 : int((t.y + t.h / 2) * k) + 1, x0 : int((t.x + t.w / 2) * k) + 1] > 0
+        part = self._last[y0 : y0 + inside.shape[0], x0 : x0 + inside.shape[1]][inside]
+        look = (part.mean(axis=0) if len(part) else np.zeros(3), t.w, t.h, t.area / max(1.0, t.w * t.h))
+        kind = next((known for known in self._kinds if known.fits(*look)), None)
+        if kind is None:
+            kind = Kind(*look)
+            self._kinds.append(kind)
+        return kind
+
+    def _ask(self, ask: list[tuple[Thing, Kind, np.ndarray]]) -> None:
+        answers: dict[str, Any] = {}
         try:
             kinds = {**self.names, NOTHING: "none of these: a label, a shadow, an effect or something else"}
             images, questions = {}, {}
-            for i, (_, crop, _) in enumerate(ask):
+            for i, (_, _, crop) in enumerate(ask):
                 f = max(1.0, 120 / max(crop.shape[:2]))
                 images[f"thing{i}"] = cv2.resize(crop, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)
                 questions[f"q{i}"] = {"type": "choice", "instructions": f"What is the object in the middle of `thing{i}`?", "criteria": kinds}
-            res = self._jev.ask({"context": self._task}, questions, images=images, timeout_s=1.5)
-            for i, (t, _, look) in enumerate(ask):
-                a = (res.get("answers") or {}).get(f"q{i}") or {}
-                name = a.get("choice")
-                p = float((a.get("probabilities") or {}).get(name, 0.0))
-                if name == NOTHING and not t.moved:
-                    self._dull = self._dull[-40:] + [(t.x, t.y)]
-                if name in kinds and p >= (SURE if t.moved or name == NOTHING else SURE_IF_STILL):
-                    t.name = name
-                    self._looks.append((look, name))
-                    self.known.add(name)
+            answers = self._jev.ask({"context": self._task}, questions, images=images, timeout_s=1.5).get("answers") or {}
         finally:
+            for i, (t, kind, _) in enumerate(ask):
+                if f"q{i}" not in answers:
+                    kind.asked -= 1
+                    continue
+                kind.vote(answers[f"q{i}"], SURE if t.moved else SURE_IF_STILL)
+                if kind.name == NOTHING and not t.moved:
+                    self._dull = self._dull[-40:] + [(t.x, t.y)]
+            self.known = {k.name for k in self._kinds if k.name is not None} - {NOTHING}
             self._busy -= 1
 
     def spot(self, name: str, colour_blobs: list[dict[str, Any]], *, there_at_start: bool) -> list[dict[str, Any]]:
         """Every thing of one kind now, biggest first.
 
-        `colour_blobs` are patches in the colour of the first example. They count for kinds that were on screen from
-        the start (several may never have moved), and for every kind while nothing else is known about it, but never
-        where a thing is that has another name.
+        `colour_blobs` are patches in the colour of the first example. What was there at the start has been seen in
+        peace, so its colour is right, and unlike a thing it cannot melt into what it touches: colour alone decides.
+        For kinds that turn up later the things decide; a patch adds to them where nothing has a name yet, unless it
+        is part of the scenery (a legend shows the same colours).
         """
-        live = list(self._all.live.values())
-        named = [t for t in live if t.name == name and t.seen == self._now]
-        if there_at_start or self.view_moves or name not in self.known:
-            free = [b for b in colour_blobs if not any(t.name is not None and t.covers(b["cx"], b["cy"]) for t in live)]
-            boxes: list[Box] = [(b["cx"], b["cy"], b["w"], b["h"], b["area"]) for b in free]
-            named += self._by_colour.setdefault(name, Follower(self._ids)).follow(boxes, self._now)
+        named: list[Thing] = []
+        if not (there_at_start or self.view_moves or name not in self.known):
+            live = [t for t in self._all.live.values() if t.seen == self._now]
+            named = [t for t in live if t.name == name]
+            colour_blobs = [
+                b for b in colour_blobs
+                if self._is_news(b["cx"], b["cy"]) and not any(t.name not in (None, NOTHING) and t.covers(b["cx"], b["cy"]) for t in live)
+            ]  # fmt: skip
+        boxes: list[Box] = [(b["cx"], b["cy"], b["w"], b["h"], b["area"]) for b in colour_blobs]
+        named += self._by_colour.setdefault(name, Follower(self._ids)).follow(boxes, self._now)
         return [t.seen_as() for t in sorted(named, key=lambda t: -t.area)]
+
+    def _is_news(self, x: float, y: float) -> bool:
+        r, c = int(y * self._scale), int(x * self._scale)
+        return bool(self._differs[max(0, r - 1) : r + 2, max(0, c - 1) : c + 2].any())
 
 
 def _change(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -229,11 +278,6 @@ def _stands_out(img: np.ndarray, x0: int, y0: int, x1: int, y1: int) -> float:
     around = img[max(0, y0 - 3) : y1 + 3, max(0, x0 - 3) : x1 + 3].astype(np.int16)
     edge = np.concatenate([around[:2].reshape(-1, 3), around[-2:].reshape(-1, 3), around[:, :2].reshape(-1, 3), around[:, -2:].reshape(-1, 3)])
     return float(np.abs(img[y0:y1, x0:x1] - np.median(edge, axis=0)).mean())
-
-
-def _same_look(a: np.ndarray, b: np.ndarray) -> bool:
-    off = np.abs(a - b).max(axis=2)
-    return float(off.mean()) < _SAME_LOOK and float(np.percentile(off, 92)) < 2.5 * _SAME_LOOK  # a circle has other corners than a square
 
 
 def _at_edge(t: Thing, img: np.ndarray) -> bool:

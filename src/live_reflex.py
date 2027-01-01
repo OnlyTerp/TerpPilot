@@ -41,6 +41,7 @@ import time
 import traceback
 import urllib.error
 import urllib.request
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -63,6 +64,7 @@ import second_life as _second_life
 import shadow_mpc as _shadow_mpc
 import canvas_hud_ocr as _canvas_hud_ocr
 import frame0_grounder as _frame0_grounder
+import camera as _camera
 import survival_cerebellum as _survival_cerebellum
 import watch_metrics as _watch_metrics
 import web_ghost as _web_ghost
@@ -1248,7 +1250,10 @@ class ReflexAPI:
         theories_file: Path | str | None = None,
         sight: _word_sight.WordSight | None = None,
         painted: _painted_counts.PaintedCounts | None = None,
+        camera: _camera.Camera | None = None,
     ) -> None:
+        self._camera = camera
+        self.frames_taken = 0
         self._sight = sight
         self._unnamed: _word_sight.Unnamed | None = None
         self.seen: dict[str, dict[str, Any] | None] = sight.seen if sight is not None else {}
@@ -1560,6 +1565,7 @@ class ReflexAPI:
         allow_canvas_loss: bool = False,
     ) -> tuple[np.ndarray, dict[str, Any]]:
         self._check()
+        self.frames_taken += 1
         arr, meta = self._b.sense_frame(clip=clip, roi=roi, canvas_direct=canvas_direct, lossless=lossless)
         if meta.get("canvas_lost") and not allow_canvas_loss:
             try:
@@ -1578,7 +1584,15 @@ class ReflexAPI:
                 self._sight.offer(arr)
             if self._painted is not None:
                 self._painted.offer(arr)
+            if self._camera is not None:
+                self._camera.offer(arr)
         return arr, meta
+
+    def past(self, last_s: float | None = None) -> Iterator[dict[str, Any]]:
+        """What happened while the model was thinking: `{"img", "ago"}` for every picture that differed, oldest first."""
+        for p in self._camera.past(last_s) if self._camera is not None else ():
+            self._check()
+            yield p
 
     def count_changes(self) -> list[dict[str, Any]]:
         """Painted counters that changed since the last call: `[{"name", "from", "to", "at_s"}]`."""
@@ -2051,6 +2065,7 @@ def run_reflex_sandbox(
     theories_file: Path | str | None = None,
     sight: _word_sight.WordSight | None = None,
     painted: _painted_counts.PaintedCounts | None = None,
+    camera: _camera.Camera | None = None,
 ) -> dict[str, Any]:
     """Compile and execute an AST-validated reflex script (plus optional validated prelude) with key cleanup.
 
@@ -2074,6 +2089,7 @@ def run_reflex_sandbox(
         theories_file=theories_file,
         sight=sight,
         painted=painted,
+        camera=camera,
     )
     ns: dict[str, Any] = {
         "__builtins__": _make_safe_builtins(api.log),
@@ -2130,6 +2146,7 @@ def run_reflex_sandbox(
         "return": str(ret_val)[:400] if ret_val is not None else None,
         "elapsed_s": round(time.monotonic() - t0, 2),
         "actions_taken": api.actions_taken,
+        "frames_per_s": round(api.frames_taken / max(0.05, time.monotonic() - t0), 1),
         "logs": api.logs[-25:],
     }
     if api.last_debug_b64 is not None:
@@ -2470,6 +2487,14 @@ _PLAN_WITH_COUNTS = (
 )
 
 
+_WHILE_YOU_THINK = (
+    "\n\nTHE PICTURE YOU SEE IS OLD WHEN YOUR CODE STARTS: the task goes on for the 5-20 s your answer takes. All of it is filmed. "
+    "`for p in api.past(): img, ago = p['img'], p['ago']` goes through every picture that differed since the one you see, oldest first, in the same pixels as `api.frame()`; "
+    "`ago` is how many seconds before now it was. `api.past(last_s=30)` goes further back. Whatever is shown only for a while (a light, a sequence, a code, a card, a hint) must be read from there first; "
+    "then carry on live with `api.frame()`. Never wait for something you can already see above: by then it is over.\n"
+)
+
+
 def find_self_by_sight(jev: _jev_s1.JevSystemOne, task: str) -> Callable[[np.ndarray], tuple[float, float] | None]:
     """One ~0.1 s look at a frame: where is the thing this task has me steer?"""
 
@@ -2514,6 +2539,7 @@ class LiveAgent:
         word_sight: bool = True,
         painted_counts: bool = False,
         object_permanence: bool = True,
+        keep_filming: bool = True,
     ) -> None:
         self.browser = browser
         self.client = client
@@ -2537,6 +2563,8 @@ class LiveAgent:
         self.word_sight = bool(word_sight)
         self.painted_counts = bool(painted_counts)
         self.object_permanence = bool(object_permanence)
+        self.keep_filming = bool(keep_filming)
+        self._camera: _camera.Camera | None = None
         self._sight: _word_sight.WordSight | None = None
         self._painted: _painted_counts.PaintedCounts | None = None
         self._learned_block = (
@@ -2668,6 +2696,8 @@ class LiveAgent:
         dom = self.browser.sense_dom()
         if dom.get("has_password"):
             return dom, None, None
+        if self._camera is not None:
+            self._camera.model_looks()
         has_canvas = bool(
             dom.get("canvas")
             and dom["canvas"].get("tag") == "canvas"
@@ -3069,6 +3099,8 @@ class LiveAgent:
             finally:
                 if self.rehearse and pf_session is not None and pf_session is not self._claude_main:
                     pf_session.close()
+            if self._sight is not None:
+                self.jev.open_connections(4)
             sb = initial_dom["start_button"]
             self._trace("auto_start_task", {"uid": sb["uid"], "x": sb["x"], "y": sb["y"]})
             self.browser.click_el(sb["uid"])
@@ -3121,6 +3153,9 @@ class LiveAgent:
             first_canvas_frame, found = _word_sight.first_game_picture(
                 first_canvas_frame, lambda: self.browser.sense_frame(canvas_direct=True), sight.look if sight is not None else None
             )
+            if self.keep_filming:
+                self._camera = _camera.Camera(lambda: self.browser.sense_frame(canvas_direct=True)[0])
+                self._camera.offer(first_canvas_frame[0])
             if sight is not None:
                 sight.at_start = set(found)
                 self._trace("first_look", {"ms": round((time.monotonic() - t_look) * 1000), "found": found, "missing": sight.missing(), "seen": sight.seen})
@@ -3174,6 +3209,7 @@ class LiveAgent:
                 theories_file=self.theories_file,
                 sight=self._sight,
                 painted=self._painted,
+                camera=self._camera,
             )
             tier0_debug_b64 = r0.pop("debug_image_b64", None)
             self._trace(
@@ -3410,6 +3446,8 @@ class LiveAgent:
             elif turn1_spine_handoff:
                 prompt_payload = turn1_spine_handoff + "\n\n" + next_text
                 turn1_spine_handoff = ""
+            if self._camera is not None and is_visual_canvas:
+                prompt_payload += _WHILE_YOU_THINK
             try:
                 assert ask_session is not None
                 ask_to = min(26.0 if use_fast_spine else 55.0, max(10.0, rem))
@@ -3609,6 +3647,7 @@ class LiveAgent:
                     theories_file=self.theories_file,
                     sight=self._sight,
                     painted=self._painted,
+                    camera=self._camera,
                 )
                 debug_b64 = r.pop("debug_image_b64", None)
                 self._trace("reflex_end", {"turn": turn, "label": label, **{k: v for k, v in r.items() if k != "logs"}, "log_tail": r["logs"][-8:]})
@@ -3676,6 +3715,7 @@ class LiveAgent:
                                 theories_file=self.theories_file,
                                 sight=self._sight,
                                 painted=self._painted,
+                                camera=self._camera,
                             ),
                             validate_fn=validate_reflex_ast,
                             builtins_fn=_make_safe_builtins,
@@ -3780,6 +3820,8 @@ class LiveAgent:
             try:
                 ended_reason, summary = self._run_claude_loop(task_prompt, t0, deadline)
             finally:
+                if self._camera is not None:
+                    self._camera.stop()
                 if self._claude_main is not None:
                     self._claude_main.close()
                     self._claude_main = None

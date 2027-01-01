@@ -1,33 +1,99 @@
-"""Does lab/film.py film what really stands there? Two windows of its own on the hidden desktop, one over the other, and one that changes its colour at a moment that is written down.
-    python lab/aside.py lab/camera_test.py          needs ffmpeg"""
-from here import LAB, ROOT, SCRATCH
-import ctypes, os, subprocess, sys, tempfile, time, tkinter
-from pathlib import Path
-sys.path[:0] = [ROOT, LAB]
-import film, numpy as np
-film.u.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)); failed = []
+"""What was shown while the model was thinking is still there for its code (src/camera.py)."""
+
+from __future__ import annotations
+
+import pathlib
+import sys
+import threading
+import time
+from typing import Any
+
+import numpy as np
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+import live_reflex as lr
+from camera import Camera
 
 
-def check(name, ok, more=""): print(("ok    " if ok else "FAIL  ") + name, more, flush=True); ok or failed.append(name)
+class _Page:
+    """Shows a light in one of four corners for a moment, then nothing any more."""
+
+    def __init__(self) -> None:
+        self.t0 = time.monotonic()
+        self.taken = 0
+
+    def sense_frame(self, **_kw: Any) -> tuple[np.ndarray, dict[str, Any]]:
+        self.taken += 1
+        img = np.full((120, 120, 3), 30, np.uint8)
+        t = time.monotonic() - self.t0
+        for k, (x, y) in enumerate(((20, 20), (90, 20), (20, 90))):
+            if 0.3 * k + 0.2 <= t < 0.3 * k + 0.45:
+                img[y : y + 12, x : x + 12] = (250, 200, 10 + k)
+        return img, {}
+
+    def sense_dom(self) -> dict[str, Any]:
+        return {"text": "", "elements": []}
+
+    def release_all_keys(self) -> None:
+        pass
 
 
-X, Y, W, H = film.screen(); k = W / film.WIDE; root = tkinter.Tk(); root.withdraw(); wins = []
-for x, y, colour in ((200, 200, "#ff0000"), (500, 400, "#00ff00")):          # places in the film, 600 by 400 each
-    t = tkinter.Toplevel(root, bg=colour); t.overrideredirect(True); t.geometry(f"{round(600 * k)}x{round(400 * k)}+{X + round(x * k)}+{Y + round(y * k)}"); t.lift(); t.update(); wins.append(t)
-with tempfile.TemporaryDirectory(prefix="camera-", dir=os.environ.get("TERPPILOT_OUT") or None) as home:
-    file = Path(home) / "t.mkv"; end = lambda s: time.time() + s
-    def wait(t):
-        while time.time() < t: root.update(); time.sleep(.005)
-    # the camera asks each window for its picture, so the windows have to be served while it starts
-    import threading; box = []; go = threading.Thread(target=lambda: box.append(film.Recorder(file, ()))); go.start()
-    while go.is_alive(): root.update(); time.sleep(.005)
-    r = box[0]; wait(end(1.5)); wins[0].configure(bg="#0000ff"); root.update(); turned = time.time() - r.begun; wait(end(1.5)); wins[1].withdraw(); wait(end(1)); took = time.time() - r.begun
-    stop = threading.Thread(target=lambda: box.append(r.stop())); stop.start()
-    while stop.is_alive(): root.update(); time.sleep(.005)
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(file), "-f", "rawvideo", "-pix_fmt", "bgr24", "-"], capture_output=True).stdout; shots = list(np.frombuffer(raw, np.uint8)[:len(raw) // 6220800 * 6220800].reshape(-1, 1080, 1920, 3))
-    near = lambda im, x, y, bgr: all(abs(int(a) - b) < 26 for a, b in zip(im[y, x], bgr)); RED, GREEN, BLUE = (0, 0, 255), (0, 255, 0), (255, 0, 0); first, last = shots[5], shots[-1]
-    check("1920 by 1080", first.shape == (1080, 1920, 3), first.shape); check("as long as the clock says: nothing faster, nothing left out", abs(len(shots) / film.RATE - took) < .3, (len(shots) / film.RATE, round(took, 2)))
-    check("each window in its place", near(first, 300, 300, RED) and near(first, 1000, 700, GREEN)); check("the upper one lies over the lower one", near(first, 650, 500, GREEN)); check("a wallpaper round them", first[950, 1500].any() and not near(first, 1500, 950, RED))
-    seen = next((i for i, s in enumerate(shots) if near(s, 300, 300, BLUE)), 0) / film.RATE; check("a change is in the film when it happened", 0 <= seen - turned + .04 < .3, (round(seen, 2), round(turned, 2)))
-    check("a window that goes away is gone, and what was under it is there", near(last, 650, 500, BLUE) and not near(last, 1000, 700, GREEN)); print("     ", box[-1])
-print("FAILED: " + ", ".join(failed) if failed else "camera: all good"); sys.exit(bool(failed))
+LIGHTS = """
+def run(api):
+    seen = []
+    for p in api.past():
+        ys, xs = np.nonzero(p['img'][:, :, 0] > 200)
+        if len(xs):
+            at = (int(xs.mean()) // 60, int(ys.mean()) // 60)
+            if not seen or seen[-1] != at:
+                seen.append(at)
+    api.log(seen)
+    live, _ = api.frame()
+    return {'seen': seen, 'lit_now': bool((live[:, :, 0] > 200).any())}
+"""
+
+
+def test_code_sees_what_was_over_before_it_started() -> None:
+    page = _Page()
+    cam = Camera(lambda: page.sense_frame()[0])
+    cam.model_looks()
+    time.sleep(1.4)  # the model thinks; the lights go on and off
+    r = lr.run_reflex_sandbox(LIGHTS, page, None, "none", camera=cam)  # type: ignore[arg-type]
+    cam.stop()
+    assert r["status"] == "returned" and r["return"] == "{'seen': [(0, 0), (1, 0), (0, 1)], 'lit_now': False}", r
+
+
+def test_a_still_picture_is_kept_once_and_colours_survive() -> None:
+    still = np.zeros((60, 80, 3), np.uint8)
+    still[10:30, 10:30] = (200, 100, 50)
+    cam = Camera(lambda: still, per_s=100)
+    cam.model_looks()
+    time.sleep(0.3)
+    film = list(cam.past())
+    cam.stop()
+    assert len(film) == 1 and np.array_equal(film[0]["img"], still) and 0 < film[0]["ago"] < 0.5
+
+
+def test_it_takes_no_pictures_while_code_hands_in_its_own() -> None:
+    page = _Page()
+    cam = Camera(lambda: page.sense_frame()[0])
+    api = lr.ReflexAPI(page, None, "none", deadline=time.monotonic() + 9, stop_event=threading.Event(), judge_cache={}, camera=cam)  # type: ignore[arg-type]
+    time.sleep(0.25)
+    before = page.taken
+    for _ in range(60):
+        api.frame()
+        time.sleep(0.01)
+    assert page.taken - before <= 62, "the camera fought with the running code for the page"
+    assert len(list(api.past(last_s=5))) >= 3
+    cam.stop()
+    assert list(lr.ReflexAPI(page, None, "none", deadline=time.monotonic() + 9, stop_event=threading.Event(), judge_cache={}).past()) == []  # type: ignore[arg-type]
+
+
+if __name__ == "__main__":
+    for name, test in list(globals().items()):
+        if name.startswith("test_"):
+            test()
+            print("PASS", name[5:])
+    print("ALL CAMERA TESTS PASSED")

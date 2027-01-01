@@ -36,6 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-word-sight", dest="word_sight", action="store_false")
     ap.add_argument("--painted-counts", action="store_true")
     ap.add_argument("--no-things", dest="things", action="store_false")
+    ap.add_argument("--no-camera", dest="camera", action="store_false")
     ap.add_argument("--headed", action="store_true")
     args = ap.parse_args(argv)
 
@@ -75,6 +76,7 @@ def main(argv: list[str] | None = None) -> int:
         word_sight=args.word_sight,
         painted_counts=args.painted_counts,
         object_permanence=args.things,
+        keep_filming=args.camera,
     )
     try:
         res = agent.run(task_text)

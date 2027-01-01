@@ -100,10 +100,13 @@ def test_colour_helps_only_where_nothing_better_is_known() -> None:
     w = Things(_Eye(), NAMES, "")
     frames = lambda k: _belt(("round", 40 + 3 * k, 60, RED), ("square", 300, 200, RED))
     _play(w, frames, 0, 40)
-    legend = [{"cx": 300.0, "cy": 200.0, "w": 29, "h": 29, "area": 841}, {"cx": 157.0, "cy": 60.0, "w": 29, "h": 29, "area": 640}]
-    assert [round(t["cx"]) for t in w.spot("square", legend, there_at_start=True)] == [300], "the round one was taken for a square by its colour"
-    assert len(w.spot("round", legend, there_at_start=False)) == 1, "a printed example was taken for a thing"
-    assert w.spot("square", [], there_at_start=False) == []
+    printed = {"cx": 300.0, "cy": 200.0, "w": 29, "h": 29, "area": 841}
+    flying = {"cx": 157.0, "cy": 60.0, "w": 29, "h": 29, "area": 640}
+    assert len(w.spot("square", [printed, flying], there_at_start=True)) == 2, "what was there at the start is found by its colour alone"
+    assert _at(w.spot("round", [printed, flying], there_at_start=False), 157), "a printed example was taken for a thing"
+    _play(w, lambda k: _belt(("round", 40 + 3 * k, 60, RED), ("square", 300, 200, RED), ("round", 40 + 3 * (k - 38), 250, RED)), 40, 2)
+    fresh = {"cx": 49.0, "cy": 250.0, "w": 29, "h": 29, "area": 640}
+    assert _at(w.spot("round", [printed, fresh], there_at_start=False), 49, 163), "a new one in a known colour had to wait for its look"
 
 
 def test_a_moving_view_hands_back_to_colour() -> None:

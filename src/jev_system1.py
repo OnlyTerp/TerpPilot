@@ -163,6 +163,16 @@ class JevSystemOne:
     def available(self) -> bool:
         return bool(self._api_key or self._relay_url) and (time.monotonic() >= self._circuit_open_until)
 
+    def open_connections(self, n: int) -> None:
+        """A first look on a cold connection takes 450 ms, on a warm one 100. Open `n` while nothing is urgent."""
+        if not self.available:
+            return
+        ready = [threading.Thread(target=lambda: self.noul("ready", "Is this text non-empty?", timeout_s=2.0), daemon=True) for _ in range(n)]
+        for t in ready:
+            t.start()
+        for t in ready:
+            t.join(timeout=2.0)
+
     def close(self) -> None:
         if self._session is not None:
             try:
