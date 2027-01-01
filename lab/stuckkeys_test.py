@@ -85,6 +85,7 @@ def press_lets_go():
 # ---- the clipboard is not emptied before its replacement exists --------------------
 def memory_clipboard(fail_second_lock=False, fail_html=False):
     events, memory, published, open_now = [], {}, set(), [False]
+    html_fails = fail_html if isinstance(fail_html, list) else [bool(fail_html)]
 
     def alloc(flags, size):
         h = 0x100 + 4 * len(memory)
@@ -115,7 +116,7 @@ def memory_clipboard(fail_second_lock=False, fail_html=False):
     def set_data(number, h):
         inside = open_now[0]
         events.append(("set", number, h, inside))
-        if not inside or fail_html and number == borrow.HTML:
+        if not inside or html_fails[0] and number == borrow.HTML:
             return 0
         published.add(number)
         return h
@@ -128,7 +129,7 @@ def clipboard_open_membrane(events, open_now):
     old = borrow.Clip.open
 
     @contextlib.contextmanager
-    def open(self):
+    def open(self, wait=.5):
         events.append(("open",))
         open_now[0] = True
         try:
@@ -144,11 +145,23 @@ def clipboard_open_membrane(events, open_now):
         borrow.Clip.open = old
 
 
+def drawing_apis(events, fail=False):
+    def set_bits(size, data):
+        events.append(("meta", size))
+        return 0 if fail else 0x300
+
+    def delete(h):
+        events.append(("meta-free", h))
+        return 1
+
+    return types.SimpleNamespace(SetEnhMetaFileBits=set_bits, DeleteEnhMetaFile=delete)
+
+
 def clipboard_prepares_first():
     events, memory, published, open_now, kernel, user = memory_clipboard(fail_second_lock=True)
     with clipboard_open_membrane(events, open_now), swapped(borrow, k=types.SimpleNamespace(**kernel), u=types.SimpleNamespace(**user)):
         try:
-            borrow.Clip().fill([(borrow.TEXT, "one\0".encode("utf-16-le")), (borrow.HTML, b"two\0")])
+            borrow.Clip().fill([(borrow.TEXT, "one\0".encode("utf-16-le")), (borrow.HTML, b"two\0")], strict=True)
             outcome = "returned"
         except Trouble as e:
             outcome = str(e)
@@ -163,7 +176,7 @@ def clipboard_failure_leaves_no_partial_formats():
     events, memory, published, open_now, kernel, user = memory_clipboard(fail_html=True)
     with clipboard_open_membrane(events, open_now), swapped(borrow, k=types.SimpleNamespace(**kernel), u=types.SimpleNamespace(**user)):
         try:
-            borrow.Clip().fill([(borrow.TEXT, "one\0".encode("utf-16-le")), (borrow.HTML, b"two\0")])
+            borrow.Clip().fill([(borrow.TEXT, "one\0".encode("utf-16-le")), (borrow.HTML, b"two\0")], strict=True)
             outcome = "returned"
         except Trouble as e:
             outcome = str(e)
@@ -194,6 +207,88 @@ def clipboard_open_failure_frees_prepared():
     check("clipboard open failure frees what was prepared and publishes nothing",
           outcome == "another program is holding the clipboard" and freed == made and not memory and not published and not any(x[0] in ("empty", "set") for x in events),
           dict(outcome=outcome, events=events, published=published, memory=list(memory)))
+
+
+def clipboard_give_back_skips_broken_format():
+    events, memory, published, open_now, kernel, user = memory_clipboard()
+    g = drawing_apis(events, fail=True)
+    things = [(borrow.TEXT, "his text\0".encode("utf-16-le")), (borrow.HTML, b"his html\0"), (borrow.DRAWING, b"broken drawing")]
+    with clipboard_open_membrane(events, open_now), swapped(borrow, k=types.SimpleNamespace(**kernel), u=types.SimpleNamespace(**user), g=g):
+        try:
+            borrow.Clip().fill(things)
+            outcome = "returned"
+        except Trouble as e:
+            outcome = str(e)
+    open_empties = sum(x[0] == "empty" and x[1] for x in events)
+    check("giving the clipboard back skips a format that cannot be prepared",
+          outcome != "returned" and published == {borrow.TEXT, borrow.HTML} and open_empties == 1,
+          dict(outcome=outcome, events=events, published=published, open_empties=open_empties))
+
+
+def clipboard_give_back_keeps_formats_after_one_failure():
+    events, memory, published, open_now, kernel, user = memory_clipboard(fail_html=True)
+    things = [(borrow.TEXT, "his text\0".encode("utf-16-le")), (borrow.HTML, b"his html\0")]
+    with clipboard_open_membrane(events, open_now), swapped(borrow, k=types.SimpleNamespace(**kernel), u=types.SimpleNamespace(**user), g=drawing_apis(events)):
+        try:
+            borrow.Clip().fill(things)
+            outcome = "returned"
+        except Trouble as e:
+            outcome = str(e)
+    sets = [x for x in events if x[0] == "set"]
+    html_h = next((x[2] for x in sets if x[1] == borrow.HTML), 0)
+    frees = [x[1] for x in events if x[0] == "free"]
+    open_empties = sum(x[0] == "empty" and x[1] for x in events)
+    check("giving the clipboard back keeps the formats that Windows took",
+          outcome != "returned" and published == {borrow.TEXT} and open_empties == 1 and frees.count(html_h) == 1,
+          dict(outcome=outcome, events=events, published=published, frees=frees, open_empties=open_empties))
+
+
+def clipboard_interrupt_while_preparing_writes_nothing():
+    events, memory, published, open_now, kernel, user = memory_clipboard()
+    real_alloc = kernel["GlobalAlloc"]
+    calls = []
+
+    def alloc(flags, size):
+        calls.append(size)
+        if len(calls) == 2:
+            raise KeyboardInterrupt
+        return real_alloc(flags, size)
+
+    kernel["GlobalAlloc"] = alloc
+    things = [(borrow.TEXT, "one\0".encode("utf-16-le")), (borrow.HTML, b"two\0"), (999, b"three")]
+    with clipboard_open_membrane(events, open_now), swapped(borrow, k=types.SimpleNamespace(**kernel), u=types.SimpleNamespace(**user)):
+        try:
+            borrow.Clip().fill(things)
+            outcome = "returned"
+        except BaseException as e:
+            outcome = type(e).__name__
+    first_h = 0x100
+    frees = [x[1] for x in events if x[0] == "free"]
+    written = [x for x in events if x[0] in ("open", "empty", "set")]
+    check("an interrupt while the clipboard is prepared comes out unchanged",
+          outcome == "KeyboardInterrupt" and not written and frees.count(first_h) == 1 and not published,
+          dict(outcome=outcome, events=events, published=published, frees=frees))
+
+
+def clipboard_put_is_strict_and_give_back_still_works():
+    failing = [True]
+    events, memory, published, open_now, kernel, user = memory_clipboard(fail_html=failing)
+    clip = borrow.Clip()
+    with clipboard_open_membrane(events, open_now), swapped(borrow, k=types.SimpleNamespace(**kernel), u=types.SimpleNamespace(**user), g=drawing_apis(events), turn=lambda: 1):
+        try:
+            clip.put("our text", rich="<b>our text</b>")
+            outcome = "returned"
+        except Trouble as e:
+            outcome = str(e)
+        after_put = set(published)
+        failing[0] = False
+        clip.kept = [(borrow.TEXT, "his text\0".encode("utf-16-le")), (borrow.HTML, b"his html\0")]
+        clip.seen, clip.used, clip.asked = 1, True, False
+        back = clip.give()
+        after_give = set(published)
+    check("put stays all-or-nothing and give afterwards brings his things back",
+          outcome != "returned" and not after_put and back is True and after_give == {borrow.TEXT, borrow.HTML},
+          dict(outcome=outcome, after_put=after_put, back=back, after_give=after_give, events=events))
 
 
 # ---- stop does not wait for a stuck File Explorer answer ---------------------------
@@ -306,6 +401,46 @@ def strokes_look_detaches_after_error():
     check("Pen.look detaches even when reading the keyboard state fails", events[:1] == [("attach", True)] and ("attach", False) in events, events)
 
 
+def strokes_look_failed_join_does_not_read_own_keys():
+    pen = strokes.Pen(7)
+    events = []
+
+    def attach(me, them, on):
+        events.append(("attach", bool(on)))
+        return 0
+
+    def keyboard_state(buf):
+        events.append(("state",))
+        buf[strokes.native.HANDS[0]] = 0x80
+        return 1
+
+    user = dict(GetWindowThreadProcessId=lambda hwnd, pid: 222, AttachThreadInput=attach, GetKeyboardState=keyboard_state)
+    kernel = dict(GetCurrentThreadId=lambda: 111)
+    with swapped(strokes, u=types.SimpleNamespace(**user), k=types.SimpleNamespace(**kernel)):
+        pen.look()
+    check("Pen.look does not read our keys when joining a foreign window fails", not pen.stuck and not any(x[0] == "state" for x in events), dict(events=events, stuck=pen.stuck))
+
+
+def strokes_look_same_thread_reads_without_join():
+    pen = strokes.Pen(7)
+    events = []
+
+    def attach(me, them, on):
+        events.append(("attach", bool(on)))
+        return 1
+
+    def keyboard_state(buf):
+        events.append(("state",))
+        buf[strokes.native.HANDS[0]] = 0x80
+        return 1
+
+    user = dict(GetWindowThreadProcessId=lambda hwnd, pid: 111, AttachThreadInput=attach, GetKeyboardState=keyboard_state)
+    kernel = dict(GetCurrentThreadId=lambda: 111)
+    with swapped(strokes, u=types.SimpleNamespace(**user), k=types.SimpleNamespace(**kernel)):
+        pen.look()
+    check("Pen.look reads keys of its own thread without joining it", pen.stuck and events == [("state",)], dict(events=events, stuck=pen.stuck))
+
+
 def carry_held_detaches_after_restore_error():
     events, errors = [], []
     final = threading.Event()
@@ -402,9 +537,15 @@ press_lets_go()
 clipboard_prepares_first()
 clipboard_failure_leaves_no_partial_formats()
 clipboard_open_failure_frees_prepared()
+clipboard_give_back_skips_broken_format()
+clipboard_give_back_keeps_formats_after_one_failure()
+clipboard_interrupt_while_preparing_writes_nothing()
+clipboard_put_is_strict_and_give_back_still_works()
 enter_hears_stop()
 godot_questions_do_not_overwrite()
 strokes_look_detaches_after_error()
+strokes_look_failed_join_does_not_read_own_keys()
+strokes_look_same_thread_reads_without_join()
 carry_held_detaches_after_restore_error()
 keys_after_ends_within_its_wait()
 keys_after_hears_user_stop()

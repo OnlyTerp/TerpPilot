@@ -152,7 +152,8 @@ class Pen:
         if them:
             joined = them != me and u.AttachThreadInput(me, them, True)
             try:
-                u.GetKeyboardState(was)
+                if joined or them == me:
+                    u.GetKeyboardState(was)
             finally:
                 if joined:
                     u.AttachThreadInput(me, them, False)
