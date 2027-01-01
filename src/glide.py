@@ -50,6 +50,12 @@ def spot_in(box, at, x, y, inset):
     return put(at[0], l, r, x), put(at[1], t, b, y)
 
 
+def stacked(two):
+    """The screens share some horizontal space, even if their left edges differ."""
+    a, b = sorted(two, key=lambda s: s["x"])
+    return b["x"] < a["x"] + a["w"]
+
+
 def screen_named(screens, which, x, y):
     """"the other screen", "the left screen", "screen 2". Raises if there is none."""
     here, row = screen_at(screens, x, y), sorted(screens, key=lambda s: (s["x"], s["y"]))
@@ -62,6 +68,8 @@ def screen_named(screens, which, x, y):
     if which == "main":
         return next((s for s in screens if s.get("main")), screens[0])
     if which in ("left", "right"):
+        if len(row) == 2 and stacked(row):
+            raise Trouble("your screens are one above the other")
         return row[0] if which == "left" else row[-1]
     return screens[(screens.index(here) + 1) % len(screens)]
 
@@ -71,8 +79,15 @@ def whereabouts(screens, x, y):
     s = screen_at(screens, x, y)
     third = lambda v, names: names[min(2, max(0, int(3 * v)))]
     v, h = third((y - s["y"]) / s["h"], ("top", "", "bottom")), third((x - s["x"]) / s["w"], ("left", "", "right"))
-    row = sorted(screens, key=lambda z: (z["x"], z["y"]))
-    name = "the screen" if len(row) < 2 else f"the {('left', 'right')[row.index(s)]} screen" if len(row) == 2 and row[0]["x"] != row[1]["x"] else f"the {('upper', 'lower')[row.index(s)]} screen" if len(row) == 2 else f"screen {screens.index(s) + 1}"
+    if len(screens) == 2:
+        row = screens
+        if not stacked(row):
+            row, names = sorted(row, key=lambda z: z["x"]), ("left", "right")
+        else:
+            row, names = sorted(row, key=lambda z: z["y"]), ("upper", "lower")
+        name = f"the {names[row.index(s)]} screen"
+    else:
+        name = "the screen" if len(screens) < 2 else f"screen {screens.index(s) + 1}"
     return f"at the {' '.join(filter(None, (v, h)))} of {name}" if v or h else f"in the middle of {name}"
 
 
