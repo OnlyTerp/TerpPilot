@@ -375,6 +375,11 @@ def quiet_for(text):
 
 def clock(said):
     """"Set a ten minute timer for the pasta": how many seconds, and what for. Nothing unless every word of it is understood."""
+    def expand(match):
+        units = {"h": "hours", "m": "minutes", "s": "seconds"}
+        return " ".join(f"{n} {units[unit]}" for n, unit in re.findall(r"(\d+) ?([hms])", match[0]))
+
+    said = re.sub(r"\b(?:\d+ ?(?:h|m(?:ins?)?|s(?:ecs?)?)){1,3}\b", expand, said)
     said = re.sub(r"(?<=\w)-(?=(?:hour|minute|min|second|sec))", " ", said)
     m = next((m for m in (rule.fullmatch(said) for rule in CLOCK) if m), None)
     if not m:
