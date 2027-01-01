@@ -626,6 +626,7 @@ def bare_of_adverts(g):
 
 
 # ---- what is written on them ------------------------------------------------------------
+MILLIONS = re.compile(r"\d+ ?M")          # "3M" are three million views, and "3m" are minutes
 UNITS = [(r"s|secs?|seconds?|sekunden?", 1 / 60), (r"m|mins?|minutes?|minuten?", 1), (r"h|hrs?|hours?|stunden?|std", 60), (r"d|days?|tag(?:en?)?", 1440), (r"w|wks?|weeks?|wochen?", 10080), (r"mo|mos|mths?|months?|monat(?:en?)?", 43200), (r"y|yrs?|years?|jahr(?:en?)?", 525600)]
 SPAN = re.compile(r"(?i)(?<![\w.,$])(\d+|an?|one|vor \d+) ?(" + "|".join(u for u, _ in UNITS) + r")\b\.?(?P<ago> ago)?")
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
@@ -643,7 +644,7 @@ def age(t, today=None):
     for ago in (True, False):               # "3 days ago" is surely a time, "3d" alone in a cell of its own is one, too, and "12 min read" is none
         for x in lines:
             for m in SPAN.finditer(x):
-                if m["ago"] if ago else m[0].strip() == x.strip():
+                if m["ago"] if ago else m[0].strip() == x.strip() and not MILLIONS.fullmatch(m[0]):
                     n = 1 if m[1].casefold() in ("a", "an", "one") else int(re.sub(r"\D", "", m[1]))
                     return n * next(k for u, k in UNITS if re.fullmatch(u, m[2], re.I))
     if any(re.search(r"(?i)\bjust now\b", x) for x in lines):
@@ -673,6 +674,8 @@ NEAR = dict(views=r"(?:views?|viewers?|watching|plays?|streams|listens?|download
 
 
 def figure(text, unit=""):
+    if unit and text.count(".") == 1 and "," not in text:          # "$1.234M": nobody writes a thousand of them like that
+        return float(text) * {"k": 1e3, "t": 1e3, "m": 1e6, "b": 1e9}[unit[:1].casefold()]
     n = float(re.sub(r",(?=\d{3}(?!\d))|(?<=[1-9])\.(?=\d{3}(?!\d))|(?<=[1-9]\d)\.(?=\d{3}(?!\d))", "", text).replace(",", ".").rstrip(".") or 0)
     return n * {"k": 1e3, "t": 1e3, "m": 1e6, "b": 1e9}.get(unit[:1].casefold(), 1)
 
@@ -728,7 +731,7 @@ def lasting(t):
         if m := re.fullmatch(r"(?:(\d+):)?(\d{1,2}):(\d\d)", x) or re.search(r"(?:^|[\s\u00b7|])(?:(\d+):)?(\d{1,2}):(\d\d)(?=$|[\s\u00b7|])(?! ?[ap]\.?m)", x):
             return int(m[1] or 0) * 3600 + int(m[2]) * 60 + int(m[3])
     for r in t.rows:
-        if m := re.search(r"(?i)(?<!\w)(?:(\d+) ?h(?:rs?|ours?)?\.?,? ?)?(\d+) ?m(?:ins?|inutes?)?\b(?! ago)(?:,? (\d+) ?s(?:ecs?|econds?)?\b)?", r["label"]) or re.search(r"(?i)(?<!\w)(\d+) ?h(?:rs?|ours?)?\b()()(?! ago)", r["label"]):
+        if m := next((m for m in re.finditer(r"(?i)(?<![\w.,])(?:(\d+) ?h(?:rs?|ours?)?\.?,? ?)?(\d+) ?m(?:ins?|inutes?)?\b(?! ago)(?:,? (\d+) ?s(?:ecs?|econds?)?\b)?", r["label"]) if not MILLIONS.fullmatch(m[0])), None) or re.search(r"(?i)(?<!\w)(\d+) ?h(?:rs?|ours?)?\b()()(?! ago)", r["label"]):
             return int(m[1] or 0) * 3600 + int(m[2] or 0) * 60 + int(m[3] or 0)
     return None
 

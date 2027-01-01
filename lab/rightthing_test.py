@@ -320,6 +320,22 @@ def wording():
         if (got := step(said) or {}).get("how") != how or got.get("n") != 2 or "head" in got: yield f"how it is opened is no name: {said!r}, but {got}"
 
 
+def numbers():
+    """What stands on a tile: "3M views" are no three minutes, and "$1.234M" is no billion. Yields what is wrong."""
+    import pagelist
+    def tile(*texts): return pagelist.Thing(dict(role="Hyperlink", label=texts[0], at=(0, 0, 300, 20), value=""), 0, title=texts[0], rows=[dict(role="Text", label=x, at=(0, 20 * n, 300, 20 * n + 18), value="") for n, x in enumerate(texts)])
+    for what, read, want in (("3M views", pagelist.lasting, None), ("1.2M views", pagelist.lasting, None), ("3M", pagelist.lasting, None), ("3M", pagelist.age, None), ("12 min", pagelist.lasting, 720), ("12m", pagelist.lasting, 720), ("1H 20M", pagelist.lasting, 4800),
+                             ("3M views \u00b7 12 minutes", pagelist.lasting, 720), ("3m", pagelist.age, 3), ("3 min ago", pagelist.age, 3)):
+        if (got := read(tile("Lake at night", what))) != want: yield f"{read.__name__} of a tile with {what!r}: {got}, and not {want}"
+    for what, want in (("Vol $1.234M", 1234000), ("Vol $950K", 950000), ("Vol $1.2M", 1200000), ("Vol 1,234", 1234), ("Vol 1.234", 1234), ("Vol 2,500K", 2500000), ("Vol 1,2M", 1200000)):
+        if (got := pagelist.counted(tile("River coin", what), "volume")) is None or abs(got - want) > .01: yield f"{what!r} is {got}, and not {want}"
+    coins = pagelist.Group([tile("River coin", "Vol $1.234M"), tile("Lake coin", "Vol $45.2M"), tile("Hill coin", "Vol $950K")])
+    if (got := pagelist.best(coins, "volume").title) != "Lake coin": yield f"the most volume is {got}, and not Lake coin"
+    films = pagelist.Group([tile("Live from the lake", "3M views"), tile("How to fix a tap", "12:40", "40K views"), tile("How to fix a sink", "4:10", "9K views")])
+    try: yield f"the shortest video is {pagelist.best(films, 'short').title}, and one of them does not say how long it is"
+    except pagelist.Unsure: pass
+
+
 CREATES = (("Button", "New pull request"), ("Button", "Open a pull request"), ("Hyperlink", "Open pull request"), ("Hyperlink", "Pull request"), ("Button", "Create milestone"), ("Button", "Open milestone"), ("Hyperlink", "Milestone"),
            ("Hyperlink", "Branch protection settings"))
 NAMED = ("open the pull request for the login fix", "open the pull request for Fix login redirect", "open the branch protection settings for the demo repo", "go to the milestone for version two point one",
@@ -359,7 +375,7 @@ def main():
             if sum(n.values()): print(f"{part:5}{k or 'all':8}{n['right']:4} right {n['WRONG']:4} wrong {n['left']:4} left to the model")
     good, bad = (sum(v for (*_, h), v in count.items() if h == x) for x in ("right", "WRONG"))
     print(f"{good} right, {bad} wrong of {sum(count.values())}, {time.time() - begun:.0f} s")
-    faults = [] if only else [*others(all_), *wording(), *traps(all_), *deeds(all_), *requests(all_, [(name, said) for name, part, said, want, how, *_ in rows if how == "right" and want][::9])]
+    faults = [] if only else [*others(all_), *wording(), *numbers(), *traps(all_), *deeds(all_), *requests(all_, [(name, said) for name, part, said, want, how, *_ in rows if how == "right" and want][::9])]
     for x in faults: print("FAIL", x)
     if faults: return 1
     if not only and (good < LEAST or bad > WRONG):
