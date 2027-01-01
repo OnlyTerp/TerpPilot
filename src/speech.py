@@ -10,6 +10,7 @@ Or one on a speech server of his own.
 import base64
 import collections
 import ctypes
+import math
 import queue
 import re
 import struct
@@ -66,7 +67,10 @@ class Times:
     def sound(self, n, line, wav):
         if len(wav) < 100:                      # nothing to hear in it
             return
-        rate, x = struct.unpack("<I", wav[24:28])[0], np.frombuffer(wav[44:44 + (len(wav) - 44) // 2 * 2], "<i2").astype(np.float32)
+        rate = struct.unpack("<I", wav[24:28])[0]
+        if rate <= 0:
+            return
+        x = np.frombuffer(wav[44:44 + (len(wav) - 44) // 2 * 2], "<i2").astype(np.float32)
         step = max(1, rate // 50)
         level = np.sqrt((x[:len(x) // step * step].reshape(-1, step) ** 2).mean(1)) if len(x) >= step else np.zeros(1)
         voiced = np.cumsum(level > .05 * level.max())
@@ -334,8 +338,8 @@ class LocalVoice(Silent):
         """The window went quiet in the middle of a sentence. share: how much of that he has heard."""
         with self.lock:
             for s in self.saying:
-                if s[0] == n and isinstance(share, (int, float)):
-                    s[3] = share
+                if s[0] == n and type(share) in (int, float) and math.isfinite(share):
+                    s[3] = max(0.0, min(1.0, float(share)))
             self.times.ends(n)
 
     def hush(self):
