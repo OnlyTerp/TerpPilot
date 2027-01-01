@@ -305,6 +305,62 @@ with patch.object(engine, "editors", return_value=[started]), patch.object(E, "n
     E.serve(dict(do="engine", act="add", kind="camera", name="new view", to="root"), front)
 check("an offer is per project, and yes continues the original request", len(cards) == 2 and "NewView" in god.nodes and "small helper" in cards[-1], cards)
 check("the helper runs nothing that comes in", not re.search(r"\b(?:Expression|str_to_var|source_code|OS\.execute|create_process|shell_open|TCPServer|HTTPRequest)\b", engine.HELPER.read_text("utf-8")))
+# ---- Godot's own search: what is pasted there is read from the clipboard only when Godot gets to the key. The clipboard here is a stand-in, his is never touched
+import borrow, contextlib
+class Board:
+    """What lies on the clipboard, and its number. The rules for giving it back are the real ones."""
+    def __init__(self, text): self.things, self.n = [(borrow.TEXT, self.raw(text))], 1
+    raw = staticmethod(lambda text: (text + "\0").encode("utf-16-le"))
+    def copy(self, text): self.things, self.n = [(borrow.TEXT, self.raw(text))], self.n + 1
+    def text(self): return dict(self.things)[borrow.TEXT].decode("utf-16-le").split("\0")[0]
+    def clip(board):
+        class Clip(borrow.Clip):
+            @contextlib.contextmanager
+            def open(self, wait=.5):
+                yield
+                if self.wrote: self.seen, self.wrote = board.n, False
+            def read(self): return list(board.things)
+            def fill(self, things): board.things, board.n, self.wrote, self.used = list(things), board.n + 1, True, True
+            def text(self): return board.text()
+        return Clip
+
+class Search:
+    """Godot's search window. late: how long it takes to get to Ctrl+V. recent: the file is in the list before anything is typed. does: what happens at that key."""
+    def __init__(self, late=0., recent=False, does=lambda s: None, title="Select Script", path="res://scripts/player.gd", box="", blind=False):
+        self.at, self.rows, self.keys, self.open, self.due = dict(window_id=77, pid=Godot.PID), {}, [], True, None
+        self.late, self.recent, self.does, self.title, self.path, self.box, self.blind, self.restored = late, recent, does, title, path, box, blind, None
+        self.board = Board("his password"); self.look()
+    def look(self):
+        if self.due and time.perf_counter() > self.due: self.box, self.due = self.board.text(), None
+        name = self.path.rsplit("/")[-1]; hit = [name, self.path] if self.box == name or self.recent and not self.box else []
+        self.rows = {1: dict(role="Edit", label="Line Number:", value=self.box)} if self.title == "Go to Line" else {}
+        self.ocr = "\n".join((["Line Number:"] if self.title == "Go to Line" else []) + [("" if self.blind else self.box) or "Search files"] + hit)
+    def act(self, step, w):
+        self.keys.append((step["keys"], self.box, self.board.text()))
+        if step["keys"] == "ctrl+v": self.due = time.perf_counter() + self.late; self.does(self)
+        else: self.look(); self.open = False
+    def choose(self, text=None):
+        u = Fake(GetForegroundWindow=lambda: 77 if self.open else 1, IsWindow=lambda h: self.open)
+        with patch.object(engine, "native", Fake(title=lambda h: self.title if self.open else "", titles=list, u=u)), patch.object(borrow, "turn", lambda: self.board.n), patch.object(borrow, "Clip", self.board.clip()), \
+                patch.object(E, "search_box", lambda *a: self), patch.object(host, "terppilot", self, create=True):
+            E.halt = False
+            return tried(E.choose, e=None, title=self.title, keys="", path=self.path, text=text or self.path.rsplit("/")[-1])
+    def pressed(self): return [k for k, *_ in self.keys]
+for recent in (False, True):
+    x = Search(late=.6, recent=recent); why = x.choose()
+    check("a paste that comes late still gets the search text" + ", also with the file in the list before" * recent, why is None and x.pressed() == ["ctrl+v", "enter"] and x.keys[-1][1] == "player.gd", (why, x.keys))
+    check("his clipboard is back once the text shows, before Enter" + ", also then" * recent, x.keys[-1][2] == "his password" == x.board.text(), (x.keys, x.board.text()))
+x = Search(late=99); why = x.choose()
+check("a paste that never comes: his clipboard is back and it stops", isinstance(why, pc.PutBack) and x.pressed() == ["ctrl+v", "esc"] and x.board.text() == "his password", (why, x.keys, x.board.text()))
+check("  and the search is closed before his clipboard is back", x.keys[-1][2] == "player.gd", x.keys)
+x = Search(late=99, does=lambda s: s.board.copy("copied just now")); x.choose(); check("what he copies meanwhile stays", x.board.text() == "copied just now" and "enter" not in x.pressed(), (x.keys, x.board.text()))
+x = Search(does=lambda s: setattr(s, "open", False)); began = time.perf_counter(); why = x.choose()
+check("a search that closes: his clipboard is back at once, and no key goes to what is behind it", isinstance(why, pc.PutBack) and x.pressed() == ["ctrl+v"] and x.board.text() == "his password" and time.perf_counter() - began < 1, (why, x.keys, x.board.text()))
+x = Search(recent=True, blind=True); why = x.choose()
+check("no Enter when the box does not show it, whatever the list says", isinstance(why, pc.PutBack) and "enter" not in x.pressed() and x.board.text() == "his password", (why, x.keys))
+x = Search(title="Go to Line", box="3", late=.4); why = x.choose("12"); check("a line number is waited for as well", why is None and x.keys[-1][:2] == ("enter", "12") and x.board.text() == "his password", (why, x.keys))
+x = Search(title="Go to Line", box="12"); why = x.choose("12"); check("the line he is in already needs no paste", why is None and x.pressed() == ["enter"] and x.board.text() == "his password", (why, x.keys))
+x = Search(title="Go to Line", box="3", late=99); why = x.choose("12"); check("no Enter on another line number", type(why) is pc.Trouble and x.pressed() == ["ctrl+v"] and x.board.text() == "his password", (why, x.keys))
 # ---- Unity and Unreal, from the logs their makers document
 log = ROOT.parent / "local/Unity/Editor"; log.mkdir(parents=True); os.environ["LOCALAPPDATA"] = str(ROOT.parent / "local")
 (log / "Editor.log").write_text("Refreshing\nNullReferenceException: Object reference not set to an instance of an object\n  at Enemy.Update () [0x00000] in <0>:0 \n  at Enemy.Update () (at Assets/Scripts/Enemy.cs:31)\n\nAssets/Scripts/Door.cs(12,9): error CS0103: The name 'opn' does not exist in the current context\n\n", "utf-8")

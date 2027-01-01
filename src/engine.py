@@ -1353,23 +1353,57 @@ class Engine:
             if type(why) is not Stop or native.u.IsWindow(w.at["window_id"]):
                 raise
 
+    @staticmethod
+    def shown(w, text):
+        """How often this stands by itself there: in a box to write in, and in any line. A magnifier or a cross beside it can be read as a letter."""
+        alone = re.compile(rf"(?i)(?:(?:[^\w\s]+|[QO]) )?{re.escape(text)}(?: (?:[^\w\s]+|X))?")
+        return (sum(r.get("role") == "Edit" and bool(alone.fullmatch((r.get("value") or "").strip())) for r in w.rows.values()),
+                sum(bool(alone.fullmatch(line.strip())) for line in w.ocr.splitlines()))
+
+    def paste(self, w, title, text):
+        """Is it in the search box? Godot takes the text only when it gets to the key, so the clipboard has to stay as it is until then."""
+        from pilot import Stop
+        if title == "Go to Line" and any(r.get("role") == "Edit" and r.get("label") == "Line Number:" and r.get("value") == text for r in w.rows.values()):
+            return True                         # it opens with the line he is in, and a paste of the same number could not be seen
+        if not self.waited(lambda: w.ocr.strip() or self.search(w, title) and w.ocr.strip(), 1):
+            return False                        # what cannot be read now cannot be compared afterwards
+        before = self.shown(w, text)            # a file he had open lately is in the list already, by the same name
+        self.host.terppilot.act(dict(do="key", keys="ctrl+v"), w)
+
+        def there():
+            hwnd = w.at["window_id"]
+            try:
+                if native.u.IsWindow(hwnd):
+                    return native.u.GetForegroundWindow() == hwnd and self.search(w, title) and any(now > was for now, was in zip(self.shown(w, text), before))
+            except Stop as why:
+                if type(why) is not Stop or native.u.IsWindow(hwnd):
+                    raise
+            return "closed"
+        return self.waited(there, 3) is True
+
+    def unverified(self, w, title, path):
+        """Nothing is opened yet, so the brain can go another way, by the files in the dock for example."""
+        why = f"I could not verify {path} in Godot's search"
+        if title == "Go to Line":
+            raise Trouble(why)
+        if native.u.IsWindow(w.at["window_id"]):            # else Esc would go to what is behind it
+            self.dismiss(w, "esc")
+            if self.searching(w, title):
+                raise Trouble(f"{why}, and it is still open")
+        raise pc.PutBack(f"{why}, so I closed it again. Double-click {Path(path).name} in the FileSystem dock instead")
+
     def choose(self, e, title, keys, path, text):
         import borrow
         w = self.search_box(e, title, keys)
         with borrow.Clip() as clip:
             clip.put(text)
-            self.host.terppilot.act(dict(do="key", keys="ctrl+v"), w)
+            if not self.paste(w, title, text):
+                self.unverified(w, title, path)             # closed before his clipboard is back: a paste that comes late must not put that into the box
         self.picking = w, path, title
         try:
             # Since 4.8 its search knows only files with a uid, and a scene that an agent wrote often has none
             if self.waited(lambda: self.picker(w) or re.search(r"(?m)^No (?:files|results) found", w.ocr) and "none", 3) in (None, False, "none"):
-                why = f"I could not verify {path} in Godot's search"
-                if title == "Go to Line":
-                    raise Trouble(why)
-                self.dismiss(w, "esc")          # nothing is opened yet, so the brain can go another way, by the files in the dock for example
-                if self.searching(w, title):
-                    raise Trouble(f"{why}, and it is still open")
-                raise pc.PutBack(f"{why}, so I closed it again. Double-click {Path(path).name} in the FileSystem dock instead")
+                self.unverified(w, title, path)
             self.dismiss(w, "enter")
         finally:
             self.picking = None
