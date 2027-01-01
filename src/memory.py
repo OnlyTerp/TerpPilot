@@ -700,8 +700,13 @@ class Memory:
             if same:
                 blanks = [dict(new, most=max(new["most"], was["most"]), varied=was["varied"] or new["was"].casefold() != was["was"].casefold()) for new, was in zip(blanks, old.get("blanks", ()))]
             self.ways[k] = dict(said=one(goal, 120), place=at, path=path, shows=shows, worked=old["worked"] + 1 if same else 1, failed=0 if fixed else old.get("failed", 0), last=time.time(), **(dict(fixed=True) if fixed else {}), **(dict(blanks=list(blanks)) if blanks else {}))
-            for x in sorted(self.ways, key=lambda x: self.ways[x]["last"])[:-WAYS]:
-                del self.ways[x]
+            if len(self.ways) > WAYS:
+                # If the clock went back, keep the correction so the next addition spares this one too.
+                now = self.ways[k]["last"]
+                for way in self.ways.values():
+                    way["last"] = min(way["last"], now)
+                for x in sorted(self.ways, key=lambda x: (x == k, self.ways[x]["last"]))[:-WAYS]:
+                    del self.ways[x]
             if self.last:
                 self.last["way"] = self.ways[k]         # "undo that" is about this one, too
             self.save()
