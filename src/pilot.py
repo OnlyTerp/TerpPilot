@@ -5352,8 +5352,21 @@ class TerpPilot:
             if not self.separate_project(scope):
                 return clarify("I couldn't start a separate conversation. Please try again.", 0)
 
+        cards = False
+
+        def screen_text(text):
+            # Only the model's copy. Keep the original rows for pressing and verifying,
+            # and leave the user's own words alone when they ask to type a number.
+            nonlocal cards
+            masked = privacy.mask_cards(text)
+            if masked != text:
+                cards, self.sheet = True, None
+            return masked
+
         def look(first=False, *, reread=False):
             """Read the current window. How it was at first sight is what proof is measured against. first: for the first question, right behind the rules for short commands."""
+            nonlocal cards
+            cards = False
             if reminder:
                 return "The notes are only a reminder label. Use timer or ask for the time. No screen is needed."
             if self.window is None:
@@ -5375,6 +5388,9 @@ class TerpPilot:
             w.short, w.sees = getattr(self.brain, "short", False), getattr(self.brain, "sees", True)
             w.shown, self.sheet = False, None
             bare = getattr(w, "unmarked", None) if eyes and not w.painted and getattr(self.brain, "sees", False) else None
+            # A shortened or omitted row can still be visible in the picture.
+            if eyes and w.sees and any(privacy.luhn(m[0]) for text in (w.text, getattr(w, "ocr", "")) for m in privacy.CARD.finditer(text)):
+                cards, w.sees = True, False
             if eyes and (w.painted or bare) and w.sees and (peek or w.bare()):
                 key = self.brain, getattr(self.brain, "cut", 0), w.sight, w.sight.reads
                 if bare:
@@ -5389,6 +5405,7 @@ class TerpPilot:
                 view += self.real_names(w)
             if not self.guest and knobs.windows_settings(w):
                 view += "\nThese are his own settings, and each can be changed back. If two fit, change the usual one and say which it was. Do not ask."
+            view = screen_text(view)
             pages.add(w, view)
             self.draft_news(w)
             return view
@@ -5465,7 +5482,7 @@ class TerpPilot:
                 return ""
             for other in self.near.values():
                 met(other, here=False)
-            return said
+            return screen_text(said)
 
         skill_pages = []
         def remember_page(value):
@@ -5497,7 +5514,7 @@ class TerpPilot:
         def places():
             if reminder or detached() or mode == "sessions" or horizon.observing(mode, goal) or not desktop or getattr(self.brain, "given", False):
                 return ""
-            return "\n" + (scope.describe() if scope.omitted else desktop.describe(self.window))
+            return "\n" + screen_text(scope.describe() if scope.omitted else desktop.describe(self.window))
         def meanwhile():
             """The same list, begun now on a thread of its own, so that it is made while the window is read. Gives what waits for it."""
             if reminder or detached() or mode == "sessions" or horizon.observing(mode, goal) or not desktop or scope.omitted or getattr(self.brain, "given", False):
@@ -5516,7 +5533,7 @@ class TerpPilot:
             def wait():
                 while not ready.wait(.01):
                     self.check()
-                return "\n" + got[0] if got and self.window is window and hidden() <= got[1] else places()       # else: another window by now, or reading it showed that it is a private one
+                return "\n" + screen_text(got[0]) if got and self.window is window and hidden() <= got[1] else places()       # else: another window by now, or reading it showed that it is a private one
             return wait
         said = ""
         if (talk or reply) and not (self.session_scope or scope.omitted):
@@ -5554,6 +5571,12 @@ class TerpPilot:
             view = None                     # the other windows still have their own results
         if reading:
             view, together = reading.finish(view, met)
+            view = screen_text(view)
+            if reading.forms:       # The first line is the user's own goal, including any values to type.
+                request, newline, controls = together.partition("\n")
+                together = request + newline + screen_text(controls)
+            else:
+                together = screen_text(together)
         first_reading = reading
         progress = horizon.Progress(self.window, goal) if turns is LOCAL_TURNS else None
         observer = progress
@@ -6149,7 +6172,7 @@ class TerpPilot:
                     return finish("fail", "I couldn't match all the forms to separate windows. I left them alone.")
                 prompt = together
                 lines.records = manyforms.Records()
-                if getattr(self.brain, "sees", False):
+                if not cards and getattr(self.brain, "sees", False):
                     lines.form_picture = manyforms.picture(reading)
                 lines.forms_changed = reading.changes
             if reading and reading.plan_rules and reading.goal == goal and not self.steps:
@@ -6460,11 +6483,11 @@ class TerpPilot:
                         ending = dict(do="hands", proposal=step)
                     elif reading and step.get("do") == "search":
                         import manysearch
-                        self.told.append(manysearch.together(reading, step))
+                        self.told.append(screen_text(manysearch.together(reading, step)))
                         together = ""
                         ending = dict(do="look")
                     elif reading and step.get("do") == "look" and "offset" in step:
-                        self.told.append(reading.following(step))
+                        self.told.append(screen_text(reading.following(step)))
                         ending = step
                     elif step.get("do") in ACTIONS:
                         if self.window is None:
