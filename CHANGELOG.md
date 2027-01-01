@@ -150,7 +150,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - "Stop" is heard while it looks through your browser tabs, while it empties the Recycle Bin and while it waits for File Explorer. What it did until then can still be undone.
 - "Stop it" no longer ends a coding agent that you did not mention. It asks first.
 - Your browser's password page is private from the start, also when your private list is empty. A name on that list now covers `chase_statement.pdf` as well as "Chase statement".
-- Windows that are private are never pictured for a model, whichever part of TerpPilot wants the picture.
+- When your model wants a picture of a window to work in it, a private window gives none.
 - Questions about your documents leave out `.env`, key files and folders such as `.ssh`, and passwords written in settings. What was read before is taken out again.
 - Tools you connected ask first when leaving something out would delete things, for example "deletes everything if empty".
 - If a mail may have gone out but the answer can't be checked, it no longer treats that as a no. It warns you before a second try.
