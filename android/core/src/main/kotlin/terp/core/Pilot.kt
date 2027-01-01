@@ -1196,6 +1196,32 @@ class Pilot(
                             focus = if (after.focus == row.id) row.id else old.focus,
                             selection = if (after.focus == row.id) after.selection else old.selection)
                     }
+                } else if (after != null && page.samePage(after) && !after.partial) {
+                    val targetRow = row
+                    if (step.act == "click" && targetRow != null && targetRow.kind.holdsText && after.focus == targetRow.id) {
+                        val focused = after.row(targetRow.id)?.takeIf { it.copy(box = targetRow.box) == targetRow }
+                        if (focused != null) {
+                            shown = shown?.let { old ->
+                                old.copy(
+                                    rows = old.rows.map { if (it.id == targetRow.id) it.copy(box = focused.box) else it },
+                                    focus = targetRow.id,
+                                    selection = after.selection,
+                                )
+                            }
+                        }
+                    } else if (step.act == "key" && PhoneKey.of(step.need("keys")) == PhoneKey.CLOSE_KEYBOARD) {
+                        shown = shown?.let { old ->
+                            old.copy(rows = old.rows.map { r ->
+                                val fresh = if (r.id in ids && !r.secret) after.row(r.id) else null
+                                if (fresh != null && fresh.copy(box = r.box) == r &&
+                                    old.rows.count { it.kind == r.kind && it.label == r.label && it.code == r.code } ==
+                                    after.rows.count { it.kind == r.kind && it.label == r.label && it.code == r.code } &&
+                                    besideTheSame(old, after, r, fresh, 0L))
+                                    r.copy(box = fresh.box)
+                                else r
+                            })
+                        }
+                    }
                 }
             } else {
                 typed = null
