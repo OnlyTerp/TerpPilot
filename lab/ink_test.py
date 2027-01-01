@@ -257,5 +257,24 @@ class InkTests(unittest.TestCase):
         self.assertEqual(sent, [dict(t='draw', op='move', screen=0, moves=[['mark', 0, 0, False]])])
 
 
+class Formulas(unittest.TestCase):
+    def test_a_root_keeps_its_degree(self):
+        """The cube root of 8 was drawn as the square root of 8."""
+        signs = lambda tex: [b['v'] for b in scene.formula(tex, 40)[3] if 'v' in b]
+        self.assertEqual(signs(r'\sqrt{8}=2'), ['8', '=', '2'])
+        self.assertEqual(signs(r'\sqrt[3]{8}=2'), ['3', '8', '=', '2'])
+        self.assertEqual(signs(r'\sqrt[n+1]{x}'), ['n', '+', '1', 'x'])
+        for tex in (r'\sqrt[3]{8}', r'\sqrt[n+1]{x}', r'\sqrt[3]{\frac{1}{8}}'):
+            width, up, down, bits = scene.formula(tex, 40)
+            small, root = [b for b in bits if 'v' in b and b['s'] == 20], next(b for b in bits if 'p' in b and len(b['p']) == 5)
+            hook = root['p'][2]
+            for b in small:
+                self.assertLessEqual(b['x'] + b['w'], root['p'][3][0], tex)          # left of what stands under the root
+                self.assertLess(b['y'], root['p'][0][1] - 2, tex)                   # over the hook and not on it
+                self.assertLessEqual(-up, b['y'] - .72 * b['s'] + .01, tex)         # and inside what is kept free for it
+            self.assertGreaterEqual(width, root['p'][4][0], tex)
+            self.assertGreater(hook[0], root['p'][0][0])
+
+
 if __name__ == '__main__':
     unittest.main()

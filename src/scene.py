@@ -328,12 +328,16 @@ def formula(tex, size):
             return (w + .12 * s, a[1] + a[2] + g - mid, b[1] + b[2] + g + mid, moved(a[3], .06 * s + (w - a[0]) / 2, mid - g - a[2]) + moved(b[3], .06 * s + (w - b[0]) / 2, mid + g + b[1]) +
                     [stroke([(.06 * s, mid), (.06 * s + w, mid)], s)]), ""
         if name == "sqrt":
+            n = (0, 0, 0, [])
             if toks and toks[-1] == "[":
-                while toks and toks.pop() != "]":
-                    pass
+                toks.pop()
+                n = row(s * .5, ("]",))
+                if toks:
+                    toks.pop()
             a = arg(s)
-            top, w = -a[1] - .14 * s, .5 * s
-            return (w + a[0] + .12 * s, -top, a[2], moved(a[3], w, 0) + [stroke([(0, -.22 * s), (.12 * s, -.3 * s), (.26 * s, a[2] * .8), (w - .08 * s, top), (w + a[0] + .06 * s, top)], s)]), ""
+            top, w, x = -a[1] - .14 * s, .5 * s, max(0, n[0] - .22 * s)
+            return (x + w + a[0] + .12 * s, max(-top, .38 * s + n[1] + n[2]), a[2], moved(n[3], 0, -.38 * s - n[2]) + moved(a[3], x + w, 0) +        # the 3 of a cube root stands over its hook
+                    [stroke([(x + p, y) for p, y in ((0, -.22 * s), (.12 * s, -.3 * s), (.26 * s, a[2] * .8), (w - .08 * s, top), (w + a[0] + .06 * s, top))], s)]), ""
         if name in ("hat", "bar", "vec", "dot", "tilde", "overline"):
             a, y = arg(s), 0
             y, w, h = -min(a[1], .78 * s) - .02 * s, a[0], .13 * s
