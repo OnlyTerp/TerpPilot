@@ -25,11 +25,13 @@ WORDS = {kind: f"Your turn: {what}." for kind, what in dict(       # each of the
 YOURS = re.compile(r"(?i)\W*your turn\b\W*")
 NEEDS = re.compile(r"(?i)\b(?:password|pass(?:code|phrase)|(?:verification|security|one-time|login|sms|\d-digit|your) code|(?:sign|log)(?:ged|ed)?[ -]?in|(?:are|you're) (?:a )?human|not a robot|captcha|verify (?:that )?(?:you|it's you))\b")
 DONE = re.compile(r"(?:(?:okay|ok|alright|all|i|i'm|i am|it's|it is|that's|i've|i have|and|now|you can|please) )*(?:done(?: with (?:it|that))?|finished|ready|go on|go ahead|carry on|continue|keep going|(?:signed|logged) in|did (?:it|that)|got in|(?:typed|entered|put) (?:it|the code)(?: in)?|(?:approved|confirmed) it)(?: (?:now|then|please))*|(?:i'm|i am) in(?: now)?")
-CODE = re.compile(r"(?i)\botp\b|\bone[- ]time (?:pass\w*|code|pin)|\b(?:verification|authenticat\w+|2fa|mfa|two[- ]?(?:factor|step)|log-?in|sign-?in|sms|(?:\d|six|eight)[- ]digit|security) code\b(?! scann)|bestätigungscode|sicherheitscode|einmalcode|"
+CODE = re.compile(r"(?i)\botp\b|\bverification pin\b|\bone[- ]time (?:pass\w*|code|pin)|\b(?:verification|authenticat\w+|2fa|mfa|two[- ]?(?:factor|step)|log-?in|sign-?in|sms|(?:\d|six|eight)[- ]digit|security) code\b(?! scann)|bestätigungscode|sicherheitscode|einmalcode|"
                   r"code de (?:vérification|sécurité|validation)|código de (?:verificación|seguridad|verificação|segurança)|codice di (?:verifica|sicurezza)|verificatiecode|kod weryfikacyjny|код подтверждения|验证码|驗證碼|確認コード|認証コード|인증 ?(?:번호|코드)")
 MAYBE = re.compile(r"(?i)^(?!.*\b(?:zip|postal|post|country|area|dial\w*|promo\w*|discount|coupon|gift|voucher|referral|invite|meeting|game|class|room|qr|source)\b).*(?:\bcode\b|\bdigit\b|\bpasscode\b|\bpin\b)")     # a code, if the page is about signing in
 CARD = re.compile(r"(?i)\bcard number\b|\bcvv2?\b|\bcvc2?\b|\bexpir")               # there "security code" is on the back of a card
-PHONE = re.compile(r"(?i)\b(?:check|open|look at|use|unlock) your (?:phone|device|authenticator|tablet)|\btap yes\b|\bapprove (?:the |this )?(?:sign-?in|log-?in|request|notification)|\b(?:sent|send) (?:a|you a) notification")
+PHONE = re.compile(r"(?i)\b(?:check|open|look at|use|unlock) your (?:phone|device|authenticator|tablet)|\btap yes\b|\bapprove (?:the |this )?(?:sign-?in|log-?in|request|notification|push notification\b)|\b(?:sent|send) (?:a|you a) notification|"
+                   r"\bopen (?:the |your )?authenticator app\b|\bscan (?:the |this )?qr[- ]?code to continue\b")
+SECURITY_KEY = re.compile(r"(?i)\b(?:touch (?:or insert )?|insert (?:and touch )?)your security key\b")
 SCAN = re.compile(r"(?i)\bscan (?:the |this )?(?:qr[- ]?code|code)?\b.{0,30}\b(?:log|sign) in\b|\b(?:log|sign) in (?:with|by) (?:a |scanning a )?qr")
 IN = re.compile(r"(?i)\b(?:sign|log)[ -]?(?:in|on)\b|\btwo-step|\b2-step|anmeld|einlogg|connexion|iniciar sesi|accedi\b|entrar\b|inloggen|zaloguj")
 AT = re.compile(r"(?i)^(?:accounts?|log-?in|sign-?in|auth|sso|idp|id)\.|[/._-](?:log-?in|sign-?in|log-?on|sso|oauth2?|2fa|mfa|challenge)(?=$|[/._?-])")
@@ -38,7 +40,7 @@ WITH = re.compile(r"(?i)(?:sign in|log in|continue) with\b")
 
 
 def wall(window):
-    """What on this page or window waits for him: human, code, password, phone, signin. Nothing if nothing does."""
+    """What on this page or window waits for him: human, code, password, phone, other, signin. Nothing if nothing does."""
     page = hasattr(window, "tap")
     rows = window.body if page else window.rows.values()
     if page:                                    # "Save password?" of the browser itself has such a box too, just when he is through; its own window for signing in stands alone
@@ -56,6 +58,8 @@ def wall(window):
     text, signing = " ".join(r["label"] for r in rows if r["role"] == "Text")[:4000], about(window)
     if signing and PHONE.search(text) or SCAN.search(text):
         return "phone"
+    if signing and SECURITY_KEY.search(text):
+        return "other"
     boxes = [r for r in rows if r["role"] == "Edit"]
     return "signin" if signing and len(boxes) < 4 and (any(WHO.search(r["label"]) for r in boxes) or any(r["role"] in overlay.PRESS and WITH.match(r["label"]) for r in rows)) else None
 
