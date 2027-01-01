@@ -125,6 +125,128 @@ class Order(rig.Lab):
         self.assertEqual(w.sent, [])
         self.assertIn("page_changed", p.brain.prompts[-1])
 
+    def test_final_sure_stale_click_preserves_page_changed_reason(self):
+        w, events, first = Form(), [], [True]
+        click = w.click
+        def soft_click(row):
+            w.rows = {**w.rows, 2: dict(w.rows[2], label="Delete")}
+            target = w.sure()
+            click(target)
+        w.click = soft_click
+        p = self.start(w, lambda text, p: [dict(do="click", id=2), dict(do="look")] if first and first.pop() else [dict(do="answer", say="Left it alone.")])
+        self.watch(p)
+        original_emit = p.emit
+        def record(kind, **values):
+            events.append((kind, values))
+            return original_emit(kind, **values)
+        self.enterContext(patch.object(p, "emit", record))
+        self.say(p, "Submit this form", w)
+        steps = [v for kind, v in events if kind == "step"]
+        repairs = [v for kind, v in events if kind == "repair"]
+        faults = [v["error"] for kind, v in events if kind == "fault"]
+        self.assertEqual(len(self.asked), 1)
+        self.assertEqual((w.sent, w.did), ([], []))
+        self.assertEqual(len(steps), 1)
+        self.assertFalse(steps[0]["ok"])
+        self.assertEqual(len(repairs), 1)
+        self.assertEqual(repairs[0]["code"], "page_changed")
+        self.assertEqual(len(faults), 1)
+        self.assertIsInstance(faults[0].__cause__, stepfresh.Stale)
+        self.assertIn("Reason: page_changed.", p.brain.prompts[-1])
+        self.assertIsNone(w.sure)
+        self.assertEqual(p.past.jobs(), [])
+
+    def test_plain_stop_with_stale_wording_stays_could_not(self):
+        same_text = "the target changed since it was read, so nothing was pressed; look again"
+        for call_sure in (False, True):
+            with self.subTest(call_sure=call_sure):
+                w, events, first = Form(), [], [True]
+                def failing_click(row):
+                    if call_sure:
+                        self.assertIsNotNone(w.sure())
+                    raise pilot.Stop(same_text)
+                w.click = failing_click
+                p = self.start(w, lambda text, p: [dict(do="click", id=2), dict(do="look")] if first and first.pop() else [dict(do="answer", say="Left it alone.")])
+                self.watch(p)
+                original_emit = p.emit
+                def record(kind, **values):
+                    events.append((kind, values))
+                    return original_emit(kind, **values)
+                self.enterContext(patch.object(p, "emit", record))
+                self.say(p, "Submit this form", w)
+                steps = [v for kind, v in events if kind == "step"]
+                repairs = [v for kind, v in events if kind == "repair"]
+                faults = [v["error"] for kind, v in events if kind == "fault"]
+                self.assertEqual((w.sent, w.did), ([], []))
+                self.assertEqual(len(steps), 1)
+                self.assertFalse(steps[0]["ok"])
+                self.assertEqual(len(repairs), 1)
+                self.assertEqual(repairs[0]["code"], "could_not")
+                self.assertEqual(len(faults), 1)
+                self.assertIsNone(faults[0].__cause__)
+                self.assertIn("Reason: could_not.", p.brain.prompts[-1])
+                self.assertNotIn("Reason: page_changed.", p.brain.prompts[-1])
+
+    def test_stale_sure_cause_does_not_leak_to_next_action(self):
+        same_text = "the target changed since it was read, so nothing was pressed; look again"
+        w, events, turns = Form(), [], [0]
+        w.rows = {**w.rows, 4: dict(id=4, role="Button", label="Help", value="", at=(0, 140, 120, 170), web=True, focused=False, enabled=True)}
+        def click(row):
+            if turns[0] == 1:
+                w.rows = {**w.rows, 2: dict(w.rows[2], label="Delete")}
+                w.sure()
+            raise pilot.Stop(same_text)
+        w.click = click
+        def plan(text, p):
+            turns[0] += 1
+            if turns[0] == 1:
+                return [dict(do="click", id=2), dict(do="look")]
+            if turns[0] == 2:
+                return [dict(do="click", id=4), dict(do="look")]
+            return [dict(do="answer", say="Left it alone.")]
+        p = self.start(w, plan)
+        self.watch(p)
+        original_emit = p.emit
+        def record(kind, **values):
+            events.append((kind, values))
+            return original_emit(kind, **values)
+        self.enterContext(patch.object(p, "emit", record))
+        self.say(p, "Submit this form", w)
+        repairs = [v["code"] for kind, v in events if kind == "repair"]
+        self.assertEqual(repairs, ["page_changed", "could_not"])
+        self.assertEqual((w.sent, w.did), ([], []))
+        self.assertIn("Reason: page_changed.", p.brain.prompts[1])
+        self.assertIn("Reason: could_not.", p.brain.prompts[-1])
+
+    def test_stable_approved_click_with_sure_runs_once(self):
+        w, events, sure_calls = Form(), [], []
+        click = w.click
+        def soft_click(row):
+            target = w.sure()
+            sure_calls.append(target["label"])
+            click(target)
+        w.click = soft_click
+        def plan(text, p):
+            return [dict(do="done", say="Sent.", expect=[dict(shows="Sent 1")])] if w.sent else [dict(do="click", id=2), dict(do="look")]
+        p = self.start(w, plan)
+        self.watch(p)
+        original_emit = p.emit
+        def record(kind, **values):
+            events.append((kind, values))
+            return original_emit(kind, **values)
+        self.enterContext(patch.object(p, "emit", record))
+        result = self.say(p, "Submit this form", w)
+        steps = [v for kind, v in events if kind == "step"]
+        repairs = [v for kind, v in events if kind == "repair"]
+        self.assertEqual(result["status"], "done")
+        self.assertEqual(len(self.asked), 1)
+        self.assertEqual(sure_calls, ["Submit"])
+        self.assertEqual(len(w.sent), 1)
+        self.assertEqual(len(steps), 1)
+        self.assertTrue(steps[0]["ok"])
+        self.assertEqual(repairs, [])
+        self.assertIsNone(w.sure)
+
     def test_recipient_changes_after_approval_on_an_ungrouped_page(self):
         w = Form()
         w.rows[3].update(label="To: Alex", at=(210, 80, 340, 110))

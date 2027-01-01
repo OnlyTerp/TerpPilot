@@ -3660,6 +3660,7 @@ class TerpPilot:
         if nearby:
             self.nearby = None                  # one request, one press, even if delivery fails
         self.sent_off = True                    # whatever goes wrong from here on, it can have arrived
+        stale = None
         if menu_offer or discover:
             # No foreground fallback for a Tk menu. This also covers stale
             # painted rows, a changed offer and indeterminate key delivery.
@@ -3674,6 +3675,8 @@ class TerpPilot:
         elif colour_point is not None or page and (not window.blind or has() and do != "scroll"):
             window.firm = bool(gate and gate.full)
             def sure():
+                nonlocal stale
+                stale = None
                 self.check()
                 try:
                     target = window.rows[gate.verify(step.get("id"))]
@@ -3682,6 +3685,7 @@ class TerpPilot:
                         raise Halt()
                     return target
                 except stepfresh.Stale as e:
+                    stale = e
                     raise Stop(str(e)) from e
             window.sure = sure if gate else None
             try:
@@ -3829,7 +3833,10 @@ class TerpPilot:
         self.bars.is_out(out, outer, r["ok"], self.past.count)
         if not r["ok"]:
             closing = do == "menu" and step["path"] and small.CLOSE.fullmatch(str(step["path"][-1])) and not page and small.SHUT.match(self.goal)
-            raise Stop(r["text"][:240] + (f". The whole window is closed with {json.dumps(dict(do='pc', act='close'))}" if closing else ""))
+            error = Stop(r["text"][:240] + (f". The whole window is closed with {json.dumps(dict(do='pc', act='close'))}" if closing else ""))
+            if stale is not None:
+                raise error from stale
+            raise error
         if nearby and what:
             self.location_sites.add(nearby)
         self.draft = None
