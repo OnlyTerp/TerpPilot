@@ -13,6 +13,12 @@ good = []
 def check(name, ok, seen=""): good.append(bool(ok)); print("PASS" if ok else "FAIL", name, "" if ok else f"| {seen!r}"[:900], flush=True)
 
 
+links = {i: dict(role="Hyperlink", label="Open", value=f"https://example.org/{i}", at=(10, 20, 60, 40), enabled=True) for i in (1, 2)}
+check("links to different pages at the same position still need a choice", not alike.equal(links, [1, 2]))
+links[2]["value"] = links[1]["value"]
+check("two copies of the same link still agree", alike.equal(links, [1, 2]))
+
+
 def words(self, some, field):
     """Lines.words as it was: slow, and plainly right."""
     out = []

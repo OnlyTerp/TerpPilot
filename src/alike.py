@@ -152,8 +152,8 @@ def equal(rows, ids):
     """Do all of these do one and the same, so that nobody has to be asked which? Links to one address, as at the top and at the foot of a list, or a control that is told twice in the same place."""
     some = [rows[i] for i in ids]
     to = {str(r.get("value") or "").strip() for r in some}
-    if len(to) == 1 and all(r["role"] == "Hyperlink" for r in some):
-        return bool(re.match(r"(?i)https?://[^#]+$", to.pop()))
+    if all(r["role"] == "Hyperlink" for r in some):
+        return len(to) == 1 and bool(re.match(r"(?i)https?://[^#]+$", to.pop()))
     at = {tuple(r.get("at") or ()) for r in some}
     return len(at) == 1 and len(at.pop()) == 4 and len({r.get("enabled") for r in some}) == 1
 
