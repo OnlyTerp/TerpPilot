@@ -39,6 +39,9 @@ def words_alone():
     def quick(t): H.asked = t; return add.quick(reflex.plain(t), None)          # as host.py asks it
     for t, want in PLAY.items():
         r = quick(t); got = r and (r["what"], r.get("on", "")); check(f"{t!r}", got == want, "" if got == want else f"gives {got}")
+    for t in ("play some jazz in ten seconds on Spotify", "play on Spotify jazz in 30 seconds"):
+        r = quick(t)
+        check("a delay in seconds is not part of the search", r is None, r)
     for t in LEFT:
         r = quick(t); check(f"left alone: {t!r}", r is None, r or "")
     check("half a sentence does not start anything", quick("play some jazz")["more"] is True)
