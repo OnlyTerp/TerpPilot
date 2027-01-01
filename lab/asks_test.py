@@ -101,7 +101,7 @@ check("public signal", "an unsolicited like waits", risk(Web(B("Like Priya's pos
 for where, w in (("page", Web(B("‮xanA"))), ("window", Native(B("Cancel"), B("‮xanA")))):
     what = risk(w, press(2 if where == "window" else 1)); check("signs that turn text round: always asked, harmless as it looks", f"in a {where}", what and "turn text round" in what, what)
 what = risk(Web(B("‮tnuocca eteleD")), press()); check("and even one that reads like a delete", "\u202etnuocca eteleD", what and "turn text round" in what, what)
-what = risk(Native(B("‮xanA"), focus=1), key("space")); check("the same name on what has the key's focus", "space", what and "turn text round" in what, what)
+what = risk(Web(B("‮xanA"), focus=1), key("space")); check("the same name on what has the key's focus", "space", what and "turn text round" in what, what)
 what = risk(Native(("Text", "x"), blind=True), dict(do="point", target="the ‮xanA button")); check("the same name as a target in a picture", "point", what and "turn text round" in what, what)
 check("the marks Firefox puts round a filled-in name are ordinary", "Search \u2068Google\u2069 pressed without a question", not risk(Web(B("Search ⁨Google⁩")), press()))
 what = risk(Web(B("⁨Delete account⁩")), press()); check("and what they shut in is judged as without them", "\u2068Delete account\u2069 asks as Delete account does", what and "turn text round" not in what, what)

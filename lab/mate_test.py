@@ -78,7 +78,7 @@ mate.real.link.leave(3); link.command[link.command.index("--speed") + 1] = "8"; 
 holds = lambda: [m for m in seen if m["t"] == "hold"]; laid = lambda: mate.real.link.state.get("bag", {}).get("dirt", 0)
 how(steps=[dict(do="mate", act="build", parts=[dict(box=[0, 0, 0, 5, 3, 5], of="dirt")], world="practice"), dict(do="done")]); r = ask(s, "build a block six by six and four high over there in the practice world")
 check("a building from the planner's boxes: it starts and comes back at once", r[0] == "done" and goal() == "build", r)
-check("over a hundred blocks: a question, with how many", until(lambda: s.pending, 40) and "144 blocks" in holds()[-1]["what"] and s.pending["who"] == "The add-on mate", (holds(), s.said)); at = link.id
+check("over a hundred blocks: a question, with how many", until(lambda: s.pending and holds(), 40) and "144 blocks" in holds()[-1]["what"] and s.pending["who"] == "The add-on mate", (holds(), s.said)); at = link.id
 here(s, "one higher"); check('"one higher" into the question: no yes. That question is over, and the next one is about the higher one', until(lambda: len(holds()) == 2 and s.pending, 20) and "180 blocks" in holds()[-1]["what"] and link.id == at and goal() == "build", (holds(), s.said))
 p = s.pending; here(s, "how is it going"); time.sleep(.3); check("  other words leave the question open", s.pending is p and not p["done"].is_set())
 time.sleep(p["reads"] + .2); s.clicked(True); check("  yes: it builds", until(lambda: not s.pending, 3) and until(lambda: any("dirt short" in x for x in s.said), 10) and goal() == "build", (goal(), link.state.get("job"), s.said))
