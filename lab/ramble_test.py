@@ -150,8 +150,35 @@ def look(share):
     return slow
 
 
+def edit_cases():
+    """Whole-phrase replacements and deduplicated drops in ramble.edit()."""
+    import ramble
+    cases = [
+        ("missing phrase does not corrupt single word (timeout)",
+         ramble.edit("Increase the timeout to 30 seconds.", "change retry timeout to 60 seconds"), None),
+        ("missing phrase does not corrupt single word (button)",
+         ramble.edit("Fix the blue button in the header.", "change red button to green button"), None),
+        ("spoken number phrase still replaces digit phrase",
+         ramble.edit("Increase the timeout to 30 seconds.", "change thirty seconds to sixty seconds"),
+         "Increase the timeout to 60 seconds."),
+        ("single spoken number still replaces digits",
+         ramble.edit("Increase the timeout to 30 seconds.", "change thirty to sixty"),
+         "Increase the timeout to 60 seconds."),
+        ("duplicate drop index still drops item once",
+         ramble.edit("1. Fix login\n2. Fix tests", "drop the second and the last"), "Fix login"),
+        ("dropping all items still refuses",
+         ramble.edit("1. Fix login\n2. Fix tests", "drop the first and the second"), None),
+    ]
+    bad = []
+    for name, got, want in cases:
+        if got != want:
+            bad.append(name)
+            print(f"FAIL edit {name}: got {got!r}, want {want!r}", flush=True)
+    return bad
+
+
 def main():
-    bad, good = [], 0
+    bad, good = edit_cases(), 0
     for which in ("en", "es"):
         rows, wrong = child("part", which, wait=80)
         took_ = [r for r in rows if r[0] == "took"]

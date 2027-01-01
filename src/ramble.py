@@ -432,6 +432,7 @@ def edit(message, said, raw=""):
         gone = [i for name in "nm" if m[name] or m[name + "2"] for i in [_which(m, name, at)]]
         if None in gone:
             return None
+        gone = set(gone)
         return _numbered([x for i, x in enumerate(lines) if i not in gone]) if len(gone) < len(at) else None
     if (m := _ABOUT.fullmatch(said)) and at:
         want = {w for w in re.findall(r"\w{3,}", m["what"].casefold()) if w not in words.COMMON}
@@ -455,10 +456,13 @@ def edit(message, said, raw=""):
         if m["new2"] and count(new) > 1 and not any(str(x).isdigit() for x in words.numbers(new)):
             return None                         # "make that button green, not red": which of these words is the new one, only the model sees
         was = re.sub(r"(?i)^the (?=\S)", "", was)
-        for a in dict.fromkeys((was, *map(str, words.numbers(was)))) if was.casefold() not in ("it", "that", "this", "them") and not re.fullmatch(rf"(?i)(?:the )?(?:{_N}){_THING}", was) else ():
+        for a in dict.fromkeys(x for x in (was, " ".join(map(str, words.numbers(was)))) if x) if was.casefold() not in ("it", "that", "this", "them") and not re.fullmatch(rf"(?i)(?:the )?(?:{_N}){_THING}", was) else ():
             if len(hits := list(re.finditer(rf"(?i)(?<![\w.]){re.escape(a)}(?![\w])", message))) == 1:
                 into = words.numbers(new)
-                new = str(into[0]) if a.isdigit() and len(into) == 1 and count(new) < 3 else new
+                if a.isdigit() and len(into) == 1 and count(new) < 3:
+                    new = str(into[0])
+                elif (a != was or re.search(r"\b\d+\b", a)) and any(str(x).isdigit() for x in into) and new == new.lower() and not re.search(r"[^\w\s]", new):
+                    new = " ".join(map(str, into))
                 return message[:hits[0].start()] + new + message[hits[0].end():]
         return None
     if (m := _ADDS.fullmatch(said)) and count(m["what"]) > 1 and not TURNS.search(m["what"]):
