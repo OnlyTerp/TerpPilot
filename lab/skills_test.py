@@ -19,7 +19,7 @@ good = []
 
 def check(name, ok, seen=""): good.append(bool(ok)); print("PASS" if ok else "FAIL", name, "" if ok else f"| {seen!r}"[:900], flush=True)
 def put(name, text, at=A, files={}):
-    for n, x in dict(files, **{"SKILL.md": text}).items(): p = at / name / n; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(x.encode("utf-8"))
+    for n, x in dict(files, **{"SKILL.md": text}).items(): p = at / name / n; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(x if isinstance(x, bytes) else x.encode("utf-8"))
 
 
 NOTES = "---\nname: release-notes\ndescription: Turns a list of changes into release notes people like to read. Use when a version goes out.\n---\n# Release notes\n\nStart with the line WHAT CHANGED FOR YOU.\nOne line for each change, the biggest first. No version numbers.\nFormat: see format.md.\n"
@@ -368,7 +368,235 @@ def changed_skill_scope():
         check("migrating the old plugin approval asks once", len(h.asked) == asked + 1)
 
 
+def bounded_reads():
+    """Metadata-only hashing never enters skill text, and reads stay bounded to exact byte limits."""
+    import io
+    from unittest.mock import patch
+    root = HOME / "bounded"
+    real_stat, real_open = Path.stat, Path.open
+
+    def setup(name, text, files=None):
+        place = root / name
+        shutil.rmtree(place, ignore_errors=True)
+        put(name, text, place, files or {})
+        host = Bare()
+        host.data = place / "data"
+        host.data.mkdir(parents=True, exist_ok=True)
+        host.terppilot.goal = f"use my {name} skill"
+        folder = Path(os.path.realpath(place / name))
+        return host, place, folder
+
+    def make_skills(host, place):
+        s = skills.Skills(host)
+        s.near = lambda: []
+        return s
+
+    class SpyStream(io.BytesIO):
+        def __init__(self, data):
+            super().__init__(data)
+            self.calls, self.read_bytes = [], 0
+        def read(self, n=-1):
+            self.calls.append(n)
+            got = super().read(n)
+            self.read_bytes += len(got)
+            return got
+
+    # 1. Exhausted raw budget before SKILL.md: metadata is hashed only, never fabricated as skill text.
+    host, place, folder = setup("budget-main", "Hello", {"A.bin": b"0123456789"})
+    target = folder / "SKILL.md"
+    opened_files = []
+    def track_open(self, mode="r", *a, **k):
+        if "b" in mode:
+            opened_files.append(Path(os.path.realpath(self)))
+        return real_open(self, mode, *a, **k)
+    with patch.object(skills, "PLACES", [place]), patch.object(skills, "RAW", 10), patch.object(skills, "BIG", 8), \
+            patch.object(skills, "ALL", 8), patch.object(parts, "asked", return_value=""), patch.object(Path, "open", track_open):
+        s = make_skills(host, place)
+        x = s.like("budget-main")[0]
+        err_read = why(lambda: x.read())
+        err_serve = why(lambda: s.serve(dict(do="skill", name="budget-main")))
+        err_hand = why(lambda: s.hand("budget-main"))
+        hint = s.guide("use my budget-main skill")
+    check("exhausted budget before main file raises unavailable-body error and never opens SKILL.md",
+          "no text that can be used" in err_read and target not in opened_files, (err_read, opened_files))
+    check("exhausted budget before main file yields no fabricated sheet, card, worker text or grant",
+          "no text that can be used" in err_serve and "no text that can be used" in err_hand
+          and not s.page and s.using is None and not host.asked and str(folder) not in s.yes
+          and "(5," not in hint and "Hello" not in hint, (err_serve, err_hand, s.page, host.asked, s.yes, hint))
+
+    # 2. Exhausted raw budget before a reference file: SKILL.md works, unread reference is excluded from texts.
+    host, place, folder = setup("budget-ref", "Hello", {"a.bin": b"12345", "z_ref.md": "Note"})
+    ref_path = folder / "z_ref.md"
+    opened_files.clear()
+    with patch.object(skills, "PLACES", [place]), patch.object(skills, "RAW", 10), patch.object(skills, "BIG", 8), \
+            patch.object(skills, "ALL", 8), patch.object(parts, "asked", return_value=""), patch.object(Path, "open", track_open):
+        s = make_skills(host, place)
+        x = s.like("budget-ref")[0]
+        read_x = x.read()
+        s.serve(dict(do="skill", name="budget-ref"))
+        sheet = s.page
+        err_ref = why(lambda: s.serve(dict(do="skill", name="budget-ref", file="z_ref.md")))
+        texts, told, grant = s.hand("budget-ref")
+        check("exhausted budget before reference excludes unread text and never opens reference",
+              read_x.texts == {"SKILL.md": "Hello"} and "z_ref.md" in read_x.others and "a.bin" in read_x.others
+              and ref_path not in opened_files, (read_x.texts, read_x.others, opened_files))
+        check("exhausted budget before reference produces no fabricated sheet or worker text",
+              "Hello" in sheet and "z_ref.md" not in sheet and "(4," not in sheet
+              and "no text" in err_ref and not s.page and texts == {"SKILL.md": "Hello"}
+              and not why(lambda: s.check_hand(grant)), (sheet, err_ref, texts))
+        ref_path.write_bytes(b"Longer")
+        asked_before = len(host.asked)
+        check("changing unread reference metadata revokes existing approval and grant",
+              s.known(x) is None and not sheet.approved_for(s) and bool(why(lambda: s.check_hand(grant))))
+        fresh_texts, _, _ = s.hand("budget-ref")
+        check("re-approving after unread reference metadata change asks fresh and still omits reference text",
+              len(host.asked) == asked_before + 1 and "changed" in host.asked[-1][1][0]
+              and fresh_texts == {"SKILL.md": "Hello"}, (host.asked[-1:], fresh_texts))
+
+    # 3. Growing and shrinking streams: read is capped at stat size + 1, length changes are rejected.
+    for mode, disk_text, reported_size, stream_bytes in (
+        ("growing main", "abc", 3, b"0123456789X"),
+        ("shrinking main", "Hello", 5, b"Hi"),
+    ):
+        host, place, folder = setup(mode.replace(" ", "-"), disk_text)
+        target = folder / "SKILL.md"
+        streams = []
+        def fake_stat(self, *a, **k):
+            st = real_stat(self, *a, **k)
+            if Path(os.path.realpath(self)) == target:
+                return Fake(st_size=reported_size, st_mtime_ns=st.st_mtime_ns)
+            return st
+        def fake_open(self, mode_="r", *a, **k):
+            if "b" in mode_ and Path(os.path.realpath(self)) == target:
+                st = SpyStream(stream_bytes)
+                streams.append(st)
+                return st
+            return real_open(self, mode_, *a, **k)
+        with patch.object(skills, "PLACES", [place]), patch.object(skills, "RAW", 10), patch.object(skills, "BIG", 8), \
+                patch.object(skills, "ALL", 8), patch.object(parts, "asked", return_value=""):
+            s = make_skills(host, place)
+            x = s.like(mode.replace(" ", "-"))[0]
+            with patch.object(Path, "stat", fake_stat), patch.object(Path, "open", fake_open):
+                err_read = why(lambda: x.read())
+                err_serve = why(lambda: s.serve(dict(do="skill", name=x.name)))
+                err_hand = why(lambda: s.hand(x.name))
+            check(f"{mode} stream: rejected with bounded read (stat size + 1) and no sheet, worker text or grant",
+                  err_read and err_serve and err_hand and not s.page and s.using is None
+                  and not host.asked and str(folder) not in s.yes
+                  and streams and all(st.closed and st.calls == [reported_size + 1] and st.read_bytes <= reported_size + 1 for st in streams),
+                  (err_read, err_serve, err_hand, [(st.calls, st.read_bytes, st.closed) for st in streams]))
+            s.serve(dict(do="skill", name=x.name))
+            approved_sheet = s.page
+            _, _, grant = s.hand(x.name)
+            with patch.object(Path, "stat", fake_stat), patch.object(Path, "open", fake_open):
+                check(f"{mode} stream after approval: invalidates known, sheet and worker grant",
+                      s.known(x) is None and not approved_sheet.approved_for(s) and bool(why(lambda: s.check_hand(grant))))
+
+    # Growing reference stream also fails cleanly without partial approval or unbounded read.
+    host, place, folder = setup("growing-ref", "Hi!", {"ref.md": "abc"})
+    ref_path = folder / "ref.md"
+    streams = []
+    def ref_stat(self, *a, **k):
+        st = real_stat(self, *a, **k)
+        return Fake(st_size=3, st_mtime_ns=st.st_mtime_ns) if Path(os.path.realpath(self)) == ref_path else st
+    def ref_open(self, mode_="r", *a, **k):
+        if "b" in mode_ and Path(os.path.realpath(self)) == ref_path:
+            st = SpyStream(b"0123456789X")
+            streams.append(st)
+            return st
+        return real_open(self, mode_, *a, **k)
+    with patch.object(skills, "PLACES", [place]), patch.object(skills, "RAW", 10), patch.object(skills, "BIG", 8), \
+            patch.object(skills, "ALL", 8), patch.object(parts, "asked", return_value=""):
+        s = make_skills(host, place)
+        x = s.like("growing-ref")[0]
+        with patch.object(Path, "stat", ref_stat), patch.object(Path, "open", ref_open):
+            err_serve = why(lambda: s.serve(dict(do="skill", name=x.name)))
+            err_hand = why(lambda: s.hand(x.name))
+        check("growing reference stream: rejected at stat size + 1 with no sheet, worker text or grant",
+              err_serve and err_hand and not s.page and not host.asked and str(folder) not in s.yes
+              and streams and all(st.closed and st.calls == [4] and st.read_bytes == 4 for st in streams),
+              (err_serve, err_hand, [(st.calls, st.read_bytes, st.closed) for st in streams]))
+
+    # 4. Exact byte limits including multibyte UTF-8.
+    host, place, folder = setup("exact-ascii", "12345678")
+    with patch.object(skills, "PLACES", [place]), patch.object(skills, "RAW", 10), patch.object(skills, "BIG", 8), \
+            patch.object(skills, "ALL", 8), patch.object(parts, "asked", return_value=""):
+        s = make_skills(host, place)
+        s.serve(dict(do="skill", name="exact-ascii"))
+        texts, _, grant = s.hand("exact-ascii")
+        check("exact 8-byte ASCII control passes",
+              "12345678" in s.page and texts == {"SKILL.md": "12345678"} and not why(lambda: s.check_hand(grant)), (s.page, texts))
+
+    host, place, folder = setup("exact-utf8", "éééé")  # 4 chars, 8 UTF-8 bytes
+    with patch.object(skills, "PLACES", [place]), patch.object(skills, "RAW", 8), patch.object(skills, "BIG", 8), \
+            patch.object(skills, "ALL", 8), patch.object(parts, "asked", return_value=""):
+        s = make_skills(host, place)
+        s.serve(dict(do="skill", name="exact-utf8"))
+        texts, _, grant = s.hand("exact-utf8")
+        check("exact 8-byte multibyte UTF-8 passes at RAW=BIG=ALL=8",
+              "éééé" in s.page and texts == {"SKILL.md": "éééé"} and not why(lambda: s.check_hand(grant)), (s.page, texts))
+
+    host, place, folder = setup("over-utf8", "€€€")  # 3 chars (< 8), 9 UTF-8 bytes (> BIG=ALL=8)
+    with patch.object(skills, "PLACES", [place]), patch.object(skills, "RAW", 10), patch.object(skills, "BIG", 8), \
+            patch.object(skills, "ALL", 8), patch.object(parts, "asked", return_value=""):
+        s = make_skills(host, place)
+        err_serve = why(lambda: s.serve(dict(do="skill", name="over-utf8")))
+        err_hand = why(lambda: s.hand("over-utf8"))
+        check("9-byte 3-char multibyte UTF-8 is rejected by byte limit with no sheet, worker text or grant",
+              "no text that can be used" in err_serve and "no text that can be used" in err_hand
+              and not s.page and not host.asked and str(folder) not in s.yes, (err_serve, err_hand, host.asked, s.yes))
+
+    opened_files.clear()
+    with patch.object(skills, "PLACES", [place]), patch.object(skills, "RAW", 8), patch.object(skills, "BIG", 8), \
+            patch.object(skills, "ALL", 8), patch.object(parts, "asked", return_value=""), patch.object(Path, "open", track_open):
+        s = make_skills(host, place)
+        err_raw = why(lambda: s.serve(dict(do="skill", name="over-utf8")))
+        check("9-byte multibyte UTF-8 over RAW=8 is not opened and creates no sheet or grant",
+              "no text that can be used" in err_raw and (folder / "SKILL.md") not in opened_files
+              and not s.page and not host.asked and str(folder) not in s.yes, (err_raw, opened_files))
+
+    host, place, folder = setup("split-utf8", "éé", {"ref.md": "éé"})
+    with patch.object(skills, "PLACES", [place]), patch.object(skills, "RAW", 10), patch.object(skills, "BIG", 8), \
+            patch.object(skills, "ALL", 8), patch.object(parts, "asked", return_value=""):
+        s = make_skills(host, place)
+        texts, _, _ = s.hand("split-utf8")
+        check("exact combined 8-byte multibyte UTF-8 budget admits main and reference",
+              texts == {"SKILL.md": "éé", "ref.md": "éé"}, texts)
+        (folder / "ref.md").write_bytes("€ab".encode("utf-8"))  # 3 chars, 5 bytes -> 4 + 5 = 9 > ALL=8
+        read_x = s.like("split-utf8")[0].read()
+        check("combined 9-byte multibyte UTF-8 reference exceeding ALL=8 is omitted from texts",
+              read_x.texts == {"SKILL.md": "éé"} and read_x.others == ["ref.md"], (read_x.texts, read_x.others))
+
+    # 5. Changed content (same byte size and mtime) requires fresh approval; secret exclusions retained.
+    host, place, folder = setup("same-len-change", "12345678", {".env": "SECRET=123456789012345"})
+    main_path = folder / "SKILL.md"
+    with patch.object(skills, "PLACES", [place]), patch.object(skills, "RAW", 10), patch.object(skills, "BIG", 8), \
+            patch.object(skills, "ALL", 8), patch.object(parts, "asked", return_value=""):
+        s = make_skills(host, place)
+        x = s.like("same-len-change")[0]
+        s.serve(dict(do="skill", name="same-len-change"))
+        old_sheet = s.page
+        texts, _, grant = s.hand("same-len-change")
+        check("secret file stays excluded and does not consume raw budget",
+              texts == {"SKILL.md": "12345678"} and ".env" not in x.read().others and old_sheet.approved_for(s), (texts, x.read().others))
+        before = main_path.stat()
+        main_path.write_bytes(b"87654321")
+        os.utime(main_path, ns=(before.st_atime_ns, before.st_mtime_ns))
+        host.terppilot.began = 1
+        asked_before = len(host.asked)
+        guide_after = s.guide("use my same-len-change skill")
+        check("changed content with identical size and mtime invalidates approval, sheet and grant",
+              s.known(x) is None and not old_sheet.approved_for(s) and bool(why(lambda: s.check_hand(grant)))
+              and "87654321" not in guide_after and "12345678" not in guide_after,
+              (s.known(x), old_sheet.approved_for(s), guide_after))
+        s.serve(dict(do="skill", name="same-len-change"))
+        check("changed content requires fresh approval before serving updated text",
+              len(host.asked) == asked_before + 1 and "changed" in host.asked[-1][1][0] and "87654321" in s.page,
+              (host.asked[-1:], s.page))
+
+
 changed_skill_scope()
+bounded_reads()
 switch_failures()
 reload_after_failed_off()
 late_skill_answers()
