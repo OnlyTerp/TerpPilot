@@ -1861,19 +1861,24 @@ class Pilot(
         val going = setOf("open", "go", "message", "dial", "event", "navigate", "settings")
         /** Those that say themselves that they opened something. It says nothing of what is there. */
         val leading = going - setOf("open", "go")
-        private val places = mapOf("open" to "app", "go" to "url", "settings" to "page")
+        private val places = mapOf("open" to "app", "go" to "url", "settings" to "page", "navigate" to "to")
         private val goalWord = Regex("[\\p{L}\\p{N}]+")
         private val gettingThere = ("open launch show go get take bring pull up see view visit look at me us to into the my a an app apps application page pages screen site website web " +
             "settings setting there here please can could would you i want need like just now for of over let s d thanks").split(" ").toSet()
+        /** Words that ask for directions and nothing more. A stop, a toll or an arrival time is more, so none of those belong here. */
+        private val directionWords = ("navigate directions direction route trip plan drive driving walk walking cycle cycling bike bicycle transit " +
+            "way maps map google start use").split(" ").toSet()
 
         /** Whether getting there was all that was asked. A model may put its closing words on the first step of a longer request: with "Rename Mia in Contacts", opening Contacts is only the start.
+         * Directions to one place are only the start too if the request also wants a stop or the arrival time.
          * If in doubt it looks at the new screen and says itself what is left. */
         fun arrived(goal: String, step: Step): Boolean {
             val place = step.string(places[step.act] ?: return true).orEmpty()
             fun words(text: String) = goalWord.findAll(text.lowercase().replace("wi-fi", "wifi")).map { it.value }.toSet()
             // What stands behind the site is often a search, and that is no answer yet.
             val site = if (step.act == "go") place.substringAfter("://").substringBefore('/').substringBefore('?') else place
-            return (words(goal) - gettingThere - words(site)).isEmpty()
+            val left = words(goal) - gettingThere - words(site)
+            return (if (step.act == "navigate") left - directionWords else left).isEmpty()
         }
         /** Services that read back what came of it. */
         val own = setOf("timer", "alarm", "remember", "phone")
