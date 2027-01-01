@@ -2,6 +2,7 @@ package terp.core
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import java.net.IDN
 import java.net.URI
 import java.net.URLDecoder
 import java.text.Normalizer
@@ -294,11 +295,30 @@ object Gate {
             text.contains('@') && !spoken.contains(text, ignoreCase = true)
     }
 
+    private fun webUri(url: String): URI? {
+        val full = if (scheme.containsMatchIn(url)) url else "https://$url"
+        return try { URI(full) } catch (_: java.net.URISyntaxException) { null }
+    }
+
+    private fun international(host: String) = host.any { it >= '\u0080' } ||
+        host.startsWith("xn--", ignoreCase = true) || host.contains(".xn--", ignoreCase = true)
+
+    private fun Prompt.withAsciiHost(url: String): Prompt {
+        if (url.isBlank()) return this
+        // URI.host can be null for Unicode names. Only use the authority for display.
+        val authority = webUri(url)?.rawAuthority ?: return this
+        val host = authority.substringAfterLast('@').substringBefore(':')
+        if (!international(host)) return this
+        val ascii = try { IDN.toASCII(host) } catch (_: IllegalArgumentException) { return this }
+        if (ascii == host) return this
+        return copy(parts = parts.take(1) + Prompt.Part.Raw(ascii) + parts.drop(1))
+    }
+
     // Check names as well as values, including fragments, escaped parameters and host labels.
     private fun asks(url: String, spoken: String, known: String, link: Boolean = false): Boolean {
-        val full = if (scheme.containsMatchIn(url)) url else "https://$url"
-        val uri = try { URI(full) } catch (_: Exception) { return true }
+        val uri = webUri(url) ?: return true
         if (uri.scheme.lowercase() !in setOf("http", "https") || uri.rawUserInfo != null || uri.host.isNullOrBlank()) return true
+        if (international(uri.host)) return true
         val host = uri.host.lowercase().removePrefix("www.")
         val data = listOfNotNull(uri.rawPath, uri.rawQuery, uri.rawFragment).joinToString("/")
         val decoded = try { URLDecoder.decode(data, "UTF-8") } catch (_: IllegalArgumentException) { return true }
@@ -314,7 +334,7 @@ object Gate {
 
     /** [known] includes earlier non-secret screen text and any other facts given to the brain. */
     internal fun addressPrompt(url: String, spoken: String, known: String = ""): Prompt? =
-        if (asks(url, spoken, known)) Prompt(Line(Line.Key.GATE_OPEN_URL, url), Event.Hold.Action.OPEN) else null
+        if (asks(url, spoken, known)) Prompt(Line(Line.Key.GATE_OPEN_URL, url), Event.Hold.Action.OPEN).withAsciiHost(url) else null
 
     /** [known] includes earlier non-secret screen text and any other facts given to the brain. */
     fun address(url: String, spoken: String, known: String = ""): String? =
@@ -655,7 +675,7 @@ object Gate {
                 else -> Event.Hold.Action.PRESS
             }
         }
-        fun ask(why: Line? = null) = question(s, first, action, typed, why)
+        fun ask(why: Line? = null) = question(s, first, action, typed, why).withAsciiHost(r.url)
         val onward = proceeds.containsMatchIn(name) || Verbs.goesOn(n, name)
         if (r.secret) return Prompt(Line(Line.Key.GATE_USE_PASSWORD, appPlace(s)))
         if (own(s)) return ask()
