@@ -65,13 +65,86 @@ class Words:
         return dict(k="text", x=x, y=y, w=self.w, h=self.h, rows=self.rows, size=self.size, tone=self.tone, font=self.font, align=align, **more)
 
 
+SUPER = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
+CALLS = r"(?:a?(?:sin|cos|tan)|sqrt|exp|abs|log(?:2|10)(?![\d.])|log|l[gnb])(?!e)"            # "sine" is a word, no sin(e)
+SIGN = re.compile(rf"\s*({CALLS}|√|pi|[xe]|(?:\d[\d_]*\.?\d*|\.\d+)(?:e[-+]?\d+)?|\*\*|//|[-+*/%(),|])")        # 2x is 2 and x, but 1e-3 is a number
+
+
+def spelled(text):
+    """A formula the way Python writes it: "2 sin^2 x" becomes "2*(sin(x)**2)". What it cannot read for certain is a SyntaxError."""
+    signs, at, text = [], 0, text.strip()
+    while at < len(text):
+        m = SIGN.match(text, at)
+        if not m:
+            raise SyntaxError(text)
+        signs.append(m[1])
+        at = m.end()
+    signs = ["", *signs[::-1]]                                  # the next one is the last
+    starts = lambda bar: signs[-1] == "|" and not bar or re.match(r"[a-z√(]", signs[-1])         # with nothing between them, two things are multiplied
+
+    def signed():
+        out = ""
+        while signs[-1] in ("+", "-"):
+            out += signs.pop()
+        return out
+
+    def whole(bar):
+        out = ""
+        while True:
+            out += signed() + power(bar)
+            if starts(bar):
+                out += "*"
+            elif signs[-1] in ("+", "-", "*", "/", "//", "%", ","):
+                out += signs.pop()
+            else:
+                return out
+
+    def power(bar):
+        out = single(bar)
+        if signs[-1] == "**":
+            out += signs.pop() + signed() + power(bar)
+        return out
+
+    def single(bar):
+        sign = signs.pop()
+        if sign in ("(", "|"):
+            out = whole(sign == "|")
+            if signs.pop() != (")" if sign == "(" else "|"):
+                raise SyntaxError(text)
+            return f"({out})" if sign == "(" else f"abs({out})"
+        if re.match(r"[\d.]", sign) or sign in ("x", "e", "pi"):
+            return sign
+        if sign != "√" and not re.fullmatch(CALLS, sign):
+            raise SyntaxError(text)
+        name, high = {"√": "sqrt", "log2": "lb", "log10": "lg"}.get(sign, sign), ""
+        if signs[-1] == "**":                                   # sin^2(x), but sin^-1(x) may mean two things
+            high = signs.pop() + signs.pop()
+            if not high[2:].isdigit():
+                raise SyntaxError(text)
+        if signs[-1] == "(":
+            out = name + single(bar)
+        else:
+            out = signed() + power(bar)
+            while sign != "√" and not re.search(r"\bx\b", out) and starts(bar) and not re.match(CALLS, signs[-1]):
+                out += "*" + power(bar)                         # sin 2 pi x goes on until the x, sin x cos x is two things
+            if sign != "√" and not re.search(r"\bx\b", out) and signs[-1] in ("*", "/"):
+                raise SyntaxError(text)                         # sin 2*x: nobody knows where it ends
+            out = f"{name}({out})"
+        return f"({out}{high})" if high else out
+
+    out = whole(False)
+    if signs != [""]:
+        raise SyntaxError(text)
+    return out
+
+
 def formula(text):
     """A curve such as "2x^2 - sin(x)" as something that can be asked for its height: only numbers, x and a few functions, nothing else is ever run."""
-    text = re.sub(r"^\s*(?:y|[a-z]\s*\(x\))\s*=", "", text.casefold()).replace("^", "**").replace("²", "**2").replace("³", "**3").replace("−", "-").replace("·", "*").replace("×", "*").replace("π", "pi").replace("√", "sqrt").replace("log10", "lg")
-    text = re.sub(r"(\d(?!e[-+]?\d)|\))\s*(?=[a-z(])", r"\1*", re.sub(r"\bx(?:\s*(?=\()|\s+(?=[a-z]))", "x*", text))          # 2x is 2*x, but 1e-3 is a number
-    can = dict(lg=math.log10, sin=math.sin, cos=math.cos, tan=math.tan, sqrt=math.sqrt, exp=math.exp, log=math.log, ln=math.log, abs=abs, pi=math.pi, e=math.e)
+    text = re.sub(r"^\s*(?:y|[a-z]\s*\(x\))\s*=", "", text.casefold()).replace("^", "**").replace("−", "-").replace("–", "-").replace("·", "*").replace("×", "*").replace("÷", "/").replace("π", "pi")
+    text = re.sub("⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+", lambda m: f"**{m[0].translate(SUPER)} ", text)
+    can = dict(lg=math.log10, lb=math.log2, sin=math.sin, cos=math.cos, tan=math.tan, asin=math.asin, acos=math.acos, atan=math.atan, sqrt=math.sqrt, exp=math.exp, log=math.log, ln=math.log, abs=abs, pi=math.pi, e=math.e)
     try:
-        tree = ast.parse(text.strip(), mode="eval")
+        tree = ast.parse(spelled(text), mode="eval")
         ok = all(isinstance(q, (ast.Expression, ast.BinOp, ast.UnaryOp, ast.operator, ast.unaryop, ast.Load)) or isinstance(q, ast.Constant) and type(q.value) in (int, float) or isinstance(q, ast.Name) and (q.id == "x" or q.id in can)
                  or isinstance(q, ast.Call) and isinstance(q.func, ast.Name) and callable(can.get(q.func.id)) and not q.keywords for q in ast.walk(tree))
         for q in ast.walk(tree):
