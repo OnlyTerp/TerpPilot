@@ -43,14 +43,15 @@ class Leaving:
 def kinds(step, window, keeps="", what=""):
     """Does this step save, send or delete?"""
     do, out, what = step["do"], {"save"} if keeps else set(), str(what or "")
+    rows = getattr(window, "rows", None) or {}
     if do in ("click", "point", "menu", "key", "set", "type"):
         labels = [what] if do in ("point", "key") else []
         if do in ("click", "point"):
-            labels += [(window.rows.get(step.get("id")) or {}).get("label"), step.get("target")]
+            labels += [(rows.get(step.get("id")) or {}).get("label"), step.get("target")]
         elif do == "menu" and step.get("path"):
             labels.append(step["path"] if isinstance(step["path"], str) else step["path"][-1])
         elif do == "set":
-            labels.append(step.get("value") if (window.rows.get(step.get("id")) or {}).get("role") in ("ComboBox", "TreeItem") else "")
+            labels.append(step.get("value") if (rows.get(step.get("id")) or {}).get("role") in ("ComboBox", "TreeItem") else "")
         for label in filter(None, labels):
             kind = effects.effect(label)
             out |= {dict(post="send", hand="send").get(kind, kind)} & {"send", "delete"}
@@ -58,7 +59,7 @@ def kinds(step, window, keeps="", what=""):
                 out.add("send")
         if do in ("key", "type") and re.match(r"Send |Press enter in |Type .*new line (?:may|can) send it$", what, re.S):
             out.add("send")
-        if do == "key" and re.fullmatch(r"(?i)(?:\w+\+)*(?:delete|backspace|d)", step["keys"]) and what:
+        if do == "key" and re.fullmatch(r"(?i)(?:\w+\+)*(?:delete|backspace|d)", str(step.get("keys") or "")) and what:
             out.add("delete")
         return out
     way = " ".join(str(step.get(k) or "") for k in ("do", "act", "how")).replace("_", " ")
