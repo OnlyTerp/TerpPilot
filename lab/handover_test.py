@@ -55,6 +55,14 @@ def words_alone():
         ("the browser asks whether to save the password", None, on([text("Welcome back"), button("Show invoice"), edit("Password", is_password=True, win=7)])), ("the browser's own box for signing in", "password", on([edit("Username", win=7), edit("Password", is_password=True, win=7)])),
         ("a filter for code scanning", None, on([edit("Security code scanning filter")])), ("a game to join", None, on([edit("Game PIN")], **login)), ("a newsletter", None, on([edit("Email"), button("Subscribe")], title="Garden news")), ("a code editor", None, on([edit("Code")], title="main.py - Editor")), ("account settings", None, on([edit("Email"), edit("Name"), edit("Town"), edit("Street")], title="Settings", url="https://accounts.shop.test/me"))]:
         check(f"{what}: {want}", h.wall(w) == want, h.wall(w))
+    prompt = text("Use your passkey to sign in")
+    check("a passkey prompt alone needs him", h.wall(on([prompt], title="Sign in")) == "other")
+    check("an article quoting a passkey prompt is ignored", h.wall(on([prompt], title="How passkeys work")) is None)
+    check("passkey advertising is ignored even at sign-in", h.wall(on([text("Passkeys are a faster way to stay safe")], **login)) is None)
+    check("passkey verification on a login site needs him", h.wall(on([text("Verify with your passkey")], url=login["url"])) == "other")
+    check("phone and password take precedence over a passkey", h.wall(on([prompt, text("Check your phone")], **login)) == "phone"
+          and h.wall(on([prompt, edit("Password", is_password=True)], **login)) == "password")
+    passkey_wait(on([button("Sign in with a passkey")], **login))
     for t in ("done", "i'm done", "okay done", "go on", "continue", "i'm in", "i'm signed in", "finished", "it's done", "okay i'm logged in now", "i signed in", "i've entered it"): check(f"{t!r} goes on", h.DONE.fullmatch(t))
     for t in ("is it done", "go on youtube", "continue reading", "sign in", "in", "what's done", "i'm in paris", "done with work open spotify"): check(f"{t!r} does not", not h.DONE.fullmatch(t))
     w = on([edit("Password", is_password=True)])
@@ -68,6 +76,24 @@ def words_alone():
         if code == "en": continue
         tongue.use(code); check(f"every sentence of it in {code}", all(tongue.say(x) != x for x in ("Your turn", *h.WORDS.values())))
     tongue.use("en"); sites(); others()
+
+
+def passkey_wait(page):
+    """Poll once while waiting, then cancel without touching the sign-in page."""
+    import handover as h, queue
+    from unittest.mock import Mock, patch
+    action, back, host = Mock(), queue.Queue(), Mock()
+    page.tap = page.click = page.write = page.set = action
+    page.at, page.recent = dict(window_id=1), lambda age: None
+    job = Fake(window=page, steps=[], filled={}, typed="", past=Fake(job=1))
+    turn = h.Turn(job, h.wall(page), "", {}, "", [])
+    a = h.Handover(host)
+    with patch.object(h.threading, "Thread"), patch.object(h.u, "IsWindow", return_value=True):
+        a.wait(turn, "Sign in", [], back, 0)
+        waiting = a.busy() and turn.kind == "other" and turn.state() == "there"
+        a.stop()
+    check("waiting for a passkey and stopping never clicks, types or resumes", waiting and not a.busy()
+          and back.get_nowait()["status"] == "stopped" and not action.called and not host.s.go_on.called)
 
 
 def sites():

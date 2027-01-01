@@ -31,6 +31,7 @@ MAYBE = re.compile(r"(?i)^(?!.*\b(?:zip|postal|post|country|area|dial\w*|promo\w
 CARD = re.compile(r"(?i)\bcard number\b|\bcvv2?\b|\bcvc2?\b|\bexpir")               # there "security code" is on the back of a card
 PHONE = re.compile(r"(?i)\b(?:check|open|look at|use|unlock) your (?:phone|device|authenticator|tablet)|\btap yes\b|\bapprove (?:the |this )?(?:sign-?in|log-?in|request|notification)|\b(?:sent|send) (?:a|you a) notification")
 SCAN = re.compile(r"(?i)\bscan (?:the |this )?(?:qr[- ]?code|code)?\b.{0,30}\b(?:log|sign) in\b|\b(?:log|sign) in (?:with|by) (?:a |scanning a )?qr")
+PASSKEY = re.compile(r"(?i)(?:use (?:a|your) passkey to sign in|(?:sign in|verify) with (?:a|your) passkey)[.!?]?")
 IN = re.compile(r"(?i)\b(?:sign|log)[ -]?(?:in|on)\b|\btwo-step|\b2-step|anmeld|einlogg|connexion|iniciar sesi|accedi\b|entrar\b|inloggen|zaloguj")
 AT = re.compile(r"(?i)^(?:accounts?|log-?in|sign-?in|auth|sso|idp|id)\.|[/._-](?:log-?in|sign-?in|log-?on|sso|oauth2?|2fa|mfa|challenge)(?=$|[/._?-])")
 WHO = re.compile(r"(?i)e-?mail|user ?name|phone|benutzername|identifiant|usuario|utente|gebruikersnaam")
@@ -38,7 +39,7 @@ WITH = re.compile(r"(?i)(?:sign in|log in|continue) with\b")
 
 
 def wall(window):
-    """What on this page or window waits for him: human, code, password, phone, signin. Nothing if nothing does."""
+    """What on this page or window waits for him: human, code, password, phone, other, signin. Nothing if nothing does."""
     page = hasattr(window, "tap")
     rows = window.body if page else window.rows.values()
     if page:                                    # "Save password?" of the browser itself has such a box too, just when he is through; its own window for signing in stands alone
@@ -56,6 +57,8 @@ def wall(window):
     text, signing = " ".join(r["label"] for r in rows if r["role"] == "Text")[:4000], about(window)
     if signing and PHONE.search(text) or SCAN.search(text):
         return "phone"
+    if signing and any(PASSKEY.fullmatch(r["label"].strip()) for r in rows if r["role"] == "Text" or r["role"] in overlay.PRESS):
+        return "other"
     boxes = [r for r in rows if r["role"] == "Edit"]
     return "signin" if signing and len(boxes) < 4 and (any(WHO.search(r["label"]) for r in boxes) or any(r["role"] in overlay.PRESS and WITH.match(r["label"]) for r in rows)) else None
 
