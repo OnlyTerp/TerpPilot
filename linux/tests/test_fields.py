@@ -344,3 +344,12 @@ def test_assignment_mentions_and_other_tasks_never_become_a_form(request_text):
     s.rows.append(row(13, "text", goal(12)))
     assert not fields.explicit(request_text, s)
     assert fields.Form.start(request_text, s, lambda *_: False) is None
+
+
+@pytest.mark.parametrize("said,value,fits", [("1,000", "1000", True), ("1,000", "1,000", True), ("1,000", "1.000", False), ("1,000", "1", False), ("12,500", "12500", True), ("1,5", "1.5", True), ("0,125", "0.125", True), ("1.5", "1,5", True)])
+def test_a_comma_before_three_digits_is_a_thousand(said, value, fits):
+    s = FakeScreen([row(1, "field", "Budget", "5"), row(2, "field", "Limit", "5")])
+    request = fields.number_field(f"Set the budget to {said}")
+    assert fields.matches_number(s, s.rows[0], request, "", value) is fits
+    edits = fields.numeric_edits(f"Set the budget to {said} and the limit to 7")
+    assert fields.matches_edits(s, s.rows[0], edits, value) is fits

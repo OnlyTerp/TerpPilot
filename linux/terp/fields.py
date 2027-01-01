@@ -30,6 +30,11 @@ _NUMBER_EDIT = re.compile(
     r"(?:,? (?:but )?(?:do not|don['’]t) change (?:the )?(.{1,120}))?", re.I)
 
 
+def _amount(text: str) -> str:
+    """"1,000" is a thousand, "1,5" is one and a half."""
+    return text.replace(",", "" if re.fullmatch(r"[+-]?[1-9]\d{0,2},\d{3}", text) else ".")
+
+
 def number_field(goal: str) -> tuple[str, str, str] | None:
     """One direct numeric edit. Keep qualifiers, digits, accents and units in the name."""
     if len(goal) > 320 or "\n" in goal:
@@ -42,13 +47,13 @@ def number_field(goal: str) -> tuple[str, str, str] | None:
     if re.match(r"(?:the |my )?volume\b", line, re.I):
         line = "set " + line
     if put := re.fullmatch(r"(?:please )?put ([+-]?\d+(?:[.,]\d+)?)%? (?:in|into) (?:the )?(.{1,120}?)(?: field)?[.!]?", line, re.I):
-        return put[2], "", put[1].replace(",", ".")
+        return put[2], "", _amount(put[1])
     match = _NUMBER_EDIT.fullmatch(line)
     # A numeric suffix can be part of text ("set title to Volume 40")
     # or of a phone number in a second clause ("the phone is +49 555").
     if match and re.search(r"\bto |[,;] [^,;]+\bis \+?\d[\d -]*$", match[1], re.I):
         return None
-    return (match[1], (match[3] or "").rstrip(".!"), match[2].replace(",", ".")) if match else None
+    return (match[1], (match[3] or "").rstrip(".!"), _amount(match[2])) if match else None
 
 
 def numeric_edits(goal: str) -> list[tuple[str, str]]:
@@ -65,7 +70,7 @@ def numeric_edits(goal: str) -> list[tuple[str, str]]:
         match = re.fullmatch(r"(?:please )?(?:set|change|adjust|update|make) (?:the |my )?(.+?) to ([+-]?\d+(?:[.,]\d+)?)(?: ?%| percent)?[.!]?", part, re.I)
         if not match or " to " in match[1].lower():
             return []
-        edits.append((match[1], match[2].replace(",", ".")))
+        edits.append((match[1], _amount(match[2])))
     return edits
 
 
@@ -76,12 +81,12 @@ def matches_edits(s: Screen, chosen: Row | None, edits: list[tuple[str, str]], v
         if len(hits) != 1 or hits[0] in targets:
             return False
         targets[hits[0]] = amount
-    return chosen is not None and targets.get(chosen.id) == value.strip().removesuffix("%").strip().replace(",", ".")
+    return chosen is not None and targets.get(chosen.id) == _amount(value.strip().removesuffix("%").strip())
 
 
 def matches_number(s: Screen, chosen: Row | None, request: tuple[str, str, str], reply: str, value: str) -> bool:
     """A clarification narrows the original field. Neither a value nor a row index names it."""
-    return (chosen is not None and value.strip().removesuffix("%").strip().replace(",", ".") == request[2]
+    return (chosen is not None and _amount(value.strip().removesuffix("%").strip()) == request[2]
             and _number_matches(s, request[:2], reply) == [chosen.id])
 
 
