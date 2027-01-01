@@ -9,6 +9,7 @@ import re
 import subprocess
 import threading
 import time
+from ctypes import wintypes as w
 from pathlib import Path
 
 import psutil
@@ -44,6 +45,16 @@ def program(pid):
         return psutil.Process(pid).name()
     except psutil.Error:
         return ""
+
+
+def hung(hwnd):
+    """Does Windows say that this window answers nobody right now? What he is told then, or "". A reading would wait for it until the driver is ended as stuck."""
+    if not hwnd or not native.u.IsHungAppWindow(w.HWND(hwnd)):
+        return ""
+    import system                       # here, because it loads half of TerpPilot
+    exe = program(gaming.owner(hwnd))
+    name = native.title(hwnd).split(" - ")[-1].strip() if exe.casefold() == "applicationframehost.exe" else system.nice(exe)       # apps from the Store all run in that one
+    return f"{name or 'This app'} is not responding"
 
 
 def barred(e):
@@ -250,6 +261,8 @@ class Hands:
         shut = tool not in ("bring_to_front", "list_windows") and gaming.closed(at, look=tool == "get_window_state" and args.get("include_accessibility_tree") is False)
         if shut:                                # not read, not pictured, not touched
             return dict(ok=False, text=shut, data={}, ms=0, image=None, private=True)
+        if tool == "get_window_state" and (stuck := hung(at)):         # asked anew each time, so it is read again once it answers
+            return dict(ok=False, text=stuck, data={}, ms=0, image=None)
         if tool in ("type_text", "press_key", "hotkey") and (terminal.WINDOW.match(kind(at)) or kind(at) == terminal.MINTTY or args.get("terminal_pids") and args.get("terminal_cursor")):
             return terminal.hands(self.pass_on, tool, args)
         if java.WINDOW.match(kind(at)):
