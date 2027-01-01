@@ -251,8 +251,9 @@ class Names:
     def _match(app, title, url, free, tests):
         if (m := MANAGERS.search(str(app or ""))) and flat(m[0]) not in free:
             return m[0]
-        vault = str(url or "")
-        vault = "//" + vault if vault and not re.match(r"(?i)^[a-z][\w+.-]*:", vault) else vault          # what the address bar shows has no scheme: it is the same site
+        vault = str(url or "").strip()                                                                  # blanks around what the address bar shows are no part of it
+        vault = "//" + vault if vault and not vault.startswith("//") and not re.match(r"(?i)^[a-z][\w+.-]*:", vault) else vault          # what the address bar shows has no scheme: it is the same site
+        vault = re.sub(r"(?i)^([a-z][\w+.-]*:)?//[^/@\s]*@", lambda m: (m[1] or "") + "//", vault)        # and a name and a password before the site are no part of it either
         if VAULTS.search(vault) and not {f.replace(" ", "") for f in free} & stores(vault):
             return "a password manager"
         if not tests:
