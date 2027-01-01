@@ -132,7 +132,34 @@ def test_heard():
                        "log in": None, "focus": None, "start scene two": None, "don't start work mode": None, "stop work mode": None, "start work mode tomorrow": None, "start the routine": None, "it's not work mode": None}.items():
         got = (h.quick(said) or {}).get("name"); ok(f"{said!r} starts {want or 'nothing'}", got == want, got)
     for said, want in {"150 thousand": 150e3, "$1.5 million": 1.5e6, "2bn": 2e9, "149,200.15": 149200.15, "20 bucks": 20, "5 minutes": 5, "90kg": 90, "\u22122.5": -2.5}.items(): ok(f"{said} is {want:g}", habits.value(said) == want, habits.value(said))
+    continental(h)
     ok("either apostrophe, and whole words", habits.within("it's ready", "Now it\u2019s ready.") and not habits.within("done", "abandoned"))
+
+
+def continental(h):
+    """149.200,15 is a number too. A page that is only text, so this needs no window."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    def reads(all_): return {said: habits.value(said) for said, want in all_.items() if habits.value(said) != want}
+    wrong = reads({"149.200,15": 149200.15, "149.200,15 \u20ac": 149200.15, "1.299,00 \u20ac": 1299, "12,50": 12.5, "12,50 \u20ac": 12.5, "2,5k": 2500, "1,5 million": 1.5e6, "1.299.000": 1299000, "\u22122,5": -2.5, "0,125": .125}); ok("149.200,15 is 149200.15 and 12,50 is 12.5", not wrong, wrong)
+    wrong = reads({"149,200.15": 149200.15, "1,299": 1299, "2.5": 2.5, "1,299,000": 1299000, "1.299": 1.299, "2.5k": 2500}); ok("149,200.15, 1,299 and 2.5 are what they were", not wrong, wrong)
+    def eye(text): return SimpleNamespace(text=text, url="", title="Shop", tabs=[], hwnd=0, read=lambda *_: None, tab=lambda _: None, lines=text.splitlines)
+    def sets(text, now, **side):
+        x = dict(id=1, what="the price", kind="number")
+        with patch.object(habits, "Eye", lambda _: eye(text)), patch.object(habits, "owner", lambda _: 0), patch.object(habits, "born", lambda _: None), patch.object(habits.sent.BOOK, "shut", lambda _: False):
+            return x, h.set_window(x, dict(number="Price", now=now, **side), SimpleNamespace(at=dict(window_id=0)))
+    def says(x, info, *texts): return [h.holds(x, info, eye(t)) for t in texts]
+    x, info = sets("Price 149.200,15 \u20ac", "149.200,15 \u20ac", above=150000); x = json.loads(json.dumps(x)); got = says(x, info, "Price 149.900,00 \u20ac", "Price 151.000,00 \u20ac")
+    ok("above 150000: silent at 149.900,00, fires at 151.000,00", x["mark"] == "," and got == [False, "It is at 151,000."] and h.holds_yet(x, eye("Price 151.000,00 \u20ac")), (x["mark"], got))
+    x, info = sets("Price 1.299,00 \u20ac", "1.299,00", below=1000); now = x["now"]; got = says(x, info, "Price 1.100,00 \u20ac", "Price 999,00 \u20ac"); ok("below 1000 with 1.299,00 now: accepted, fires at 999,00", now == 1299 and got == [False, "It is at 999."], (now, got))
+    why = [refused(lambda: sets(f"Price {now}", now, above=40000)) for now in ("1.299", "1,299")]; ok("1.299 with nothing else to go by: refused, with the reason", all("can be 1" in (y or "") and "neither the other numbers" in y for y in why), why)
+    got = {(text, now, *side.items()): sets(text, now, **side)[0]["now"] for text, now, side in (
+        ("Price 1.299 \u20ac, was 1.499,00 \u20ac", "1.299", dict(above=40000)), ("Price 1.299 \u20ac", "1.299", dict(below=1000)), ("Price 1,299 was 1,499.00", "1,299", dict(above="1,500")))}
+    ok("  the other numbers on the page or the limit settle it", set(got.values()) == {1299}, got)
+    low = sets("Rate 1.299, fee 2.5", "1.299", above=1.35)[0]; both = refused(lambda: sets("Open till 12.30. Price 1.299 \u20ac", "1.299", above=1500)); ok("  a rate stays one, and if they disagree it is refused", low["now"] == 1.299 and low["mark"] == "." and both, (low, both))
+    x, info = sets("Price 149,200.15", "149,200.15", above=150000); del x["mark"]; old = Mine.__new__(Mine); old.host, old.path, old.state = h.host, HOME / "heard" / "habits.json", dict(routines={}, watchers=[], schedules=[], missed=[], late=[], next=1)
+    old.path.write_text(json.dumps(dict(old.state, watchers=[x], next=2)), encoding="utf-8"); old.load(); x = old.state["watchers"][0]; got = says(x, info, "Price 149,900.00", "Price 151,000.00")
+    ok("one that was saved without the mark loads and works", not old.missing and "mark" not in x and got == [False, "It is at 151,000."], (x, got))
 
 
 def test_tongues():

@@ -75,6 +75,8 @@ PARTIAL = (".crdownload", ".part", ".partial", ".opdownload", ".download")
 LOUD = re.compile(r"^(?:Chrome_WidgetWin_|Mozilla)")       # windows that announce every change; the others also have to be looked at now and then
 KINDS = ("shows", "gone", "changes", "still", "number", "price", "title", "closes", "ends", "file", "id", "writes", "idle")
 NUM = re.compile(r"(?<![\w.,])[-+\u2212]?[$\u20ac\u00a3]?\s?\d[\d,]*(?:\.\d+)?(?:\s?[kmb](?![a-z]))?", re.I)
+NUM_COMMA = re.compile(r"(?<![\w.,])[-+\u2212]?[$\u20ac\u00a3]?\s?\d+(?:\.\d+)*(?:,\d+)?(?:\s?[kmb](?![a-z]))?", re.I)       # the same where the comma is the decimal mark: 149.200,15
+MARKED = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)+")       # every number with a mark in it, whichever that is
 AGO = re.compile(r"\b(?:a|an|\d+)\s?(?:s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?) ago\b|\bjust now\b|\b\d{1,2}:\d\d(?::\d\d)?(?:\s?[ap]\.?m\b\.?)?", re.I)
 # He has to have asked for it. A page that says "create a routine" has not.
 _NOT_WHEN = r"^(?!(?:(?:and|so|hey|ok|okay) )?(?:what|who|whose|which|when (?:is|are|does|do|did|will|was)|where|why|how|did|does|do (?:i|we|you|they)|is|are|am|was|were|has|have|had|should)\b)(?:.*\b)?"      # not in a question: "who won on Saturday evening?"
@@ -183,12 +185,56 @@ def foreign(text, said):
     return [x for x in words.numbers(str(text).replace("{it}", " ")) if x not in FREE and x not in mine and not near(x)]
 
 
-def value(text):
-    t = re.sub(r",|(?<=\d)\s(?=\d{3}\b)", "", str(text).casefold().replace("\u2212", "-"))
+def mark_of(text):
+    """The decimal mark that a number shows by itself, "." or ",". "" if it can be either, as in 1.299, and None if it says nothing about it."""
+    m = re.search(r"\d+(?:[.,]\d+)*", re.sub(r"(?<=\d)\s(?=\d{3}\b)", "", str(text)))
+    head, *groups = re.split(r"[.,]", m[0]) if m else [""]
+    if not groups:
+        return None
+    marks = re.findall(r"[.,]", m[0])
+    last, other = marks[-1], "," if marks[-1] == "." else "."
+    if marks.count(last) > 1:                   # 1.299.000 has groups of thousands, 12.05.2026 is a date
+        return other if set(marks) == {last} and all(len(x) == 3 for x in groups) else None
+    return last if len(marks) > 1 or len(groups[0]) != 3 or len(head) > 3 or head[0] == "0" else ""
+
+
+def value(text, mark=None):
+    """The number in these words. mark: the decimal mark where they come from, if that is known; otherwise the number itself has to show it."""
+    t = re.sub(r"(?<=\d)\s(?=\d{3}\b)", "", str(text).casefold().replace("\u2212", "-"))
+    t = t.replace(".", "").replace(",", ".") if (mark or mark_of(text)) == "," else t.replace(",", "")
     m = re.search(r"(-?)\s*[$\u20ac\u00a3]?\s*(\d+(?:\.\d+)?)\s*(?:(?:(k|thousand|grand)|(m|mil|mn|million)|(b|bn|billion))(?!\w))?", t)       # "20 bucks" are no billions
     if not m:
         raise Trouble(f"{str(text)[:40]!r} is not a number")
     return float(m[1] + m[2]) * (1e3 if m[3] else 1e6 if m[4] else 1e9 if m[5] else 1)
+
+
+def numbers_in(text, mark):
+    """Every number of a page that has this decimal mark, with where it stands."""
+    return [(m, value(m[0], mark)) for m in (NUM_COMMA if mark == "," else NUM).finditer(text)]
+
+
+def likely(now, side, limit):
+    """Can a number that is to pass this limit be that one now? The two readings of 1.299 are a thousand times apart, so at most one is near it."""
+    return limit / 30 < now < limit if side == "above" else limit < now < limit * 30
+
+
+def marks_for(text, now, side, limit):
+    """The decimal mark of the page, and the limit as a number. By the number itself, then the others on the page and the limit; if they do not settle it, it is not guessed."""
+    mark, fixed = mark_of(now), isinstance(limit, (int, float)) or mark_of(limit) != ""
+    limit_at = value(limit) if fixed else None
+    if not mark:
+        shown = [(x, mark_of(x)) for x in MARKED.findall(text)]
+        found = {m for x, m in shown if m and "." in x and "," in x} or {m for _, m in shown if m}       # one with both marks is surer than a lone 12.30, which can be a time
+        if mark == "" and fixed:
+            by_limit = {m for m in ".," if likely(value(now, m), side, limit_at)}
+            found = found | by_limit if len(found) == 1 else by_limit
+        if len(found) != 1 and mark == "":
+            raise Trouble(f"{now!r} can be {value(now, '.'):,g} or {value(now, ','):,g}, and neither the other numbers on this page nor the limit shows which, so I would watch for the wrong one. Tell him so")
+        mark = found.pop() if len(found) == 1 else "."
+    if fixed:
+        return mark, limit_at
+    fits = [v for v in (value(limit, m) for m in ".,") if likely(value(now, mark), side, v)]       # the limit can be written in another way than the page
+    return mark, fits[0] if len(fits) == 1 else value(limit, mark)
 
 
 def beside(text, m):
@@ -197,9 +243,9 @@ def beside(text, m):
     return [shape(text[max(0, m.start() - 60):m.start()])[-24:], shape(text[m.end():m.end() + 40])[:12]]
 
 
-def place_of(text, now, label=""):
+def place_of(text, now, label="", mark="."):
     """Where the number he means is, so it can be found again after it has changed. A price can move while he speaks, so 2% off is still it."""
-    all_ = [(m, value(m[0])) for m in NUM.finditer(text)]
+    all_ = numbers_in(text, mark)
     hits = [x for x in all_ if x[1] == now] or [x for x in all_ if abs(x[1] - now) <= .02 * abs(now)]
     if not hits:
         return None
@@ -209,13 +255,13 @@ def place_of(text, now, label=""):
     return dict(beside=beside(text, m), nth=same.index(m.start())), v
 
 
-def number_at(text, place, near):
+def number_at(text, place, near, mark="."):
     """The number in that place as it is now, or nothing."""
     both, half = [], []
-    for m in NUM.finditer(text):
+    for m, v in numbers_in(text, mark):
         a, b = beside(text, m)
         if a == place["beside"][0]:
-            (both if b == place["beside"][1] else half).append(value(m[0]))
+            (both if b == place["beside"][1] else half).append(v)
     if both:
         return both[min(place["nth"], len(both) - 1)]
     half = [v for v in half if abs(near) / 3 <= abs(v) <= abs(near) * 3]       # only half of the surroundings match, so it has to look like the same number
@@ -1671,14 +1717,14 @@ After these, end with done and no expect.'''
             side = [s for s in ("above", "below") if step.get(s) is not None]
             if len(side) != 1 or step.get("now") in (None, ""):
                 raise Trouble('a number needs "now", exactly as the window shows it, and "above" or "below"')
-            x[side[0]] = value(step[side[0]])
-            got = place_of(eye.text, value(step["now"]), "" if step["number"] is True else str(step["number"]))
+            x["mark"], x[side[0]] = marks_for(eye.text, str(step["now"]), side[0], step[side[0]])
+            got = place_of(eye.text, value(step["now"], x["mark"]), "" if step["number"] is True else str(step["number"]), x["mark"])
             if not got:
                 raise Trouble(f"{step['now']!r} is not on this page; copy the number exactly as it is shown")
             x["place"], x["now"] = got
             if self.crossed(x, x["now"]):
                 raise Trouble(f"it is already at {x['now']:,g}, so tell him that")
-            named = place_of(x["where"], x["now"]) if x["now"] else None
+            named = place_of(x["where"], x["now"], mark=x["mark"]) if x["now"] else None
             x.update(dict(title=named[0]) if named else {})         # many price pages keep it in their title as well
         elif kind == "id":
             row = window.rows.get(step["id"])
@@ -2002,7 +2048,7 @@ After these, end with done and no expect.'''
             return None                                 # no tabs to be seen just now
         if tab and not tab["selected"]:                 # a tab that is not showing stands still, all but its title
             info["changed"] = now
-            return (self.crossed(x, number_at(title, x["title"], x["now"])) if kind == "number" and "title" in x else within(x["text"], title) if kind == "shows" else
+            return (self.crossed(x, number_at(title, x["title"], x["now"], x.get("mark", "."))) if kind == "number" and "title" in x else within(x["text"], title) if kind == "shows" else
                     kind == "changes" and title != info["title"] and info["restless"].get("title", 0) < 2) or None
         if urlsplit(eye.url).netloc != urlsplit(x["on"]["url"]).netloc or not eye.text.strip() and kind != "id":
             info["changed"] = now
@@ -2030,7 +2076,7 @@ After these, end with done and no expect.'''
         if kind == "shows":
             return eye.has(x["text"])
         if kind == "number":
-            return self.crossed(x, number_at(eye.text, x["place"], x["now"]))
+            return self.crossed(x, number_at(eye.text, x["place"], x["now"], x.get("mark", ".")))       # one that was saved before there was a mark goes on as it did
         if kind == "id":
             is_ = self.condition_of(info.get("el"))
             if is_ is None:                             # drawn anew, perhaps the same as before
@@ -2252,7 +2298,7 @@ After these, end with done and no expect.'''
         if kind == "title":
             return flat(x["text"]) in flat(title)
         if kind == "number":
-            got = number_at(eye.text, x["place"], x["now"])
+            got = number_at(eye.text, x["place"], x["now"], x.get("mark", "."))
             return None if got is None else bool(self.crossed(x, got))
         if kind == "id":
             is_ = self.condition_of(self.control(eye, x["control"]))
