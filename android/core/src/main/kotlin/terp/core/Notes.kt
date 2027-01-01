@@ -21,13 +21,15 @@ private fun checkForSecrets(text: String) {
 
 /** Lasting facts about the user, only what they asked to keep. */
 class Notes(private val store: Store) {
-    private fun load(): List<String>? = store.load("notes", emptyList(), null) {
+    private fun load(readFailure: Line.Key? = null): List<String>? = store.load("notes", emptyList(), null, readFailure = readFailure) {
         it.strings().onEach(::checkForSecrets)
     }
     val all: List<String> get() = synchronized(store) { load().orEmpty() }
     val damaged: Boolean get() = synchronized(store) { load() == null }
-    /** Only for notes that cannot be read, and only after the user confirmed it on the page. */
-    fun startAgain() = synchronized(store) { if (load() == null) store.delete("notes") }
+    /** After confirmation, delete only if the saved notes can still be read and are invalid. */
+    fun startAgain() = synchronized(store) {
+        if (load(readFailure = Line.Key.NOTES_UNREADABLE) == null) store.delete("notes")
+    }
 
     fun add(note: String) = synchronized(store) {
         val text = note.flat
@@ -53,7 +55,7 @@ class Notes(private val store: Store) {
 class Routines(private val store: Store) {
     data class Routine(val name: String, val goals: List<String>)
 
-    private fun load(): List<Routine>? = store.load("routines", emptyList(), null) { saved ->
+    private fun load(readFailure: Line.Key? = null): List<Routine>? = store.load("routines", emptyList(), null, readFailure = readFailure) { saved ->
         saved.jsonArray.map {
             val name = it.jsonObject.getValue("name").keptText()
             val goals = it.jsonObject.getValue("goals").strings()
@@ -93,8 +95,10 @@ class Routines(private val store: Store) {
     val all: List<Routine> get() = read().orEmpty()
     fun read(): List<Routine>? = synchronized(store) { load() }
     val damaged: Boolean get() = synchronized(store) { load() == null }
-    /** Only for routines that cannot be read, and only after the user confirmed it on the page. */
-    fun startAgain() = synchronized(store) { if (load() == null) store.delete("routines") }
+    /** After confirmation, delete only if the saved routines can still be read and are invalid. */
+    fun startAgain() = synchronized(store) {
+        if (load(readFailure = Line.Key.ROUTINES_UNREADABLE) == null) store.delete("routines")
+    }
     fun save(routine: Routine) = synchronized(store) {
         val next = named(routine)
         val before = load() ?: throw Trouble(Line(Line.Key.ROUTINES_UNREADABLE))
