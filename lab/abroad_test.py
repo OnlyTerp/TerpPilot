@@ -56,6 +56,8 @@ SAID = {
     "save it as Früh Énergie": ("Speicher es als Früh Énergie|Speichern Sie das unter dem Namen „Früh Énergie“|Speichere das als Früh Énergie ab", "Guárdalo como Früh Énergie|guardala como Früh Énergie|Guárdelo con el nombre Früh Énergie", "Enregistre-la sous le nom Früh Énergie|Enregistrez ça comme Früh Énergie", "Guarda isso como Früh Énergie|Salva como Früh Énergie|Salve com o nome Früh Énergie", "Salvala come Früh Énergie|Salvalo con il nome Früh Énergie"),
     "wait 10 seconds": ("Warte 10 Sekunden|Warten Sie zehn Sekunden|Zehn Sekunden warten", "Espera 10 segundos|Espere diez segundos|Aguarda diez segundos", "Attends 10 secondes|Attendez dix secondes|Patiente dix secondes", "Espera 10 segundos|Aguarde dez segundos|Espere por dez segundos", "Aspetta 10 secondi|Attenda dieci secondi|Aspettare dieci secondi"),
     "wait 1 minute 30 seconds": ("Warte eine Minute und 30 Sekunden", "Espera un minuto y treinta segundos", "Attends une minute et trente secondes", "Espera um minuto e trinta segundos", "Aspetta un minuto e trenta secondi"),
+    "wait 30 minutes": ("Warte eine halbe Stunde", "Espera media hora", "Attends une demi-heure", "Espera meia hora", "Aspetta mezz'ora"),
+    "wait 90 seconds": ("Warte anderthalb Minuten|Warten Sie eineinhalb Minuten", "Espera un minuto y medio", "Attends une minute et demie", "Espera um minuto e meio", "Aspetta un minuto e mezzo"),
     'wait until it says "Todo OK"': ("Warte, bis da Todo OK steht|Warten Sie, bis da „Todo OK“ steht", "Espera hasta que diga Todo OK|Espere hasta que ponga \"Todo OK\"", "Attends que ça dise Todo OK|Attendez jusqu'à ce qu'il y ait écrit « Todo OK »", "Espera até dizer Todo OK|Aguarde até que diga “Todo OK”", "Aspetta che dica Todo OK|Attenda finché non c'è scritto \"Todo OK\""),
     "ask me before you go on": ("Frag mich, bevor du weitermachst|Fragen Sie mich, bevor Sie weitermachen", "Pregúntame antes de seguir|preguntame antes de continuar|Pregúnteme antes de continuar", "Demande-moi avant de continuer|Demandez-moi avant de continuer", "Pergunta-me antes de continuar|Me pergunta antes de continuar|Pergunte-me antes de prosseguir", "Chiedimi prima di continuare|Mi chieda prima di andare avanti"),
 }
@@ -158,6 +160,7 @@ ok("thanks stays inside quotes", e("Renomme Fokus en « Non merci »", "fr", NAM
 ok("what is asked for behind a text in quotes only", e('Wenn da "Wenn, dann, sonst" steht, öffne OBS', "de") == 'if it says "Wenn, dann, sonst", öffne OBS')
 ok("two texts, or no end of it", e("Warte, bis da Bereit oder Fertig steht", "de") is None and e("Espera hasta que diga Listo y luego abre OBS", "es") is None)
 ok("no language, English, and nothing", e("go on", "en") is None and e("weiter", "xx") is None and e("", "de") is None and e(None, "de") is None and e("...", "de") is None and e("a" * 2000, "de") is None)
+ok("an hour in Italian, and the same words without a wait", e("Aspetta un'ora", "it") == "wait 1 hour" and e("Aspetta un po'", "it") is None and e("eine halbe Stunde", "de") is None and e("Stell einen Wecker in einer halben Stunde", "de") is None)
 ok("numbers that are none", e("Warte 0 Sekunden", "de") is None and e("Mach mit Schritt blau weiter", "de") is None and e("Warte 2,5 Sekunden", "de") is None)
 
 print(f"{count[0]}/{count[1]}")
