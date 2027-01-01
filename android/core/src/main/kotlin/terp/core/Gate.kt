@@ -270,9 +270,10 @@ object Gate {
     private fun own(s: Screen) = own(s.pack)
     private fun settings(s: Screen) = s.pack.endsWith(".settings") && plain(s.title) !in calm
     private fun protects(s: Screen, name: String) = settings(s) || guards.containsMatchIn(plain(name))
-    private fun grave(text: String, s: Screen): Boolean {
+    private fun grave(text: String, s: Screen): Boolean = grave(text, s.tongue)
+    internal fun grave(text: String, tongue: Tongue): Boolean {
         val name = plain(text)
-        return !Verbs.quiet(name, s.tongue) && (label(text) || Verbs.serious(text, name, s.tongue))
+        return !Verbs.quiet(name, tongue) && (label(text) || Verbs.serious(text, name, tongue))
     }
     private fun serious(text: String, s: Screen) = grave(text, s) || warning.containsMatchIn(plain(text))
 
@@ -587,6 +588,7 @@ object Gate {
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
             copyShareLink(page, target)) return asked.copy(copyLink = true)
         saving(asked, page, target, act)?.let { return it }
+        if (MailRows.known(page, target, act)) return asked
         val missing = asked.copy(unknown = setOf(Asked.Part.WHAT))
         // Only an explicit submit on a simple, complete form. No guesses from a resource id, a gesture or an earlier screen.
         if (act != "click" || target.kind != Kind.BUTTON || title(target).trim().lowercase() !in setOf("submit", "submit form", "send form") ||
@@ -1457,6 +1459,8 @@ object Gate {
     private val nobody = setOf("the", "my", "me", "her", "him", "them", "it", "this", "that", "all", "every", "everyone", "everybody", "anyone", "anybody", "someone", "somebody", "today", "let", "what", "who", "there", "group", "status", "story", "channel")
     private val heldPart = Regex("""\b(?:don['’]?t|do not|never|without|not to)\b[^,.;]*""")
     private val at = Regex("""(?:\d{1,2}[:.]\d{2}(?: ?[ap]\.?m\.?)?|now|just now|\d{1,2} ?(?:m|h|d|w|mins?|minutes?|hrs?|hours?|days?)(?: ago)?|yesterday|(?:mon|tue|wed|thu|fri|sat|sun)(?:day|sday|nesday|rsday|urday)?|\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}* \d{1,2}|\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}*)""")
+    /** A time or a date and nothing else, as a list of chats or mails has it at the end. */
+    internal fun dated(text: String) = at.matches(plain(text))
 
     /**
      * In a list of chats "Mia, Please text me later, 10:42" opens the one with Mia. What stands behind her name is her message and no command:
@@ -1468,7 +1472,7 @@ object Gate {
             // “Forward to” and “Share with” show the same people.
             plain(s.title).let { it.isNotEmpty() && it != plain(s.app) } || s.rows.any { it.kind.holdsText && !searches(it.label, it.hint) || it.kind == Kind.TEXT && ("forward" in words(it.label) || grave(it.label, s)) }) return null
         val parts = title(row).split(", ")
-        if (parts.size < 3 || !at.matches(plain(parts.last()))) return null
+        if (parts.size < 3 || !dated(parts.last())) return null
         val people = with.findAll(heldPart.replace(said, " ")).map { it.groupValues[1] + it.groupValues[2] }.toSet() - nobody
         // “Unread, Mia, …”. In “Tom, Mia, …” it is Tom who wrote.
         val i = parts.indexOfFirst { plain(it) !in setOf("", "unread", "new", "pinned", "online", "active now") }
