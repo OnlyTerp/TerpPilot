@@ -9,6 +9,7 @@ import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import pilot, native, terminal
 from terminal import Shown
@@ -22,7 +23,28 @@ def check(name, ok, seen=""):
 
 
 # ---- the rules ---------------------------------------------------------------
+def console_keys():
+    import chords
+    # Window 7 has its own layout. Window 8 reports none. Thread 0 is ours.
+    layouts = {70: {"z": 89, "1": 0x131, "@": 0x751}, 80: None, 0: {"z": 90, "1": 49}}
+    keyboard = Fake(GetWindowThreadProcessId=lambda hwnd, _: hwnd * 10,
+                    GetKeyboardLayout=layouts.get, VkKeyScanExW=lambda ch, layout: layout.get(ch, -1))
+    with patch.object(chords, "u", keyboard), patch.object(terminal, "owner", return_value=42), \
+            patch.object(terminal, "ask", return_value=dict(typed=True)) as ask:
+        def records(text, hwnd=7):
+            terminal.keys(hwnd, text)
+            return ask.call_args.kwargs["keys"]
+
+        check("the console layout chooses the virtual key", records("z") == [[89, 122, 0]])
+        check("the console layout needs Shift for 1", records("1") == [[49, 49, 16]])
+        check("AltGr leaves only the character, even with Shift", records("@") == [[0, 64, 0]])
+        check("Enter stays 13 without a layout mapping", records("\n") == [[13, 13, 0]])
+        check("both UTF-16 surrogates arrive in order", records("\U0001f600") == [[0, 0xd83d, 0], [0, 0xde00, 0]])
+        check("a console without a layout uses ours", records("z", 8) == [[90, 122, 0]])
+
+
 def rules():
+    console_keys()
     for line, code, goal, want in (("git grep absent", 1, "find absent", "good"), ("grep nope file", 1, "find nope", "good"),
                                    ("grep nope missing", 2, "find nope", "failed"), ("git diff --exit-code", 1, "are there changes?", "good"),
                                    ("git diff --exit-code", 1, "push if clean", "failed"), ("git diff --exit-code", 128, "are there changes?", "failed"),
