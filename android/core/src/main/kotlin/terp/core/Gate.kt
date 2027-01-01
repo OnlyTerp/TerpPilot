@@ -541,6 +541,23 @@ object Gate {
         return Describe.complaint(page.copy(rows = emptyList(), dialog = null), page.copy(rows = page.rows + labels, dialog = null)) == null
     }
 
+    private const val MAPS = "com.google.android.apps.maps"
+    // Whole labels only. “Remove”, “Delete”, “Remove from saved” and “Report” do not say that they change this route.
+    private val routeEdit = Regex("""remove stop(?: \d+)?|remove \S(?:.*\S)? from route|(?:swap|reverse) start and destination|leave now""")
+    /** A change to the open route in Google Maps, where its label says which one and only one control is called so. */
+    private fun mapsRouteEdit(page: Seen, target: Row): Boolean {
+        if (page.pack != MAPS || page.partial || page.hidden != 0 || page.dialog != null || page.url.isNotBlank() || page.app.isBlank() ||
+            target.kind !in setOf(Kind.BUTTON, Kind.ROW) || !target.enabled || target.selected != null || target.holds ||
+            target.web || target.secret || target.url.isNotBlank() || target.value.isNotBlank() ||
+            target.hint.isNotBlank() && plain(target.hint) != plain(title(target))) return false
+        val name = plain(title(target))
+        if (!routeEdit.matches(name) || page.rows.any { it.id != target.id && it.kind != Kind.TEXT && plain(title(it)) == name }) return false
+        return page.rows.none { row ->
+            row.secret || row.web || row.url.isNotBlank() ||
+                plain(row.label + " " + row.value + " " + row.hint).let { p -> money.containsMatchIn(p) || payment.containsMatchIn(p) }
+        }
+    }
+
     private fun forceStopConfirm(page: Seen, target: Row): Boolean =
         page.pack == "com.android.settings" && !page.partial && page.hidden == 0 && page.url.isBlank() &&
             page.dialog != null && target.kind == Kind.BUTTON && target.enabled && !target.web && !target.secret &&
@@ -566,7 +583,7 @@ object Gate {
         word.isNotBlank() && when (how) {
             Asked.How.ON, Asked.How.OFF -> true
             Asked.How.SET -> body.isNotBlank()
-            Asked.How.TAP -> navigationMenu || shareSheet || forceStopConfirm || copyLink || direct.matches(word.trim().lowercase())
+            Asked.How.TAP -> navigationMenu || shareSheet || forceStopConfirm || copyLink || mapsRouteEdit || direct.matches(word.trim().lowercase())
             else -> false
         }
     }
@@ -586,6 +603,9 @@ object Gate {
         if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
             copyShareLink(page, target)) return asked.copy(copyLink = true)
+        if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
+            asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && asked.says.isEmpty() && !asked.forever &&
+            mapsRouteEdit(page, target)) return asked.copy(mapsRouteEdit = true)
         saving(asked, page, target, act)?.let { return it }
         val missing = asked.copy(unknown = setOf(Asked.Part.WHAT))
         // Only an explicit submit on a simple, complete form. No guesses from a resource id, a gesture or an earlier screen.
@@ -693,6 +713,8 @@ object Gate {
         if (pack.endsWith(".routines") && (name == "play" || onward || unknown(r))) return ask()
         if (leads(step, r, s, name)) return null
         if (s.pack == "com.google.android.youtube" && s.dialog != null && name in copyLink) return ask()
+        // “Reverse start and destination” has no risky word in it, and it changes the route like the others.
+        if (s.pack == MAPS && routeEdit.matches(name)) return ask()
         if (settings(s) && (r.selected != null || onward || guards.containsMatchIn(name))) return ask()
         if (pack.endsWith(".systemui") && (choice || quick.containsMatchIn("$name $id ${plain(s.title)}") || unknown(r))) return ask()
         if (choice || r.kind == Kind.SLIDER || "switch" in id || r.kind == Kind.MENU ||
