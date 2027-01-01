@@ -243,7 +243,7 @@ def tally(text):
         return *add(line), [re.split(r"::|/", x)[-1] for x in named(r"^(?:FAILED|ERROR) (.+?)(?: - .*)?$")]
     if ran := last(r"^Ran (\d+) tests? in"):                                                              # unittest
         bad = last(r"^FAILED \((.*)\)") or ""
-        return sum(map(int, re.findall(r"(?:failures|errors)=(\d+)", bad))), int(ran), named(r"^(?:FAIL|ERROR): (\S+)")
+        return sum(map(int, re.findall(r"(?:^|, )(?:failures|errors|unexpected successes)=(\d+)", bad))), int(ran), named(r"^(?:FAIL|ERROR): (\S+)")
     if ran := last(r"^\S tests (\d+)$"):                                                              # node --test
         bad = [re.sub(r" \([\d.]+m?s\)$", "", x) for x in named(r"^[ \t]*(?:not ok \d+ - |\u2716 )(.+)")]
         return int(last(r"^\S fail (\d+)$") or 0), int(ran), [x for x in dict.fromkeys(bad) if x != "failing tests:"]

@@ -118,6 +118,11 @@ def runs():
     """What a test program printed, read by code."""
     for text, want in (("..F\n=== short test summary info ===\nFAILED tests/test_a.py::test_tax - assert 1 == 2\n\x1b[31m1 failed, 13 passed, 2 warnings in 0.12s\x1b[0m", (1, 14, ["test_tax"])), ("==== 3 passed in 1.02s ====", (0, 3, [])),
                        ("FAIL: test_sum (test_cart.Cart.test_sum)\nRan 5 tests in 0.001s\n\nFAILED (failures=1, errors=1)", (2, 5, ["test_sum"])), ("Ran 5 tests in 0.001s\n\nOK", (0, 5, [])), ("Ran 0 tests in 0.000s\n\nNO TESTS RAN", (0, 0, [])),
+                       ("Ran 5 tests in 0.1s\n\nFAILED (unexpected successes=1)", (1, 5, [])),
+                       ("Ran 5 tests in 0.1s\n\nFAILED (failures=1, expected failures=2)", (1, 5, [])),
+                       ("Ran 5 tests in 0.1s\n\nFAILED (failures=1, errors=2)", (3, 5, [])),
+                       ("Ran 5 tests in 0.1s\n\nOK (expected failures=2)", (0, 5, [])),
+                       ("Ran 6 tests in 0.1s\n\nFAILED (failures=1, skipped=3, unexpected successes=2)", (3, 6, [])),
                        ("not ok 2 - adds up\n# tests 3\n# pass 2\n# fail 1", (1, 3, ["adds up"])), ("\u2716 adds up (1.2ms)\n\u2139 tests 3\n\u2139 pass 2\n\u2139 fail 1\n\u2716 failing tests:\n\u2716 adds up (1.2ms)", (1, 3, ["adds up"])),
                        ("Tests:       1 failed, 3 passed, 4 total", (1, 4, [])), (" Tests  2 failed | 3 passed (5)", (2, 5, [])), ("test a::b ... FAILED\ntest result: FAILED. 3 passed; 1 failed; 0 ignored", (1, 4, ["a::b"])),
                        ("I ran the tests and all 14 pass", None), ("", None)):
