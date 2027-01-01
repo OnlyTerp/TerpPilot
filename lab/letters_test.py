@@ -111,7 +111,13 @@ def language():
         Engines.broken.add("zh-Hans-CN")
         check("another installed Chinese pack can still read", eyes.Reader.engine("zh").recognizer_language.language_tag == "zh-Hant-TW")
         check("no matching pack keeps Windows' own reader", eyes.Reader.engine("ko").recognizer_language.language_tag == "en-US")
-        Engines.profile = None
+        had = Engines.available_recognizer_languages
+        for tag in ("nb-NO", "nn-NO"):
+            Engines.available_recognizer_languages = [*had, Fake(language_tag=tag)]
+            check(f"Norwegian is read with the pack that Windows calls {tag}", (got := eyes.Reader.engine("no").recognizer_language.language_tag) == tag, got)
+        Engines.available_recognizer_languages, Engines.profile = [*had, Fake(language_tag="nb-NO")], "nn-NO"
+        check("  and the one he has chosen in Windows comes first", eyes.Reader.engine("no").recognizer_language.language_tag == "nn-NO")
+        Engines.available_recognizer_languages, Engines.profile = had, None
         check("an installed Chinese pack works without a profile reader", eyes.Reader.engine("zh").recognizer_language.language_tag == "zh-Hant-TW")
         try:
             eyes.Reader.engine("ko")

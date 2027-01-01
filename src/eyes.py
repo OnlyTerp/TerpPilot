@@ -30,6 +30,9 @@ def upright(lines, angle, x0, y0):
     return [[(t, *turn(*at)) for t, *at in line] for line in lines]
 
 
+WRITTEN = {"no": ("nb", "nn", "no")}            # Windows calls Norwegian by the way it is written, and never "no"
+
+
 class Reader:
     """Windows' own offline text recognition. Gives lines of words, each as (text, x, y, w, h) in image pixels."""
 
@@ -44,7 +47,7 @@ class Reader:
         # The app chooses a language, not a region or script. Keep Windows'
         # preferred variant (for example zh-Hant) when it already matches.
         def matches(language):
-            return language.language_tag.partition("-")[0].lower() == code
+            return language.language_tag.partition("-")[0].lower() in WRITTEN.get(code, (code,))
 
         if not it or not matches(it.recognizer_language):
             for language in OcrEngine.available_recognizer_languages:
