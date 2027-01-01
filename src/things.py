@@ -11,7 +11,7 @@ from __future__ import annotations
 import itertools
 import math
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 import cv2
@@ -61,18 +61,24 @@ class Kind:
 
 
 class Thing:
-    __slots__ = ("id", "x", "y", "w", "h", "area", "vx", "vy", "x0", "y0", "born", "seen", "frames", "moved", "kind")
+    __slots__ = ("id", "x", "y", "w", "h", "area", "vx", "vy", "x0", "y0", "w0", "h0", "born", "seen", "frames", "moved", "kind", "from_home")
 
     def __init__(self, id_: int, box: Box, now: float) -> None:
         self.id, self.born, self.seen, self.frames = id_, now, now, 1
         self.x, self.y, self.w, self.h, self.area = box
-        self.x0, self.y0, self.vx, self.vy = self.x, self.y, 0.0, 0.0
+        self.x0, self.y0, self.w0, self.h0 = self.x, self.y, self.w, self.h
+        self.vx = self.vy = 0.0
         self.moved = False
         self.kind: Kind | None = None
+        self.from_home: str | None = None  # what stood where this turned up: it is that, set in motion
 
     @property
     def name(self) -> str | None:
-        return self.kind.name if self.kind is not None else None
+        return self.from_home or (self.kind.name if self.kind is not None else None)
+
+    def is_whole(self) -> bool:
+        """One thing, not several that touch."""
+        return self.kind is not None and self.w * self.h <= 1.5 * self.kind.w * self.kind.h
 
     def doing(self) -> str:
         """What one picture of it cannot show."""
@@ -140,6 +146,7 @@ class Things:
         self._jev, self._task = jev, task
         self.names = dict(names)
         self.known: set[str] = set()  # kinds of which at least one thing has been named
+        self.homes: list[tuple[str, tuple[int, int, int, int], np.ndarray]] = []  # name, place and picture of what was there at the start
         self.asks = 0
         self.view_moves = False
         self._kinds: list[Kind] = []
@@ -195,6 +202,23 @@ class Things:
                     self._scene[y0:y1, x0:x1] = small[y0:y1, x0:x1]
                     del self._all.live[t.id]
 
+    def _set_off(self, t: Thing, img: np.ndarray) -> str | bool:
+        """The name of what stood at a place that is empty now, if this is it; True while that is not clear yet."""
+        unclear = False
+        for name, (x0, y0, x1, y1), then in self.homes:
+            if _stands(img, (x0, y0, x1, y1), then):
+                continue  # what came from here is something else, a shot for instance
+            beside = abs(t.x0 - (x0 + x1) / 2) <= (t.w0 + x1 - x0) / 2 + 4 and abs(t.y0 - (y0 + y1) / 2) <= (t.h0 + y1 - y0) / 2 + 4
+            size = t.w * t.h / max(1, (x1 - x0) * (y1 - y0))
+            if beside and 0.5 <= size <= 2.5:
+                return name
+            unclear = unclear or (beside and size < 0.5 and t.frames < 15)  # only its edge shows so far
+            r, c = max(0, round(t.y - (y1 - y0) / 2)), max(0, round(t.x - (x1 - x0) / 2))
+            here = img[r : r + then.shape[0], c : c + then.shape[1]]
+            if 0.5 <= size <= 2.0 and here.shape == then.shape and float(np.abs(here.astype(np.int16) - then).mean()) < 20:
+                return name
+        return unclear
+
     def name_new(self, img: np.ndarray) -> None:
         """Put every new thing with its kind and ask, in the background, what kinds without a clear name are."""
         ask: list[tuple[Thing, Kind, np.ndarray]] = []
@@ -203,6 +227,15 @@ class Things:
         for t in live:
             if t.frames < (3 if t.moved else 8) or _at_edge(t, img):
                 continue
+            if t.from_home is not None:
+                if all(_stands(img, box, then) for name, box, then in self.homes if name == t.from_home):
+                    t.from_home = None  # it was only covered for a moment, and this is something else
+                continue
+            if t.kind is None and t.moved and self.homes:
+                was = self._set_off(t, img)
+                if was:
+                    t.from_home = was if isinstance(was, str) else None
+                    continue
             if t.kind is None:
                 if not t.moved and (flash or any(math.hypot(t.x - x, t.y - y) < 14 for x, y in self._dull)):
                     continue  # mostly a clock or a score: one look says so for that place
@@ -251,34 +284,39 @@ class Things:
             self.known = {k.name for k in self._kinds if k.name is not None} - {NOTHING}
             self._busy -= 1
 
-    def spot(self, name: str, colour_blobs: list[dict[str, Any]], *, there_at_start: bool, later: set[str] | frozenset[str] = frozenset()) -> list[dict[str, Any]]:
-        """Every thing of one kind now, biggest first.
+    def spot(
+        self, name: str, patches: list[dict[str, Any]], *, there_at_start: bool, in_place: bool = False, later: Iterable[str] = (), taken: Iterable[dict[str, Any]] = ()
+    ) -> list[dict[str, Any]]:
+        """Every thing of one kind now.
 
-        `colour_blobs` are patches in the colour of the first example. What was there at the start has been seen in
-        peace, so its colour is right, and unlike a thing it cannot melt into what it touches: colour alone decides,
-        except where a whole thing of a kind that came `later` passes in the same colour.
+        `patches` are in the colours of its examples, best first. What was there at the start has been seen in peace,
+        so its colours are right, and unlike a thing it cannot melt into what it touches: they decide, except where a
+        whole thing of a kind that came `later` passes in the same colour. While all that was there still stands
+        `in_place`, a thing that moves in under the same name is a further one.
         For kinds that turn up later the things decide; a patch adds to them where nothing has a name yet, unless it
-        is part of the scenery (a legend shows the same colours).
+        is part of the scenery (a legend shows the same colours). Nothing that is `taken` is one of them.
         """
-        named: list[Thing] = []
-        if there_at_start and later and not self.view_moves:
-            passing = [t for t in self._all.live.values() if t.seen == self._now and t.name in later and t.kind is not None and t.area <= 1.4 * t.kind.w * t.kind.h * t.kind.fill]
-            colour_blobs = [b for b in colour_blobs if not any(t.covers(b["cx"], b["cy"]) and b["area"] <= t.area for t in passing)]
-        if not (there_at_start or self.view_moves or name not in self.known):
-            live = [t for t in self._all.live.values() if t.seen == self._now]
-            named = [t for t in live if t.name == name]
-            colour_blobs = [
-                b for b in colour_blobs
-                if self._is_news(b["cx"], b["cy"]) and not any(t.name not in (None, NOTHING) and t.covers(b["cx"], b["cy"]) for t in live)
-            ]  # fmt: skip
-        elif there_at_start and not self.view_moves:  # one that came in from elsewhere since
-            named = [
-                t for t in self._all.live.values()
-                if t.name == name and t.moved and t.seen == self._now and not any(t.covers(b["cx"], b["cy"]) for b in colour_blobs)
-            ]  # fmt: skip
-        boxes: list[Box] = [(b["cx"], b["cy"], b["w"], b["h"], b["area"]) for b in colour_blobs]
-        named += self._by_colour.setdefault(name, Follower(self._ids)).follow(boxes, self._now)
-        return [t.seen_as() for t in sorted(named, key=lambda t: -t.area)]
+        live = [] if self.view_moves else [t for t in self._all.live.values() if t.seen == self._now]
+        named = [t for t in live if t.name == name]
+        if there_at_start:
+            whole = [t for t in live if t.name in later and t.is_whole()]
+            patches = [b for b in patches if not any(t.covers(b["cx"], b["cy"]) and b["area"] <= t.area for t in whole)]
+            named = [t for t in named if in_place and t.moved and not any(t.covers(b["cx"], b["cy"]) for b in patches)]
+        else:
+            held = list(taken)
+            named = [t for t in named if not any(_same_place(t.x, t.y, t.w, t.h, o) for o in held)]
+            patches = [b for b in patches if not any(_same_place(b["cx"], b["cy"], b["w"], b["h"], o) for o in held)]
+            if name in self.known and not self.view_moves:
+                patches = [b for b in patches if self._is_news(b["cx"], b["cy"])]
+                # Two that touch are one thing, but still two patches.
+                named = [t for t in named if t.is_whole() or not any(t.covers(b["cx"], b["cy"]) for b in patches)]
+                there = named + [t for t in live if t.name not in (None, NOTHING, name)]
+                patches = [b for b in patches if not any(t.covers(b["cx"], b["cy"]) for t in there)]
+        boxes: list[Box] = [(b["cx"], b["cy"], b["w"], b["h"], b["area"]) for b in patches]
+        found = self._by_colour.setdefault(name, Follower(self._ids)).follow(boxes, self._now)
+        if there_at_start:
+            return [t.seen_as() for t in found + sorted(named, key=lambda t: -t.area)]
+        return [t.seen_as() for t in sorted(named + found, key=lambda t: -t.area)]
 
     def moves_at(self, x: float, y: float) -> bool:
         return not self.view_moves and any(t.moved and t.seen == self._now and t.covers(x, y) for t in self._all.live.values())
@@ -298,6 +336,17 @@ def _stands_out(img: np.ndarray, x0: int, y0: int, x1: int, y1: int) -> float:
     around = img[max(0, y0 - 3) : y1 + 3, max(0, x0 - 3) : x1 + 3].astype(np.int16)
     edge = np.concatenate([around[:2].reshape(-1, 3), around[-2:].reshape(-1, 3), around[:, :2].reshape(-1, 3), around[:, -2:].reshape(-1, 3)])
     return float(np.abs(img[y0:y1, x0:x1] - np.median(edge, axis=0)).mean())
+
+
+def _same_place(x: float, y: float, w: float, h: float, o: dict[str, Any]) -> bool:
+    """Is this the same thing as `o`, or a part of it? Something small in front of it is not."""
+    return abs(x - o["cx"]) < o["w"] / 2 and abs(y - o["cy"]) < o["h"] / 2 and w * h >= 0.35 * o["w"] * o["h"]
+
+
+def _stands(img: np.ndarray, box: tuple[int, int, int, int], then: np.ndarray) -> bool:
+    """Does this place look as it did?"""
+    now = img[box[1] : box[3], box[0] : box[2]]
+    return now.shape != then.shape or float(np.abs(now.astype(np.int16) - then).mean()) < 12
 
 
 def _at_edge(t: Thing, img: np.ndarray) -> bool:

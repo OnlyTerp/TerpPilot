@@ -93,6 +93,8 @@ class WordSight:
         self.at_start: set[str] = set()  # kinds that were on the first picture of the game
         self.looks_of: dict[str, list[dict[str, Any]]] = {}  # one example for every colour a kind was seen in
         self._first: np.ndarray | None = None
+        self._frame: np.ndarray | None = None
+        self._given: dict[str, list[dict[str, Any]]] = {}  # what was given out for this frame
         self._homes: list[tuple[str, tuple[int, int, int, int], np.ndarray]] = []  # where things of a name stood at the start
         self.names = clean_names(names)
         self._task = task
@@ -152,7 +154,9 @@ class WordSight:
         self.at_start, self._first = set(found), img.copy()
         boxes = {n: self._box(self.seen[n]) for n in found if self.seen[n]}
         self.looks_of = {n: [self._with_picture(img, self.seen[n] or {}, boxes[n])] for n in boxes}
-        self._homes = [(n, b, img[b[1] : b[3], b[0] : b[2]].copy()) for n, b in boxes.items()]
+        self._homes = []
+        for n, b in boxes.items():
+            self._settle(n, b, img)
         if boxes and self._jev is not None:
             threading.Thread(target=self._find_rest, args=(img.copy(), boxes), name="find-rest", daemon=True).start()
 
@@ -184,9 +188,15 @@ class WordSight:
                     self.seen[name] = self._example(img, b, rgb)
                     self.looks_of[name] = [self._with_picture(img, self.seen[name] or {}, box)]
                     self.at_start = self.at_start | {name}
-                self._homes = [*self._homes, (name, box, img[box[1] : box[3], box[0] : box[2]].copy())]
+                self._settle(name, box, img)
                 if rgb is not None and all(max(abs(c - k) for c, k in zip(rgb, e["rgb"])) > TOL for e in self.looks_of[name]):
                     self.looks_of[name] = [*self.looks_of[name], self._with_picture(img, self._example(img, b, rgb), box)]
+
+    def _settle(self, name: str, box: tuple[int, int, int, int], img: np.ndarray) -> None:
+        """A thing of the first picture has its place here. What sets off from it later is that thing."""
+        self._homes = [*self._homes, (name, box, img[box[1] : box[3], box[0] : box[2]].copy())]
+        if self.things is not None:
+            self.things.homes = self._homes
 
     @staticmethod
     def _with_picture(img: np.ndarray, e: dict[str, Any], box: tuple[int, int, int, int]) -> dict[str, Any]:
@@ -203,12 +213,46 @@ class WordSight:
         e = e or {"x": 0, "y": 0, "w": 0, "h": 0}
         return max(0, int(e["x"] - e["w"] / 2)), max(0, int(e["y"] - e["h"] / 2)), int(e["x"] + e["w"] / 2) + 1, int(e["y"] + e["h"] / 2) + 1
 
-    def standing(self, img: np.ndarray, name: str, patches: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Where things of a kind from the first picture are now. `patches` are all patches in one of their colours.
+    def spot(self, img: np.ndarray, name: str, find: Callable[..., list[dict[str, Any]]]) -> list[dict[str, Any]]:
+        """Everything of one kind in this frame, surest first. `find(img, rgb, tol=, min_area=)` gives the patches of a colour.
+
+        What was there at the start comes first: its places and colours were learned in peace. What it takes is not
+        given out under a word that came later, even where that has the same colour (a shot and who fires it).
+        """
+        if self._frame is not img:
+            self._frame, self._given = img, {}
+        if name not in self._given:
+            self._given[name] = self._spot(img, name, find)
+        return self._given[name]
+
+    def _spot(self, img: np.ndarray, name: str, find: Callable[..., list[dict[str, Any]]]) -> list[dict[str, Any]]:
+        first = self.seen.get(name)
+        if not first:
+            return []
+        patches: list[dict[str, Any]] = []
+        for e in self.looks_of.get(name, [first]):
+            for b in find(img, tuple(e["rgb"]), tol=TOL, min_area=max(6, int(e["area"] * MIN_SHARE))):
+                if not any(abs(b["cx"] - o["cx"]) < (b["w"] + o["w"]) / 2 and abs(b["cy"] - o["cy"]) < (b["h"] + o["h"]) / 2 for o in patches if o["look"] is not e):
+                    patches.append({**b, "look": e})
+        if self.things is None:
+            return sorted(patches, key=lambda b: -b["area"])
+        if name in self.looks_of and (name in self.at_start or name not in self.things.known):
+            patches, in_place = self.standing(img, name, patches)
+            return self.things.spot(name, patches, there_at_start=True, in_place=in_place, later=self.things.known - self.at_start)
+        taken: list[dict[str, Any]] = []
+        for other in self.at_start - {name}:
+            taken += self.spot(img, other, find)[: sum(n == other for n, _, _ in self._homes)]
+        return self.things.spot(name, patches, there_at_start=False, taken=taken)
+
+    def standing(self, img: np.ndarray, name: str, patches: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], bool]:
+        """Where things of a kind from the first picture are now, and whether all still stand in their first place.
+
+        `patches` are all patches in one of their colours.
 
         What still looks as it did in its first place is there, whatever else has its colour. Patches count for what
         has left its place, and until then only if they do not move and look like an example. Where the picture is the
-        same as at the start there is only scenery, unless it looks like an example.
+        same as at the start there is only scenery or another thing, unless it looks like an example. Being inside the
+        place of a thing proves nothing: a ball rolls along a beam.
         """
         here = [(n, box) for n, box, then in self._homes if _unchanged(img, box, then)]
         out = []
@@ -218,22 +262,31 @@ class WordSight:
                 x0, y0, x1, y1 = box
                 whole = {"cx": (x0 + x1) / 2, "cy": (y0 + y1) / 2, "w": x1 - x0, "h": y1 - y0, "area": (x1 - x0) * (y1 - y0)}
                 out.append(max(own, key=lambda p: p["area"]) if own else whole)
-        free = [p for p in patches if not any(_inside(p, box) for _, box in here) and not self._scenery(img, name, p)]
-        if len(out) == sum(n == name for n, _, _ in self._homes):  # all in place: what moves is something else
+        mine, others = [box for n, box in here if n == name], [box for n, box in here if n != name]
+        free = []
+        for p in patches:
+            if any(p is o for o in out):
+                continue
+            if self._as_at_start(img, p):
+                if any(_inside(p, box) for box in mine + others) or not any(_like(img, p, e) for e in self.looks_of[name]):
+                    continue
+            free.append(p)
+        in_place = len(mine) == sum(n == name for n, _, _ in self._homes)
+        if in_place:  # what moves is something else, and another patch of one that stands here is part of it
             free = [
                 p for p in free
                 if any(_like(img, p, e) for e in self.looks_of[name])
+                and not any(_inside(p, box) for box in mine)
                 and not (self.things is not None and self.things.moves_at(p["cx"], p["cy"]))
             ]  # fmt: skip
-        return out + free
+        return sorted(out, key=lambda p: -p["area"]) + sorted(free, key=lambda p: -p["area"]), in_place
 
-    def _scenery(self, img: np.ndarray, name: str, p: dict[str, Any]) -> bool:
+    def _as_at_start(self, img: np.ndarray, p: dict[str, Any]) -> bool:
         if self._first is None or self._first.shape != img.shape:
             return False
         x0, y0 = max(0, int(p["cx"] - p["w"] / 2)), max(0, int(p["cy"] - p["h"] / 2))
         box = (x0, y0, x0 + max(3, int(p["w"])), y0 + max(3, int(p["h"])))
-        same = _unchanged(img, box, self._first[box[1] : box[3], box[0] : box[2]], 6.0)
-        return same and not any(_like(img, p, e) for e in self.looks_of[name])
+        return _unchanged(img, box, self._first[box[1] : box[3], box[0] : box[2]], 6.0)
 
     def offer(self, img: np.ndarray) -> None:
         """Call with every frame: follows the things in it and starts a look in the background when one is due."""

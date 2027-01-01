@@ -1600,22 +1600,7 @@ class ReflexAPI:
 
     def spot(self, img: np.ndarray, name: str) -> list[dict[str, Any]]:
         """Every thing of the kind `name` in this frame, biggest first; empty while none has been seen yet."""
-        first, sight = self.seen.get(name), self._sight
-        if not first:
-            return []
-        looks = sight.looks_of.get(name, [first]) if sight is not None and sight.things is not None else [first]
-        blobs: list[dict[str, Any]] = []
-        for e in looks:
-            least = max(6, int(e["area"] * _word_sight.MIN_SHARE))
-            for b in self.cv.color_blobs(img, tuple(e["rgb"]), tol=_word_sight.TOL, min_area=least):
-                if len(looks) == 1 or not any(abs(b["cx"] - o["cx"]) < (b["w"] + o["w"]) / 2 and abs(b["cy"] - o["cy"]) < (b["h"] + o["h"]) / 2 for o in blobs):
-                    blobs.append(b)
-        if sight is not None and sight.things is not None:
-            at_start = name in sight.looks_of and (name in sight.at_start or name not in sight.things.known)
-            if at_start:
-                blobs = sight.standing(img, name, blobs)
-            return sight.things.spot(name, blobs, there_at_start=at_start, later=sight.things.known - sight.at_start)
-        return sorted(blobs, key=lambda b: -b["area"])
+        return self._sight.spot(img, name, self.cv.color_blobs) if self._sight is not None else []
 
     def others(self, img: np.ndarray) -> list[dict[str, Any]]:
         """Everything of a similar size that no name covers, with a `kind` number per look."""
@@ -2573,6 +2558,7 @@ class LiveAgent:
         self.object_permanence = bool(object_permanence)
         self.keep_filming = bool(keep_filming)
         self._camera: _camera.Camera | None = None
+        self._go_back: Callable[[], None] = lambda: None  # ends the right of way the browser gave us while something moves
         self._sight: _word_sight.WordSight | None = None
         self._painted: _painted_counts.PaintedCounts | None = None
         self._learned_block = (
@@ -3109,6 +3095,7 @@ class LiveAgent:
                     pf_session.close()
             if self._sight is not None:
                 self.jev.open_connections(4)
+            self._go_back = getattr(self.browser, "go_first", lambda: lambda: None)()
             sb = initial_dom["start_button"]
             self._trace("auto_start_task", {"uid": sb["uid"], "x": sb["x"], "y": sb["y"]})
             self.browser.click_el(sb["uid"])
@@ -3829,6 +3816,7 @@ class LiveAgent:
             try:
                 ended_reason, summary = self._run_claude_loop(task_prompt, t0, deadline)
             finally:
+                self._go_back()
                 if self._camera is not None:
                     self._camera.stop()
                 if self._claude_main is not None:

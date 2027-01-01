@@ -679,6 +679,39 @@ class LiveBrowser:
         self.cdp("Page.enable")
         self.cdp("Runtime.enable")
 
+    def go_first(self) -> Callable[[], None]:
+        """Let this program and its browser go before background work while something moves; the result ends it.
+
+        On a busy PC the same plan took 16-30 pictures a second and lost; ahead of the rest it took 45 and won.
+        Only with a browser started for this task, and only on Windows, where a program may do this for itself.
+        """
+        if sys.platform != "win32" or not verify_port_is_isolated(self.port, self.profile_dir):
+            return lambda: None
+        import psutil
+
+        was: list[tuple[Any, int]] = []
+        try:
+            browser = psutil.Process(int(json.loads(_isolated_registry_path(self.port).read_text(encoding="utf-8"))["pid"]))
+            ours = [psutil.Process(), browser, *browser.children(recursive=True)]
+        except (psutil.Error, OSError, ValueError, KeyError):
+            return lambda: None
+        for p in ours:
+            try:
+                was.append((p, p.nice()))
+                p.nice(psutil.HIGH_PRIORITY_CLASS)
+            except psutil.Error:
+                continue
+
+        def back() -> None:
+            while was:
+                p, level = was.pop()
+                try:
+                    p.nice(level)
+                except psutil.Error:
+                    continue
+
+        return back
+
     def close(self) -> None:
         with self._lock:
             try:

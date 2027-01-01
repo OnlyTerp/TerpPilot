@@ -96,6 +96,25 @@ def test_a_named_thing_that_stops_is_still_there_and_gone_when_it_leaves() -> No
     assert w.spot("square", [], there_at_start=False) == []
 
 
+def test_what_sets_off_from_a_known_place_is_what_stood_there() -> None:
+    for hop in (4, 60):  # walks off, or is gone with one jump
+        w = Things(_Eye(), {**NAMES, "me": "the thing I steer"}, "")
+        start = _belt(("square", 200, 250, BLUE))
+        w.homes = [("me", (185, 235, 216, 266), start[235:266, 185:216].copy())]
+        mine = lambda k: 200 + (4 * max(0, k - 5) if hop == 4 else 60 * (k > 5) + 2 * max(0, k - 6))
+        _play(w, lambda k: _belt(("square", mine(k), 250, BLUE), ("square", 40 + 3 * k, 60, GOLD)), 0, 40)
+        assert _at(w.spot("square", [], there_at_start=False), 157), "my own piece was taken for one of the parcels"
+        assert any(t.name == "me" and abs(t.x - mine(39)) < 4 for t in w._all.live.values()), [(t.name, t.x) for t in w._all.live.values()]
+
+
+def test_what_is_fired_from_a_place_is_not_what_stands_there() -> None:
+    w = Things(_Eye(), {**NAMES, "me": "the thing I steer"}, "")
+    me = ("round", 200, 250, BLUE)
+    w.homes = [("me", (185, 235, 216, 266), _belt(me)[235:266, 185:216].copy())]
+    _play(w, lambda k: _belt(me, ("square", 200, 250 - 5 * max(0, k - 5), GOLD)) if k > 11 else _belt(me), 0, 42)
+    assert w._all.live and not any(t.name == "me" for t in w._all.live.values()), "what was fired got the name of who fired it"
+
+
 def test_colour_helps_only_where_nothing_better_is_known() -> None:
     w = Things(_Eye(), NAMES, "")
     frames = lambda k: _belt(("round", 40 + 3 * k, 60, RED), ("square", 300, 200, RED))
@@ -116,6 +135,25 @@ def test_a_moving_view_hands_back_to_colour() -> None:
         w.step(rng[:, 8 * k : 8 * k + 500], k / 60)
     blob = [{"cx": 50.0, "cy": 50.0, "w": 20, "h": 20, "area": 300}]
     assert w.view_moves and [t["cx"] for t in w.spot("square", blob, there_at_start=False)] == [50.0]
+
+
+def test_two_that_touch_are_two_again_by_their_colour() -> None:
+    w = Things(_Eye(), NAMES, "")
+    _play(w, lambda k: _belt(("square", 40 + 3 * k, 60, BLUE), ("square", 480 - 3 * k, 60, BLUE)), 0, 70)
+    frames = lambda _k: _belt(("square", 244, 60, BLUE), ("square", 272, 60, BLUE))
+    _play(w, frames, 70, 2)
+    apart = [{"cx": 244.0, "cy": 60.0, "w": 29, "h": 29, "area": 800}, {"cx": 272.0, "cy": 60.0, "w": 29, "h": 29, "area": 800}]
+    assert _at(w.spot("square", apart, there_at_start=False), 244, 272), w.spot("square", apart, there_at_start=False)
+
+
+def test_what_is_taken_is_not_given_out_twice() -> None:
+    w = Things(_Eye(), NAMES, "")
+    _play(w, lambda k: _belt(("round", 40 + 3 * k, 60, RED)), 0, 30)
+    me = {"cx": 127.0, "cy": 60.0, "w": 29, "h": 29}
+    assert w.spot("round", [], there_at_start=False, taken=[me]) == []
+    small = {"cx": 127.0, "cy": 55.0, "w": 5, "h": 12, "area": 60}
+    w.known = set()
+    assert len(w.spot("shot", [small], there_at_start=False, taken=[me])) == 1, "a shot in front of who fired it was swallowed"
 
 
 def test_plans_get_it_through_spot() -> None:
