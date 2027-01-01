@@ -915,6 +915,8 @@ For other questions about the text use page."""
     @staticmethod
     def amount(value, comma):
         text = str(value).strip().strip("$€£").strip()
+        if m := re.fullmatch(r"-\s*[$€£]\s*(\d.*)|\(\s*[$€£]?\s*(\d[^()]*?)\s*[$€£]?\s*\)", text):          # a minus as Google writes it: "-$500.00", and "($500.00)" in accounting
+            text = "-" + (m[1] or m[2])
         if comma:
             text = text.translate(str.maketrans(".,", ",."))
         if re.fullmatch(r"-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?", text):
