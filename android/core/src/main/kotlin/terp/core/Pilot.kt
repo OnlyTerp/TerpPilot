@@ -130,6 +130,12 @@ class Pilot(
         Window(s, Seen.read(s, phone.width, phone.height).let { if (closed == null) it else Shade.veiled(it, closed, phone::apps) })
     }
 
+    private fun transientPack(pack: String) = when (pack) {
+        "com.android.systemui", "com.android.permissioncontroller", "com.google.android.permissioncontroller",
+        "com.android.intentresolver", "android" -> true
+        else -> false
+    }
+
     private inner class Request(val goal: String, talk: List<String>) {
         val recent = talk.takeLast(8).filterNot(::containsSecret).map { it.cut(400) }
         val later = Later(goal)
@@ -1363,7 +1369,8 @@ class Pilot(
             picture = null
             ids = emptySet()
             val page = w.seen ?: return "No readable screen. Do not try to see a private screen."
-            if (startPack.isEmpty() && page.pack.isNotBlank() && page.rows.none { it.secret } && !Gate.own(page.pack)) {
+            if (startPack.isEmpty() && page.pack.isNotBlank() && page.rows.none { it.secret } &&
+                !Gate.own(page.pack) && !transientPack(page.pack)) {
                 startPack = page.pack
                 startApp = Describe.hideCodes(page.app)
                 startTitle = Describe.hideCodes(page.title)
