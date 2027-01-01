@@ -346,7 +346,10 @@ class Server:
         body = b"".join(part(k, v.encode()) for k, v in dict(model=self.model, response_format="json", **(dict(language=language) if language else {})).items())
         body += part("file", out.getvalue(), '; filename="said.wav"\r\nContent-Type: audio/wav') + f"--{mark}--\r\n".encode()
         try:
-            return str(json.loads(self.line.ask("/audio/transcriptions", body, f"multipart/form-data; boundary={mark}"))["text"])
+            text = json.loads(self.line.ask("/audio/transcriptions", body, f"multipart/form-data; boundary={mark}"))["text"]
+            if not isinstance(text, str):
+                raise TypeError
+            return text
         except (ValueError, KeyError, TypeError) as e:
             raise core.Down("nobody can make sense of its answer") from e
 
