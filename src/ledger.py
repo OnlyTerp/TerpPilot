@@ -454,10 +454,10 @@ def _separate(turn):
 
 
 def _savevalue(goal, changes):
-    """("name"|"hold"|"free"|"gone", name): what the save of this job may write, from his first words and every change in order."""
+    """("name"|"hold"|"gone", name): what the save of this job may write, from his first words and every change in order. Free never comes from the rules: what they cannot read is unknown, and the brain answers once."""
     first, name = "", ""
     flat = " ".join(str(goal or "").split())
-    issave = re.search(r"(?i)(?<![\w+-])(save(?:\s*-\s*as)?|save as|saving|speicher\w*|sicher\w*|abspeicher\w*|guardar\w*|guarda\w*|enregistr\w*|sauvegard\w*|salva\w*|spara\w*)(?![\w+-])", flat)
+    issave = re.search(r"(?i)(?<![\w+-])(save(?:\s*-\s*as)?|save as|saving|saved|saves|speicher\w*|sicher\w*|abspeicher\w*|guardar\w*|guarda\w*|enregistr\w*|sauvegard\w*|salva\w*|spara\w*)(?![\w+-])", flat)
     if issave:
         pieces = _pieces(flat)
         denied = _denied(flat, pieces) if pieces else set()
@@ -487,8 +487,8 @@ def _savevalue(goal, changes):
             sure = at > 0 and flat[at - 1] in "\u201c\u201e\u00ab\"'\u2018" and flat[at + len(first):at + len(first) + 1] in "\u201d\u201c\u00bb\"'\u2019"       # a name of several words is sure of its borders only inside quotes
         if not sure:
             state, name = "hold", ""                    # he speaks of a file name, but where it begins and ends is not sure: the brain says, the code checks
-    if state == "free" and issave and re.search(r"[\w+)\]-][\w+.)\]()-]{0,60}\.\w{1,5}(?![\w@+-]|\.\w)", flat):
-        state, name = "hold", ""                        # a dotted fragment stands in a save order, but the rules cannot read its borders: he did name one, so it is not free
+    if state == "free":
+        state, name = "hold", ""                        # what the rules cannot read is unknown, never free: did he name a file for this save, and which — the brain answers once, only its clear "he named none" makes it free
     for said, part in changes:
         if state == "gone" or not str(said or "").strip():
             continue
@@ -518,9 +518,10 @@ def _asksave(brain, goal, changes, before):
               "He asked for a save. These are his words, every one of them exactly as he said it, in order:\n"
               + "\n".join(lines)
               + "\nNo file name for the save was set before these words.")
-    prompt += ("\nWhich file name does he want for this save now? Answer with exactly one line and nothing else:\n"
+    prompt += ("\nWhich file name does he want for this save now? Answer with exactly one line and nothing else. Say \"he named none\" only when he never gave a file name at all; if he took a name back or it is not clear which one he wants, answer not clear. Say \"no save\" only when he took the save itself back:\n"
                "name: <the exact file name he wants now, with its extension>\n"
                "or exactly this line: same as before\n"
+               "or exactly this line: he named none\n"
                "or exactly this line: no save\n"
                "or exactly this line: not clear")
     try:
@@ -552,18 +553,29 @@ def _readanswer(raw):
     for line in text.splitlines():
         line = line.strip().strip("\u27e6\u27e7").strip()
         low = line.casefold()
-        if low.startswith("name:") or low in ("same as before", "no save", "not clear"):
+        if low.startswith("name:") or low in ("same as before", "no save", "not clear", "he named none"):
             return line
     return ""
 
 
 def _before_of(goal):
-    """The name the rules read in his first words, wrong borders and all: only a hint for the question, never a decision."""
+    """The name the rules read in his first words, and only where its borders are sure: a hint for the question and the measure of "same as before", never a guess with glue in it."""
     flat = " ".join(str(goal or "").split())
     pieces = _pieces(flat)
     denied = _denied(flat, pieces) if pieces else set()
     clear = [p for i, p in enumerate(pieces) if i not in denied]
-    return clear[-1][2].strip(" .,") if clear else ""
+    if len(clear) != 1:
+        return ""
+    name = clear[0][2].strip(" .,")
+    if " " not in name:
+        return name                                     # one dotted word: its borders are its own
+    at = flat.find(name)
+    if at > 0 and flat[at - 1] in "\u201c\u201e\u00ab\"'\u2018" and flat[at + len(name):at + len(name) + 1] in "\u201d\u201c\u00bb\"'\u2019":
+        return name                                     # several words, but inside quotes: sure
+    return ""
+
+
+_MAYSAVE = re.compile(r"(?i)(?<![\w+-])(save(?:\s*-\s*as)?|save as|saving|saved|saves|speicher\w*|sicher\w*|abspeicher\w*|guardar\w*|guarda\w*|enregistr\w*|sauvegard\w*|salva\w*|spara\w*|new file|neue\w* datei|file named|file called|datei namens|kopie\w*|copy\w*|text file|textdatei|ablage\w*|anleg\w*|anleg\w*)(?![\w+-])")
 
 
 _SAVELOCKS = threading.Lock()                     # what makes the one lock behind which a brain answers one thing at a time
@@ -623,8 +635,9 @@ def _provenanced(name, turns):
 
 
 def _newer_other(turns, name):
-    """A different dotted name he says after the last time this one stands in his words, and it is not itself denied: then this one is superseded, whoever says otherwise."""
-    at_name, at_other = (-1, -1), (-1, -1)
+    """A different dotted name in a later turn than the last time this one stands in his words, and it is not itself denied: then this one is superseded, whoever says otherwise.
+    Inside one turn it says nothing: there his no-words and instead-words already tell what he rejects, and a second file can be only mentioned."""
+    at_name, at_other = -1, -1
     for tno, flat in enumerate(turns):
         pieces = _pieces(flat)
         if not pieces:
@@ -633,22 +646,24 @@ def _newer_other(turns, name):
         for i, (start, end, piece) in enumerate(sorted(pieces)):
             if i in denied:
                 continue
-            mark = (tno, start)
             if piece.strip(" .,\"'\u2018\u2019\u201c\u201d\u201e\u00ab\u00bb") == name:
-                at_name = max(at_name, mark)
+                at_name = max(at_name, tno)
             else:
-                at_other = max(at_other, mark)
-    return at_other > at_name >= (0, -1)
+                at_other = max(at_other, tno)
+    return at_other > at_name >= 0
 
 
 
-_REVERTCUE = re.compile(r"(?i)\b(?:original\w*|ursprüng\w*|go back|zurück zum\w*|zurück zu|beim alten|bei der alten|bleib\w*\s+(?:\w+\s+){0,2}bei|stick with|keep the|behalte\w*|dabei bleib\w*|was fine|war fein|passt schon)\b")
+_REVERTCUE = re.compile(r"(?i)\b(?:original\w*|ursprüng\w*|go back|zurück zum\w*|zurück zu|beim alten|bei der alten|bleib\w*\s+(?:\w+\s+){0,2}bei\w*|stick with|keep the|behalte\w*|dabei bleib\w*|was fine|war fein|passt schon)\b")
 
 
 def _reverts(turn):
     """He turns back to what was before, in his own words: original, ursprünglich, go back, bleib bei."""
     return bool(_REVERTCUE.search(turn))
 
+
+
+_WAITTURN = re.compile(r"(?i)(?<![\w+-])(wait|warte\w*|wart\w*|halt|halte|moment|hang on|hold on|pause|pausier\w*|augenblick)(?![\w+-])")
 
 
 _TAKENAME = re.compile(r"(?i)(?<![\w+-])(?:scratch|cancel|forget|vergiss\w*|verwerf\w*|streicht?\w*|zurücknehmen|take\w*\s+back)\b[^.\n]{0,40}?\b(?:file ?name|filename|name|namen|dateiname\w*)\b|\b(?:scratch|cancel|forget)\s+(?:that|the)\s+\w*name\w*|\b(?:nehm\w*|nimm\w*)\s+(?:\w+\s+){0,2}zurück")
@@ -673,6 +688,11 @@ def _checked(answer, goal, changes, before):
     """What the brain gave back, checked against his own words: ("name", x) only if every part of x is his and he did not deny it outright; ("gone", "") for no save; else the hold stands."""
     line = next((x.strip() for x in str(answer or "").splitlines() if x.strip()), "")
     low = line.casefold()
+    if low == "he named none":
+        turns = [goal, *[s for s, _ in changes]]
+        if any(_TAKENAME.search(x) for x in turns):
+            return ("hold", "")                         # who takes a name back named one once: then it is not none, it is not clear
+        return ("free", "")                             # only its clear word makes it free, never the rules
     if low == "no save":
         return ("gone", "")
     if low in ("same as before",):
@@ -692,14 +712,13 @@ def _checked(answer, goal, changes, before):
             return ("hold", "")
         if _outright_denied(name, turns):
             return ("hold", "")
-        if before and name == before:
-            back = any(_reverts(s) for s, _ in changes[-1:])
-            if not back and _newer_other(turns, name):
-                return ("hold", "")                   # the one from before, and a newer different one stands in his words: superseded
-            if not back and _withdrawn_before(turns, name):
-                return ("hold", "")                   # he took the name itself back after this one, and never said it again
-        elif _withdrawn_before(turns, name):
-            return ("hold", "")
+        back = any(_reverts(s) for s, _ in changes[-1:])
+        if not back and _newer_other(turns, name):
+            return ("hold", "")                       # a newer different one stands in his words, and nothing of his turns back: superseded, whoever says otherwise
+        if not back and _withdrawn_before(turns, name):
+            return ("hold", "")                       # he took the name itself back after this one, and never said it again
+        if changes and not _pieces(changes[-1][0]) and _WAITTURN.search(changes[-1][0]):
+            return ("hold", "")                       # his last word is wait, and no name in it: nothing is settled while he says wait
         return ("name", name)
     return ("hold", "")
 
@@ -1035,6 +1054,21 @@ class Job:
 class Ledger:
     """What pilot.py has of it: the job that is being done, and the one that he can go on with where there are no routines to keep it."""
 
+    @property
+    def job(self):
+        return self.__dict__.get("_job")
+
+    @job.setter
+    def job(self, value):
+        """However the job gets here, its save question is wired the same: it goes out in the background the moment he speaks."""
+        self.__dict__["_job"] = value
+        if value is not None and getattr(value, "savewatch", None) is None:
+            value.savewatch = lambda job=value: self._saveeager(job)
+            try:
+                self._saveeager(value)
+            except Exception:
+                pass
+
     def __init__(self, pilot):
         self.pilot, self.job, self.last, self.first, self.said = pilot, None, None, False, ""        # said: what he was told when the last one stopped
         self.over, self.joined = None, None     # the last job of several parts, for a while; what of it goes on now, see onejob.py
@@ -1095,8 +1129,6 @@ class Ledger:
         self.job = Job.of(old) if old and old.get("led") and (run or old.get("goal") == goal) else None
         self.job, self.first, self.joined = self.job or Job(goal), bool(run), (run or {}).get("joined")
         self.job.placed = not (run and self.job.where)
-        self.job.savewatch = lambda job=self.job: self._saveeager(job)
-        self._saveeager(self.job)
         if getattr(self.pilot, "past", None):
             self.pilot.past.connect(self.job.salt)
 
@@ -1172,6 +1204,9 @@ class Ledger:
         try:
             if _savevalue(job.order or job.goal, job.changes)[0] != "hold":
                 return                                      # the rules settle it, or there is nothing to settle
+            said = " ".join([str(job.order or job.goal or ""), *[str(s) for s, _ in job.changes]])
+            if not _MAYSAVE.search(said):
+                return                                      # nothing of saving or file-making in his words: the writer, if one ever comes, asks then
             brain = getattr(getattr(self, "pilot", None), "brain", None)
             if brain is not None and hasattr(brain, "ask"):
                 _savequestion(job, brain)
