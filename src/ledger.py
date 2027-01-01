@@ -495,6 +495,9 @@ def _savevalue(goal, changes):
         if _takes_save_back(said):
             state, name = "gone", ""
             continue
+        if _barewait(said):
+            state, name = "hold", ""                # he says wait and names nothing: nothing is settled, whoever read the name before
+            continue
         if state == "free" and not first:
             if _separate(said):                 # he never named one, and this turn does not name one either
                 continue
@@ -636,19 +639,20 @@ def _provenanced(name, turns):
 
 def _newer_other(turns, name):
     """A different dotted name in a later turn than the last time this one stands in his words, and it is not itself denied: then this one is superseded, whoever says otherwise.
-    Inside one turn it says nothing: there his no-words and instead-words already tell what he rejects, and a second file can be only mentioned."""
+    Inside one turn it says nothing: there his no-words and instead-words already tell what he rejects, and a second file can be only mentioned. And only a turn that speaks of the save counts at all: what he opens or reads is no rival of what the save writes."""
     at_name, at_other = -1, -1
     for tno, flat in enumerate(turns):
         pieces = _pieces(flat)
         if not pieces:
             continue
         denied = _denied(flat, pieces)
+        speaks = _speaks_of_save(flat, pieces, name)
         for i, (start, end, piece) in enumerate(sorted(pieces)):
             if i in denied:
                 continue
             if piece.strip(" .,\"'\u2018\u2019\u201c\u201d\u201e\u00ab\u00bb") == name:
                 at_name = max(at_name, tno)
-            else:
+            elif speaks:
                 at_other = max(at_other, tno)
     return at_other > at_name >= 0
 
@@ -663,7 +667,21 @@ def _reverts(turn):
 
 
 
-_WAITTURN = re.compile(r"(?i)(?<![\w+-])(wait|warte\w*|wart\w*|halt|halte|moment|hang on|hold on|pause|pausier\w*|augenblick)(?![\w+-])")
+_WAITTURN = re.compile(r"(?i)(?<![\w+-])(wait|warte\w*|wart\w*|halt|halte|moment|hang on|hold(?:\s+on)?|pause|pausier\w*|augenblick)(?![\w+-])")
+
+
+_RELEASE = re.compile(r"(?i)(?<![\w+-])(?:go ahead|carry on|proceed|continue\w*|never mind|forget it|do it|go for it|as you were|mach\w*\s+weiter|weiter\w*\s+mach\w*|mach nur|nur zu|leg los|los geht)(?![\w+-])")
+
+
+def _barewait(turn):
+    """His word is wait and nothing in the breath takes it back: no name in it, and no go-ahead after the wait word."""
+    flat = str(turn or "")
+    if _pieces(flat):
+        return False
+    m = _WAITTURN.search(flat)
+    if not m:
+        return False
+    return not _RELEASE.search(flat, m.end())
 
 
 _TAKENAME = re.compile(r"(?i)(?<![\w+-])(?:scratch|cancel|forget|vergiss\w*|verwerf\w*|streicht?\w*|zurücknehmen|take\w*\s+back)\b[^.\n]{0,40}?\b(?:file ?name|filename|name|namen|dateiname\w*)\b|\b(?:scratch|cancel|forget)\s+(?:that|the)\s+\w*name\w*|\b(?:nehm\w*|nimm\w*)\s+(?:\w+\s+){0,2}zurück")
@@ -688,18 +706,31 @@ def _checked(answer, goal, changes, before):
     """What the brain gave back, checked against his own words: ("name", x) only if every part of x is his and he did not deny it outright; ("gone", "") for no save; else the hold stands."""
     line = next((x.strip() for x in str(answer or "").splitlines() if x.strip()), "")
     low = line.casefold()
+    waiting = bool(changes) and _barewait(changes[-1][0])      # his last word is wait, and no name in it: nothing is settled while he says wait
     if low == "he named none":
         turns = [goal, *[s for s, _ in changes]]
         if any(_TAKENAME.search(x) for x in turns):
             return ("hold", "")                         # who takes a name back named one once: then it is not none, it is not clear
+        if any(_turnname(x, None)[0] for x in turns):
+            return ("hold", "")                         # his own words plainly carry a file name for the save: then none is a lie, whoever says it — what is only the source carries none
+        if waiting:
+            return ("hold", "")
         return ("free", "")                             # only its clear word makes it free, never the rules
     if low == "no save":
         return ("gone", "")
     if low in ("same as before",):
         turns = [goal, *[s for s, _ in changes]]
+        use = before
+        if not use:                                     # the borders were not sure enough for a hint, but the first words hold exactly one name all the same: that is the before he means
+            gflat = " ".join(str(goal or "").split())
+            gpieces = _pieces(gflat)
+            gdenied = _denied(gflat, gpieces) if gpieces else set()
+            gclear = [p for i, p in enumerate(gpieces) if i not in gdenied]
+            if len(gclear) == 1:
+                use = gclear[0][2].strip(" .,")
         back = any(_reverts(s) for s, _ in changes[-1:])
-        if before and not _outright_denied(before, turns) and (back or not _newer_other(turns, before)) and (back or not _withdrawn_before(turns, before)):
-            return ("name", before)
+        if use and not waiting and not _outright_denied(use, turns) and (back or not _newer_other(turns, use)) and (back or not _withdrawn_before(turns, use)):
+            return ("name", use)
         return ("hold", "")
     if low.startswith("name:"):
         name = line[5:].strip().strip('"\u201c\u201d\u201e\u00ab\u00bb').strip()
@@ -717,7 +748,7 @@ def _checked(answer, goal, changes, before):
             return ("hold", "")                       # a newer different one stands in his words, and nothing of his turns back: superseded, whoever says otherwise
         if not back and _withdrawn_before(turns, name):
             return ("hold", "")                       # he took the name itself back after this one, and never said it again
-        if changes and not _pieces(changes[-1][0]) and _WAITTURN.search(changes[-1][0]):
+        if waiting:
             return ("hold", "")                       # his last word is wait, and no name in it: nothing is settled while he says wait
         return ("name", name)
     return ("hold", "")
