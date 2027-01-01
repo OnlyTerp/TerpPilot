@@ -200,10 +200,23 @@ object Gate {
     private const val SIGNS = '\u0370'
     private fun abroad(name: String) = abroad.containsMatchIn(name) || name.any { it >= SIGNS } && abroadJoined.containsMatchIn(name)
 
+    // Starting one can be billed, and stopping one leaves a car without the charge it needs. Only the whole name counts: “Start charging guide” opens a page.
+    private const val SESSION = """(?:start|stop|begin|end|resume) (?:the |my )?"""
+    private val charging = Regex("""[^\p{L}\p{N}]*(?:$SESSION(?:charging|charge|(?:re-?)?fuell?ing)(?: session)?(?: now)?|plug (?:and|&) charge)[^\p{L}\p{N}]*""")
+    // “End session” can be a workout as well. It counts only beside words that a charger uses, also in “350kW”.
+    private val session = Regex("""[^\p{L}\p{N}]*${SESSION}session(?: now)?[^\p{L}\p{N}]*""")
+    private val charger = Regex("""(?<!\p{L})(?:kwh?|ccs ?[12]?|chademo|type 2|connectors?)(?![\p{L}\p{N}])""")
+
+    private fun chargingSession(name: String, title: String, dialog: List<String>?, rows: List<Row>): Boolean {
+        val n = plain(name)
+        return charging.matches(n) || session.matches(n) && (sequenceOf(title) + dialog.orEmpty() +
+            rows.asSequence().filterNot { it.secret }.flatMap { sequenceOf(it.label, it.value, it.hint) }).any { charger.containsMatchIn(plain(it)) }
+    }
+
     fun label(name: String): Boolean {
         val n = plain(name)
         return strong.containsMatchIn(n) || first.containsMatchIn(n) || longer.containsMatchIn(n) ||
-            outside.containsMatchIn(n) || alone.matches(n) || abroad(n) || name.lowercase().let { it != n && abroad(it) }
+            outside.containsMatchIn(n) || alone.matches(n) || charging.matches(n) || abroad(n) || name.lowercase().let { it != n && abroad(it) }
     }
 
     private val guards = Regex(
@@ -547,6 +560,19 @@ object Gate {
             plain(target.label) in setOf("ok", "force stop") &&
             page.dialog.any { "force stop" in plain(it) } && page.rows.none { it.secret || it.web }
 
+    /** Starting or stopping a charging or fuelling session, where it is clear which one and the page does not take a payment. Its prices stand in the question. */
+    private fun chargingSession(page: Seen, target: Row): Boolean {
+        fun starts(r: Row) = chargingSession(title(r), page.title, page.dialog, page.rows)
+        if (page.partial || page.hidden != 0 || page.url.isNotBlank() || page.app.isBlank() || page.pack.isBlank() ||
+            target.kind != Kind.BUTTON || !target.enabled || target.selected != null || target.holds || target.value.isNotBlank() ||
+            target.hint.isNotBlank() && !target.hint.equals(target.label, true) || actionCode(code(target)) || !starts(target) ||
+            page.rows.any { it.secret || it.web || it.url.isNotBlank() } ||
+            page.rows.count { it.enabled && it.kind.pressable && starts(it) } != 1) return false
+        // A card can be spread over several rows, and a plan goes on costing money after the session.
+        val lines = (listOf(page.title) + page.dialog.orEmpty() + page.rows.flatMap { listOf(it.label, it.value, it.hint) }).map(::plain).filter { it.isNotEmpty() }
+        return !payment.containsMatchIn(lines.joinToString(" ")) && lines.none { plan.containsMatchIn(it) }
+    }
+
     private val recentsMarkers = setOf("close all", "clear all", "screenshot", "select", "recents", "recent apps", "overview")
     private val notRecentsCard = setOf("close all", "clear all", "lock", "lock this app", "app info", "split screen", "pop-up view", "keep open")
 
@@ -566,7 +592,7 @@ object Gate {
         word.isNotBlank() && when (how) {
             Asked.How.ON, Asked.How.OFF -> true
             Asked.How.SET -> body.isNotBlank()
-            Asked.How.TAP -> navigationMenu || shareSheet || forceStopConfirm || copyLink || direct.matches(word.trim().lowercase())
+            Asked.How.TAP -> navigationMenu || shareSheet || forceStopConfirm || copyLink || chargingSession || direct.matches(word.trim().lowercase())
             else -> false
         }
     }
@@ -586,6 +612,9 @@ object Gate {
         if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
             copyShareLink(page, target)) return asked.copy(copyLink = true)
+        // A price for each kWh and the chosen connector are part of the question, so they do not rule out a yes.
+        if (act == "click" && asked.how == Asked.How.TAP && asked.to.isEmpty() && asked.boxes.isEmpty() && asked.body.isEmpty() &&
+            !asked.forever && chargingSession(page, target)) return asked.copy(chargingSession = true)
         saving(asked, page, target, act)?.let { return it }
         val missing = asked.copy(unknown = setOf(Asked.Part.WHAT))
         // Only an explicit submit on a simple, complete form. No guesses from a resource id, a gesture or an earlier screen.
@@ -717,7 +746,7 @@ object Gate {
         val edits = edits(step, r, s, name, pack)
         if ((unnamed || onward || r.kind == Kind.BUTTON && tries.containsMatchIn(name)) && (dialer.containsMatchIn(pack) && !edits ||
             store.containsMatchIn(pack) || paying(s) || serious(s.title, s) && s.dialog != null)) return ask()
-        if (grave(n, s)) return ask()
+        if (grave(n, s) || chargingSession(n, s.title, s.dialog, s.rows)) return ask()
         if (r.kind == Kind.BUTTON && price.matches(name)) return ask()
         // A note or a message can say what to write into somebody's card. What the user did not say is shown before it is saved.
         // The same for a card of somebody else, and for a “Save” that nobody spoke of.
