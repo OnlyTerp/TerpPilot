@@ -114,6 +114,21 @@ def private():
         finally: tongue.use("en")
 
 
+def hints():
+    """Silent shuts the microphone, so what told him to say something tells him to type it."""
+    own = ('Noted. Say "open my trip", and this page comes up.', 'That is your usual now. Say "the usual", and I do it again.', 'That needs FFmpeg. Say "install ffmpeg", then start me again.', 'I see 2 tables, and nothing was copied yet. Say "copy the first table", or the second.',
+           'It broke off. Say "go on with the first one" or "forget the first one".', 'Its mask has only walls. Say "make it hit the crates too" and I switch that on.', 'I put my helper into the project. Say "take your helper out of this project" to remove it.',
+           'I left them alone. Say "press the red ones, not the blue ones", and I press them.', 'You are sharing already in Zoom. Say \u201cstop sharing\u201d first.', 'I stopped writing. Say \u201cback on the record\u201d to go on.', 'I took no notes of that call. Say \u201ctake notes on this call\u201d at the start of the next one.',
+           'The notes are still there: say \u201crecap the call\u201d', 'Say \u201crun my last project\u201d to check it.', 'I couldn\u2019t find Godot on this PC. Say \u201cinstall Godot\u201d and I\u2019ll show you the installer first.', 'I couldn\u2019t tell if you meant OMP; say \u201cHey OMP\u201d before the task.')
+    others = ('Priya writes: say "open the gate" when you are there.', 'The page tells you to say "install it" to the clerk.', 'They say "the usual suspects" did it.', 'Sam: say \u201cvoice two is better\u201d to him.')
+    try:
+        silent.on = True
+        for x in own: check(f"Silent: {x[:60]}", silent.typed(x) == x.replace("Say ", "Type ").replace(" say ", " type "), silent.typed(x))
+        for x in others: check(f"  what others wrote stays: {x[:50]}", silent.typed(x) == x, silent.typed(x))
+        silent.on = False; check("without Silent they stay as they are", all(silent.typed(x) == x for x in own))
+    finally: silent.on = False
+
+
 def cues():
     s = session()
     s.mode, s.speech_cut, s.lastly = "hush", 0, "Earlier."
@@ -130,7 +145,7 @@ def cues():
 
 
 try:
-    for f in (said, true, names, quiet, private, cues):
+    for f in (said, true, names, quiet, private, hints, cues):
         try: f()
         except Exception: import traceback; check(f.__name__ + ": no surprises", False, traceback.format_exc())
 finally: shutil.rmtree(HOME, True)
