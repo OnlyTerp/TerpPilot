@@ -127,6 +127,12 @@ class Bus:
         n = self.later(lambda: self.con.signal_subscribe(NAME, face, member, path, None, self.Gio.DBusSignalFlags.NONE, lambda c, s, p, i, m, v: do(v.unpack())))
         return lambda: self.con.signal_unsubscribe(n)
 
+    def gone(self, do: Callable[[], None]) -> Callable[[], None]:
+        """Calls it when the portal ends or is started anew. It takes all its sessions with it, and nobody says Closed. Gives the way to end it."""
+        bus = "org.freedesktop.DBus"
+        n = self.later(lambda: self.con.signal_subscribe(bus, bus, "NameOwnerChanged", "/org/freedesktop/DBus", NAME, self.Gio.DBusSignalFlags.NONE, lambda c, s, p, i, m, v: v.unpack()[1] and do()))
+        return lambda: self.con.signal_unsubscribe(n)
+
     def request(self, face: str, method: str, kinds: str, args: tuple, options: dict | None = None, wait: float = 10, check: Callable[[], None] = lambda: None) -> dict:
         """The way portals answer: the call gives a Request, and that one sends a Response later. `args` without the options, which always come last."""
         token = "terp" + secrets.token_hex(8)
@@ -405,7 +411,7 @@ class PortalHands(KeyHands):
         if not version:
             raise Trouble("this desktop has no portal for the mouse and the keyboard")
         self.session = s = bus.session(face, self.check)
-        self._ends.append(bus.signal(P + "Session", "Closed", s, lambda v: self._closed(s)))
+        self._ends += [bus.signal(P + "Session", "Closed", s, lambda v: self._closed(s)), bus.gone(lambda: self._closed(s))]
         want = (bus.get_property(face, "AvailableDeviceTypes") or 3) & (KEYBOARD | POINTER)
         options = {"types": V("u", want)}
         if version >= 2:
