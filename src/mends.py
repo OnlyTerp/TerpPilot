@@ -16,7 +16,9 @@ import words
 ASK = "ask"
 CAPITAL = r"A-Z\u00c0-\u00d6\u00d8-\u00de"
 HONOR = r"(?:(?:Mrs?|Ms|Dr|Prof|Herr|Frau|Se\u00f1ora?|Madame|Monsieur|Signora?)\.? )?"
-NAME = re.compile(rf"{HONOR}[{CAPITAL}][\w'\u2019-]*(?: {HONOR}[{CAPITAL}][\w'\u2019-]*)*")
+# "Tell Anna I'm late", "Tell Anna It's done": there the next sentence begins, and its first word is no part of her name
+BEGINS = r"(?:I\b(?!\.)|\w+(?:['\u2019](?:m|ll|re|ve|d)|n['\u2019]t)\b|(?:It|He|She|That|There|Here|What|Who|Let)['\u2019]s\b)"
+NAME = re.compile(rf"{HONOR}[{CAPITAL}][\w'\u2019-]*(?: (?!{BEGINS}){HONOR}[{CAPITAL}][\w'\u2019-]*)*")
 MONEY = re.compile(r"(?i)[$\u20ac\u00a3]|\b(?:dollars?|euros?|bucks|pounds|quid|cents?|d\u00f3lares|libras|livres|dollari|sterline|pfund|reais|pesos)\b")
 UNIT = r"(?: ?(?:\u20ac|\u00a3|\$|%|(?:dollars?|euros?|bucks|pounds|quid|d\u00f3lares|libras|livres|dollari|sterline|pfund|reais|pesos|uhr|heures?|horas?|ore)\b))?"
 AGENT = re.compile(r"(?i)(?:hermes(?: agent)?|omp|t3(?: code)?|codex|claude(?: code)?|grok(?: ?bot)?|antigravity|tern)")
@@ -96,7 +98,7 @@ def named(m, text):
     found, begin = [], [0, *(x.end() for x in re.finditer(r"[.!?]\s+|\n", text))]
     for x in NAME.finditer(text):
         at, name = x.start(), x[0]
-        while name and (name.split()[0].casefold() in dictate.STARTS or at in begin):          # "Ask Tom": the first word of a sentence is no name for that
+        while name and (name.split()[0].casefold() in dictate.STARTS or at in begin or re.match(BEGINS, name)):          # "Ask Tom": the first word of a sentence is no name for that
             first = len(name.split()[0]) + 1
             at, name = at + first, name[first:]
         if name and not any(k.fullmatch(name) for k in m.kinds):
