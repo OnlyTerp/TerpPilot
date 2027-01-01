@@ -25,6 +25,10 @@ object Gate {
         internal fun checked(asked: Asked?): Prompt {
             if (asked == null) return this
             if (!asked.yes) return Prompt(listOf(Part.Joined(asked.byHandLines())) + parts.drop(1))
+            MailSenders.named(asked)?.let { sender ->
+                val line = Part.Raw(sender)
+                return if (line in parts) this else copy(parts = parts.take(1) + line + parts.drop(1))
+            }
             if (!asked.form) return this
             val where = asked.app.site.ifBlank { asked.app.name }
             val place = if (asked.page.isBlank()) where else Line(Line.Key.PLACE_WITH_TITLE, where, asked.page)
@@ -587,6 +591,7 @@ object Gate {
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
             copyShareLink(page, target)) return asked.copy(copyLink = true)
         saving(asked, page, target, act)?.let { return it }
+        mailSender(asked, page, target, act)?.let { return it }
         val missing = asked.copy(unknown = setOf(Asked.Part.WHAT))
         // Only an explicit submit on a simple, complete form. No guesses from a resource id, a gesture or an earlier screen.
         if (act != "click" || target.kind != Kind.BUTTON || title(target).trim().lowercase() !in setOf("submit", "submit form", "send form") ||
@@ -597,6 +602,13 @@ object Gate {
         val fields = page.rows.filter { it.kind.holdsText }.map { Typed(title(it), it.value) }
         if (fields != asked.boxes || fields.any { it.box.isBlank() || it.text.isBlank() } || fields.distinctBy { it.box }.size != fields.size) return missing
         return asked.copy(deed = Asked.Deed.SEND, form = true)
+    }
+
+    /** “Unsubscribe” and “Block sender” in a mail app, where it can be read whom that is about. It still needs a yes, and the question then names the sender. */
+    private fun mailSender(asked: Asked, page: Seen, target: Row, act: String): Asked? {
+        if (asked.how != Asked.How.TAP || asked.total != null || asked.forever || asked.body.isNotEmpty() || asked.boxes.isNotEmpty() || asked.things.isNotEmpty()) return null
+        if (page.dialog.orEmpty().any { line -> plain(line).let { money.containsMatchIn(it) || payment.containsMatchIn(it) } }) return null
+        return MailSenders.of(page, target, act, asked.says)?.let { asked.copy(things = listOf(it)) }
     }
 
     /**
