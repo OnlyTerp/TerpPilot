@@ -176,7 +176,7 @@ def words():
 
 
 def editor(h):
-    d = Desk("editor"); b = Bench(h, Window(h, d.p.pid, d.hwnd), d.state); did = lambda *all_: lambda s: s["did"][-len(all_):] == list(all_) and s["text"] == "hello"
+    d = Desk("editor"); b = Bench(h, Window(h, d.p.pid, d.hwnd), d.state); b.L.order = "Save it"; did = lambda *all_: lambda s: s["did"][-len(all_):] == list(all_) and s["text"] == "hello"
     try:
         knobs.send(d.box, 0xB1, 5, 5); u = native.u
         b.do("ctrl+s: the menu command", "key ctrl+s", did("Save"), asks=False)
@@ -218,7 +218,7 @@ def editor(h):
 
 
 def german(h):
-    d = Desk("german"); b = Bench(h, Window(h, d.p.pid, d.hwnd), d.state)
+    d = Desk("german"); b = Bench(h, Window(h, d.p.pid, d.hwnd), d.state); b.L.order = "Save it"          # only what he asked to be saved is
     try:
         b.do("Strg+S in a German menu", "key ctrl+s", lambda s: s["did"] == ["Speichern"], asks=False); b.do("Strg+Umschalt+S", "key ctrl+shift+s", lambda s: s["did"][-1] == "Speichern unter")
         b.yes = False; b.do("Löschen is asked about", "key ctrl+d", lambda s: len(s["did"]) == 2, refuses="Löschen", asks=True)
