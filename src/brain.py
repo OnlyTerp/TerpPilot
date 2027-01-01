@@ -509,6 +509,7 @@ class CodexBrain(Numbered):
     PAST = "(Nobody read that answer to its end, because he went on or changed his mind. No more of it was carried out than %s.)"
     BLOCKED = "Codex tried to use a tool outside TerpPilot. I stopped without retrying. Check what changed before repeating the request."
     blocked = False
+    cut = 0                                     # how often Codex put a summary in place of the talk so far, in any of its threads
 
     def __init__(self, model, system, effort="low", tier=None, web=False):
         system = wording(system, self.short)
@@ -573,6 +574,8 @@ class CodexBrain(Numbered):
                     self.kill()
                     return
                 with self.news:
+                    if what == "thread/compacted" or what == "item/completed" and items[0]["type"] == "contextCompaction":      # an older Codex says the first
+                        self.cut += 1
                     if "id" in m:
                         self.back[m["id"]] = m
                     elif side:
@@ -963,6 +966,7 @@ class AnthropicBrain(Web):
     """Claude with an API key, through Anthropic's own library."""
     sees = True
     long, hurry, keeps = LONG, HURRY, False # half an answer cannot stay in its conversation, so the question goes as well
+    cut = 0                                 # all of the talk goes along each time, and nothing is ever left out of it
 
     def __init__(self, model, system, key="ANTHROPIC_API_KEY", effort="low", web=False, client=None):
         system = wording(system, self.short)
@@ -1618,11 +1622,14 @@ class FastPlanner:
 
     Only a continuation of the same task on the strong planner can refer to
     an earlier observation. Each helper gets a new conversation and a full view.
+    OpenBrain numbers its questions and knows which ones it forgets. Claude and
+    ChatGPT only count how often all of the talk was summed up (cut), so there
+    that count is the place. A brain that tells neither always gets a full view.
     """
     short, slow, careful, reads_ahead = False, False, True, False
     hurry = ""
     cut = property(lambda self: (self.turn, getattr(self.strong, "cut", None), self.task))
-    place = property(lambda self: getattr(self.strong, "place", None))
+    place = property(lambda self: getattr(self.strong, "place", getattr(self.strong, "cut", None)))
     sees = property(lambda self: self.strong.sees)
     home = property(lambda self: self.strong.home)
     dropped = property(lambda self: self.cancel.is_set() or getattr(self.active, "dropped", False))
@@ -1659,7 +1666,7 @@ class FastPlanner:
         helper can get neither, and the turn after a helper starts afresh."""
         turn, cut, last = self.cut
         if (task is None or task is not last or self.active is not self.strong or dropped
-                or self.dropped or cut is None or self.place is None or not callable(getattr(self.strong, "forgets", None))):
+                or self.dropped or cut is None):
             turn += 1
         return turn, cut, task
 
@@ -1668,7 +1675,7 @@ class FastPlanner:
 
     def forgets(self, number, more):
         forgets = getattr(self.strong, "forgets", None)
-        return not callable(forgets) or forgets(number, more) is not False
+        return forgets(number, more) is not False if callable(forgets) else number != getattr(self.strong, "cut", None)
 
     def has_picture(self, cut, number):
         if (self.active is not self.strong or self.dropped or self.task is not self.current()
@@ -1806,7 +1813,12 @@ def one_plan(brain, rules):
     """One bounded question under the planner lock. Do not teach the ordinary planner new step types."""
     if isinstance(brain, FastPlanner):
         brain._discard()       # do not append a proposal from an unrelated helper task
-        brain = brain.strong
+        try:
+            with one_plan(brain.strong, rules):
+                yield
+        finally:
+            brain.turn += 1     # the ordinary conversation never saw this window or its picture
+        return
     if isinstance(brain, CodexBrain):
         brain.plan_rules = rules
         try:
