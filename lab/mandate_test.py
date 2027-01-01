@@ -87,6 +87,13 @@ class Gate(unittest.TestCase):
         self.assertIn("scene: boss", "\n".join(asked[0][1]))
         self.assertEqual(len(self.served(dict(do="engine", act="run"), "Write a poem about rain", True)[0]), 1)
 
+    def test_an_order_behind_a_question_is_asked(self):
+        said = "Is the build done and if so run the game"
+        got, asked = self.served(dict(do="engine", act="run"), said)
+        self.assertEqual((got, len(asked)), ([], 1))
+        got, asked = self.served(dict(do="engine", act="run"), said, True)
+        self.assertEqual((len(got), len(asked)), (1, 1))
+
     def test_what_he_orders_goes(self):
         got, asked = self.served(dict(do="engine", act="run"), "Run the game")
         self.assertEqual((len(got), asked), (1, []))
