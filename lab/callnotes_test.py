@@ -97,6 +97,28 @@ def by_model():
     lies = [dict(who="Ben", what="Send the invoice for 520 dollars", due="Friday", lines=[0, 1]), dict(who="Ben", what="Call Marlow about the invoice", due="", lines=[0]), dict(who="Kate", what="Book a hotel", due="", lines=[2]), dict(who="Ben", what="Send the invoice", due="Friday", lines=[])]
     got, left = m.checked(json.dumps(dict(short="Marlow pays 900.", tasks=lies, decisions=[], open=[])), lines, names); check("a wrong number, a stranger, a new task and one without its lines are not", left == 4 and not got["tasks"] and not got["short"], (got, left))
     got, left = m.checked(json.dumps(dict(tasks=[dict(who="Marlow", what="Send the invoice", due="Tuesday", lines=[0, 1])])), lines, names); check("a stranger does not get it, and the day is the one that was said", got["tasks"][0]["who"] == "" and "Friday" in got["tasks"][0]["due"], got); check("no answer at all", m.checked("I cannot do that.", lines, names) is None)
+    one = lambda t: [dict(at=0, end=1, v=2, text=t)]
+    for label, text, what in (
+        ("5 against 15 is left out", "I will send 15 boxes.", "Send 5 boxes"),
+        ("$50 against $500 is left out", "I will send the invoice for $500.", "Send the invoice for $50"),
+        ("Ann against planning is left out", "We are planning the launch.", "Tell Ann about the launch"),
+        ("50 against 1.50 and 50:1 is left out", "Check the ratio 50:1 and 1.50.", "Check the ratio 50"),
+    ):
+        got, left = m.checked(json.dumps(dict(tasks=[dict(who="Ben", what=what, due="", lines=[0])])), one(text), names)
+        check(label, left == 1 and not got["tasks"], (got, left))
+    for label, text, what in (
+        ("420 against for 420. is kept", "I will send the invoice for 420.", "Send the invoice for 420"),
+        ("Ann against Ann's invoice is kept", "I will send Ann's invoice.", "Send the invoice to Ann"),
+        ("1,200 matches $1,200", "Pay $1,200 for the sign.", "Pay 1,200 for the sign"),
+        ("$1,200 matches 1,200", "Pay 1,200 for the sign.", "Pay $1,200 for the sign"),
+    ):
+        got, left = m.checked(json.dumps(dict(tasks=[dict(who="Ben", what=what, due="", lines=[0])])), one(text), names)
+        check(label, left == 0 and len(got["tasks"]) == 1, (got, left))
+    got, left = m.checked(json.dumps(dict(tasks=[dict(who="Ben", what="Send the invoice", due="May", lines=[0])])), one("Maybe I will send the invoice."), names)
+    check("due May against maybe is not taken over", left == 0 and len(got["tasks"]) == 1 and got["tasks"][0]["due"] == "", (got, left))
+    check("spaceless scripts keep whole facts and still reject partial numbers",
+          m.there("Send 50 yen", "会議は50円です", set()) and not m.there("Send 50 yen", "会議は500円です", set())
+          and m.there("Call Ann", "Annさんに連絡する", set()) and m.whole("明日", "明日までに送る"))
 
 
 def voices():
