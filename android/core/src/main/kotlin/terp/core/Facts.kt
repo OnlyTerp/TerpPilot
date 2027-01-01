@@ -24,7 +24,7 @@ internal object Facts {
         // A bare place on a map or a drawing. The user sees it marked.
         if (target == null) return if (gesture) Asked(Deed.PRESS, "", app, how) else null
         if (target.secret || step.act == "set" && target.kind.holdsText) return null
-        val facts = Reading(page, target, how, app, known).asked(step.string("value").orEmpty())
+        val facts = Reading(page, target, how, app, known).asked(step.act, step.string("value").orEmpty())
         val checked = Gate.effect(facts, page, target, step.act)
         if (checked.total != null && checked.deed in setOf(Deed.BUY, Deed.PAY, Deed.BOOK) && separateCharges(page, checked.total))
             return checked.copy(total = null, unknown = checked.unknown + Part.TOTAL)
@@ -69,8 +69,10 @@ internal object Facts {
             line.isNotBlank() && page.rows.none { (it.kind.pressable || it.kind.holdsText) && it.label == line }
         }
 
-        fun asked(value: String): Asked {
+        fun asked(act: String, value: String): Asked {
             val deed = deed().let { if (it == Deed.SEND && how != How.ENTER && money()) Deed.PAY else it }
+            if (deed == Deed.PRESS && act == "click" && how == How.TAP && target.kind == Kind.BUTTON && rideRequest(target.label))
+                return ride()
             // Money goes to somebody.
             val given = deed == Deed.PAY && gives.containsMatchIn(word)
             val to = when (deed) {
@@ -111,6 +113,43 @@ internal object Facts {
             return Asked(deed, name.ifBlank { code }, app, how, to, if (how == How.SET) value else body?.value.orEmpty(),
                 written.filter { it.id != body?.id }.map { Gate.Typed(Gate.title(it), it.value) }, things, says,
                 here.takeUnless { h -> to.any { it.name == h } }.orEmpty(), total, forever(), unknown)
+        }
+
+        /** A ride needs both ends of one route and a fixed price, even when the app shows no total. */
+        private fun ride(): Asked {
+            fun line(prefix: String) = rows.singleOrNull { it.label.trimStart().startsWith(prefix, ignoreCase = true) }
+                ?.takeIf { it.kind == Kind.TEXT && !it.holds && it.value.isBlank() }?.label?.trim()
+            fun stop(prefix: String) = line(prefix)?.takeIf {
+                val place = it.substringAfter(':').trim()
+                place.any(Char::isLetter) && !unclearPlace.containsMatchIn(place)
+            }
+            val pickup = stop("Pickup:")
+            val destination = stop("Destination:")
+            val context = listOf(page.title) + page.dialog.orEmpty() + page.rows.filterNot { it.secret }.flatMap { listOf(it.label, it.value, it.hint) }
+            val route = if (pickup == null || destination == null ||
+                Gate.plain(pickup.substringAfter(':')) == Gate.plain(destination.substringAfter(':')) ||
+                page.partial || page.hidden != 0 || page.rows.any { it.secret } ||
+                !target.enabled || target.holds || target.selected != null ||
+                rows.any { it.kind.holdsText || it.selected != null || it.kind.pressable && Gate.plain(it.label) !in setOf("back", "cancel") } ||
+                context.any { rideChoice.containsMatchIn(it) }) emptyList() else listOf(pickup, destination)
+
+            val total = line("Fare:")?.let { rideFare(it, context) }
+            return Asked(Deed.BOOK, name, app, how, things = route, says = says, total = total, unknown = buildSet {
+                if (route.isEmpty()) add(Part.WHAT)
+                if (total == null) add(Part.TOTAL)
+            })
+        }
+
+        private fun rideFare(line: String, context: List<String>): Total? {
+            val fare = Money.all(line).singleOrNull() ?: return null
+            val prices = context.flatMap { text ->
+                if (uncertainFare.containsMatchIn(text)) return null
+                val found = Money.all(text)
+                // A repeated total is fine. Even equally priced ride options need a choice.
+                if (found.isNotEmpty() && !fixedFare.matches(text.trim())) return null
+                found
+            }
+            return Money.one(listOf(fare) + prices)?.takeIf { it.amount.signum() > 0 && it.currency.isNotBlank() && it.per.isEmpty() }
         }
 
         private fun deed(): Deed {
@@ -321,6 +360,15 @@ internal object Facts {
             return Who(empty.replace(words.replaceFirst(one, " "), " ").flat.trim(*" ,;:<>()·•|-".toCharArray()), one)
         }
     }
+
+    private val rides = setOf("request ride", "request uber", "request lyft", "request didi")
+    internal fun rideRequest(label: String) = label.trim().lowercase() in rides
+    private val unclearPlace = Regex("""[\r\n:;/|?…→>]|\b(?:enter|unknown|tbd|current location|my location)\b""", RegexOption.IGNORE_CASE)
+    private val rideChoice = Regex("""\b(?:or|via|stops?|multi[- ]?stops?|pool(?:ed)?|uberpool|shared?|alternatives?|options?|history|edit|change|choose|select)\b""", RegexOption.IGNORE_CASE)
+    private val uncertainFare = Regex("""\b(?:est(?:imate[ds]?)?|approx(?:imately)?|about|from|up to|range|may (?:change|vary))\b|[~≈]""", RegexOption.IGNORE_CASE)
+    private const val PRICE = """\d+(?:[.,]\d{1,2})?"""
+    private const val UNIT = """(?:[A-Z]{3}|[A-Z]{0,2}\p{Sc})"""
+    private val fixedFare = Regex("""(?:(?i:fare:|total:?) *)?(?:$UNIT ?$PRICE|$PRICE ?$UNIT)""")
 
     private val mail = Regex("""[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+""")
     private val digits = Regex("""\+?[\d() *#.-]*\d[\d() *#.-]{2,}""")
