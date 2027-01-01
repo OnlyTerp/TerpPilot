@@ -62,7 +62,7 @@ NOUNS = dict(link={"Hyperlink"}, button={"Button", "SplitButton"}, picture={"Ima
 NOUN = rf"(?:{'|'.join(NOUNS)})s?"
 SIDE = r"(?:just |right |directly )?(?:(?P<side>on the left(?: side)? of|on the right(?: side)? of|to the left of|to the right of|left of|right of|next to|beside|above|over|on top of|below|under|underneath|beneath) )(?:this|that|it)(?: one)?"
 ONE = rf"(?:this|that)(?: {NOUN})?(?: (?:right |over )?(?:here|there))?"
-MANY = rf"(?:(?:both(?: of)?|all(?: of)?|all) )?(?:these|those)(?: (?P<n>\d|{'|'.join(COUNTS)}))?(?: {NOUN})?(?: (?:right |over )?(?:here|there))?|(?P<both>both) (?:of )?(?:these|those)"
+MANY = rf"(?:(?:both(?: of)?|all(?: of)?|all) )?(?:these|those)(?: (?P<n>10|\d|{'|'.join(COUNTS)}))?(?: {NOUN})?(?: (?:right |over )?(?:here|there))?|(?P<both>both) (?:of )?(?:these|those)"
 WHAT = rf"(?P<what>the (?:{NOUN}) {SIDE}|{MANY}|{ONE})"
 PLACE = rf"(?:(?:in|into|on|onto|to|over|right|down|up) )*(?P<to>here|there|(?:this|that)(?: (?:{NOUN}|list|column|window|side|place|spot))?)"
 SAYS = {act: re.compile(rule) for act, rule in dict(
