@@ -19,9 +19,9 @@ internal object ReflexMeasures {
         add("length", "yd", ".9144", "yd|yds|yard|yards")
         add("length", "ft", ".3048", "ft|foot|feet")
         add("length", "in", ".0254", "in|inch|inches")
-        add("speed", "km/h", "1", "km/h|kph|kmh|kmph|km per hour|kilometres per hour|kilometre per hour|kilometers per hour|kilometer per hour")
+        add("speed", "km/h", "1", "km/h|km/hr|kph|k.p.h|k.p.h.|kmh|kmph|km per hour|kilometres per hour|kilometre per hour|kilometers per hour|kilometer per hour")
         add("speed", "m/s", "3.6", "m/s|metres per second|metre per second|meters per second|meter per second")
-        add("speed", "mph", "1.609344", "mph|miles per hour|mile per hour")
+        add("speed", "mph", "1.609344", "mph|mi/h|mi/hr|m.p.h|m.p.h.|miles per hour|mile per hour")
         add("mass", "g", "1", "g|gram|grams|gramme|grammes")
         add("mass", "kg", "1000", "kg|kgs|kilos|kilo|kilograms|kilogram|kilogrammes|kilogramme")
         add("mass", "lb", "453.59237", "lb|lbs|pound|pounds")
@@ -29,11 +29,11 @@ internal object ReflexMeasures {
         add("volume", "ml", "1", "ml|mls|milliliters|milliliter|millilitres|millilitre")
         add("volume", "l", "1000", "l|liter|liters|litre|litres")
         add("temperature", "K", "1", "k|kelvin|kelvins")
-        add("temperature", "°C", "1", "c|celsius")
+        add("temperature", "°C", "1", "c|celsius|centigrade")
         add("temperature", "°F", "1", "f|fahrenheit")
     }
     private val question = Regex("^(?:what is|what's|how much is|convert) ")
-    private const val UNIT = "(?:km/h|m/s|[a-z]+ (?:per|an?) (?:hour|second)|[a-z]+)"
+    private const val UNIT = """(?:km/hr?|mi/hr?|m/s|m\.p\.h\.?|k\.p\.h\.?|[a-z]+ (?:per|an?) (?:hour|second)|[a-z]+)"""
     private val each = Regex(" an? ")
     private val conversion = Regex("""(.+?)(?: |(?<=\d)|(?=°))(?:degrees? |° ?)?($UNIT) (?:in|to|into) (?:degrees? |° ?)?($UNIT)""")
     private val howMany = Regex("""how many ($UNIT)(?: are(?: there)?)? in (.+?)(?: |(?<=\d))($UNIT)""")
