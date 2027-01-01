@@ -150,6 +150,21 @@ check("an older Codex that cannot list them counts as one with hooks", chatgpt.h
 (OUT / "config.toml").write_text('notify = ["mine.exe"]\n'); check("and so does a program of his that is told when an answer is over", chatgpt.hooked(says(none), "t")); (OUT / "config.toml").unlink()
 
 
+# ---- the line broke for a moment, and the other end is there again before anybody looks --------
+def ends(error):
+    def ask(*a): raise error
+    b = line.guard(Fake(ask=ask, kill=lambda: None, name="b"), ("Claude", "api.anthropic.com", 443))
+    try: b.ask("q")
+    except Exception as e: return type(e)
+
+
+for error in (RuntimeError("API Error: Connection error."), RuntimeError("API Error: The socket connection was closed unexpectedly."), ConnectionResetError(10054, "Eine vorhandene Verbindung wurde vom Remotehost geschlossen", None, 10054),
+              RuntimeError("[WinError 10053] An established connection was aborted"), RuntimeError("connect EHOSTUNREACH 1.2.3.4:443"), RuntimeError("write EPIPE"), RuntimeError("Connection timed out"), RuntimeError("Network is unreachable")):
+    got = ends(error); check(f"a line that broke counts as away, so that the request goes on: {error}", got is line.Away, got)
+for error in (RuntimeError("API Error: Request timed out."), RuntimeError("Credit balance is too low"), RuntimeError("[WinError 2] The system cannot find the file specified"), RuntimeError("10054 tokens are too many"), line.NoReplay("write EPIPE"), brain.Refused("no")):
+    got = ends(error); check(f"what is no broken line stays what it is: {error}", got is type(error), got)
+
+
 # ---- the planner: a question that was given up before it was put ---------------------
 class Slow:
     long, name, short, slow = 10 ** 9, "b", False, True; dropped = False
