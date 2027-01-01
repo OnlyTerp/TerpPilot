@@ -33,6 +33,7 @@ import re
 import shutil
 import signal
 import statistics
+import symtable
 import subprocess
 import sys
 import threading
@@ -66,6 +67,7 @@ import survival_cerebellum as _survival_cerebellum
 import watch_metrics as _watch_metrics
 import web_ghost as _web_ghost
 import word_sight as _word_sight
+import painted_counts as _painted_counts
 
 
 # ---- AST-Verified Air-Gapped Sandbox -------------------------------------------------------------
@@ -155,6 +157,32 @@ def validate_reflex_ast(code: str, *, require_run: bool = True) -> ast.Module:
     return tree
 
 
+SANDBOX_MODULES = (
+    "np", "math", "re", "time", "collections", "heapq", "itertools", "functools", "statistics", "json", "Image", "VisionKit",
+)
+
+
+def undefined_names(code: str) -> list[str]:
+    """Names the code would look up at run time that neither it nor the sandbox defines (crash on first use)."""
+    top = symtable.symtable(code, "<plan>", "exec")
+    known = set(SANDBOX_MODULES) | set(_make_safe_builtins(lambda *_a: None)) | {"__name__"}
+    tables = [top]
+    for table in tables:
+        tables += table.get_children()
+    for table in tables:
+        for s in table.get_symbols():
+            if (s.is_assigned() or s.is_imported() or s.is_namespace()) and (table is top or s.is_declared_global()):
+                known.add(s.get_name())
+    return sorted(
+        {
+            s.get_name()
+            for table in tables
+            for s in table.get_symbols()
+            if s.is_referenced() and (table is top or s.is_global()) and s.get_name() not in known
+        }
+    )
+
+
 def _safe_import(name: str, globals_: Any = None, locals_: Any = None, fromlist: Any = (), level: int = 0) -> Any:
     root = name.split(".")[0]
     if level != 0 or (name not in ALLOWED_IMPORTS and root not in ALLOWED_IMPORTS):
@@ -186,6 +214,7 @@ def _make_safe_builtins(log_fn: Any) -> dict[str, Any]:
         "frozenset": frozenset,
         "hash": hash,
         "hex": hex,
+        "id": id,
         "int": int,
         "isinstance": isinstance,
         "issubclass": issubclass,
@@ -1203,9 +1232,13 @@ class ReflexAPI:
         jev: _jev_s1.JevSystemOne | None = None,
         theories_file: Path | str | None = None,
         sight: _word_sight.WordSight | None = None,
+        painted: _painted_counts.PaintedCounts | None = None,
     ) -> None:
         self._sight = sight
+        self._unnamed: _word_sight.Unnamed | None = None
         self.seen: dict[str, dict[str, Any] | None] = sight.seen if sight is not None else {}
+        self._painted = painted
+        self.counts: dict[str, int | None] = painted.counts if painted is not None else {}
         self._b = browser
         self._client = client
         self._fast_model = fast_model
@@ -1525,9 +1558,16 @@ class ReflexAPI:
                 "escalate",
                 f"canvas_lost: expected {meta.get('prev_canvas_shape')}, got {list(arr.shape[:2])}",
             )
-        if self._sight is not None and clip is None and roi is None:
-            self._sight.offer(arr)
+        if clip is None and roi is None:
+            if self._sight is not None:
+                self._sight.offer(arr)
+            if self._painted is not None:
+                self._painted.offer(arr)
         return arr, meta
+
+    def count_changes(self) -> list[dict[str, Any]]:
+        """Painted counters that changed since the last call: `[{"name", "from", "to", "at_s"}]`."""
+        return self._painted.changes() if self._painted is not None else []
 
     def spot(self, img: np.ndarray, name: str) -> list[dict[str, Any]]:
         """Every thing of the kind `name` in this frame, biggest first; empty while none has been seen yet."""
@@ -1537,6 +1577,14 @@ class ReflexAPI:
         least = max(6, int(kind["area"] * _word_sight.MIN_SHARE))
         blobs = self.cv.color_blobs(img, tuple(kind["rgb"]), tol=_word_sight.TOL, min_area=least)
         return sorted(blobs, key=lambda b: -b["area"])
+
+    def others(self, img: np.ndarray) -> list[dict[str, Any]]:
+        """Everything of a similar size that no name covers, with a `kind` number per look."""
+        if self._sight is None:
+            return []
+        if self._unnamed is None:
+            self._unnamed = _word_sight.Unnamed(self._sight)
+        return self._unnamed.find(img, time.monotonic())
 
     def canvas_box(self) -> dict[str, Any] | None:
         return self.dom().get("canvas")
@@ -1974,6 +2022,7 @@ def run_reflex_sandbox(
     jev: _jev_s1.JevSystemOne | None = None,
     theories_file: Path | str | None = None,
     sight: _word_sight.WordSight | None = None,
+    painted: _painted_counts.PaintedCounts | None = None,
 ) -> dict[str, Any]:
     """Compile and execute an AST-validated reflex script (plus optional validated prelude) with key cleanup.
 
@@ -1996,6 +2045,7 @@ def run_reflex_sandbox(
         jev=jev,
         theories_file=theories_file,
         sight=sight,
+        painted=painted,
     )
     ns: dict[str, Any] = {
         "__builtins__": _make_safe_builtins(api.log),
@@ -2357,6 +2407,14 @@ _PLAN_IN_WORDS = (
     "In every loop take a full frame (`img, meta = api.frame()`) and call `api.spot(img, name)`: it returns every thing of that kind in this frame as "
     "`[{'cx','cy','w','h','area'}, ...]` in canvas pixels, biggest first, and `[]` while none has turned up; kinds that appear later start to work by themselves. "
     "`cfg['seen'][name]` holds the first sighting `{'x','y','w','h','rgb'}` or None. Follow things from frame to frame yourself; two that touch come back as one.\n"
+    "- One word can have several looks: `api.spot` follows only the look it found first. `api.others(img)` returns everything of a similar size that none of your names covers, "
+    "`[{'cx','cy','vx','vy','w','h','area','kind','still'}, ...]`: `kind` is a number per look and stays the same from frame to frame, `still` things never moved (mostly labels and scenery). "
+    "Use it whenever the task says that things differ or something unexpected may be about.\n"
+    "- Scores are usually painted on the canvas and are NOT in `api.dom()['text']`. If progress or mistakes are counted, also return "
+    "`\"counters\": {\"name\": {\"what\": \"what it counts\", \"of\": highest number}, ...}` (at most 4, `of` from the task, e.g. how many are needed or allowed). "
+    "`api.counts[name]` is then the painted number, or None until it has been read, and `api.count_changes()` returns what changed since you last asked as "
+    "`[{'name','from','to','at_s'}, ...]`. It follows the screen by about 0.3 s, so put a change down to what you touched 0.1 to 0.6 s before. "
+    "That is how to find out what is good and what is bad when the task does not say, and to notice when a rule flips; a counter that is None is never a reason to stop.\n"
     "- `solve` must act from its first frame on with whatever is there and treat the rest as not there yet: NEVER escalate because a kind is still missing. "
     "Assume arrow keys unless the task says otherwise, and check in the first half second that they move the thing you steer. "
     "Do not write a `calibrate` function.\n"
@@ -2429,6 +2487,7 @@ class LiveAgent:
         self.survival_cerebellum = bool(survival_cerebellum)
         self.word_sight = bool(word_sight)
         self._sight: _word_sight.WordSight | None = None
+        self._painted: _painted_counts.PaintedCounts | None = None
         self._learned_block = (
             _lesson_evolution.LessonStore(self.lessons_file).render_prompt_block(max_lessons=6)
             if self.lessons_file is not None
@@ -2702,6 +2761,11 @@ class LiveAgent:
                 try:
                     pt = validate_reflex_ast(src, require_run=False)
                     fns = [n.name for n in pt.body if isinstance(n, ast.FunctionDef)]
+                    missing = undefined_names(src)
+                    if missing and attempt == 0:
+                        raise SandboxViolation(
+                            f"these names are used but never defined: {', '.join(missing)} (`api` exists only as the parameter of `solve`; pass it on)"
+                        )
                     cal_ok, cal_err = _dry_run_calibrate(pt, fns)
                     if not cal_err:
                         return src, fns, cal_ok
@@ -2915,7 +2979,10 @@ class LiveAgent:
                     prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(cand, heal_sess=pf_session)
                     if look_for and "solve" in prelude_fns:
                         self._sight = _word_sight.WordSight(self.jev, look_for, task_prompt)
-                        self._trace("plan_in_words", {"look_for": look_for})
+                        counters = _painted_counts.clean_counters((pf or {}).get("counters"))
+                        if counters:
+                            self._painted = _painted_counts.PaintedCounts(self.jev, counters, task_prompt)
+                        self._trace("plan_in_words", {"look_for": look_for, "counters": counters})
                     if self.rehearse and calibrate_smoke_ok and "solve" in prelude_fns:
                         if bg_world_thread is not None:
                             bg_world_thread.join(timeout=max(0.5, pf_budget_deadline - time.monotonic() - 12.0))
@@ -3060,6 +3127,7 @@ class LiveAgent:
                 jev=self.jev,
                 theories_file=self.theories_file,
                 sight=self._sight,
+                painted=self._painted,
             )
             tier0_debug_b64 = r0.pop("debug_image_b64", None)
             self._trace(
@@ -3086,6 +3154,8 @@ class LiveAgent:
                 _pf_fns = f"Preloaded helpers in scope: {prelude_fns}\n" if prelude_fns else ""
                 if self._sight is not None:
                     _pf_fns += f"`api.seen` (same as `cfg['seen']`, still filling in): {json.dumps(self._sight.seen)}\n"
+                if self._painted is not None:
+                    _pf_fns += f"`api.counts` (painted counters, still being read): {json.dumps(self._painted.counts)}\n"
                 tier0_note = (
                     f"\nTIER-0 ZERO-MS `{tier0_mode}` RAN FIRST (t=0.15s) AND HANDED OFF: {json.dumps(r0)}\n"
                     f"{_pf_ctx}{_pf_fns}"
@@ -3492,6 +3562,7 @@ class LiveAgent:
                     jev=self.jev,
                     theories_file=self.theories_file,
                     sight=self._sight,
+                    painted=self._painted,
                 )
                 debug_b64 = r.pop("debug_image_b64", None)
                 self._trace("reflex_end", {"turn": turn, "label": label, **{k: v for k, v in r.items() if k != "logs"}, "log_tail": r["logs"][-8:]})
@@ -3558,6 +3629,7 @@ class LiveAgent:
                                 jev=self.jev,
                                 theories_file=self.theories_file,
                                 sight=self._sight,
+                                painted=self._painted,
                             ),
                             validate_fn=validate_reflex_ast,
                             builtins_fn=_make_safe_builtins,

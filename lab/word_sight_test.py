@@ -91,6 +91,20 @@ def test_one_thing_is_never_two_kinds() -> None:
     print("PASS one_thing_is_never_two_kinds")
 
 
+def test_things_nobody_named_are_told_apart() -> None:
+    eye = _Eye({"me": (200, 250, 0.9), "token": (80, 90, 0.9)})
+    s = ws.WordSight(eye, {"me": "the thing I steer", "token": "a token"}, "task")
+    s.look(_scene((200, 250, WHITE), (80, 90, ORANGE)))
+    u = ws.Unnamed(s)
+    for k in range(12):  # one kind of token is known; a second look drifts, a third stands still, score letters stay out
+        got = u.find(_scene((200, 250, WHITE), (80, 90, ORANGE), (150 + 3 * k, 60, BLUE), (350 - 3 * k, 160, BLUE), (60, 200, BROWN)), k / 30)
+    assert len(got) == 3, got
+    at = lambda y: next(g for g in got if abs(g["cy"] - y) < 3)
+    assert at(60)["kind"] == at(160)["kind"] != at(200)["kind"], got
+    assert at(200)["still"] and not at(60)["still"] and not at(160)["still"] and at(60)["vx"] > 40, got
+    print("PASS things_nobody_named_are_told_apart")
+
+
 def test_bad_answers_are_harmless() -> None:
     assert ws.clean_names(["a"]) == {} and ws.clean_names(None) == {}
     assert ws.clean_names({"ok": "x", "not ok!": "y", "empty": " "}) == {"ok": "x"}
@@ -109,5 +123,6 @@ if __name__ == "__main__":
     test_binds_names_and_colours_on_the_first_frame()
     test_fills_in_what_turns_up_later_without_stopping_the_loop()
     test_one_thing_is_never_two_kinds()
+    test_things_nobody_named_are_told_apart()
     test_bad_answers_are_harmless()
     print("ALL WORD SIGHT TESTS PASSED")

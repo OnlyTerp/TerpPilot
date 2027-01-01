@@ -149,3 +149,49 @@ class WordSight:
                 self._running.release()
 
         threading.Thread(target=run, name="word-sight", daemon=True).start()
+
+
+class Unnamed:
+    """Things on a canvas that none of a plan's words cover, told apart by colour: one word can have several looks."""
+
+    _MIN_SHARE = 0.25  # of the usual size of named things; smaller patches are letters and specks
+    _SAME_COLOUR = 44
+    _MOVED_PX = 3.0
+
+    def __init__(self, sight: WordSight) -> None:
+        import survival_cerebellum as _sc  # its tracker follows many small things per frame in under a millisecond
+
+        self._sight = sight
+        self._tracker = _sc.CanvasPerception(max_entities=48)
+        self._kinds: list[np.ndarray] = []
+        self._start: dict[int, tuple[float, float]] = {}
+        self._moved: set[int] = set()
+
+    def _kind(self, rgb: np.ndarray) -> int:
+        for k, known in enumerate(self._kinds):
+            if np.abs(known - rgb).max() <= self._SAME_COLOUR:
+                return k
+        self._kinds.append(rgb)
+        return len(self._kinds) - 1
+
+    def find(self, img: np.ndarray, now: float) -> list[dict[str, Any]]:
+        named = [v for v in self._sight.seen.values() if v]
+        least = self._MIN_SHARE * float(np.median([v["area"] for v in named])) if named else 40.0
+        tracks = self._tracker.step(img, now, self_id=None, self_rgb=None, self_pred_pos=None, self_radius=12.0)["tracks"]
+        self._start = {t.id: self._start.get(t.id, (t.x, t.y)) for t in tracks}
+        self._moved &= self._start.keys()
+        out = []
+        for t in tracks:
+            x0, y0 = self._start[t.id]
+            if max(abs(t.x - x0), abs(t.y - y0)) >= self._MOVED_PX:
+                self._moved.add(t.id)
+            rgb = np.array(t.rgb, dtype=np.float64)
+            if t.area < least or any(np.abs(np.array(v["rgb"]) - rgb).max() <= self._SAME_COLOUR for v in named):
+                continue
+            out.append(
+                {
+                    "cx": round(t.x, 1), "cy": round(t.y, 1), "vx": round(t.vx, 1), "vy": round(t.vy, 1),
+                    "w": round(t.w), "h": round(t.h), "area": int(t.area), "kind": self._kind(rgb), "still": t.id not in self._moved,
+                }
+            )
+        return out

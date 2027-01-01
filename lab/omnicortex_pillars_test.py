@@ -34,7 +34,7 @@ def test_clean_room_all_src() -> None:
         "live_page.py", "live_reflex.py", "cortex.py", "cortex_workflow.py",
         "hyper_world.py", "jev_system1.py", "sim_rehearsal.py", "lesson_evolution.py",
         "second_life.py", "shadow_mpc.py", "theory_evolution.py", "web_rehearsal.py",
-        "lang_seat.py", "law_scientist.py",
+        "lang_seat.py", "law_scientist.py", "word_sight.py", "painted_counts.py", "survival_cerebellum.py",
     ]
     hits: list[str] = []
     for fname in engine_files:
