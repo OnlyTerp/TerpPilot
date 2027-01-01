@@ -165,6 +165,9 @@ class Pilot(
         var repairs = 0
         var totalRepairs = 0
         var appSwitches = 0
+        val visitedPacks = mutableSetOf<String>()
+        val launchCounts = mutableMapOf<Map<String, JsonElement>, Int>()
+        var launchLaterSize = later.all.size
         var progressSteps = 0
         var startPack = ""
         var startApp = ""
@@ -1058,14 +1061,17 @@ class Pilot(
                 when (step.act) {
                     "wait" -> delay((step.double("seconds")!!.coerceIn(0.0, 15.0) * 1000).toLong())
                     "open" -> {
-                        if (phone.open(step.need("app")).pack in files) usedFiles = true
-                        if (usedModel) appSwitches++
+                        val opened = phone.open(step.need("app"))
+                        if (opened.pack in files) usedFiles = true
+                        if (usedModel && opened.pack.isNotBlank() && visitedPacks.add(opened.pack)) appSwitches++
                     }
                     "go" -> {
                         val url = step.need("url")
                         if (!usedModel && !step.bool("address") && ReflexApps.searchApp(url) != null) addReply(services.reply(step, s))
-                        else phone.go(url)
-                        if (usedModel) appSwitches++
+                        else {
+                            val dest = phone.go(url)
+                            if (usedModel && dest.pack.isNotBlank() && visitedPacks.add(dest.pack)) appSwitches++
+                        }
                     }
                     "mark" -> emit(Event.Mark(row!!.box, row.name.cut(60)))
                     "click" -> try {
@@ -1483,11 +1489,19 @@ class Pilot(
                                     continue
                                 }
                             }
+                            if (later.all.size != launchLaterSize) {
+                                launchCounts.clear()
+                                gone = null
+                                launchLaterSize = later.all.size
+                            }
                             val place = end.raw - "say"
-                            // It is there already, and nothing was done since.
-                            if (gone == place to englishLines.size) throw Trouble(Line(Line.Key.FINISH_ONE_ENDING))
+                            // It is there already, and nothing was done since; or the same navigation already ran twice without a user correction.
+                            if (gone == place to englishLines.size || launchCounts.getOrDefault(place, 0) >= 2) {
+                                throw Trouble(Line(Line.Key.FINISH_ONE_ENDING))
+                            }
                             val origin = shown
                             tried(end)
+                            launchCounts[place] = launchCounts.getOrDefault(place, 0) + 1
                             gone = place to englishLines.size
                             if (end.say.isNotBlank() && !failedProof && before == null && arrived(goal, end)) {
                                 return finish(Status.DONE, shownLines.last(), shownLines.last(), englishLines.last())
