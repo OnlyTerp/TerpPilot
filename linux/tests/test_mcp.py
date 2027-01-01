@@ -174,3 +174,10 @@ def test_not_running(tmp_path):
     assert bad and "not running" in text
     c.p.stdin.close()
     assert c.p.wait(5) == 0
+
+
+def test_a_request_that_is_too_long_gets_an_answer(both):
+    app, c = both
+    m, _ = c.ask("tools/call", name="task", arguments=dict(goal="x" * ipc.MOST))
+    assert "too long" in m["error"]["message"] and not app.asked
+    assert c.ask("ping")[0]["result"] == {}
