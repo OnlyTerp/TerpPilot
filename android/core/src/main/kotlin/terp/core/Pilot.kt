@@ -970,8 +970,7 @@ class Pilot(
             var box = spot?.let { Box(it.first - 12, it.second - 12, it.first + 12, it.second + 12) } ?: row?.box
 
             if (lastPress?.let { (prior, old) ->
-                    (prior.act == step.act && prior.id == step.id && prior.string("keys") == step.string("keys")) &&
-                        old.samePage(page) && (failedProof || old == page)
+                    sameAttempt(prior, step) && old.samePage(page) && (failedProof || old == page)
                 } == true) throw Trouble(Line(Line.Key.ALREADY_TRIED_PRESS))
 
             if (usedModel && !restoring && failedStepAct != null && step.act != failedStepAct &&
@@ -1734,6 +1733,28 @@ class Pilot(
             else -> invalid()
         }
         Unit
+    }
+
+    private fun swipePoint(step: Step, key: String): Pair<Int, Int>? {
+        val pair = step.raw[key] as? JsonArray ?: return null
+        if (pair.size != 2) return null
+        val x = (pair[0] as? JsonPrimitive)?.content?.toIntOrNull() ?: return null
+        val y = (pair[1] as? JsonPrimitive)?.content?.toIntOrNull() ?: return null
+        return x to y
+    }
+
+    private fun sameAttempt(prior: Step, step: Step): Boolean {
+        if (prior.act != step.act) return false
+        return when (step.act) {
+            "point" -> prior.int("x") == step.int("x") && prior.int("y") == step.int("y") &&
+                prior.string("how") == step.string("how")
+            "swipe" -> {
+                val from = swipePoint(prior, "from")
+                val to = swipePoint(prior, "to")
+                from != null && to != null && from == swipePoint(step, "from") && to == swipePoint(step, "to")
+            }
+            else -> prior.id == step.id && prior.string("keys") == step.string("keys")
+        }
     }
 
     private fun place(step: Step, page: Seen, key: String = "from"): Pair<Int, Int> {
