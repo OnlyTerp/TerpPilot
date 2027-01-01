@@ -454,6 +454,11 @@ class Joined(Direct):
         self.assertEqual(self.sink, [(name, "new", "check the password field.") for name in ("hermes", "omp")])
         self.s.terppilot.run.assert_not_called()
 
+    def test_ask_two_names(self):
+        self.turn("Ask Hermes and OMP to check the password field.")
+        self.assertEqual(self.sink, [(name, "new", "check the password field.") for name in ("hermes", "omp")])
+        self.s.terppilot.run.assert_not_called()
+
     def test_named_reply_does_not_answer_a_card(self):
         ad = self.apps["hermes"]
         ad.chats = [ad.row()]

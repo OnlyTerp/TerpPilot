@@ -6,6 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **"Ask Hermes and OMP to check the build" reaches both.** Until now only the first of the two got it. If a name in there is not clear, it asks and sends nothing. Try this: "Ask Hermes and OMP to look over the plan."
 - **Change a timer without setting a second one.** If two fit, it asks which one. Try this: "Set a timer for 20 minutes." Then "Make that timer 35 minutes."
 - **A folder you just made.** You can use it by name even while TerpPilot is starting. It checks that each file arrived, and tells you which ones it couldn't verify. Try this: "Move both invoices into Taxes."
 - **The whole folder name.** If you have both Cut and Cut and Paste, you don't have to choose between them when you said the whole name. Try this: "Copy pines.txt to Downloads/Cut and Paste."
