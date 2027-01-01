@@ -258,37 +258,56 @@ object Shade {
         if (page.pack != SYSTEM || page.rows.none { it.code == CARD || it.code == SOURCE || template.matches(it.code) }) return page
         val strict = closed.read()?.isNotEmpty() ?: true
         val sources = installed().groupBy { Words.joined(it.name) }
-        fun private(source: String, uncertain: Boolean = false): Boolean {
+        fun private(source: String, title: String = "", uncertain: Boolean = false): Boolean {
             // Android may omit password managers from the installed list. A folded notification
             // may even start with its title. Never drop a known vault label in either case.
             if (uncertain && strict || Vaults.app("", source)) return true
             val apps = sources[Words.joined(source)].orEmpty()
-            return if (apps.isEmpty()) strict else apps.any { closed.coverApp(it) != null }
-        }
-        fun privateCard(label: String): Boolean {
-            val parts = label.flat.split(", ")
-            return private(parts.first(), uncertain = parts.getOrNull(1) == "•" && parts.size < 5)
+            return if (apps.isEmpty()) strict || Vaults.holds("", title) else apps.any { closed.coverApp(it, title) != null }
         }
         fun Box.holds(other: Box) = this != Box.NONE && other != Box.NONE && other.left >= left && other.top >= top && other.right <= right && other.bottom <= bottom
+        fun Row.isTitle() = code == "title" || code == "conversation_text"
+
+        // Decide before keeping even the first row. A private title can follow the app, time and actions.
+        fun privateCard(start: Int): Boolean {
+            val first = page.rows[start]
+            val parts = if (first.code == CARD) first.label.flat.split(", ", limit = 5) else listOf(first.label)
+            val source = parts.first()
+            val timed = parts.getOrNull(1) == "•"
+            val title = if (timed) parts.getOrNull(3).orEmpty() else ""
+            if (private(source, title, uncertain = timed && parts.size < 5)) return true
+
+            val frame = first.box.takeIf { first.code == CARD && it != Box.NONE }
+            for (index in start + 1 until page.rows.size) {
+                val child = page.rows[index]
+                if (child.code == CARD) break
+                if (frame != null) {
+                    if (!frame.holds(child.box)) continue
+                    if (child.code == SOURCE && private(child.label)) return true
+                } else if (child.code == SOURCE || child.code in feet) break
+                if (child.isTitle() && private(source, child.label.flat)) return true
+            }
+            return false
+        }
 
         var hidden = 0
         var gone: Box? = null
         var shown: Box? = null
         // A card without a frame of its own goes on until the next one begins. Null: nobody said whose words these are.
         var open: Boolean? = null
-        val rows = page.rows.filter { row ->
-            if (gone?.holds(row.box) == true) return@filter false
+        val rows = page.rows.filterIndexed { index, row ->
+            if (gone?.holds(row.box) == true) return@filterIndexed false
             when {
-                row.code == CARD -> privateCard(row.label).also {
+                row.code == CARD -> privateCard(index).also {
                     if (it) hidden++
                     gone = row.box.takeIf { _ -> it }
                     shown = row.box.takeUnless { _ -> it }
                     open = if (row.box == Box.NONE) !it else null
                 }.not()
-                shown?.holds(row.box) == true -> true
-                row.code == SOURCE -> private(row.label).also { if (it) hidden++; open = !it }.not()
+                shown?.holds(row.box) == true -> open != false
+                row.code == SOURCE -> privateCard(index).also { if (it) hidden++; open = !it }.not()
                 row.code in feet -> { open = null; true }
-                open == null && strict && template.matches(row.code) -> { if (row.code == "title" || row.code == "conversation_text") hidden++; false }
+                open == null && strict && template.matches(row.code) -> { if (row.isTitle()) hidden++; false }
                 else -> open != false
             }
         }
