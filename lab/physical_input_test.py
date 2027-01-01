@@ -487,6 +487,44 @@ class InputTests(unittest.TestCase):
         self.assertFalse(backend.armed)
         self.assertIn(("key", 17), backend.keys)
 
+    def test_latched_hankaku_zenkaku_allows_session(self):
+        backend = Fake()
+        backend.keys.add(("key", 0xF3))
+        with physical.Session(7, backend=backend) as session:
+            session.guard()
+
+    def test_latched_kana_and_zenkaku_allow_session(self):
+        backend = Fake()
+        backend.keys.update({("key", 0xF2), ("key", 0xF4)})
+        with physical.Session(7, backend=backend) as session:
+            session.guard()
+
+    def assert_held_refused(self, *codes):
+        backend = Fake()
+        backend.keys.update(("key", code) for code in codes)
+        with self.assertRaisesRegex(physical.DeliveryError, "already held"):
+            with physical.Session(7, backend=backend):
+                self.fail("must refuse before input")
+        self.assertFalse(backend.events)
+
+    def test_held_shift_refuses_session(self):
+        self.assert_held_refused(0x10)
+
+    def test_held_left_mouse_button_refuses_session(self):
+        self.assert_held_refused(0x01)  # VK_LBUTTON in the virtual-key scan
+
+    def test_latched_ime_key_does_not_hide_held_a(self):
+        self.assert_held_refused(0xF3, ord("A"))
+
+    def test_cleanup_never_releases_latched_ime_keys(self):
+        backend = Fake()
+        latched = {("key", code) for code in range(0xF0, 0xF7)}
+        backend.keys.update(latched)
+        with physical.Session(7, backend=backend) as session:
+            session.key(ord("A"))
+        self.assertEqual(backend.events, [(1, 0, ord("A"), 0, 8), (1, 0, ord("A"), 0, 10)])
+        self.assertEqual(backend.keys, latched)
+
     def test_focus_change_stops_text_with_progress(self):
         backend = Fake()
         original = backend.send

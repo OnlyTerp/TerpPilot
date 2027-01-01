@@ -93,10 +93,11 @@ class Session:
         self.watch = None
 
     def __enter__(self):
+        import native
         try:
             self.backend.open()
             self.guard()
-            if any(self.backend.down(("key", key)) for key in range(1, 255)):
+            if any(self.backend.down(("key", key)) for key in range(1, 255) if key not in native.LATCHED):
                 raise DeliveryError("a key or button is already held; nothing was sent")
             with _active_lock:
                 _active.add(self)
