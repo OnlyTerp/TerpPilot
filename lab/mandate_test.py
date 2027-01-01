@@ -182,7 +182,8 @@ class Files(unittest.TestCase):
                     ("", ["Invoice.pdf"], "save the attachment", False), ("invoices", ["Invoice.pdf"], "put it in my invoices folder", False), ("invoices", ["Invoice.pdf"], "save the attachment", True),
                     ("downloads/../site", ["a.txt"], "save the attachment to downloads", True), ("", ["CLAUDE.md"], "save the attachment", True), ("Startup", ["Invoice.pdf"], "save it in startup", True), ("game/.git/hooks", ["pre-commit"], "save the attachment", True), ("", ["Update.lnk"], "save the attachment", True),
                     ("", ["photo.jpg.exe"], "save the attachment", True), ("", ["run.bat "], "save the attachment", True), ("", ["setup"], "save the attachment", True),
-                    ("", ["CLAUDE.md."], "save the attachment", True), ("", ["CLAUDE.md "], "save the attachment", True), ("", [".claude.json"], "save the attachment", True)):
+                    ("", ["CLAUDE.md."], "save the attachment", True), ("", ["CLAUDE.md "], "save the attachment", True), ("", [".claude.json"], "save the attachment", True),
+                    ("", ["script.ps1::$DATA"], "save the attachment", True), ("", ["CLAUDE.md::$DATA"], "save the attachment", True), ("", ["CL​AUDE.md"], "save the attachment", True)):
                 with self.subTest(to=to, names=names):
                     got, cards = self.place(to, names, said)
                     self.assertEqual((got is None, len(cards)), (asks, int(asks)))

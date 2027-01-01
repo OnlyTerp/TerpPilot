@@ -606,7 +606,7 @@ def trapdoor(folder, names=(), homes=()):
     below = real[len(max(tops, key=len)):] if tops else real
     paths = {os.path.normcase(os.path.realpath(p)) for p in os.environ.get("PATH", "").split(os.pathsep) if p.strip()}
     return bool(STARTS.search(below) or not tops and STARTS.search(str(folder)) or real in paths or tidy.windows_own(folder)
-                or any(STEERS.fullmatch(re.sub(r"[\xad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]", "", str(n).split(":")[0].rstrip(". "))) or os.path.splitext(str(n).rstrip(". "))[1].casefold() in RUNS or not os.path.splitext(str(n).rstrip(". "))[1] for n in names))       # Windows drops final dots and blanks: "CLAUDE.md." is written as CLAUDE.md, a stream of it is the same file, and an unseen sign is no part of its name
+                or any(STEERS.fullmatch(re.sub(r"[\xad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]", "", str(n).split(":")[0].rstrip(". "))) or os.path.splitext(str(n).split(":")[0].rstrip(". "))[1].casefold() in RUNS or not os.path.splitext(str(n).split(":")[0].rstrip(". "))[1] for n in names))       # Windows drops final dots and blanks: "CLAUDE.md." is written as CLAUDE.md, a stream of it is the same file — "script.ps1::$DATA" is script.ps1 — and an unseen sign is no part of its name
 
 
 def place(host, to, names):
