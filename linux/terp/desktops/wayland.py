@@ -786,6 +786,9 @@ def clipboard_all(kinds: tuple[str, ...] | None = None, seconds: float = 1.5) ->
             r, w = os.pipe2(os.O_CLOEXEC)
             try:
                 offer.receive(kind, w)
+            except BaseException:
+                os.close(r)  # _drain never takes ownership if the request fails
+                raise
             finally:
                 os.close(w)
             out[kind] = _drain(r, seconds)
