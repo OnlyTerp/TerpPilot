@@ -18,6 +18,11 @@ class Addon:
 
     def serve(self, step, window):
         """Do it. Give back a short text when there is something to tell, or nothing. Raise an error in plain words when it did not work."""
+        for key in ("sides", "n"):
+            if key in step:
+                value = step[key]
+                if not value or isinstance(value, bool) or not isinstance(value, (int, float, str)) or isinstance(value, float) and not value.is_integer():
+                    raise ValueError("that is not a roll I can make")
         sides, n = int(step.get("sides") or 6), int(step.get("n") or 1)
         if not 2 <= sides <= 1000 or not 1 <= n <= 20:
             raise ValueError("that is not a roll I can make")
