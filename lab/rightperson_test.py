@@ -239,6 +239,11 @@ def rules():
         check(got and (want is True or got == want), f"{said} replaces something in {before}", got)
     check(mends.replaced(FIRST, "What time is it in Tokyo? Actually, make that Sam.") == ("Alex", "Sam"), "a correction behind a question counts")
     check(mends.replaced("Send 4 to Alex.", "Send 7 to Bob, no, 5.") is None, "what he mends in the new request is not the old one", mends.replaced("Send 4 to Alex.", "Send 7 to Bob, no, 5."))
+    for rest in ("I'm late", "I\u2019m late", "I'll be late", "I've left", "I'd like tea", "I am late", "It's done", "We're here", "Don't wait"):
+        got = mends.replaced(f"Tell Anna {rest}", "I meant Hannah"); check(got == ("Anna", "Hannah"), f"only the name is replaced: Tell Anna {rest}", got)
+        check(mends.replaced(f"Tell Anna {rest}", "I mean Anna") is None, f"the same name again replaces nothing: Tell Anna {rest}", mends.replaced(f"Tell Anna {rest}", "I mean Anna"))
+    for name in ("Anna Smith", "Conan O'Brien", "Dr. Ada D'Angelo", "Mary-Jane O'Neil"):
+        got = mends.replaced(f"Tell {name} I'm late", "I meant Hannah"); check(got == (name, "Hannah"), f"a name of several words stays whole: {name}", got)
     for before in (FIRST, "send this to alex", "Tell Codex to fix the login.", "Fix the header in the login page and tell Sam.", "Write to Alex that I come on Tuesday at 5."):
         for o in ORDERS:
             check(mends.replaced(before, o) is None, f"{o} replaces nothing in {before}", mends.replaced(before, o))
