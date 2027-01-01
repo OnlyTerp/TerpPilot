@@ -50,26 +50,30 @@ internal fun reply(
         if (item["error"].let { it != null && it !is JsonNull } || item.string("type") == "error") throw problem(0, data)
 
         val stop: String?
+        val text: String?
         if (anthropic) {
             if (item.string("type") == "message_stop") break
             val delta = item["delta"] as? JsonObject
-            if (delta?.string("type") == "text_delta") give(visible.add(delta.string("text").orEmpty()))
             stop = delta?.string("stop_reason")
+            text = if (delta?.string("type") == "text_delta") delta.string("text") else null
         } else {
             val choice = (item["choices"] as? JsonArray)?.firstOrNull() as? JsonObject ?: continue
             val delta = choice["delta"] as? JsonObject ?: choice["message"] as? JsonObject
             if (!delta?.string("refusal").isNullOrBlank()) throw refused()
-            give(visible.add(delta?.string("content").orEmpty()))
             stop = choice.string("finish_reason")
+            text = delta?.string("content")
         }
-        when (stop) {
+        // Pilot can act on a piece as soon as it arrives.
+        val finished = when (stop) {
             "refusal", "content_filter" -> throw refused()
             "length", "max_tokens", "model_context_window_exceeded" ->
                 throw Down(Line(Line.Key.BRAIN_OUT_OF_ROOM))
-            "stop", "end_turn", "stop_sequence" -> break
-            null -> Unit
+            "stop", "end_turn", "stop_sequence" -> true
+            null -> false
             else -> throw Down(Line(Line.Key.BRAIN_STOPPED_EARLY))
         }
+        if (text != null) give(visible.add(text))
+        if (finished) break
     }
     give(visible.end())
     if (!answer.hasAnswerText()) throw Down(Line(Line.Key.BRAIN_NO_ANSWER))
