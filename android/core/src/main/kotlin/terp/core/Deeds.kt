@@ -36,7 +36,7 @@ internal object Deeds {
         BUY to """(?:buy|purchase)(?: (?:now|it now|it|with .+|for .+|(?:us|au|nz|ca|hk)?[$€£¥₹₩₽] ?\d.*|\d.*))?|order now|place (?:my |your |the |an )?order|(?:complete|confirm|submit|finish) (?:my |your |the )?(?:purchase|order)|""" +
             """(?:1|one)[- ](?:tap|click) (?:buy|order|purchase)""",
         BOOK to """(?:book|reserve)(?: now| it)?|(?:confirm|complete|finish|make|submit) (?:my |your |the |a )?(?:booking|reservation)|request to book""",
-        DELETE to """(?:(?:yes|ok|okay)$NONE+)?(?:permanently )?(?:delete|erase)(?: .+)?|(?:move )?to (?:the )?(?:trash|bin)|empty (?:the )?(?:trash|bin)|waste ?basket|🗑$NONE*""",
+        DELETE to """(?:(?:yes|ok|okay)$NONE+)?(?:permanently )?(?:delete|erase|unsend)(?: .+)?|(?:(?:yes|ok|okay)$NONE+)?remove (?:for (?:everyone|you|me)|(?:this |the )?(?:message|chat|conversation|comment|post))|(?:move )?to (?:the )?(?:trash|bin)|empty (?:the )?(?:trash|bin)|waste ?basket|🗑$NONE*""",
         INSTALL to """install(?: now| app| anyway)?""",
         ALLOW to """(?:yes$NONE+)?(?:always )?allow(?: .+)?|while using the app|only this time|grant(?: .+)?""",
         SEND to """(?:re)?send(?: now| it| anyway| to .+)?|paper ?(?:air)?plane""",
@@ -76,7 +76,7 @@ internal object Deeds {
     ).flatMap { (deed, names) -> names.split('|').map { Gate.plain(it) to deed } }.toMap()
 
     // The app's own name for a control: "send_button", "btnBuy".
-    private val coded = listOf(SEND to "send", POST to "post|publish|tweet", CALL to "call|dial|dialpad fab", DELETE to "delete|trash", BUY to "buy|purchase", PAY to "pay", INSTALL to "install", ALLOW to "allow")
+    private val coded = listOf(SEND to "send", POST to "post|publish|tweet", CALL to "call|dial|dialpad fab", DELETE to "delete|trash|unsend", BUY to "buy|purchase", PAY to "pay", INSTALL to "install", ALLOW to "allow")
         .map { (deed, names) -> deed to Regex("""\b(?:$names)\b|(?:btn|fab|action|icon|button)(?:$names)\b|\b(?:$names)(?:btn|button|icon)\b""") }
 
     /** [name] as [Gate.plain] writes it. [writing]: there is a box for a message on the page. */
@@ -102,6 +102,6 @@ internal object Deeds {
     }
     private val calls = Regex("""$NONE*(?:(?:make |start )?(?:an? )?(?:video |voice |phone |audio |direct )?call|dial)(?: to| with)?[ ,:]+(.+)""", RegexOption.IGNORE_CASE)
     private val sends = Regex("""$NONE*(?:re)?send(?: \S+){0,2} to[ :]+(.+)""", RegexOption.IGNORE_CASE)
-    private val deletes = Regex("""$NONE*(?:(?:yes|ok|okay)$NONE+)?(?:permanently )?(?:delete|erase|empty)[ ,:]+(.+)""", RegexOption.IGNORE_CASE)
-    private val idle = Regex("""(?:back|now|again|it|this|that|these|them|button|forever|permanently|anyway|for good)?""", RegexOption.IGNORE_CASE)
+    private val deletes = Regex("""$NONE*(?:(?:yes|ok|okay)$NONE+)?(?:permanently )?(?:delete|erase|empty|unsend|remove)[ ,:]+(.+)""", RegexOption.IGNORE_CASE)
+    private val idle = Regex("""(?:back|now|again|it|this|that|these|them|button|forever|permanently|anyway|for good|for everyone|for you|for me)?""", RegexOption.IGNORE_CASE)
 }
