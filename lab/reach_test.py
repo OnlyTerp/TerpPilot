@@ -4,7 +4,7 @@ The clock in here only moves while somebody waits for an address, so the seconds
     python lab/reach_test.py
 """
 from here import ROOT, SCRATCH
-import contextlib, datetime, http.server, json, os, selectors, socket, ssl, sys, tempfile, threading, time
+import contextlib, datetime, http.server, json, os, selectors, socket, ssl, sys, tempfile, threading, time, urllib.request
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8")
@@ -208,4 +208,41 @@ def stopped():
     asks.append(len(tried))
     if len(tried) > 0: raise Stop          # he says it while the first address is being tried
 hold.set(); w = weather.Weather(Fake(data=HOME, terppilot=Fake(check=stopped), log=lambda *a, **k: None)); r = ask(lambda: w.get(f"https://{NAME}:{S}/sky"), **{NAME: [X, A]}, world={X: DEAD, A: DEAD}); check("stop while it tries: he does not wait for it", isinstance(r, Stop) and not hits, (r, asks))
+hold.clear()
+
+# ---- default/None timeout and empty address list ----
+reach.socket, reach.selectors, reach.time = socket, selectors, time
+listener = socket.create_server(("127.0.0.1", 0)); listener.settimeout(5); lport = listener.getsockname()[1]
+try:
+    s = reach.connect(("127.0.0.1", lport), socket._GLOBAL_DEFAULT_TIMEOUT)
+    peer = listener.accept()[0]
+    check("connect() accepts socket._GLOBAL_DEFAULT_TIMEOUT", s.gettimeout() == socket.getdefaulttimeout(), s.gettimeout())
+    s.close(); peer.close()
+
+    s = reach.connect(("127.0.0.1", lport), None)
+    peer = listener.accept()[0]
+    check("connect() accepts timeout=None and leaves socket timeout None", s.gettimeout() is None, s.gettimeout())
+    s.close(); peer.close()
+finally:
+    listener.close()
+
+with urllib.request.build_opener(*reach.BOTH).open(f"http://127.0.0.1:{P}/x") as resp:
+    body = resp.read()
+check("urllib build_opener(*reach.BOTH).open(url) without timeout succeeds", resp.status == 200 and body == b'{"n": 1}', (resp.status, body))
+
+try:
+    reach.first([], 1)
+    got = None
+except Exception as e:
+    got = e
+check("first([], 1) raises OSError", isinstance(got, OSError), repr(got))
+
+closed = socket.create_server(("127.0.0.1", 0)); cport = closed.getsockname()[1]; closed.close()
+try:
+    reach.first([(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", cport))], 0.05)
+    got = None
+except Exception as e:
+    got = e
+check("first(found, 0.05) raises TimeoutError or OSError when unreachable", isinstance(got, OSError), repr(got))
+
 print(f"{good}/{good + bad}", flush=True); __import__("shutil").rmtree(HOME, True); os._exit(bad > 0)
