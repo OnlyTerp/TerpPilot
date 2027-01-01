@@ -179,7 +179,7 @@ def test_words():
     def answer(ahead, late, about=2, there=""):
         """Two answers that bring nothing, each this many seconds after he did step 1."""
         L, did, key = guide.Lesson.__new__(guide.Lesson), [], (0, about, 2, "deep", None); L.host = types.SimpleNamespace(log=lambda *a, **k: None); L.turn, L.n, L.step, L.open, L.retried, L.what, L.count, L.wanted, L.asks, L.vain, L.since = 0, 2, None, True, False, "", {}, 2, 0, 0, 100
-        L.sight = types.SimpleNamespace(rows={5: box(5, "Button", there, 0, 0)}, blind=False); L.ahead = {n: guide.Step(dict(on=x, act="click", say="Press it.")) for n, x in ahead.items()}
+        L.proving = None; L.sight = types.SimpleNamespace(rows={5: box(5, "Button", there, 0, 0)}, blind=False); L.ahead = {n: guide.Step(dict(on=x, act="click", say="Press it.")) for n, x in ahead.items()}
         L.look = lambda: None; L.mind, L.spare = types.SimpleNamespace(ask=lambda _: did.append("asked"), busy=False), types.SimpleNamespace(ask=lambda _: None); L.finish = lambda say, good: did.append(say); L.show = lambda s, row: did.append("shown")
         for _ in range(2): L.asked = key; L.hear(key, dict(over=True, broken="no internet")); L.arrive(100 + late)
         return did

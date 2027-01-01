@@ -130,6 +130,21 @@ class Chains(unittest.TestCase):
 
 
 class Rules(unittest.TestCase):
+    def test_the_menu_on_the_way_is_not_what_an_order_is_about(self):
+        window = Fake(rows={}, at=dict(window_id=7), title="Practice", app="practice.exe", url="")
+        menu = lambda *path: dict(do="menu", path=list(path))
+        for status in ("done", "ask", "declined"):
+            o = earlier.Orders()
+            o.left(menu("Options", "Wrap lines"), window, "Turn on Wrap lines")
+            o.note("Turn on Wrap lines", "done", window=window)
+            o.left(menu("Options", "Slow"), window, "Choose Slow in Options")
+            o.note("Choose Slow in Options", status, window=window)
+            for goal, entry in (("Turn off Wrap lines", "Wrap lines"), ("Turn on Fast", "Fast")):
+                with self.subTest(status, goal=goal):
+                    self.assertEqual(o.left(menu("Options", entry), window, goal), "")
+            with self.subTest(status, "the entry of the old order is still left"):
+                self.assertTrue(o.left(menu("Options", "Slow"), window, "Turn on Fast"))
+
     def orders(self, *rows):
         o = earlier.Orders()
         for goal, status, steps in rows:
