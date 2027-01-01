@@ -355,6 +355,7 @@ class Talk:
     def mute(self, on: bool = True) -> None:
         self.muted = bool(on)
         if on:
+            self._let_go()
             self.discard()
         self._show()
 
@@ -440,7 +441,8 @@ class Talk:
             self._new_tongue()
             self.tongue.warm()
         self.tongue.settings = self.ears.settings = self.settings
-        if new & {"mic", "echo", "ears"} and self.live:
+        spoke_up = "voice" in new and old["voice"] == "off"         # without a voice the call began without echo cancelling
+        if (new & {"mic", "echo", "ears"} or spoke_up and self.settings["echo"] != "off") and self.live:
             self.line.put(self._close_all)
             self.line.put(self._open)
 
@@ -507,6 +509,7 @@ class Talk:
         if text:
             self._note(text)
         if kind:
+            self._let_go()
             self.discard()
         else:
             self._show()
@@ -633,6 +636,15 @@ class Talk:
             said, rest = self.tongue.hush()
             if rest:
                 self._send("cut", said, rest)
+
+    def _let_go(self) -> None:
+        """Nothing more is heard, so nobody can settle why the voice holds still. After a "stop" it ends, else it goes on."""
+        with self.lock:
+            if self.stop_at:
+                self._cut_in()
+            elif self.paused:
+                self.paused = False
+                self.tongue.pause(False)
 
     def _began_over(self) -> bool:
         """Did what is heard now begin while the voice talked? Then most of it can be the voice."""
