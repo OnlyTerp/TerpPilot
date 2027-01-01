@@ -139,7 +139,7 @@ class Beside(unittest.TestCase):
         self.enterContext(patch.object(page.Page, "fox", False))
         self.p = page.Page.__new__(page.Page)
         self.p.at, self.p.hands, self.p.firm = dict(pid=70, window_id=2), Fake(call=self.call), False
-        self.p.reach, self.p.stir, self.p.touch = lambda r, clear=True: (5, 5), lambda: None, self.touch
+        self.p.reach, self.p.stir, self.p.touch = lambda r, clear=True, strict=False: (5, 5), lambda: None, self.touch
         self.p.takes_it, self.p.lies_at, self.lies, self.p.doc = lambda *a: self.lies, lambda *a: None, True, None
         self.enterContext(patch.object(page, "client", lambda: Fake(wanted=None)))
 
@@ -208,7 +208,7 @@ class Beside(unittest.TestCase):
         row, again = self.row("Button"), self.row("Button")
         self.p.sure = lambda: again
         self.p.takes_it = lambda r, x, y: r is row
-        self.p.reach = lambda r, clear=True: (5, 5) if r is row else (5, 9)
+        self.p.reach = lambda r, clear=True, strict=False: (5, 5) if r is row else (5, 9)
         with self.assertRaises(page.Slid):
             self.p.click(row)
         self.assertEqual((self.calls, self.soft), ([], []))
@@ -218,7 +218,7 @@ class Beside(unittest.TestCase):
         self.p.click(self.row("CheckBox"))
         self.assertEqual((self.calls, self.soft), ([], ["CheckBox"]))
         spots = iter([(5, 5), (5, 9)] * 3)
-        self.p.reach = lambda r, clear=True: next(spots)
+        self.p.reach = lambda r, clear=True, strict=False: next(spots)
         with self.assertRaises(page.Slid):
             self.p.click(self.row("CheckBox"))
         self.assertEqual((self.calls, self.soft), ([], ["CheckBox"]))
@@ -234,7 +234,7 @@ class Beside(unittest.TestCase):
     def test_gone_or_under_a_sheet_nothing_is_pressed_there(self):
         """Neither with the mouse: something else can stand at that place by now."""
         self.lies, reach = False, self.p.reach
-        def covered(r, clear=True):
+        def covered(r, clear=True, strict=False):
             if clear:
                 return 5, 5
             raise page.Stop("something lies over it")
