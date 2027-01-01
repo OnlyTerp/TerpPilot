@@ -12,7 +12,7 @@ from bisect import bisect_left, bisect_right
 from collections import Counter
 from decimal import Decimal, InvalidOperation
 
-from .figures import CUR, MONEY, NUM, TOTAL, Figure, currency, figures, settle, value
+from .figures import BIG, CUR, MONEY, NUM, SCALE, TOTAL, Figure, currency, figures, settle, value
 
 WANTS = {"sum", "average", "min", "max", "count"}
 MOST, LONG = 4000, 1500                         # pieces of text, and letters of each, that are looked at
@@ -90,7 +90,13 @@ def limit(x):
         raise RuntimeError("I did not get the number to compare with")
     if got[1] is not None:
         raise RuntimeError(f"{found[0]} can be read in two ways. Say it without the comma or the dot")
-    return -got[0] if isinstance(x, str) and re.match(r"\s*-", x) else got[0], unit(x) if isinstance(x, str) else None
+    if not isinstance(x, str):
+        return got[0], None
+    n, code, big = got[0], unit(x), BIG.match(x, found.end())
+    name = big and next(k for k, v in big.groupdict().items() if v)
+    if name and (code or name not in ("m", "b", "t")):              # "2k" and "$2m" as on a page, but "5m" alone may be meters
+        n *= SCALE[name[0]]
+    return -n if re.match(r"\s*-", x) else n, code
 
 
 def unit(text):
