@@ -287,7 +287,7 @@ ALL = {
             "new tab": ["[(ouvre|ouvrir) un ]nouvel onglet"],
             "close it": ["(ferme|fermer) (ça|la fenêtre|cette fenêtre)", "ferme-la"],
             "cancel the timer": ["(annule|arrête) le minuteur"],
-            "next workspace": ["[(va|passe) à l' ]espace de travail suivant"],
+            "next workspace": ["[(va|passe) à l']espace de travail suivant"],
         }),
     "pt": dict(
         name="Portuguese",
@@ -477,7 +477,7 @@ ALL = {
             "new tab": ["[(apri|aprire) una ]nuova scheda"],
             "close it": ["(chiudi|chiudere) (questo|la finestra|questa finestra)", "chiudilo"],
             "cancel the timer": ["(annulla|ferma|cancella) il timer"],
-            "next workspace": ["[(vai|passa) all' ]area di lavoro successiva"],
+            "next workspace": ["[(vai|passa) all']area di lavoro successiva"],
         }),
 }
 # What people call some programs, and the word for it that is known everywhere. Only for opening and closing: a button is called what the screen says.
