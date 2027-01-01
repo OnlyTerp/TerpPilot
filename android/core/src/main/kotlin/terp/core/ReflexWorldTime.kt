@@ -94,6 +94,11 @@ internal object ReflexWorldTime {
 
     fun local(place: String): Move.Tell? = answer(place, names[place] ?: place, ZonedDateTime.now())
 
+    private val marks = Regex("(?<=\\p{IsLatin})[\\u0300-\\u036f]+")
+    /** The places above are listed without accents, but "Bogotá" and "Zürich" have them. */
+    private fun unmarked(place: String) =
+        Normalizer.normalize(marks.replace(Normalizer.normalize(place, Normalizer.Form.NFD), ""), Normalizer.Form.NFC)
+
     private fun clean(raw: String) = initials.replace(raw) { it.value.replace(".", "") }
         .let { if (it == "washington, dc") "washington dc" else it }
 
@@ -102,7 +107,7 @@ internal object ReflexWorldTime {
         val date = dateQuestion.matchEntire(text)
         val raw = date?.groupValues?.get(1) ?: question.matchEntire(text)?.let { it.groupValues[1] + it.groupValues[2] } ?: return null
         val place = clean(raw)
-        if (place in ambiguous) return Move.Tell(Line(Line.Key.WHICH_CITY))
+        if (unmarked(place) in ambiguous) return Move.Tell(Line(Line.Key.WHICH_CITY))
         return answer(place, place, now ?: ZonedDateTime.now(), date != null)
     }
 
@@ -113,12 +118,12 @@ internal object ReflexWorldTime {
         val date = dateQuestion.matches(first)
         if (!date && !question.matches(first)) return null
         val place = clean(Normalizer.normalize(Reflexes.plain(said).lowercase(), Normalizer.Form.NFC).removePrefix("in "))
-        if (place in ambiguous) return Move.Tell(Line(Line.Key.WHICH_CITY))
+        if (unmarked(place) in ambiguous) return Move.Tell(Line(Line.Key.WHICH_CITY))
         return answer(place, place, now ?: ZonedDateTime.now(), date)
     }
 
     private fun answer(place: String, key: String, now: ZonedDateTime, date: Boolean = false): Move.Tell? {
-        val id = zones[key] ?: return null
+        val id = zones[key] ?: zones[unmarked(key)] ?: return null
         val zone = runCatching { ZoneId.of(id) }.getOrNull() ?: return null
         val there = now.withZoneSameInstant(zone)
         val name = place.split(' ').joinToString(" ") {
