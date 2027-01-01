@@ -6,7 +6,7 @@ import random, re, sys, threading
 from pathlib import Path
 from unittest.mock import patch
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import aloud, speech
+import aloud, nearby, speech
 good = bad = 0
 
 
@@ -47,6 +47,28 @@ def differs(bits, cut=None):
         if (old.out, old.ahead) != (new.out, new.ahead): return i, bits[:i + 1], old.out[-2:], new.out[-2:], old.ahead["at"], new.ahead["at"]
     text = "".join(bits); old.say(text); new.say(text)
     if (old.out, old.ahead) != (new.out, new.ahead): return "say", bits, old.out[-2:], new.out[-2:]
+
+
+# ---- word timings and how much was heard before a pause
+wav = nearby.clip([.5] * 1600)  # a tenth of a second at 16000 Hz
+times = speech.Times()
+times.sound(1, "hello", wav[:24] + bytes(4) + wav[28:])
+check("a zero sample rate leaves no word timings", not times.made, times.made)
+times.sound(1, "hello", wav)
+check("a 16000 Hz clip records the word and duration", times.made[1] == [("hello", 0.0, .08), ("", .1, .1)], times.made)
+
+
+def paused(share):
+    v = voice()
+    v.times = speech.Times()
+    v.saying = [[1, "hello", True, .25, None, None]]
+    v.paused(1, share)
+    return v.saying[0][3]
+
+
+check("a non-finite share leaves progress unchanged", paused(float("nan")) == paused(float("inf")) == .25)
+check("a boolean leaves progress unchanged", paused(True) == .25)
+check("the share heard stays between zero and one", [paused(x) for x in (1.5, -.2, .4)] == [1.0, 0.0, .4])
 
 
 # ---- by hand: every way to cut these in two and in three, and letter by letter
