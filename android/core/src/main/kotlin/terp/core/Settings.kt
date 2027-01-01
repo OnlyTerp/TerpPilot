@@ -115,8 +115,14 @@ internal fun Store.writeChecked(name: String, text: String) = write(name, checks
 
 internal fun JsonElement.keptText() = jsonPrimitive.also { require(it.isString) }.content
 
-internal fun <T> Store.load(name: String, missing: T, damaged: T, checked: Boolean = false, decode: (JsonElement) -> T): T {
-    val saved = try { read(name) } catch (_: Exception) { return damaged }
+internal fun <T> Store.load(
+    name: String, missing: T, damaged: T, checked: Boolean = false,
+    readFailure: Line.Key? = null, decode: (JsonElement) -> T
+): T {
+    val saved = try { read(name) } catch (_: Exception) {
+        if (readFailure != null) throw Trouble(Line(readFailure))
+        return damaged
+    }
     return decodeSaved(saved, missing, damaged, checked, decode)
 }
 
