@@ -81,6 +81,12 @@ for case in cases:
 ok("enough traces", len(cases) >= 80, len(cases))
 part(f"{len(cases)} traces")
 
+# ---- an error whose class was made inside a function: Python writes "load.<locals>.BadConfig"
+for kind in ("load.<locals>.BadConfig", "app.config.load.<locals>.BadConfig", "load.<locals>.read.<locals>.BadConfig"):
+    got = read.newest(f'Traceback (most recent call last):\n  File "/srv/a/main.py", line 9, in load\n    raise BadConfig("the port is missing")\n{kind}: the port is missing\n$ '.split("\n"))
+    told = got and voice.explain(got)
+    ok(f"{kind} is told with its message", told == 'In main.py, line 9, in load: it stopped with a bad config that says "the port is missing".', told)
+
 # ---- the same in a narrow terminal, which breaks every long line at its edge and says nothing about it
 right = all_ = 0
 for case in cases:
