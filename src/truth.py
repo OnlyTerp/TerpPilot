@@ -119,8 +119,10 @@ def ticks(window):
 
 
 def number(text):
-    m = re.fullmatch(r"\s*(\d+(?:[.,]\d+)?)\s*", str(text or ""))
-    return m and float(m[1].replace(",", "."))
+    if text is None or isinstance(text, bool):
+        return None
+    m = re.fullmatch(r"\s*(\d+(?:[.,]\d+)?)\s*", str(text))
+    return float(m[1].replace(",", ".")) if m else None
 
 
 def extra(goal, step, row, window):
@@ -430,7 +432,13 @@ def in_front(part, window, step, press=None):
     """He only wanted to be somewhere: does what is in front now say itself that this is it? A window, tab or page that the host brought up says so by its title, its program or its address. For what was pressed,
     its name has to stand somewhere new: in the title or as a heading, not only in the row that was pressed, or that row is the chosen one now. part: his words, in English."""
     want, web = sought(part), hasattr(window, "url")
-    at = urlsplit(window.url or "") if web else None
+    if web:
+        try:
+            at = urlsplit(window.url or "")
+        except ValueError:
+            at = urlsplit("")
+    else:
+        at = None
     if set(want) in FRONT_PAGE:
         root = web and at.scheme in ("http", "https") and at.path.rstrip("/").casefold() in ("", "/home", "/index.html")
         return bool(root and not at.query and (step["do"] in ("go", "tab") or press and (press.url != window.url or press.leads(press.rows.get(step.get("id")) or dict(role=""), window.url))))
