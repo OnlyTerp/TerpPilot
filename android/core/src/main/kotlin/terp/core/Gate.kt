@@ -411,12 +411,13 @@ object Gate {
     }
 
     // Preserve the whole draft, even when accessibility provided only a preview.
-    private fun question(s: Screen, first: Line, action: Event.Hold.Action, typed: Typed?, why: Line? = null): Prompt {
+    private fun question(s: Screen, first: Line, action: Event.Hold.Action, typed: Typed?, why: Line? = null, reset: Boolean = false): Prompt {
         val parts = mutableListOf<Prompt.Part>(Prompt.Part.Text(first))
         val seenText = linkedSetOf<String>()
         fun addRaw(text: String) { if (text.isNotBlank() && seenText.add(text)) parts += Prompt.Part.Raw(text) }
         fun addLine(line: Line) { if (seenText.add(line.toString())) parts += Prompt.Part.Text(line) }
-        s.dialog.orEmpty().forEach(::addRaw)
+        val dialog = s.dialog.orEmpty()
+        (if (reset) Facts.resetLines(dialog, s.rows) else dialog).forEach(::addRaw)
         var written = false
         for (r in s.rows) {
             // The "98.0" of a bar without a name is no number to ring.
@@ -655,7 +656,7 @@ object Gate {
                 else -> Event.Hold.Action.PRESS
             }
         }
-        fun ask(why: Line? = null) = question(s, first, action, typed, why)
+        fun ask(why: Line? = null) = question(s, first, action, typed, why, reset = Facts.deviceReset(s.pack, r))
         val onward = proceeds.containsMatchIn(name) || Verbs.goesOn(n, name)
         if (r.secret) return Prompt(Line(Line.Key.GATE_USE_PASSWORD, appPlace(s)))
         if (own(s)) return ask()
