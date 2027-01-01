@@ -1530,6 +1530,7 @@ object Gate {
 
     /** Keep an explicit refusal even if a plan changes how it tries to get there. */
     internal fun ruledOutLine(step: Step, s: Screen, goal: String): Line? {
+        if (MailRefusals.ruledOut(step, s, goal)) return Line(Line.Key.RULED_OUT_CHANGE)
         val said = corrected(step, s, plain(goal))
         if (goal.split(" . ").any { forbiddenChange(step, s, it) } || s.row(step.id)?.let { untouched(step, it, said) } == true) return Line(Line.Key.RULED_OUT_CHANGE)
         // Composing a draft permits editing and opening a draft, never an implicit send.
