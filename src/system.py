@@ -2633,7 +2633,7 @@ More: screenshots, one app's sound, lock, restart, tidy a folder, move, rename, 
         rows, at, failed = every[had], pc.screens(), []
         self.keep()
         self.halt, mine = False, self.pair(rows)
-        self.lay(rows, mine, at)                # what is open stands before the rest has come up
+        unsure = self.lay(rows, mine, at)       # what is open stands before the rest has come up
         missing = {r["app"].casefold(): r["app"] for i, r in enumerate(rows) if i not in mine} if len(mine) < len(rows) else {}
         for i in mine:                          # a second window of an app that runs is not opened: which page or file was in it, nobody knows
             missing.pop(rows[i]["app"].casefold(), None)
@@ -2648,13 +2648,19 @@ More: screenshots, one app's sound, lock, restart, tidy a folder, move, rename, 
             j.start()
         until(lambda: self.halt or not any(j.is_alive() for j in jobs), 15, .05)
         if missing and not self.halt:
-            self.lay(rows, mine := self.pair(rows), at)
+            unsure = self.lay(rows, mine := self.pair(rows), at)
         if not mine:
             raise Trouble(f"I could not open {listed(dict.fromkeys(nice(r['app']) for r in rows))}")
-        self.front(mine[min(mine)])
+        left = listed(dict.fromkeys(nice(rows[i]["app"]) for i in unsure))
+        which = f"I left {left} in place, because several of your screens are the size of the one it was on. Tell me which screen to put it on."
+        if len(unsure) == len(mine):
+            raise Trouble(which)
+        self.front(mine[min(set(mine) - set(unsure))])
         gone = [nice(r["app"]) for i, r in enumerate(rows) if i not in mine]
         if gone:
-            return f"{had.capitalize()} is up, but without {listed(dict.fromkeys(gone))}: " + ("I could not open it." if failed else "there were more of its windows then.")
+            return f"{had.capitalize()} is up, but without {listed(dict.fromkeys(gone))}: " + ("I could not open it." if failed else "there were more of its windows then.") + (f" {which}" if unsure else "")
+        if unsure:
+            return f"{had.capitalize()} is up, but not all of it. {which}"
 
     def keep_layout(self, had, name):
         import win32gui
@@ -2688,11 +2694,17 @@ More: screenshots, one app's sound, lock, restart, tidy a folder, move, rename, 
 
     @staticmethod
     def lay(rows, mine, screens_):
-        """Every window to its place on its own screen, or on the main one when that screen is not there now. The lowest first, so the front one ends up in front."""
-        main = next(s for s in screens_ if s[3])
+        """Every window to its place on its own screen, or on the main one when that screen is not there now. The lowest first, so the front one ends up in front.
+        Gives back the places in the layout of those it left alone, because more than one screen could be theirs."""
+        main, unsure = next(s for s in screens_ if s[3]), []
+        boxes, taken = [pc.edges(s[1]) for s in screens_], {tuple(r["screen"]) for r in rows}
         for i in sorted(mine, reverse=True):
             h, r = mine[i], rows[i]
-            s = screens_[monitors.again(r, [pc.edges(s[1]) for s in screens_], screens_.index(main))]
+            at = monitors.again(r, boxes, screens_.index(main), taken)
+            if at is None:
+                unsure.append(i)
+                continue
+            s = screens_[at]
             a, b = s[2], r["box"]
             wide, high = a.right - a.left, a.bottom - a.top
             if not (r["full"] and u.IsZoomed(h) and pc.screen_of(h) == s[0]):
@@ -2704,6 +2716,7 @@ More: screenshots, one app's sound, lock, restart, tidy a folder, move, rename, 
                     u.ShowWindowAsync(h, 3)
                     until(lambda: u.IsZoomed(h), .5)
             lift(h)
+        return unsure
 
     def do_top(self, step, window):
         h, _ = self.pick(step, window)

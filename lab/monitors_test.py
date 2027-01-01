@@ -100,13 +100,35 @@ for text, want in {"put discord on the left half of my right monitor": dict(act=
 
 print("--- saved layouts and undo")
 THREE = [(-1920, 0, 0, 1080), (0, 0, 1920, 1080), (1920, 0, 3840, 1080)]; now_ = [THREE[0], (0, 0, 2560, 1440), (2560, 0, 4480, 1080)]
-check("a layout: the main one has another size, so its right neighbour moved: two alike do not both go to the left one", (g := [monitors.again(dict(screen=list(b), n=i, main=i == 1), now_, 1) for i, b in enumerate(THREE)]) == [0, 1, 2], g)
+check("a layout: the main one has another size, so its right neighbour moved: two alike do not both go to the left one", (g := [monitors.again(dict(screen=list(b), n=i, main=i == 1), now_, 1, THREE) for i, b in enumerate(THREE)]) == [0, 1, 2], g)
 L = [box(s) for s in made_up(LAYOUTS["three in a row, main in the middle"][0])]; row = lambda b, n, main=False: dict(screen=list(b), n=n, main=main)
 check("a layout: the same screen", monitors.again(row(L[1], 0), L, 0) == 1); check("its screen stands on the other side now", monitors.again(row((-1920, 0, 0, 1080), 0), [(0, 0, 2560, 1440), (2560, 0, 4480, 1080)], 0) == 1)
 check("its screen is gone: the main one", monitors.again(row((1920, 0, 3840, 1080), 2), L[:2], 0) == 0); check("main stays main", monitors.again(row((0, 0, 1280, 720), 1, True), L, 0) == 0)
 check("two screens became one: what stood on the left one, the second in the list, comes to the only one there is", monitors.again(row((-1920, 0, 0, 1080), 0), [(0, 0, 1920, 1080)], 0) == 0)
 check("a layout from the laptop beside the main screen, and only the laptop is left", says(monitors.again, row((-1920, 0, 0, 1080), 0), [(0, 0, 1920, 1080)], 0) == 0)
-there = []; was = system.put, system.lift, system.until, system.undo.look, pc.screens, system.u.IsWindow; RECT = lambda b: Fake(left=b[0], top=b[1], right=b[2], bottom=b[3])
+TWINS = [(0, 0, 2560, 1440), (-1920, 200, 0, 1280), (2560, 0, 4480, 1080)]; lost = (1920, 0, 3840, 1080)
+check("its screen is gone and two others are of that size: neither is guessed, whatever its number and whatever order they are listed in", (g := [monitors.again(row(lost, n), [TWINS[i] for i in o], o.index(0)) for o in itertools.permutations(range(3)) for n in range(3)]) == [None] * 18, g)
+check("  also when both of them are the places of other windows", monitors.again(row(lost, 2), TWINS, 0, TWINS) is None)
+check("  only one of them can be it, when another window of the layout was on the other one", [monitors.again(row(lost, n), TWINS, 0, [TWINS[i], lost]) for i in (1, 2) for n in range(3)] == [2] * 3 + [1] * 3)
+check("one other screen of that size: that one, whatever its number, also when another window was on it", all(monitors.again(row(lost, n), b, 0, t) == 1 for b in (TWINS[:2], [*TWINS[:2], (2560, 0, 5120, 1440)]) for n in range(len(b)) for t in ((), TWINS)))
+check("its own screen is there: that one, with a twin beside it and whatever its number", all(monitors.again(row(b, n), TWINS, 0, t) == i for i, b in enumerate(TWINS) for n in range(4) for t in ((), TWINS)))
+
+
+def put_up(rows, boxes):
+    """A layout used on these screens, every window of it open: what is said, {window: the screen it was put on}, and which one came to the front."""
+    import contextlib; from unittest import mock
+    S, put, front = system.System.__new__(system.System), {}, []; S.kept, S.layouts, S.host = dict(done=[], layouts=dict(work=[dict(r, app=f"app{i}.exe", title="", full=False, box=[0, 0, .5, 1]) for i, r in enumerate(rows)])), [], Fake()
+    S.keep, S.pair, S.front = lambda: None, lambda rows: {i: 100 + i for i in range(len(rows))}, front.append; at = [(i + 1, RECT(b), RECT(b), i == 0) for i, b in enumerate(boxes)]
+    with contextlib.ExitStack() as c:
+        for what, name, how in ((system, "put", lambda h, b, s=None: put.update({h: s[0] - 1})), (system, "lift", lambda h: None), (pc, "screens", lambda: at)): c.enter_context(mock.patch.object(what, name, how))
+        return str(says(S.do_layout, dict(to="use", name="work"), None)), put, front
+
+
+RECT = lambda b: Fake(left=b[0], top=b[1], right=b[2], bottom=b[3])
+said_, put_, front_ = put_up([row(lost, 2), row(TWINS[0], 0, True)], TWINS); check("a layout put up: the window that could belong on two screens stays where it is, the other goes to its place and comes to the front, and he is asked", put_ == {101: 0} and front_ == [101] and "app0" in said_.casefold() and "app1" not in said_.casefold() and "which screen" in said_, (said_, put_, front_))
+said_, put_, front_ = put_up([row(lost, 2)], TWINS); check("  nothing else in it: nothing moves, and it does not say that the layout is up", not put_ and not front_ and "which screen" in said_ and "is up" not in said_, (said_, put_, front_))
+said_, put_, front_ = put_up([row(lost, 2), row(TWINS[1], 1)], TWINS); check("  the other window is on one of the two: both have their places, and nothing is asked", put_ == {100: 2, 101: 1} and front_ == [100] and said_ == "None", (said_, put_, front_))
+there = []; was = system.put, system.lift, system.until, system.undo.look, pc.screens, system.u.IsWindow
 system.put, system.lift, system.until, system.undo.look, pc.screens, system.u.IsWindow = lambda h, b, s=None: there.append(tuple(b)), lambda h: None, lambda *a: True, lambda h: (h, "normal", (0, 0, 1, 1), None), lambda: [(1, RECT((0, 0, 1920, 1080)), RECT((0, 0, 1920, 1032)), True)], lambda h: True
 system.restore([(1, "normal", (2000, 100, 2900, 700), None), (2, "normal", (-300, 50, 600, 650), None)]); system.put, system.lift, system.until, system.undo.look, pc.screens, system.u.IsWindow = was
 check("undo, and the screen is gone: the window comes where he can reach it; one half outside goes back exactly", there == [(-300, 50, 600, 650), (1020, 100, 1920, 700)], there)
@@ -149,7 +171,8 @@ for _ in range(600):
     gone, back = monitors.same(named_, moved_), monitors.same(moved_, named_)
     if out in gone or any(named_[i]["name"] != moved_[j]["name"] or back[j] != i for i, j in gone.items()) or len(gone) != len(left): wrong["plug"].append(("same", boxes, out))
     rows = [dict(screen=list(v), n=i, main=i == 0) for i, v in enumerate(boxes)]; less = [v for i, v in enumerate(boxes) if i != out or i == 0]
-    if [monitors.again(x, boxes, 0) for x in rows] != list(every) or any(not 0 <= (g := monitors.again(x, less, 0)) < len(less) or tuple(x["screen"]) in less and less[g] != tuple(x["screen"]) for x in rows): wrong["plug"].append(("again", boxes, out))
+    span = lambda v: (v[2] - v[0], v[3] - v[1]); twins = lambda x: tuple(x["screen"]) not in less and sum(span(v) == span(x["screen"]) for v in less[1:]) > 1 and x["n"] < len(less)
+    if [monitors.again(x, boxes, 0) for x in rows] != list(every) or any((g := monitors.again(x, less, 0)) is not None if twins(x) else (g := monitors.again(x, less, 0)) not in range(len(less)) or tuple(x["screen"]) in less and less[g] != tuple(x["screen"]) for x in rows): wrong["plug"].append(("again", boxes, out))
 for what, name in dict(which="every word gives a screen or a sentence", side="a side is a side, whatever the order Windows lists them in", round="next and previous undo each other", land="a window lands wholly on its screen", edge="and what was at an edge is at that edge", plug="a plug pulled and put back: every screen is itself again").items(): check(f"600 desks of {min(sizes)} to {max(sizes)} screens: {name}", not wrong[what], wrong[what][:1])
 
 
