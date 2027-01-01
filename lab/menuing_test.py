@@ -230,6 +230,11 @@ def small():
         check("two spellings of a literal & are still ambiguous", hit(["R&&D archive", "R&D settings"], "choose R&D", kind) == "several")
         check("a shortcut does not hide an exact name with &", hit(["R&D\tF1", "R&&D settings"], "choose R&D", kind) == "R&D\tF1")
         check("a suffix of a word is not a command", hit(["S&end copy"], "choose end copy", kind) is None)
+    rows_ = Fake(names=[str(i) for i in range(60)], kind="rows", told=10, at=None); walk = menuing.Menuing.__new__(menuing.Menuing)
+    for text, n in {"item twenty one": 21, "open item twenty two": 22, "the twenty first one": 21, "open the twenty second one": 22, "the thirtieth one": 30, "the forty fifth item": 45, "item twenty": 20, "the first one": 1, "item 21": 21, "the 21st one": 21}.items():
+        got = walk.in_rows(text, rows_); check(f"past twenty, in words: {text}", got and got["n"] == n and got["act"] == ("open" if text.startswith("open") else "select"), got)
+    check("how many, and from where to where", menuing.number(menuing.FIRSTS.fullmatch("select the first twenty five")["n"]) == 25 and [menuing.number(menuing.RANGE.fullmatch("select items two to twenty one")[x]) for x in "ab"] == [2, 21])
+    check("no number that nobody says", not any(walk.in_rows(x, rows_) for x in ("item twenty eleven", "the twenty tenth one", "item two twenty", "the twenty one one")))
     check("on a page nothing is taken out of a name", hit(["Q&A notes"], "choose QA", "page") is None and hit(["Q&A notes"], "choose q&a", "page") == "Q&A notes")
     check("nothing in the planner's standing instructions", menuing.Menuing.PROMPT == "")
     up, kinds, shut = [501], {501: "#32768"}, []            # one that he opened with a key
