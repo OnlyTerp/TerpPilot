@@ -159,13 +159,19 @@ def named(text):
 
 
 @lru_cache(4096)
+def his(m):
+    """"The user always watches" as he would say it: "I always watch"."""
+    verb = m[2].casefold()
+    return f"I {m[1] or ''}" + (dict(has="have", does="do").get(verb) or re.sub(r"(?<=ch|sh|ss)es$|s$", "", verb))
+
+
 def told(note):
     """What this note says: ("name", "studio", "OBS") or ("kind", "browser", "Brave"), or nothing. Any text at all may come in: he edits the file himself."""
     text = " ".join(re.sub(r"[\"“”]", " ", str(note)[:240]).replace("’", "'").split())
     text = re.sub(r"(?i),? (?:okay|ok|right|got it)\?$", "", text)
     if len(str(note)) > 240 or ASKS.search(re.sub(r"(?i)https?://\S+", "it", text)):          # an address can have a question mark in it
         return None
-    text = re.sub(r"(?i)^(?:the )?user's ", "my ", re.sub(r"(?i)^(?:the )?user (\w+?)s\b", r"I \1", text))         # as a planner writes it
+    text = re.sub(r"(?i)^(?:the )?user's ", "my ", re.sub(r"(?i)^(?:the )?user ((?:always|usually|mostly|often) )?(\w+s)\b", his, text))         # as a planner writes it
     text = re.sub(r"(?i),? \b(?:u+h+|u+m+|er+m*)\b,?", "", text)
     text = DROPPED.sub("", TAIL.sub("", LEAD.sub("", text)))
     text = TAIL.sub("", UNLIKE.sub("", LEAD.sub("", text)))
