@@ -6,7 +6,8 @@ import re
 import unicodedata
 
 base = lambda path: re.split(r"[/\\]", path)[-1]
-FETCH = re.compile(r"\b(?:curl|wget|iwr|Invoke-WebRequest|DownloadString|bitsadmin|certutil)\b[^\n]*?(?:\|\s*(?:sudo\s+)?(?:\w*sh|python\d?|node|iex)\b|;\s*(?:ba|z)?sh\b)|\biex\b[^\n]*\b(?:iwr|irm|DownloadString)\b|\b(?:irm|iwr)\b[^\n]*\|\s*iex\b", re.I)
+FETCH = re.compile(r"\b(?:curl|wget|iwr|Invoke-WebRequest|DownloadString|bitsadmin|certutil)\b[^\n]*?(?:\|\s*(?:sudo\s+)?(?:\w*sh|python\d?|node|iex)\b|(?:;|&&)\s*(?:sudo\s+)?(?:ba|z)?sh\b)|\biex\b[^\n]*\b(?:iwr|irm|DownloadString)\b|\b(?:irm|iwr)\b[^\n]*\|\s*iex\b|"
+                   r"(?:\b(?:(?:ba|z|da|k|fi)?sh(?:\s+-\w+)*|eval|source)|(?<!\S)\.)\s+(?:\\?[\"'])?(?:\$\(|`|<\()\s*(?:curl|wget)\b", re.I)
 SECRET = re.compile(r"\$\{\{\s*secrets\.(\w+)|\bprocess\.env\b(?!\.(?:NODE_ENV|CI|PORT|HOME|PATH)\b)|\bos\.environ\b|\bgetenv\(|\.npmrc|\.ssh[/\\]|\bid_(?:rsa|ed25519)\b|\.aws[/\\]credentials|\bLogin Data\b|\bwallet\.dat\b|\bseed phrase\b", re.I)
 OUT = re.compile(r"\bcurl\b|\bwget\b|\bfetch\(|\baxios\b|\brequests\.(?:post|get|put)\(|\burlopen\(|\bhttps?\.request\(|\bXMLHttpRequest\b|\bnew WebSocket\(|\bsendBeacon\(|\bInvoke-(?:WebRequest|RestMethod)\b|discord(?:app)?\.com/api/webhooks|api\.telegram\.org", re.I)
 HIDES = re.compile(r"\b(?:eval|exec|Function)\s*\(\s*(?:atob|Buffer\.from|base64|bytes\.fromhex|zlib|codecs|String\.fromCharCode|__import__)|\bexec\s*\(\s*\w*(?:decode|decompress)|-(?:enc|EncodedCommand)\s+[A-Za-z0-9+/=]{20,}|(?:\\x[0-9a-f]{2}){20,}|[\"'][A-Za-z0-9+/]{200,}={0,2}[\"']", re.I)
@@ -25,8 +26,8 @@ TESTS = re.compile(r"(?i)(?:^|/)(?:tests?|specs?|__tests__)/|(?:^|[/._-])(?:test
 
 
 def added(x):
-    """The lines that a change brings, without those that are there already."""
-    return [y[1:] for y in str(x.get("patch") or "").split("\n") if y.startswith("+") and not y.startswith("+++")]
+    """The lines that a change brings, without those that are there already. GitHub's patches begin at @@, so "+++x" is no file name but the line "++x"."""
+    return [y[1:] for y in str(x.get("patch") or "").split("\n") if y.startswith("+")]
 
 
 def unseen(text):
@@ -47,7 +48,7 @@ def look(files, texts=()):
             for line in new:
                 if m := STARTS.match(line):
                     say(3 if FETCH.search(m[2]) or OUT.search(m[2]) else 2, f"{name} runs a program of its own whenever somebody installs the project ({m[1]})")
-        if code and FETCH.search(text):
+        if code and FETCH.search(re.sub(r"[\\`]\r?\n\s*", " ", text)):          # one command can go over several lines
             say(3, f"{name} fetches something from the internet and runs it at once")
         if FLOWS.search(path) and not gone:
             asked = re.findall(r"\$\{\{\s*secrets\.(\w{1,60})", text)
