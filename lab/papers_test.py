@@ -117,6 +117,26 @@ def plain():
     made.xlsx(ROOT / "shifts.xlsx", [("Who", "Begins", "Seen", "Worked", "Price", "Day"), ("Ada", 0.4375, 45717 + 14.5 / 24, 1.5625, 0.4375, 45717.9), ("Ben", 17 / 24, 45717, 0.3333333333333333, 12, 45718), ("Cy", 0, 45717.999999, 2, 0, 45718)], looks={1: 20, 2: "yyyy\\-mm\\-dd h:mm;@", 3: "[h]:mm", 4: '0.00 "h"', 5: 14})
     check("a time of day in a sheet is told as a time, also behind a date, and hours that go on after 24", lambda: [r[1].split(": ", 1)[1] for r in papers.packed(str(ROOT / "shifts.xlsx"), "xlsx")][1:] == ["Ada | 10:30 | 2025-03-01 14:30 | 37:30 | 0.4375 | 2025-03-01", "Ben | 17:00 | 2025-03-01 | 8:00 | 12 | 2025-03-02", "Cy | 0:00 | 2025-03-02 | 48:00 | 0 | 2025-03-02"]
           or print(list(papers.packed(str(ROOT / "shifts.xlsx"), "xlsx"))))
+    from zipfile import ZipFile
+    with ZipFile(ROOT / "cells.xlsx", "w") as z:
+        z.writestr("xl/workbook.xml", '<workbook><sheets><sheet name="Cells" id="1"/></sheets></workbook>')
+        z.writestr("xl/_rels/workbook.xml.rels", '<Relationships><Relationship Id="1" Target="worksheets/sheet1.xml"/></Relationships>')
+        z.writestr("xl/sharedStrings.xml", '<sst><si><r><t>東</t></r><r><t>京</t></r><rPh sb="0" eb="2"><t>トウキョウ</t></rPh></si></sst>')
+        z.writestr("xl/worksheets/sheet1.xml", '<worksheet><sheetData><row><c t="b"><v>1</v></c><c t="b"><v>0</v></c><c t="s"><v>0</v></c></row></sheetData></worksheet>')
+    with ZipFile(ROOT / "cells.xlsx") as z:
+        _, _, rows = next(papers.worksheets(z))
+        _, cells = next(rows)
+    check("Excel booleans read as words", lambda: cells[:2] == ["TRUE", "FALSE"])
+    check("a shared string reads once without its phonetic guide", lambda: cells[2] == "東京")
+    made.xlsx(ROOT / "numbers.xlsx", [(0.25, 0.0375, 0.25, 0.25, 0.25, 0.25, 45717, 0.4375)],
+              looks={0: 9, 1: 10, 2: "0.0%", 4: '0.0"%"', 5: "0%%", 6: 14, 7: 20})
+    with ZipFile(ROOT / "numbers.xlsx") as z:
+        _, _, rows = next(papers.worksheets(z))
+        _, numbers = next(rows)
+    check("Excel format 9 and a custom percent format scale the fraction", lambda: numbers[0] == numbers[2] == "25%")
+    check("Excel format 10 keeps fractional percentages", lambda: numbers[1] == "3.75%")
+    check("plain numbers and quoted or repeated percent signs leave fractions alone", lambda: numbers[3:6] == ["0.25"] * 3)
+    check("dates and times keep their own formats beside percentages", lambda: numbers[6:] == ["2025-03-01", "10:30"])
     big = ROOT / "big.txt"
     for mark in ("", "\ufeff"):
         for more in ("", "x"):
