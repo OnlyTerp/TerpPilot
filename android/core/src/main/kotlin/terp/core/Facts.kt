@@ -159,6 +159,7 @@ internal object Facts {
                     r.kind.holdsText -> r.value.takeIf { it.isNotBlank() && receives(r) }
                     alone.matches(Gate.plain(label)) -> beside(r).ifBlank { null }?.takeIf { r.kind == Kind.TEXT }
                     else -> named.matchEntire(label)?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() }
+                        ?.let { found -> if (replyPrefix.containsMatchIn(label)) replySuffix.replace(found, "").trim().takeIf { it.isNotBlank() } else found }
                         ?: label.takeIf { receiverCode.containsMatchIn(Gate.code(r)) && person(r) }
                 }
             }.map(::who)
@@ -334,7 +335,9 @@ internal object Facts {
     // "To Mia" without a colon only before a name: "To reply, tap here" is none.
     private val opens = Regex("""^(?:open with|complete action|öffnen mit|abrir con|abrir com|ouvrir avec|apri con|openen met)\b""", RegexOption.IGNORE_CASE)
     private val named = Regex("""\s*(?i:$TO|recipients?|sending to|message to|chat with|replying to|reply to|invite|guests|attendees)\s*[:：]\s*(.*\S)\s*|\s*(?:To|Cc|Bcc|Sending to|Message to|Chat with|Replying to)\s+(?!Do\b|do\b)([^\p{Ll}\s].*\S|\S)\s*""")
-    private val hinted = Regex("""(?:Message|Reply to|Write to|Text) ([@#]?[^\p{Ll}\s.…].*)""")
+    private val replyPrefix = Regex("""^\s*reply(?:ing)? to\b""", RegexOption.IGNORE_CASE)
+    private val replySuffix = Regex("""(?:['’]s? comment)?(?:\s*[·•]\s*cancel)?\s*$""", RegexOption.IGNORE_CASE)
+    private val hinted = Regex("""(?:Message|Reply to|Write to|Text) ([@#][\p{L}\p{N}_.-]+|[^\p{Ll}\s@#.…].*)""")
     private val usual = Regex("""(?:(?:new|your|my|all|edit|group|text|direct|write|create|compose|main|chat|chats|conversations?|messages?|messaging|message|e-?mail|mail|sms|thread|reply|post|draft|activity|details?|online|typing|today|yesterday|untitled|home|page|send|confirm|review|checkout|payment)[ .…]*)+""")
 
     private val gives = Regex("""^[^\p{L}\p{N}]*(?:transfer|send|überweisen|uberweisen|transferir|virer|trasferisci|overmaken|overfor|przelej|перевести|переказати|chuyen tien|送金|송금|转账|轉帳|تحويل)""")
