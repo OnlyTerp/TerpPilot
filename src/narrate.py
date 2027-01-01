@@ -245,7 +245,7 @@ class Narrate:
     def noted(self, goal, r):
         steps, self.steps, self.long = self.steps, [], None
         if steps and not any(x.get("do") == "narrate" for x in r.get("steps") or []):
-            self.done.append(dict(at=time.time(), goal=goal, steps=steps, status=r["status"], say="" if self.host.s.hush else r.get("say") or ""))
+            self.done.append(dict(at=time.time(), goal=privacy.GONE if self.host.s.hush else goal, steps=steps, status=r["status"], say="" if self.host.s.hush else r.get("say") or ""))
             self.back = 0
 
     def did(self, before=False):

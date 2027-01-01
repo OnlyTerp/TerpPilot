@@ -178,6 +178,12 @@ def private():
     s.hush = False                          # another call, with its own log
     check("private progress keeps the failure but never repeats the clipboard", "Opened Notes" in n.did() and not n.done[-1]["steps"][-1][1] and copied not in str((n.waiting, n.done, n.did())))
 
+    s.hush = True
+    n.stepped("Typed text", True)
+    n.noted("Type " + copied, dict(status="done", say="Done"))
+    s.hush = False
+    check("a later recap also omits private words in the request itself", copied not in str(n.done) and copied not in n.did(), n.did())
+
     c = Call(); s = c.s; s.file = io.StringIO(); keep = s.log; s.log = lambda kind, **k: (keep(kind, **k), app.Session.log(s, kind, **k))
     words_ = "Priya wrote: the spare key is under the blue flowerpot. Tom wrote: dinner moved to Thursday evening."
     c.plays = False; s.host.quote(words_, secret=True); until(lambda: any(m.get("wav") for m in c.pushed)); ids = [m["n"] for m in c.pushed if m.get("wav")]
