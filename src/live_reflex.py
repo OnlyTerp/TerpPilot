@@ -57,7 +57,7 @@ import cortex_workflow as _workflow
 import hyper_world as _hyper_world
 import jev_system1 as _jev_s1
 import lesson_evolution as _lesson_evolution
-import rehearsal as _rehearsal
+import sim_rehearsal as _rehearsal
 import second_life as _second_life
 import shadow_mpc as _shadow_mpc
 import canvas_hud_ocr as _canvas_hud_ocr

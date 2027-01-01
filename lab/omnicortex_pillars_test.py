@@ -32,7 +32,7 @@ BANNED_BENCH_TOKENS = [
 def test_clean_room_all_src() -> None:
     engine_files = [
         "live_page.py", "live_reflex.py", "cortex.py", "cortex_workflow.py",
-        "hyper_world.py", "jev_system1.py", "rehearsal.py", "lesson_evolution.py",
+        "hyper_world.py", "jev_system1.py", "sim_rehearsal.py", "lesson_evolution.py",
         "second_life.py", "shadow_mpc.py", "theory_evolution.py", "web_rehearsal.py",
         "lang_seat.py", "law_scientist.py",
     ]

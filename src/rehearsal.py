@@ -1,764 +1,489 @@
-"""Cross-Model Synthetic Self-Play Rehearsal Engine (`rehearsal.py`).
+"""The first two minutes: a made-up chat in which somebody new talks to TerpPilot exactly as he will later, and sees it work.
 
-100% general, zero benchmark/task hardcoding: given ONLY the user's plain-text task description
-before a real-time episode begins, rehearses and debugs a synthesized `calibrate(frame)` +
-`solve(api, cfg)` reflex program in pure Python at 100x-500x real time BEFORE touching the live
-screen:
+    TEXT      every word of it, what stands there and what is said, in one place
+    Lesson    the chat and what he has done in it. Only rules: no window, no model, no clock
+    Room      the open window. While it is open, all he says and types goes to the lesson and to nothing else
 
-1. Cross-Model Practice World Generation: a second model (`world_ask_fn`, distinct from the solver
-   model to avoid shared visual/physics blind spots) generates `n_worlds` independent randomized
-   synthetic RGB environments implementing `reset(seed) -> frame` and `step(action) -> (frame, done, won, info)`.
-   Everything left unspecified by the task text (resolution, color palette, dark/light theme,
-   object shapes/outlines, speeds, action latency, decorative HUD) is varied widely per seed.
-2. Sandboxed 100x Real-Time Rollout: runs `calibrate(frame0) -> cfg` + `solve(api, cfg)` inside a
-   no-network `SyntheticAPI` shim exposing the exact `ReflexAPI` visual/world/PhysicsDream surface.
-3. Monotone Self-Mend Loop: feeds the worst failing episodes (exceptions, calibration output, env
-   status, and solver logs) back to `solver_ask_fn` to repair generalization & control bugs,
-   retaining the highest-scoring AST-validated prelude across all diverse practice worlds.
+The words mean here what they mean everywhere: yes, no and stop are judged by the same rules (words.py), the card is made by the same code (effects.py) and stands in the same bar.
+Nothing is sent and nothing is kept, not even in the log of the call. After the last step what he says is real again, and the window says so. See ui/practice.html for how it looks.
 """
-
-from __future__ import annotations
-
-import ast
-import collections
-import functools
-import heapq
-import itertools
-import json
-import math
 import re
-import statistics
+import secrets
+import threading
 import time
-import traceback
-from dataclasses import dataclass, field
-from typing import Any, Callable
 
-import numpy as np
-from PIL import Image
+import effects
+import reflex
+import silent
+import words
 
-import hyper_world as _hyper_world
-import shadow_mpc as _shadow_mpc
+NAME = "Sam"
+HEARD = [NAME, f"hello {NAME}"]              # as with the names on a real window, the ears know which ones can come
+TEXT = dict(
+    title="TerpPilot practice", name="Practice", safe="Nothing here is real.",
+    friend=NAME, send="Send", empty=f"Message to {NAME}", talk=f"Practice chat with {NAME}, who is made up", sent="Sent", reply="Hey! There you are.",
+    type="Type instead", again="Practise once more", heard="You said", real="Practice is over. What you say now is real. Say one of these, or click it:",
+    did=["Talked", "Corrected", "Approved", "Stopped"],
+    # He scrolls up through these: (is it his own, what it says)
+    old=[(0, "Happy new year!"), (1, "You too! Any plans?"), (0, "Learn to cook one good soup."), (1, "Just one?"), (0, "One good one."), (1, "Fair."), (0, "Did you find your keys?"), (1, "In the fridge. Do not ask."), (0, "I have to ask."), (1, "I was carrying milk."),
+         (0, "The new bakery is open."), (1, "Is it good?"), (0, "The rolls are."), (1, "I will be there at eight."), (0, "It opens at nine."), (1, "Then nine."), (0, "Can you water my plants next week?"), (1, "Sure. All of them?"), (0, "All four."), (1, "There were six."),
+         (0, "There were."), (1, "I will be careful."), (0, "Thank you!"), (1, "The tall one looks happier now."), (0, "It likes you."), (1, "It likes water."), (0, "The soup is getting better."), (1, "Can I try it?"), (0, "Give it one more week."), (1, "That good?"),
+         (0, "Not yet."), (0, "Train is late again."), (1, "Mine too."), (0, "Are you there?")],
+    # For each step: what stands over the sentence, the sentence, and the same for somebody who types. A sentence in quotes is one to say
+    steps=dict(
+        talk=dict(lead="The bar down there is TerpPilot.", say="Press Talk", note="Then just talk to it."),
+        write=dict(lead="It is listening. Say", say="\u201cwrite hello there\u201d", typed="Type this, then press Enter"),
+        fix=dict(lead="Changed your mind? Say", say=f"\u201cno, make that hello {NAME}\u201d", typed="Changed your mind? Type"),
+        send=dict(lead="Now say", say="\u201csend it\u201d", typed="Now type"),
+        yes=dict(lead="It asks before it sends. Say", say="\u201cyes\u201d", typed="It asks before it sends. Press", press="Alt + Y", typed_note="Or click Send on the card."),
+        scroll=dict(lead=f"{NAME} got it. Now say", say="\u201ckeep scrolling up\u201d", typed=f"{NAME} got it. Now type"),
+        stop=dict(lead="You can always stop it. Say", say="\u201cstop\u201d", typed="You can always stop it. Type"),
+        real=dict(lead="Practice waits.", say="This one is real", note="Read the question on the bar, then click your answer."),
+        over=dict(lead="", say="That is how it works")),
+    key="Or press {}.", alone="Say",
+    # Why nothing happened, or what did
+    unknown="Try the words above.", after="That works once practice is over.", more="Go on.", nothing="There is nothing to stop yet.", empty_box="Write something first.", left="Nothing was sent.", told="Say yes or no.", told_typed="Press Alt + Y for yes, or Alt + N for no.",
+    how="That one needs your AI. Here, say the new words.", once="Say \u201ckeep\u201d too, and it goes on by itself.", top="That was all of it. Say it again, then stop it.",
+    mute="I hear nothing. Is your microphone on?", quiet="I do not hear you yet. Speak a little louder, or type.", mumble="I hear sound, but no words. Come a little closer.", slow="Take your time. You can type it too.",
+    # What stands on the bar
+    wrote="Wrote \u201c{}\u201d", changed="Changed it to \u201c{}\u201d", went=f"Sent to {NAME}", scrolls="Scrolling up", stopped="Stopped",
+    failed="Practice could not open. Try again, or run install.cmd -Keep", busy="Close practice first")
 
-
-WORLD_GEN_PROMPT = """A real-time visual agent is about to perform an interactive canvas task it has never seen.
-All that is known is the user's task text:
-{task_text}
-
-Write ONE self-contained pure-Python module (using ONLY `np`, `math`, `random`, `collections`) defining a class `PracticeEnv` that simulates a realistic practice version of this task at 30 Hz (dt = 1/30 s).
-
-STRICT REQUIREMENTS:
-- Variant focus for this independent practice world: {variant_hint}
-- Domain-randomize EVERYTHING not fixed by the task text across `seed` inside `reset(seed)` (so 1 practice world tests wide domain shift with zero extra LLM cost):
-  * Frame resolution between 320x240 and 800x600 (H, W, 3) uint8 RGB
-  * Background theme (alternate dark, navy, light gray, off-white per seed) and playfield/HUD margins
-  * Object RGB colors, sizes, outlines, speeds (0.7x-1.6x), and decorative HUD text/bars
-  * Input handling across seeds: test BOTH rising-edge single-tick taps (`key` with short hold) AND held-key polling (`key_down`/`key_up` or `hold_ms >= 50`) so solvers work under either listener style
-  * Exact win (`won`) and terminal (`done`) rules matching the task text
-- `PracticeEnv` MUST implement:
-  * `def reset(self, seed: int) -> np.ndarray:` returns initial `(H, W, 3)` uint8 RGB array
-  * `def step(self, action: dict) -> tuple[np.ndarray, bool, bool, str]:`
-    `action` is one of:
-      - `{{"type": "noop"}}` (advance 1 tick = 1/30s)
-      - `{{"type": "key", "key": str, "hold_ms": int}}` (hold key for `max(1, round(hold_ms / 33))` ticks)
-      - `{{"type": "key_down", "key": str}}` / `{{"type": "key_up", "key": str}}`
-      - `{{"type": "click", "x": float, "y": float}}` (click in frame pixel coordinates, advance 1 tick)
-    Returns `(frame_rgb_uint8, done, won, status_str)`.
-- Must terminate (`done=True`) cleanly within `max_ticks` (at most 900 ticks = 30s simulated) if not won earlier.
-- NEVER import `os`, `sys`, `subprocess`, `socket`, `urllib`, `pathlib`, or `open`, and NEVER use dunders other than `__init__`.
-
-Return ONLY ONE JSON object: {{"env_code": "..."}}."""
-
-
-MEND_PROMPT = """You wrote a real-time `prelude_code` (`calibrate(frame)` + `solve(api, cfg)`) for a task you will only see live when it starts.
-TASK TEXT:
-{task_text}
-
-YOUR CURRENT `prelude_code`:
-```python
-{prelude_code}
-```
-
-REHEARSAL RESULTS across {n_worlds} synthetic practice world(s) ({wins}/{total} won; remember the real live screen will differ in colors, sizes, speeds, and row/HUD geometry from practice, so NEVER hardcode practice colors/dimensions — infer layout/laws empirically from live frames & actions, prefer built-in `api.world.step` / `api.cv.diff_blobs` / `api.shadow(W, H, dt=1/30)` over hand-rolled Python flood-fills, and NEVER spin blind: if zero goal progress for >5-6s live or actor tracking fails, immediately call `api.debug_frame(...)` + `api.escalate(...)` while clock remains!):
-{failure_report}
-
-Return ONE JSON object with the improved, AST-safe `prelude_code` (no dunders/getattr/setattr/globals/locals/vars; `calibrate(frame)` MUST return a valid `dict` — NEVER stub `return None` — and `solve(api, cfg)` must handle any missing optional cfg keys cleanly):
-{{"prelude_code": "..."}}"""
-
-
-VARIANT_HINTS = (
-    "Clean dark-theme geometry with crisp high-contrast sprites, moderate speeds, and offset playfield margins.",
-    "Alternative layout and palette (light or muted background, different canvas dimensions, outlined/shaded shapes, slightly faster motion and brief input lag).",
-    "Challenging edge-case variation (smaller/larger canvas, decorative non-interactive HUD strip, varied object radii and boundary offsets).",
-)
+OPEN = re.compile(r"(?:(?:please|can we|can you|i want to|i'd like to|i would like to|hey|ok|okay) )*(?:(?:let me|let us|let's|can i|could i) practi[sc]e|(?:open|start|show me|begin) (?:the )?practi[sc]e(?: window| mode)?|practi[sc]e(?: mode| once more| again))(?: (?:again|once more|please|now))*")
+CLOSE = re.compile(r"(?:(?:please|ok|okay|no) )*(?:(?:close|skip|end|quit|leave|exit|stop|finish|cancel)(?: (?:the|this))? (?:practi[sc](?:e|ing)(?: window| mode)?|lesson|window)|(?:i'm|i am) done(?: practi[sc]ing)?|(?:skip|close)(?: (?:it|this))?)(?: (?:please|now|thanks|thank you))*")
+AGAIN = re.compile(r"(?:start (?:over|again)|restart|(?:once more |again )?from the (?:start|beginning))(?: please)?")
+CALLED = re.compile(r"(?i)^\W*(?:(?:hey|hi|ok|okay)\W+)?(?:terp ?pilot|terp)\b[\s,.!:]*(?=\w)")
+WRITE = re.compile(r"(?is)^\W*(?:(?:please|can you|could you|and|now|okay|ok|just|say|then)\W+)*(?:write|type|say)(?: down)?\W+(.+)$")
+NO = r"(?:(?:no|nope|nah|oh|wait|sorry|actually|well|um|uh|and|please|okay|ok|yes|instead)\W+)*"
+CHANGE = re.compile(rf"(?is)^\W*{NO}(?:(?:make|change|turn|switch) (?:that|it|this)(?:\W+(?:to|into|say))?|i meant?|(?:write|type|say)(?: instead)?|replace (?:it|that) with|rather)\W+(.+)$")
+RATHER = re.compile(r"(?is)^\W*(?:(?:no|nope|sorry|wait|actually)\W+)+(?!(?:don't|do not|not|never|leave|keep|stop|cancel|thanks|thank|send|write|wait)\b)(.+)$")
+HOW = re.compile(r"(?:(?:a (?:bit|little)|much) )?(?:(?:more|less) \w+|shorter|longer|nicer|kinder|friendlier|warmer|politer|funnier|simpler|better|sound .+)")
+SEND = re.compile(r"(?:(?:please|ok|okay|now|yes|yeah|and|then|good|great|perfect|just|you can) )*(?:send|submit)(?: (?:it|that|this|(?:the|that|this|my) message|message))?(?: (?:off|now|please|to (?:sam|him|her)|terp))*")
+AND_SEND = re.compile(r"(?is)^(.+?)\W+(?:and )?(?:then )?send (?:it|that)\W*$")
+ONCE = re.compile(r"(?:please )?(?:scroll|go|move)(?: (?:up|down|back|a bit|a little|further|more))*")
+# He takes a breath behind these: what comes next belongs to them
+BEGUN = re.compile(r"(?:(?:no|nope|wait|um|uh|oh|sorry|actually|well|ok|okay|and|please) ?)+|(?:(?:no|wait|sorry|actually) )*(?:make|change|turn) (?:that|it)(?: to| into)?|(?:please |say )?(?:write|type)(?: down)?")
+BREATH = 4              # seconds
 
 
-class _SynthStop(Exception):
-    def __init__(self, status: str, reason: str) -> None:
-        super().__init__(reason)
-        self.status = status
-        self.reason = reason
+def command(text):
+    """Does he want to practise?"""
+    return "open" if OPEN.fullmatch(reflex.plain(text)) else None
 
 
-class SyntheticAPI:
-    """Headless 100x real-time shim matching the visual/world/PhysicsDream surface of `ReflexAPI`."""
+def meant(text):
+    """What he said, where the ears wrote down another word that sounds just the same: "Right hello there", "make the hello Sam", "high Sam". It is shown to him, and "right" would look as if nobody had listened."""
+    text = text.strip(" \"\u201c\u201d")          # whoever types may take the quotation marks along
+    text = re.sub(r"(?i)^(\W*(?:say\W+)?)(r)i(?:ght|te)\b(?=\W+\w)", lambda m: m[1] + ("W" if m[2] == "R" else "w") + "rite", words.names(text).strip())
+    text = re.sub(r"(?i)\b(make) (?:the|them|at|dad)(?=\W+(?:hello|hi|hey)\b)", r"\1 that", text)
+    return re.sub(rf"(?i)\b(h)igh(?=\W+{NAME}\b)", r"\1i", text)
 
-    def __init__(
-        self,
-        env: Any,
-        init_frame: np.ndarray,
-        vision_kit: Any,
-        *,
-        max_steps: int = 900,
-        max_wall_s: float = 2.5,
-    ) -> None:
-        self._env = env
-        self._frame = np.ascontiguousarray(init_frame[:, :, :3], dtype=np.uint8)
-        api_ref = self
 
-        class _SimVisionKit:
-            def __getattr__(self, name: str) -> Any:
-                return getattr(vision_kit, name)
+def tidy(text):
+    """As he would have written it: "hi Sam." is "Hi Sam"."""
+    text = " ".join(text.split()).strip(" \"\u201c\u201d,;:-")[:200]
+    if text.endswith(".") and not re.search(r"[.!?].", text):
+        text = text[:-1]
+    return text[:1].upper() + text[1:]
 
-            def tracker(self, *a: Any, **kw: Any) -> Any:
-                tr = vision_kit.tracker(*a, **kw)
-                orig_upd = tr.update
 
-                def _sim_upd(blobs: Any, now_s: float | None = None) -> Any:
-                    return orig_upd(blobs, now_s=api_ref._sim_t if now_s is None else now_s)
+class Lesson:
+    """hear() gives what came of his words: wrote, changed, asks, sent, left, scrolls, stopped, again, close, more if he is not done yet, or nothing. `note` says why, if it was nothing."""
 
-                tr.update = _sim_upd
-                return tr
-
-        self.cv = _SimVisionKit()
-        self.world = _hyper_world.HyperWorld(step_px=2)
-        _orig_world_step = self.world.step
-
-        def _sim_world_step(img: Any, ts: float | None = None, *a: Any, **kw: Any) -> Any:
-            return _orig_world_step(img, ts=self._sim_t if ts is None else ts, *a, **kw)
-
-        self.world.step = _sim_world_step  # type: ignore[method-assign]
-
-        class _OfflineJev:
-            available = False
-            def locate(self, *_a: Any, **_kw: Any) -> dict[str, Any]:
-                return {"_ok": False, "_error": "offline_rehearsal"}
-            def noul(self, *_a: Any, **_kw: Any) -> dict[str, Any]:
-                return {"ok": False, "error": "offline_rehearsal"}
-            def choice(self, *_a: Any, **_kw: Any) -> dict[str, Any]:
-                return {"ok": False, "error": "offline_rehearsal", "choice": None}
-            def classify_event(self, *_a: Any, **_kw: Any) -> dict[str, Any]:
-                return {"ok": False, "is_target": False, "is_decoy": False, "choice": None, "p_target": 0.0}
-            def score(self, *_a: Any, **_kw: Any) -> dict[str, Any]:
-                return {"ok": False, "score": None}
-            def ask(self, *_a: Any, **_kw: Any) -> dict[str, Any]:
-                return {"ok": False, "answers": {}}
-
-        self.jev: Any = _OfflineJev()
-        self.logs: list[str] = []
-        self.actions_taken = 0
-        self.steps = 0
-        self.done_flag = False
-        self.won_flag = False
-        self.last_status = ""
-        self._max_steps = max(30, int(max_steps))
-        self._wall_deadline = time.monotonic() + float(max_wall_s)
-        self._sim_t = 0.0
-        self._dt = 1.0 / 30.0
-        self._polled_this_tick = False
-        self.prev_dom: dict[str, Any] = {}
+    def __init__(self):
+        self.draft, self.sent, self.note = "", [], ""
+        self.card = self.rolling = False
+        self.did = set()
 
     @property
-    def elapsed_s(self) -> float:
-        return round(self._sim_t, 3)
+    def step(self):
+        """The first thing that he has not done yet. In whatever order he does them, all four are asked for once."""
+        if self.card or self.rolling:
+            return "yes" if self.card else "stop"
+        if "corrected" not in self.did:
+            return "fix" if self.draft else "write"
+        if "approved" not in self.did:
+            return "send" if self.draft else "write"
+        return "over" if "stopped" in self.did else "scroll"
 
-    @property
-    def remaining_s(self) -> float:
-        return round(max(0.0, (self._max_steps - self.steps) * self._dt), 3)
+    def ask(self):
+        self.card = True
+        return "asks"
 
-    def _check(self) -> None:
-        if self.done_flag:
-            raise _SynthStop("page_ended", self.last_status or "env_done")
-        if self.steps >= self._max_steps:
-            raise _SynthStop("timeout", "max_sim_steps")
-        if time.monotonic() >= self._wall_deadline:
-            raise _SynthStop("timeout", "wall_budget")
+    def put(self, text, act):
+        act = "wrote" if tidy(text) == self.draft else act          # heard twice, or said again: nothing is corrected by that
+        self.draft, self.card = tidy(text), False
+        self.did |= {"talked", "corrected"} if act == "changed" else {"talked"}
+        return act
 
-    def _advance(self, action: dict[str, Any], n_ticks: int = 1) -> None:
-        for i in range(max(1, int(n_ticks))):
-            self._check()
-            act = action if i == 0 else {"type": "noop"}
-            out = self._env.step(act)
-            fr, done, won, status = out[0], bool(out[1]), bool(out[2]), str(out[3] if len(out) > 3 else "")
-            self._frame = np.ascontiguousarray(np.asarray(fr, dtype=np.uint8)[:, :, :3])
-            self.steps += 1
-            self._sim_t += self._dt
-            self._polled_this_tick = False
-            self.done_flag = done
-            self.won_flag = self.won_flag or won
-            self.last_status = status
-            if self.done_flag:
-                raise _SynthStop("page_ended", status or ("won" if self.won_flag else "over"))
+    def hear(self, text, typed=False, late=False):
+        """typed: then a yes is none, as everywhere: for that the card has its keys. late: he had begun to say it before the card was there, so it cannot be the answer to it."""
+        self.note = ""
+        text = CALLED.sub("", meant(text)).strip()
+        said = reflex.plain(text)
+        if CLOSE.fullmatch(said) or words.is_goodbye(text):
+            return "close"
+        if AGAIN.fullmatch(said):
+            self.__init__()
+            return "again"
+        if words.is_stop(text) or words.called_off(text) == "":
+            return self.stop()
+        if self.rolling:                        # it goes on until he stops it, as it does for real
+            self.note = TEXT["unknown"]
+            return ""
+        if not self.card and BEGUN.fullmatch(" ".join(words.clean(text))):
+            self.note = TEXT["more"]
+            return "more"
+        new = CHANGE.match(text) or RATHER.match(text) if self.draft else None
+        if new and HOW.fullmatch(reflex.plain(new[1])):
+            self.note = TEXT["how"]
+            return ""
+        if new and tidy(new[1]):
+            return self.put(new[1], "changed")
+        if self.card:
+            yes = words.verdict(text)
+            if yes is False:
+                return self.answer(False)
+            if yes and not typed and not late:
+                return self.answer(True)
+            self.note = TEXT["told_typed" if typed else "told"]
+            return ""
+        if SEND.fullmatch(said):
+            if self.draft:
+                return self.ask()
+            self.note = TEXT["empty_box"]
+            return ""
+        if reflex.rolls(said):
+            self.rolling = True
+            return "scrolls"
+        if ONCE.fullmatch(said):
+            self.note = TEXT["once"]
+            return ""
+        if m := WRITE.match(text):
+            if both := AND_SEND.match(m[1]):
+                self.put(both[1], "wrote")
+                return self.ask()
+            if tidy(m[1]):
+                return self.put(m[1], "wrote")
+        self.note = TEXT["after" if words.has_order(text) or reflex.shaped(said) else "unknown"]
+        return ""
 
-    def log(self, msg: Any) -> None:
-        line = f"[{self.elapsed_s:5.2f}s] {str(msg)[:200]}"
-        self.logs.append(line)
-        if len(self.logs) > 40:
-            self.logs = self.logs[-40:]
+    def answer(self, yes):
+        if not self.card:
+            return ""
+        self.card = False
+        if not yes:
+            self.note = TEXT["left"]
+            return "left"
+        self.did.add("approved")
+        self.sent, self.draft = [*self.sent, self.draft], ""
+        return "sent"
 
-    def sleep(self, ms: float) -> None:
-        ticks = max(1, int(round(max(0.0, float(ms)) / (self._dt * 1000.0))))
-        self._advance({"type": "noop"}, n_ticks=ticks)
+    def stop(self):
+        if self.card:
+            return self.answer(False)
+        if not self.rolling:
+            self.note = TEXT["nothing"]
+            return ""
+        self.rolling = False
+        self.did.add("stopped")
+        return "stopped"
 
-    def dom(self) -> dict[str, Any]:
-        self._check()
-        h, w = self._frame.shape[:2]
-        return {
-            "url": "synthetic://rehearsal",
-            "title": "Rehearsal",
-            "vw": w,
-            "vh": h,
-            "text": self.last_status,
-            "alerts": [],
-            "elements": [],
-            "canvas": {"tag": "canvas", "x": 0, "y": 0, "w": w, "h": h, "cw": w, "ch": h, "area_ratio": 1.0},
-            "elapsed_s": self.elapsed_s,
-            "page_ended": self.done_flag,
-        }
 
-    def frame(
-        self,
-        *,
-        clip: Any = None,
-        roi: Any = None,
-        canvas_direct: bool = True,
-        lossless: bool | None = None,
-        allow_canvas_loss: bool = False,
-    ) -> tuple[np.ndarray, dict[str, Any]]:
-        self._check()
-        # Advance 1 simulated 30Hz tick when frame() is polled back-to-back without sleep/action
-        if self._polled_this_tick:
-            self._advance({"type": "noop"}, n_ticks=1)
-        self._polled_this_tick = True
-        arr = self._frame
-        h, w = arr.shape[:2]
-        rx, ry = 0, 0
-        if roi is not None:
+class Room:
+    """The window, and the door in front of everything else. app.py asks takes() before it does anything with his words."""
+    COMES, GRACE, MUTE, QUIET, MUMBLE, SLOW = 12, .5, 6, 15, 6, 25           # seconds: until the window has to be there; what he says right behind his last word here is still for here; not one bit of sound, as from a microphone that is off; nothing as loud as a voice; with sound and no words; without a word
+
+    def __init__(self, host, three=lambda: [], over=lambda: None):
+        """three: what he could try for real. over: is told when practice is closed."""
+        self.host, self.s, self.three, self.over = host, host.s, three, over
+        self.lock = threading.RLock()
+        self.on, self.shown = False, False      # on: his words belong here. shown: is the window there, also once practice is over
+        self.lesson, self.until, self.tries = Lesson(), -1.0, []
+        self.hand = self.real = self.live = False
+        self.trouble, self.key, self.of, self.asked = "", "", "", 0.0
+        self.last, self.heard, self.good, self.n = 0.0, "", False, 0
+        self.began, self.gone, self.came = 0.0, 0.0, False          # when the voice service began to write; when the window is given up; was it ever there
+        self.cards, self.line, self.was, self.thread, self.ended, self.piece = set(), "", "", None, 0.0, ("", 0.0)
+
+    # ---- the door ---------------------------------------------------------
+    def takes(self, text, began=None, ended=None, typed=False):
+        """Are these words for practice? Whatever goes wrong in here, they are for nobody else."""
+        with self.lock:
+            if not self.on:
+                return began is not None and began <= self.until
+            self.s.moved = time.time()
             try:
-                x, y, rw, rh = [int(round(float(v))) for v in roi]
-                x = max(0, min(w - 1, x))
-                y = max(0, min(h - 1, y))
-                arr = arr[y : min(h, y + max(1, rh)), x : min(w, x + max(1, rw))]
-                rx, ry = x, y
-            except Exception:
-                pass
-        return arr.copy(), {
-            "source": "canvas_roi" if roi is not None else "canvas",
-            "canvas_lost": False,
-            "origin_x": float(rx),
-            "origin_y": float(ry),
-            "css_w": float(arr.shape[1]),
-            "css_h": float(arr.shape[0]),
-            "scale_x": 1.0,
-            "scale_y": 1.0,
-            "roi_x": rx,
-            "roi_y": ry,
-            "elapsed_s": self.elapsed_s,
-            "capture_ms": 0.1,
-        }
+                if command(text):
+                    self.s.push(t="shell", do="open-practice")
+                else:
+                    self.hear(text, began, ended, typed)
+            except Exception as e:
+                self.s.survive("practice", e)
+            return True
 
-    def find(self, dom: Any = None, **_kw: Any) -> list[dict[str, Any]]:
-        return []
+    def hearing(self, text, final):
+        """What the voice service writes down, where this PC has no ears of its own."""
+        now = time.perf_counter()
+        if self.began >= 0:
+            self.began = self.began or now
+        if final:
+            began, self.began = self.began, 0.0
+            if began > 0:
+                self.takes(text, began, now)
 
-    def first(self, dom: Any = None, **_kw: Any) -> dict[str, Any] | None:
-        return None
+    def answers(self, yes, of):
+        """A click on a card. Only the one that stands there now counts, and ours says nothing about any other question."""
+        with self.lock:
+            if not of or of not in self.cards:
+                return False
+            if self.on and of == self.of and self.lesson.card:
+                self.did(self.lesson.answer(yes))
+            return True
 
-    def click_text(self, pattern: str, **_kw: Any) -> dict[str, Any]:
-        return {"ok": False, "reason": "not_found"}
+    busy = property(lambda self: self.on and (self.lesson.card or self.lesson.rolling))
 
-    def click_el(self, el_or_uid: Any) -> dict[str, Any]:
-        return {"ok": False, "reason": "not_found"}
+    # ---- open and close ---------------------------------------------------
+    def open(self):
+        with self.lock:
+            s = self.s
+            if not self.on:
+                self.on, s.room, self.lesson, self.until = True, self, Lesson(), -1.0
+                self.cards, self.of, self.tries, self.line = set(), "", [], ""
+                self.heard, self.good, self.trouble, self.real = "", False, "", False
+                self.came, self.was = self.shown, "hush" if s.mode == "hush" else ""
+                self.last, self.gone = time.perf_counter(), 0.0 if self.shown else time.perf_counter() + self.COMES
+                self.hand, self.live = s.voice.kind == "none" or silent.on, s.state == "live"
+                self.began = -1.0 if s.turn else 0.0        # what the voice service is still writing down is how he asked for this
+                s.no_head()
+                s.discard_piece()
+                self.quiet(True)
+                self.show()
+                self.hint()
+                if not self.thread or not self.thread.is_alive():
+                    self.thread = threading.Thread(target=self.watch, daemon=True)
+                    self.thread.start()
+                if self.shown and self.hand:
+                    self.box()
+            s.push(t="shell", do="open-practice")
 
-    def close_modals(self, **_kw: Any) -> dict[str, Any]:
-        return {"ok": True, "closed": False, "remaining_modal_els": 0}
+    def quiet(self, on):
+        """The voice hears nothing of practice, and says nothing in it."""
+        if on != (self.s.mode == "practice"):
+            self.s.set_mode("practice" if on else self.was)
 
-    def dom_diff(self, _prev: Any, _cur: Any, **_kw: Any) -> dict[str, Any]:
-        return {"new_lines": [], "new_alerts": [], "new_elements": [], "enabled_elements": []}
+    def finish(self):
+        """All done: from here on his words are real. The window stays with three of them, until he uses one."""
+        self.on, self.until, self.ended = False, time.perf_counter() + self.GRACE, time.time()
+        self.quiet(False)
+        self.over()
 
-    def install_observer(self) -> dict[str, Any]:
-        return {"ok": True}
+    def close(self, window=True):
+        with self.lock:
+            was, self.on = self.on, False
+            if was:
+                self.until = time.perf_counter() + self.GRACE
+                if self.lesson.card:
+                    self.bar(t="held", yes=False, gone=False)
+                self.lesson = Lesson()
+                self.piece = ("", 0.0)
+                self.quiet(False)
+                self.over()
+            self.shown = False
+            if window:
+                self.s.push(t="shell", do="close-practice")
 
-    def drain_events(self) -> list[dict[str, Any]]:
-        return []
+    def there(self, on, key=""):
+        """The window has come, or has gone. A page that starts anew is back within a moment."""
+        with self.lock:
+            self.shown, self.key, self.gone = on, key or self.key, 0.0 if on else time.perf_counter() + 2
+            if on:
+                self.came = True
+                self.show()
+                if self.on and self.hand:
+                    self.box()
 
-    def wait_mutation(self, timeout_s: float = 1.0, **_kw: Any) -> None:
-        self.sleep(min(float(timeout_s) * 1000.0, 200.0))
-        return None
+    def stop(self):
+        """Stop on the bar, or Escape twice."""
+        with self.lock:
+            if self.busy:
+                self.did(self.lesson.stop())
 
-    def wait_event(self, prev_dom: Any, timeout_s: float = 1.0, **_kw: Any) -> tuple[dict[str, Any], dict[str, Any]]:
-        self.sleep(min(float(timeout_s) * 1000.0, 200.0))
-        return self.dom(), {"new_lines": [], "new_alerts": [], "new_elements": [], "enabled_elements": []}
+    # ---- what he says -----------------------------------------------------
+    def hear(self, text, began, ended, typed):
+        now = time.perf_counter()
+        self.last, self.trouble, self.hand = now, "", typed
+        if self.real and not (self.busy and words.is_stop(text) or CLOSE.fullmatch(reflex.plain(text))):          # he may take it for one of ours. No word of his answers it
+            return
+        text, began_, (earlier, until) = meant(text), began or now, self.piece
+        if earlier and began_ - until < BREATH and not self.lesson.card:
+            text = f"{earlier.rstrip(' .,;:')}{',' if earlier.casefold().startswith(('no', 'wait', 'sorry')) and len(earlier.split()) == 1 else ''} {text[:1].lower() + text[1:]}"
+        self.bar(t="heard", text=text, final=True)
+        act = self.lesson.hear(text, typed, late=not typed and (began is None or began <= self.asked))
+        self.piece = (text, ended or now) if act == "more" else ("", 0.0)
+        self.did(act, text, round(1000 * max(0, now - (ended or now))))
 
-    def wait_until(self, predicate: Any, timeout_s: float = 1.0, poll_ms: int = 60) -> Any:
-        steps = max(1, int(round(min(float(timeout_s), 5.0) * 1000.0 / max(15, int(poll_ms)))))
-        for _ in range(steps):
-            val = predicate(self.dom())
-            if val:
-                return val
-            self.sleep(poll_ms)
-        return None
+    def did(self, act, text="", ms=None):
+        """What came of it, on the real bar and in the window. Without words it was a click or a key."""
+        now = time.perf_counter()
+        ms = round(1000 * (now - self.last)) if ms is None else ms
+        one, wrote = self.lesson, act in ("wrote", "changed")
+        if act == "close":
+            return self.close()
+        if act == "stopped":                    # that waits for nothing else
+            self.s.push(t="practice", halt=True)
+        if self.of and not one.card:
+            self.of = ""
+            self.bar(t="held", yes=act == "sent")
+        self.line = line = TEXT[act].format(one.draft) if wrote else dict(sent=TEXT["went"], stopped=TEXT["stopped"], scrolls=TEXT["scrolls"]).get(act, "")
+        self.last = now
+        if one.step == "over":                  # before the bar says how it ended, or it would clear that away
+            self.finish()
+        if act == "scrolls":
+            self.bar(t="working", text=text)
+            self.bar(t="step", text=line)
+        elif line:
+            self.bar(t="result", practice=True, status="stopped" if act == "stopped" else "done", text=line if act == "stopped" else "Done: " + line, ms=ms)
+        if act == "sent":                       # looking at the window in front can take a moment, and nobody waits for it
+            threading.Thread(target=self.ahead, daemon=True).start()
+        self.show(text.rstrip("."), bool(act) and act not in ("left", "more"))
+        if act == "asks":
+            self.card()
+        self.hint()
+        if self.on and self.hand:
+            self.box()
 
-    def canvas_box(self) -> dict[str, Any]:
-        h, w = self._frame.shape[:2]
-        return {"tag": "canvas", "x": 0, "y": 0, "w": w, "h": h, "cw": w, "ch": h, "area_ratio": 1.0}
+    def ahead(self):
+        some = self.three()
+        with self.lock:
+            self.tries = some
+            if not self.on and self.shown:
+                self.show()
 
-    def focus_canvas(self) -> dict[str, Any]:
-        return {"ok": True}
+    def card(self):
+        """The same card that stands there for a real message, made by the same code. Not while a real question is open: that one comes first."""
+        with self.s.showing:
+            if self.s.pending:
+                return
+            what, row = f'{TEXT["send"]}: "{self.lesson.draft}"', dict(id=1, role="Button", label=TEXT["send"], enabled=True)
+            to = dict(id=2, role="Edit", label="To", value=NAME)
+            card = effects.card(what, row, [to, row], TEXT["name"], self.lesson.draft, label=TEXT["send"])
+            self.of = secrets.token_hex(8)
+            self.cards.add(self.of)
+            self.bar(**{k: v for k, v in card.items() if v}, t="hold", item="", of=self.of)
+            self.asked = time.perf_counter()
 
-    def mouse_move(self, x: float, y: float) -> dict[str, Any]:
-        return {"ok": True}
+    # ---- the bar and the window -------------------------------------------
+    def bar(self, **m):
+        self.s.push(t="practice bar", m=m)
 
-    def drag(self, x1: float, y1: float, x2: float, y2: float, steps: int = 8) -> dict[str, Any]:
-        self.actions_taken += 1
-        self._advance({"type": "click", "x": float(x2), "y": float(y2)})
-        return {"ok": True}
+    def box(self):
+        """He types, so the box on the bar opens again once what he wrote is done, or the card gets the keyboard."""
+        def again(n=self.n):
+            with self.lock:
+                if self.on and self.hand and n == self.n:
+                    self.bar(t="write", on=True)
+        t = threading.Timer(.7, again)
+        t.daemon = True
+        t.start()
 
-    def drag_canvas(self, x1: float, y1: float, x2: float, y2: float, meta: dict[str, Any] | None = None, *, steps: int = 8) -> dict[str, Any]:
-        return self.drag(x1, y1, x2, y2, steps=steps)
+    def hint(self):
+        if self.on:
+            self.bar(t="tip", text=self.words()["say"].strip("\u201c\u201d"))
 
-    def scroll(self, x: float, y: float, dx: float = 0, dy: float = 300) -> dict[str, Any]:
-        self.actions_taken += 1
-        self._advance({"type": "noop"})
-        return {"ok": True}
+    def words(self):
+        """What stands in the window now."""
+        step = "real" if self.real else self.lesson.step
+        if step != "real" and not self.live and not self.hand and self.on:
+            step = "talk"
+        text = TEXT["steps"][step]
+        typed = self.hand and "typed" in text
+        note = step != "real" and (self.lesson.note or TEXT.get(self.trouble, "")) or text.get("typed_note" if typed else "note", "")
+        if step == "talk" and self.key and not self.lesson.note:
+            note = TEXT["key"].format(self.key)
+        return dict(step=step, lead=text["typed"] if typed else text["lead"] if self.trouble != "mute" else TEXT["alone"], say=text.get("press", text["say"]) if typed else text["say"], note=note)
 
-    def type_text(self, text: str) -> dict[str, Any]:
-        self.actions_taken += 1
-        self._advance({"type": "noop"})
-        return {"ok": True}
+    def show(self, heard="", good=False):
+        import access          # only the window needs the display settings
+        if heard:
+            self.n, self.heard, self.good = self.n + 1, heard, good
+        one, now = self.lesson, self.words()
+        self.s.push(t="practice", words=TEXT, **now, n=self.n, heard=self.heard, good=self.good, did=self.line, draft=one.draft, sent=one.sent, rolling=one.rolling,
+                    type=self.on and not self.hand and not self.real, deaf=self.trouble in ("mute", "quiet", "mumble"), three=self.tries, size=access.wants["size"], contrast=access.wants["contrast"])
 
-    def signal(self, reason: str, data: Any = None) -> None:
-        raise _SynthStop("escalate", str(reason))
+    def clicked(self, d):
+        """What the window itself asks for."""
+        with self.lock:
+            kind, s = d.get("t"), self.s
+            if kind == "hand" and self.on:
+                self.hand, self.trouble, self.last = True, "", time.perf_counter()
+                self.show()
+                self.hint()
+                self.bar(t="write", on=True)
+            elif kind == "esc":
+                self.did(self.lesson.stop()) if self.busy else self.close()
+            elif kind == "top" and self.on and self.lesson.rolling:
+                self.lesson.rolling, self.lesson.note = False, TEXT["top"]
+                self.bar(t="result", practice=True, status="done", text="Done: " + TEXT["scrolls"], ms=round(1000 * (time.perf_counter() - self.last)))
+                self.show()
+            elif kind == "bye":
+                self.close(False)
+            elif kind == "again" and not self.on:
+                self.open()
+            elif kind == "try" and not self.on and type(n := d.get("n")) is int and 0 <= n < len(self.tries):
+                text = self.tries[n]
+                self.close()
+                threading.Thread(target=s.written, args=(text,), daemon=True).start()
 
-    def click(self, x: float, y: float, *, button: str = "left", count: int = 1) -> dict[str, Any]:
-        self.actions_taken += 1
-        self._advance({"type": "click", "x": float(x), "y": float(y)})
-        return {"ok": True}
-
-    def click_canvas(self, cx: float, cy: float, meta: dict[str, Any] | None = None, **kwargs: Any) -> dict[str, Any]:
-        return self.click(cx, cy)
-
-    def hover_canvas(self, cx: float, cy: float, meta: dict[str, Any] | None = None) -> dict[str, Any]:
-        return {"ok": True}
-
-    def key(self, name: str, hold_ms: int = 45) -> dict[str, Any]:
-        self.actions_taken += 1
-        self.world.dream.press_key(name)
-        try:
-            self._advance({"type": "key", "key": str(name), "hold_ms": int(hold_ms)})
-        finally:
-            self.world.dream.release_key(name)
-        return {"ok": True}
-
-    def key_down(self, name: str) -> dict[str, Any]:
-        self.actions_taken += 1
-        self.world.dream.press_key(name)
-        self._advance({"type": "key_down", "key": str(name)})
-        return {"ok": True}
-
-    def key_up(self, name: str) -> dict[str, Any]:
-        self.world.dream.release_key(name)
-        self._advance({"type": "key_up", "key": str(name)})
-        return {"ok": True}
-
-    def key_hold(self, name: str, hold_ms: int) -> dict[str, Any]:
-        return self.key(name, hold_ms=hold_ms)
-
-    def keys_burst(self, keys: list[str], hold_ms: int = 35, gap_ms: int = 18) -> dict[str, Any]:
-        for k in list(keys)[:40]:
-            self.key(k, hold_ms=hold_ms)
-        return {"ok": True}
-
-    def dream(self, key_seq: Any = None, **kwargs: Any) -> np.ndarray:
-        return self.world.dream.rollout(key_seq=key_seq, **kwargs)
-
-    def dream_surprise(self, *, err_thresh_px: float = 34.0) -> dict[str, Any]:
-        ents = [tr.to_dict() for tr in self.world._tracks.values()]
-        return self.world.dream.check_surprise(ents, err_thresh_px=err_thresh_px)
-
-    def shadow(
-        self,
-        width: float = 800.0,
-        height: float = 600.0,
-        *,
-        dt: float = 1.0 / 30.0,
-        risk_aversion: float = 0.35,
-        theories_file: Any = None,
-    ) -> _shadow_mpc.ShadowMPC:
-        return _shadow_mpc.ShadowMPC(
-            width,
-            height,
-            dt=dt,
-            risk_aversion=risk_aversion,
-            theories_file=theories_file,
-        )
-
-    def debug_frame(self, img: np.ndarray, **kwargs: Any) -> dict[str, Any]:
-        return {"ok": True}
-
-    def escalate(self, reason: str = "") -> None:
-        raise _SynthStop("escalate", str(reason))
-
-    def done(self, summary: str = "") -> None:
-        raise _SynthStop("done", str(summary))
-
-
-def _compile_practice_env(env_code: str, validate_ast_fn: Callable[..., ast.Module], safe_builtins_fn: Callable[..., dict[str, Any]]) -> Any:
-    """Validate and instantiate a `PracticeEnv` class inside a restricted sandbox namespace."""
-    import builtins as _builtins
-    import random as _random
-
-    tree = validate_ast_fn(env_code, require_run=False)
-    sb = dict(safe_builtins_fn(lambda *a, **kw: None))
-    sb["__build_class__"] = _builtins.__build_class__
-    sb["object"] = object
-    ns: dict[str, Any] = {
-        "__builtins__": sb,
-        "__name__": "__rehearsal_env__",
-        "np": np,
-        "math": math,
-        "random": _random,
-        "re": re,
-        "collections": collections,
-        "heapq": heapq,
-        "itertools": itertools,
-        "functools": functools,
-        "statistics": statistics,
-        "json": json,
-    }
-    exec(compile(tree, "<terppilot-practice-env>", "exec"), ns, ns)
-    cls: Any = ns.get("PracticeEnv")
-    if cls is None or not callable(cls):
-        raise ValueError("Practice world did not define PracticeEnv class")
-    # Quick smoke test on 2 seeds with noop/random ticks
-    env: Any = cls()
-    fr0 = np.asarray(env.reset(0), dtype=np.uint8)
-    if fr0.ndim != 3 or fr0.shape[2] < 3 or fr0.shape[0] < 32 or fr0.shape[1] < 32:
-        raise ValueError(f"Invalid reset() frame shape: {fr0.shape}")
-    out = env.step({"type": "noop"})
-    if not isinstance(out, tuple) or len(out) < 3:
-        raise ValueError("step() must return (frame, done, won, status)")
-    if bool(out[1]):
-        raise ValueError("PracticeEnv terminated immediately on tick 0 noop")
-    return cls
-
-
-class _SimTime:
-    """Virtual 30 Hz simulated clock for 500x-speed rehearsal so `time.time()`/`monotonic()`/`sleep()` match simulated physics."""
-
-    def __init__(self, api: SyntheticAPI) -> None:
-        self._api = api
-        self._epoch = 1_700_000_000.0
-
-    def time(self) -> float:
-        return self._epoch + self._api._sim_t
-
-    def monotonic(self) -> float:
-        return self._api._sim_t
-
-    def perf_counter(self) -> float:
-        return self._api._sim_t
-
-    def sleep(self, secs: float) -> None:
-        self._api.sleep(max(0.0, float(secs)) * 1000.0)
-
-
-def evaluate_prelude_on_env(
-    prelude_code: str,
-    env_cls: Any,
-    seeds: list[int],
-    *,
-    validate_ast_fn: Callable[..., ast.Module],
-    safe_builtins_fn: Callable[..., dict[str, Any]],
-    vision_kit: Any,
-    max_steps: int = 600,
-    max_wall_per_seed_s: float = 2.0,
-) -> list[dict[str, Any]]:
-    """Run `calibrate(frame0) -> solve(api, cfg)` across `seeds` on one `PracticeEnv` at 100x+ speed."""
-    ptree = validate_ast_fn(prelude_code, require_run=False)
-    compiled = compile(ptree, "<terppilot-rehearsal-prelude>", "exec")
-    results: list[dict[str, Any]] = []
-    for seed in seeds:
-        rec: dict[str, Any] = {"seed": seed, "won": False, "done": False, "status": "", "steps": 0, "actions": 0, "error": "", "logs": []}
-        try:
-            env = env_cls()
-            fr0 = np.asarray(env.reset(int(seed)), dtype=np.uint8)[:, :, :3]
-            api = SyntheticAPI(env, fr0, vision_kit, max_steps=max_steps, max_wall_s=max_wall_per_seed_s)
-            ns: dict[str, Any] = {
-                "__builtins__": safe_builtins_fn(api.log),
-                "np": np,
-                "math": math,
-                "re": re,
-                "time": _SimTime(api),
-                "collections": collections,
-                "heapq": heapq,
-                "itertools": itertools,
-                "functools": functools,
-                "statistics": statistics,
-                "json": json,
-                "Image": Image,
-                "VisionKit": vision_kit,
-            }
-            exec(compiled, ns, ns)
-            cal_fn = ns.get("calibrate")
-            solve_fn = ns.get("solve")
-            if not callable(solve_fn):
-                raise ValueError("prelude_code missing callable solve(api, cfg)")
-            cfg = cal_fn(fr0.copy()) if callable(cal_fn) else {}
-            rec["cfg_ok"] = isinstance(cfg, dict)
-            if not isinstance(cfg, dict):
-                rec["error"] = f"calibrate returned {type(cfg).__name__}"
-                results.append(rec)
-                continue
-            try:
-                solve_fn(api, cfg)
-            except _SynthStop as st:
-                rec["stop_status"] = st.status
-                rec["stop_reason"] = st.reason[:140]
-            rec["won"] = bool(api.won_flag)
-            rec["done"] = bool(api.done_flag)
-            rec["status"] = api.last_status[:160]
-            rec["steps"] = api.steps
-            rec["actions"] = api.actions_taken
-            rec["logs"] = api.logs[-6:]
-            if not rec["won"]:
+    # ---- while it is open -------------------------------------------------
+    def watch(self):
+        while True:
+            time.sleep(.1)
+            with self.lock:
                 try:
-                    rec["shape"] = [int(fr0.shape[0]), int(fr0.shape[1])]
-                    diff_m = np.abs(api._frame.astype(np.int16) - fr0.astype(np.int16)).max(axis=2) > 18
-                    chg = int(diff_m.sum())
-                    rec["changed_px"] = chg
-                    if chg > 0:
-                        ys, xs = np.nonzero(diff_m)
-                        rec["diff_center"] = [round(float(xs.mean()), 1), round(float(ys.mean()), 1)]
-                except Exception:
-                    pass
-        except Exception as exc:
-            tb = traceback.format_exc().splitlines()[-3:]
-            rec["error"] = f"{type(exc).__name__}: {exc} | {' / '.join(tb)}"[:240]
-        results.append(rec)
-    return results
+                    if not self.look():
+                        return
+                except Exception as e:
+                    self.s.survive("practice", e)
 
+    def look(self):
+        """Ten times a second. False once there is no window any more."""
+        s, now = self.s, time.perf_counter()
+        if self.gone and now > self.gone:
+            self.close()
+            if not self.came:
+                s.push(t="note", text=TEXT["failed"])
+            return False
+        if not self.on:
+            if self.shown and (s.active or s.outcome and s.outcome[0] > self.ended):        # it does something real, and the window would stand before it
+                self.close()
+            return self.shown or bool(self.gone)
+        live, real, was = s.state == "live", bool(s.pending), (self.live, self.real, self.hand, self.trouble)
+        if live and not self.live:
+            self.last = now
+        self.live, self.real = live, real
+        if live and s.mode != "practice":       # a call that has just begun knows nothing of it yet
+            self.quiet(True)
+        self.hand = self.hand or s.drafting
+        self.trouble = self.wrong(now) if live and not (self.hand or real) else ""
+        if was != (self.live, self.real, self.hand, self.trouble):
+            self.lesson.note = "" if self.trouble else self.lesson.note
+            self.show()
+            self.hint()
+            if was[1] and not real and self.lesson.card:        # the real one is answered, so ours stands there again
+                self.card()
+        return True
 
-@dataclass
-class RehearsalResult:
-    best_code: str
-    best_wins: int
-    total_episodes: int
-    worlds_built: int
-    rounds_run: int
-    history: list[dict[str, Any]] = field(default_factory=list)
-    world_errors: list[str] = field(default_factory=list)
-    elapsed_s: float = 0.0
-
-
-def build_practice_worlds(
-    task_text: str,
-    *,
-    world_ask_fn: Callable[[str], str] | None = None,
-    world_ask_factory: Callable[[int], Callable[[str], str]] | None = None,
-    extract_json_fn: Callable[[str], dict[str, Any] | None],
-    validate_ast_fn: Callable[..., ast.Module],
-    safe_builtins_fn: Callable[..., dict[str, Any]],
-    n_worlds: int = 1,
-    max_attempts: int = 2,
-    deadline: float | None = None,
-) -> tuple[list[Any], list[str]]:
-    """Build `n_worlds` independent synthetic `PracticeEnv` classes (can run in parallel with Pre-Flight)."""
-    from concurrent.futures import ThreadPoolExecutor
-
-    nw = max(1, int(n_worlds))
-    env_classes: list[Any] = []
-    world_errors: list[str] = []
-
-    def _build_one(wi: int) -> tuple[Any | None, list[str]]:
-        errs: list[str] = []
-        hint = VARIANT_HINTS[wi % len(VARIANT_HINTS)]
-        prompt = WORLD_GEN_PROMPT.format(task_text=task_text, variant_hint=hint)
-        ask_fn = world_ask_factory(wi) if world_ask_factory is not None else world_ask_fn
-        if ask_fn is None:
-            return None, [f"w{wi}:no_world_ask_fn"]
-        for att in range(max(1, int(max_attempts))):
-            if att > 0 and deadline is not None and (deadline - time.monotonic()) < 10.0:
-                break
-            try:
-                raw = ask_fn(prompt)
-                obj = extract_json_fn(raw)
-                ecode = str((obj or {}).get("env_code") or "").strip()
-                if not ecode:
-                    errs.append(f"w{wi}:empty_env_code")
-                    continue
-                cls = _compile_practice_env(ecode, validate_ast_fn, safe_builtins_fn)
-                return cls, errs
-            except Exception as exc_w:
-                errs.append(f"w{wi}:{type(exc_w).__name__}:{str(exc_w)[:140]}")
-        return None, errs
-
-    if world_ask_factory is not None and nw > 1:
-        with ThreadPoolExecutor(max_workers=min(nw, 4)) as pool:
-            for cls, errs in pool.map(_build_one, range(nw)):
-                world_errors.extend(errs)
-                if cls is not None:
-                    env_classes.append(cls)
-    else:
-        for wi in range(nw):
-            cls, errs = _build_one(wi)
-            world_errors.extend(errs)
-            if cls is not None:
-                env_classes.append(cls)
-    return env_classes, world_errors
-
-
-def rehearse_prelude(
-    task_text: str,
-    initial_prelude: str,
-    *,
-    solver_ask_fn: Callable[[str], str],
-    world_ask_fn: Callable[[str], str] | None = None,
-    world_ask_factory: Callable[[int], Callable[[str], str]] | None = None,
-    extract_json_fn: Callable[[str], dict[str, Any] | None],
-    validate_ast_fn: Callable[..., ast.Module],
-    safe_builtins_fn: Callable[..., dict[str, Any]],
-    vision_kit: Any,
-    n_worlds: int = 1,
-    seeds_per_world: int = 4,
-    max_rounds: int = 2,
-    max_steps: int = 600,
-    pre_built_envs: list[Any] | None = None,
-    pre_built_errors: list[str] | None = None,
-    max_wall_s: float | None = None,
-) -> RehearsalResult:
-    """Cross-model synthetic self-play rehearsal from `task_text` alone before Start.
-
-    Supports `pre_built_envs` (generated concurrently with Pre-Flight for 2x speedup) and a hard
-    `max_wall_s` wall-clock deadline so live execution always starts on time.
-    """
-    t0 = time.monotonic()
-    wall_deadline = (t0 + float(max_wall_s)) if max_wall_s is not None else None
-    if pre_built_envs is not None:
-        env_classes = list(pre_built_envs)
-        world_errors = list(pre_built_errors or [])
-    else:
-        env_classes, world_errors = build_practice_worlds(
-            task_text,
-            world_ask_fn=world_ask_fn,
-            world_ask_factory=world_ask_factory,
-            extract_json_fn=extract_json_fn,
-            validate_ast_fn=validate_ast_fn,
-            safe_builtins_fn=safe_builtins_fn,
-            n_worlds=n_worlds,
-            deadline=wall_deadline,
-        )
-
-    if not env_classes:
-        return RehearsalResult(
-            best_code=initial_prelude,
-            best_wins=0,
-            total_episodes=0,
-            worlds_built=0,
-            rounds_run=0,
-            world_errors=world_errors,
-            elapsed_s=round(time.monotonic() - t0, 2),
-        )
-
-    cur_code = initial_prelude
-    best_code = initial_prelude
-    best_wins = -1
-    total_ep = len(env_classes) * max(1, int(seeds_per_world))
-    history: list[dict[str, Any]] = []
-
-    for rnd in range(max(1, int(max_rounds)) + 1):
-        all_res: list[dict[str, Any]] = []
-        wins = 0
-        for wi, cls in enumerate(env_classes):
-            seeds = [100 * rnd + 17 * wi + s for s in range(max(1, int(seeds_per_world)))]
-            wres = evaluate_prelude_on_env(
-                cur_code,
-                cls,
-                seeds,
-                validate_ast_fn=validate_ast_fn,
-                safe_builtins_fn=safe_builtins_fn,
-                vision_kit=vision_kit,
-                max_steps=max_steps,
-            )
-            for r in wres:
-                r["world"] = wi
-                if r["won"]:
-                    wins += 1
-            all_res.extend(wres)
-
-        uniq_errs = []
-        for r in all_res:
-            if r["error"] and r["error"] not in uniq_errs:
-                uniq_errs.append(r["error"])
-        history.append({
-            "round": rnd,
-            "wins": wins,
-            "total": total_ep,
-            "errors": sum(1 for r in all_res if r["error"]),
-            "sample_errors": uniq_errs[:2],
-        })
-        if wins > best_wins:
-            best_wins = wins
-            best_code = cur_code
-        # Stop early once solver wins >=85% across all diverse practice worlds or wall-clock budget exhausted
-        if wins >= math.ceil(total_ep * 0.85) or rnd >= int(max_rounds):
-            break
-        if wall_deadline is not None and (wall_deadline - time.monotonic()) < 10.0:
-            break
-
-        fails = [r for r in all_res if not r["won"]]
-        fails.sort(key=lambda r: (0 if r["error"] else 1, r["actions"]))
-        report_lines = [json.dumps(r)[:650] for r in fails[:5]]
-        if wins == 0 and all(r.get("error") == "calibrate_returned_none" for r in all_res):
-            report_lines.insert(
-                0,
-                "CRITICAL: `calibrate(frame)` returned None on every seed so `solve(api, cfg)` NEVER RAN! "
-                "NEVER stub `return None` — make `calibrate(frame)` dynamically infer colors/geometry from `frame` "
-                "or return `{'self_ground': True}` so `solve(api, cfg)` discovers entities and controls live in the first 0.4s!",
-            )
-        elif len(history) >= 2 and max(h["wins"] for h in history[-2:]) <= max(1, total_ep // 6):
-            report_lines.insert(
-                0,
-                "PARADIGM RESET REQUIRED: Two consecutive rounds stayed stagnant at near-zero wins. "
-                "DO NOT make minor parameter tweaks to the same failing heuristic — rethink the perception and control "
-                "strategy from scratch using empirical motion-diff (`api.world.step` / `api.cv.diff_blobs`), `api.world.probe_action`, "
-                "`api.shadow(...)` (online physics + risk-averse MPC), and adaptive online feedback from score/HUD/outcome changes!",
-            )
-        mend_prompt = MEND_PROMPT.format(
-            task_text=task_text,
-            prelude_code=cur_code[:28000],
-            n_worlds=len(env_classes),
-            wins=wins,
-            total=total_ep,
-            failure_report="\n".join(report_lines),
-        )
-        try:
-            raw_mend = solver_ask_fn(mend_prompt)
-            obj_m = extract_json_fn(raw_mend)
-            cand = str((obj_m or {}).get("prelude_code") or "").strip()
-            if cand:
-                validate_ast_fn(cand, require_run=False)
-                cur_code = cand
-            else:
-                break
-        except Exception:
-            break
-
-    return RehearsalResult(
-        best_code=best_code,
-        best_wins=max(0, best_wins),
-        total_episodes=total_ep,
-        worlds_built=len(env_classes),
-        rounds_run=len(history),
-        history=history,
-        world_errors=world_errors,
-        elapsed_s=round(time.monotonic() - t0, 2),
-    )
+    def wrong(self, now):
+        """Why nothing comes of what he says, if that is so."""
+        heard, since = self.s.heard_from, now - self.last
+        if self.lesson.rolling:
+            return ""
+        health = getattr(self.s.listening, "health", None)         # a quiet room is never that quiet, and whoever still reads is not told that his microphone is off
+        if health and time.monotonic() - max(health.nonzero, self.s.opened) > self.MUTE:
+            return "mute"
+        if not heard and since > self.QUIET:
+            return "quiet"
+        if heard > self.last and now - heard > self.MUMBLE:
+            return "mumble"
+        return "slow" if since > self.SLOW else ""

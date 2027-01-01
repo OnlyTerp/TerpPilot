@@ -4,7 +4,7 @@ Enables 100x-500x real-time self-play rehearsal & self-mending for LIVE WEB APPS
 (async feeds, near-miss decoys, SPA UID churn, blocking modals, reverted inputs, hidden tabs,
 and custom dropdowns) BEFORE touching the live browser.
 
-Zero benchmark/app hardcoding. Drop-in companion to `src/rehearsal.py` and `src/second_life.py`.
+Zero benchmark/app hardcoding. Drop-in companion to `src/sim_rehearsal.py` and `src/second_life.py`.
 """
 
 from __future__ import annotations

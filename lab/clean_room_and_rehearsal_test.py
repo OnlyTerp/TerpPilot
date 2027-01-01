@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 import live_reflex
-import rehearsal
+import sim_rehearsal as rehearsal
 
 
 def test_adversarial_clean_room_audit() -> None:

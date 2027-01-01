@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 import live_reflex  # noqa: E402
-import rehearsal  # noqa: E402
+import sim_rehearsal as rehearsal  # noqa: E402
 
 
 class _DeflectArenaEnv:
