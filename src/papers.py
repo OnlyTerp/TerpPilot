@@ -225,7 +225,10 @@ def excel(z):
 def worksheets(z):
     """The displayed cells before joining them for reading, also used for invoice registers."""
     names = z.namelist()
-    texts = ["".join(t.text or "" for t in si.iter() if tag(t) == "t") for si in part(z, "xl/sharedStrings.xml")] if "xl/sharedStrings.xml" in names else []
+    texts = []
+    if "xl/sharedStrings.xml" in names:
+        for si in part(z, "xl/sharedStrings.xml"):
+            texts.append("".join(t.text or "" for run in si if tag(run) != "rPh" for t in run.iter() if tag(t) == "t"))
     looks, own = [], {}
     if "xl/styles.xml" in names:                # a date is only a number that is shown as one
         styles = part(z, "xl/styles.xml")
@@ -234,6 +237,7 @@ def worksheets(z):
         long = {attr(f, "numFmtId") for f in styles.iter() if tag(f) == "numFmt" and re.search(r"(?i)\[h+\]", attr(f, "formatCode"))} | {"46"}          # hours that go on after 24, as on a time sheet
     days = [bool(re.search(r"[yd]|mmm", own[x])) if x in own else x in ("14", "15", "16", "17", "22") for x in looks]
     clocks = [x in long or (bool(re.search(r"h+\W*(?:m|am)", own[x])) if x in own else x in ("18", "19", "20", "21", "22")) for x in looks]
+    percents = [x in ("9", "10") or own.get(x, "").count("%") == 1 for x in looks]
     book, links = part(z, "xl/workbook.xml"), linked(z, "xl/workbook.xml")
     first = dt.date(1904, 1, 1) if any(tag(x) == "workbookPr" and attr(x, "date1904") in ("1", "true") for x in book) else dt.date(1899, 12, 30)
 
@@ -243,6 +247,8 @@ def worksheets(z):
             return texts[int(value)] if value else ""
         if kind == "inlineStr":
             return "".join(t.text or "" for t in x.iter() if tag(t) == "t")
+        if kind == "b" and value:
+            return "TRUE" if value in ("1", "true") else "FALSE"
         if value and kind in ("", "n"):
             if look < len(days) and (days[look] or clocks[look]) and 0 <= float(value) < 200_000:
                 day, clock = divmod(round(float(value) * 1440), 1440)         # in minutes: half past ten is 0.4375 in the file
@@ -250,6 +256,8 @@ def worksheets(z):
                     return f"{clock // 60 + 24 * day * (looks[look] in long)}:{clock % 60:02}"
                 if day:
                     return str(first + dt.timedelta(days=day if clocks[look] else int(float(value)))) + (f" {clock // 60}:{clock % 60:02}" if clocks[look] and clock else "")
+            if look < len(percents) and percents[look]:
+                return f"{100 * float(value):.12g}%"
             return f"{float(value):.12g}" if "." in value else value
         return value
 
