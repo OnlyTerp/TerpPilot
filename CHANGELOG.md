@@ -95,6 +95,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- Correct the file name while a job runs, and only the new one is written: the old one can no longer reach the save, not even inside a longer name or behind a sharp s. If it is not clear which file you mean, nothing is saved before one short question, and "no file" takes the save back altogether. Try this: "Save it as draft.txt." Then "Use final.txt, not draft.txt."
 - A form that empties itself after Save and never says that it saved still gets every row of your list. You hear that they were sent off without a sign from the form, not that they are done.
 - Press Talk after a long call. TerpPilot looks back only at the end of the conversation, without making you wait while it reads the whole call. Your saved history stays as it was.
 - A missing Git branch gets Git's own explanation and nearby names, not a warning about paying. A branch called `fix-checkout` isn't a purchase.

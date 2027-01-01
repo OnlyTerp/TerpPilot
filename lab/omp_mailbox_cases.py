@@ -13,7 +13,7 @@ def run(check):
         clock = SimpleNamespace(now=0., attempts=0)
         clock.time = clock.monotonic = lambda: clock.now
 
-        def write(path, data):
+        def write(path, data, cancelled=None):
             files[path] = data
             if path.endswith(".msg"):
                 letters.append(json.loads(data))
@@ -92,6 +92,8 @@ def run(check):
         outcome = "it went out"
     except ConnectError as e:
         outcome = str(e)
+    except Exception as e:
+        outcome = f"{type(e).__name__}: it cannot even be asked"          # before the mend there was no asking in the gap at all
     check("a Stop in the gap keeps the letter from going out", outcome == mailbox.STOPPED and not mailbox.os.path.exists(letter), outcome)
     check("and no temporary file is left behind", not [x for x in __import__("os").listdir(folder) if x.endswith(".tmp")])
     check("the question is asked before the rename, never after", seen == [False], seen)
