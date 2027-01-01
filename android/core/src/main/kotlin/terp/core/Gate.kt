@@ -573,7 +573,9 @@ object Gate {
 
     internal fun effect(asked: Asked, page: Seen, target: Row, act: String): Asked {
         if (asked.deed != Asked.Deed.PRESS || !asked.yes) return asked
-        if (!unknown(target) && knownPress(asked) && (target.kind != Kind.CHECKBOX || target.selected != null || act == "set")) return asked
+        // An unreadable switch has no known direction on an ordinary click, even if its label matches [direct].
+        if (target.kind == Kind.CHECKBOX && target.selected == null && act != "set") return asked.copy(unknown = setOf(Asked.Part.WHAT))
+        if (!unknown(target) && knownPress(asked)) return asked
         if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && asked.says.isEmpty() && !asked.forever &&
             navigationMenu(page, target)) return asked.copy(navigationMenu = true)
