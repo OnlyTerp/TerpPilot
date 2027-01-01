@@ -129,6 +129,13 @@ internal object Describe {
             s.selection?.let { append("\nSelected text ").append(it.cut((room / 6).coerceAtLeast(1)).json) }
             if (s.partial) append("\nOnly part of the screen could be read.")
             if (s.hidden > 0) append("\nNotifications left out because they belong to private apps or don't say which app they are from: ${s.hidden}. Say so. Never guess what is in them.")
+            if (s.dialog == null && !s.partial && s.hidden == 0) {
+                if (s.rows.isEmpty() || s.rows.all { it.kind == Kind.OTHER && it.label.isBlank() && it.value.isBlank() && it.hint.isBlank() && !it.secret }) {
+                    append("\nNo readable controls were exposed (a WebView, custom view, or permission dialog may be hidden from accessibility). Do not assume nothing is on screen.")
+                } else if (s.rows.any { it.web && !it.secret } && s.rows.none { it.web && (it.secret || it.label.isNotBlank() || it.value.isNotBlank() || it.hint.isNotBlank()) }) {
+                    append("\nWeb content exposed no readable controls. Use {\"do\":\"see\"} or ask the user if needed.")
+                }
+            }
         }
         val omitted = "\n(Some controls are not listed.)"
         if (header.length + omitted.length > room) return Listing("(Screen omitted)".take(room.coerceAtLeast(0)), masked = true)
