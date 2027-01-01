@@ -57,6 +57,19 @@ function: ^[ \t]+(?!return\b|new\b|throw\b|else\b|await\b|yield\b){TYPE}[ \t]+(\
 constant: ^[ \t]*{MODS}*(?:const|static[ \t]+final|final[ \t]+static|static[ \t]+readonly)[ \t]+{TYPE}[ \t]+(\w+)[ \t]*=
 variable: ^[ \t]*{MODS}+{TYPE}[ \t]+(\w+)[ \t]*(?:=|;|\{{)
 """)
+# "data class", "suspend fun" and "val" are Kotlin's own, and a function can stand alone or belong to another type: "fun String.toSlug()"
+OPEN = r"(?:@[\w.:]+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|private|protected|internal|open|final|abstract|sealed|data|value|inner|annotation|companion|inline|noinline|crossinline|suspend|tailrec|operator|infix|external|override|const|lateinit|expect|actual)[ \t]+)"
+KOTLIN = rules(rf"""
+enum: ^[ \t]*{OPEN}*enum[ \t]+class[ \t]+(\w+)
+interface: ^[ \t]*{OPEN}*(?:fun[ \t]+)?interface[ \t]+(\w+)
+class: ^[ \t]*{OPEN}*(?:class|object)[ \t]+(\w+)
+function: ^[ \t]*{OPEN}*fun[ \t]+(?:<[^()\n]{{1,80}}>[ \t]+)?(?:\w[\w<>,.?* \t]{{0,80}}\.)?(\w+)[ \t]*\(
+type: ^[ \t]*{OPEN}*typealias[ \t]+(\w+)
+constant: ^{OPEN}*val[ \t]+(?:<[^()\n]{{1,80}}>[ \t]+)?(?:\w[\w<>,?*]{{0,80}}\.)?(\w+)
+constant: ^[ \t]+{OPEN}+val[ \t]+(\w+)
+variable: ^{OPEN}*var[ \t]+(\w+)
+variable: ^[ \t]+{OPEN}+var[ \t]+(\w+)
+""")
 GO = rules(r"""
 function: ^func[ \t]+(?:\([^)\n]*\)[ \t]*)?(\w+)[ \t]*[(\[]
 interface: ^type[ \t]+(\w+)(?:\[[^\n]{1,80}\])?[ \t]+interface\b
@@ -131,7 +144,7 @@ enum: ^[ \t]*enum[ \t]+(\w+)
 constant: ^[ \t]*const[ \t]+(\w+)
 variable: ^(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:static[ \t]+)?var[ \t]+(\w+)
 """)
-READS = {**dict.fromkeys("py pyw pyi pyx".split(), PYTHON), **dict.fromkeys("js jsx ts tsx mjs cjs mts cts vue svelte astro".split(), SCRIPT), **dict.fromkeys("cs java kt".split(), SHARP), "go": GO, "rs": RUST,
+READS = {**dict.fromkeys("py pyw pyi pyx".split(), PYTHON), **dict.fromkeys("js jsx ts tsx mjs cjs mts cts vue svelte astro".split(), SCRIPT), **dict.fromkeys("cs java".split(), SHARP), "kt": KOTLIN, "go": GO, "rs": RUST,
          **dict.fromkeys("c h cc cpp cxx hpp hh hxx ino cu".split(), PLAIN_C), "php": PHP, **dict.fromkeys("rb rake".split(), RUBY), **dict.fromkeys("ps1 psm1".split(), SHELL), **dict.fromkeys("lua luau".split(), LUA), "gd": GODOT, **dict.fromkeys("sh bash zsh".split(), BASH), "sql": SQL}
 TEXTS = set(READS) | set("json toml yaml yml xml html htm css scss sass less md txt ini cfg conf env swift scala dart gdshader tscn ex exs clj hs ml r jl gradle cmake tf proto graphql gql razor cshtml csproj props bat cmd".split())
 

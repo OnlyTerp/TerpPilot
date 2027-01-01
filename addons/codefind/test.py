@@ -60,6 +60,8 @@ CODE = {
            "export interface Thing {\nexport type T<A> = B\nenum Color {\n  foo(bar);\n", "foo bar LIMIT X getUser handle Thing T Color"),
     "cs": ("public class UserService : IUser\r\n    public async Task<List<User>> GetUsersAsync(int id)\r\n    public string Name { get; set; }\r\n    public const int MaxRetries = 3;\r\n    return Foo(x);\r\n    await Bar(x)\r\n", "UserService GetUsersAsync Name MaxRetries"),
     "java": ("public final class A {\n  public static final int MAX = 3;\n  protected Map<String, List<B>> buildMap(int x) throws E {\n  int size() {\n", "A MAX buildMap size"),
+    "kt": ("data class User(val id: Int)\nenum class Color { RED }\nfun interface Handler {\nobject Registry {\n  companion object {\n    const val MAX_TRIES = 3\n  override suspend fun load(id: Int): User {\n  private val cache = HashMap<Int, User>()\n    val inner = 3\n    return build(x)\n"
+           "fun parseConfig(text: String): Config {\nfun String.toSlug() = lowercase()\nprivate inline fun <T> List<T>.second(): T = this[1]\n@Composable fun Greeting(name: String) {\ntypealias Ids = List<Int>\nval limit = 3\nclass Shop {\n  fun open() {\n", "User Color Handler Registry MAX_TRIES load cache parseConfig toSlug second Greeting Ids limit Shop open"),
     "go": ("func (s *Server) HandleLogin(w http.W) {\nfunc main() {\ntype User struct {\nconst (\n\tMaxRetries = 3\n)\n", "HandleLogin main User MaxRetries"),
     "luau": ("local DASH_COOLDOWN: number = 2\nexport type Loot = { name: string }\nfunction M.rollLoot(player)\nfunction Enemy:TakeDamage(n)\nlocal function tryDash()\nM.onHit = function(part)\nlocal Shop = require(script.Shop)\n    local inner = 3\n", "DASH_COOLDOWN Loot rollLoot TakeDamage tryDash onHit Shop"),
     "gd": ("class_name Player\nsignal died\nconst SPEED = 3.0\n@export var jump_height: float = 2\nenum State { IDLE, RUN }\nstatic func make():\nfunc _on_hit(n: int) -> void:\n\tvar local_one = 1\n", "Player died SPEED jump_height State make _on_hit"),
@@ -72,6 +74,7 @@ CODE = {
 for kind, (text, names) in CODE.items():
     got = scan.defined(text, kind)
     ok(f"definitions in {kind}", [x[0] for x in got] == names.split(), got)
+ok("an enum class in Kotlin is an enum, and a data class is a class", [x[1] for x in scan.defined(CODE["kt"][0], "kt")][:4] == ["class", "enum", "interface", "class"])
 ok("lines are counted right, also with Windows' line ends", [x[2] for x in scan.defined(CODE["cs"][0], "cs")] == [1, 2, 3, 4])
 hard = ["a" * 500_000, "(" * 50_000, "const x = " + "(a" * 290, "public " * 80 + "\n", "static " * 80 + "(\n", " " * 590 + "x\n", "a b " * 140 + "(\n", "<" * 590, "\t" * 590 + "{", "create " + "unique " * 80, "class " * 90, "a:" * 290]
 t = time.perf_counter()
