@@ -100,7 +100,7 @@ class Fault:
 
 
 NAMED = r"(?:[A-Za-z_$][\w$]*[.:]{1,2})*[A-Za-z_$][\w$]*"
-ENDS = re.compile(rf"^({NAMED})(?::\s?(.*))?$")
+ENDS = re.compile(rf"^((?:{NAMED}\.<locals>\.)*{NAMED})(?::\s?(.*))?$")             # <locals>: how Python writes a class that was made inside a function
 HEAD = re.compile(rf"(?:^|[\s:>])((?:[A-Za-z_$][\w$]*[./])*(?:[A-Z][\w$]*)?(?:Error|Exception|Throwable|Failure|Panic|Warning|Interrupt|Refused|NotFound|Timeout))\b(?:`\d)?(?:\s\((?:0x)?\w+\))?(?:\s\[(\w+)\])?(?::\s?(.*)|\s*(?:\{{|$))")
 FRAME = re.compile(r'^\s*File "([^"]+)", line (\d+)(?:, in (.+))?')
 
