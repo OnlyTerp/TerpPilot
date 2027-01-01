@@ -2,8 +2,8 @@
 import pytest
 from fake import FakeScreen, form, row
 
-from terp.core import Trouble
-from terp.watch import Watch, bad, ongoing
+from terp.core import Step, Trouble
+from terp.watch import Press, Watch, bad, ongoing
 
 
 def bar(v): return FakeScreen([row(9, "progress", "Copying", v)])
@@ -186,3 +186,10 @@ def test_a_no(t): assert bad(t)
 
 @pytest.mark.parametrize("t", ["Saved", "No errors", "0 problems found", "Without any issues", "3 orders", "Ada, Brass gear, 2"])
 def test_no_no(t): assert not bad(t)
+
+
+@pytest.mark.parametrize("name,twice", [("Save and close", True), ("Submit and view", True), ("Send & open next", True), ("Post, then close", True), ("Save", True), ("Next", False), ("Show more", False), ("Close", False),
+                                        ("Cancel order", False), ("Search and replace", False), ("Play / Pause", False)])
+def test_a_second_press_that_would_send_again_is_noticed(name, twice):
+    s, step = FakeScreen([row(1, "button", name)]), Step({"do": "click", "id": 1})
+    assert Press(step, s.rows[0], s).again(step, s.rows[0], s) is twice

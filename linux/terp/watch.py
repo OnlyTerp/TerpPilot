@@ -35,8 +35,14 @@ WAITS = re.compile(r"\W*(?:please wait|one moment|(?:loading|saving|sending|subm
 # Twice is not the same as once, even when the first press can be seen to have done something.
 COMMITS = re.compile(r"\b(?:save|add|create|send|submit|post|publish|book|order|pay|buy|confirm|register|sign up|upload|import|apply|insert|duplicate|delete|remove|invite|reply|share)\b", re.I)
 HARMLESS = re.compile(r"\b(?:more|next|previous|back|forward|open|show|view|expand|collapse|menu|refresh|reload|search|close|dismiss|cancel|play|pause|zoom|scroll)\b", re.I)
+_PARTS = re.compile(r"\s+(?:and|then|&|\+)\s+|[,/]", re.I)
 SILENT = re.compile(r"\b(?:copy|play|pause|mute|unmute|next|previous|volume|print|refresh|reload|bold|italic|underline)\b", re.I)
 FILE_BUSY = re.compile(r"not saved[.:!] (?:the )?file (?:is|was) (?:busy|locked|in use)[.!]?(?: (?:please )?(?:press save|try) again[.!]?)?", re.I)
+
+
+def harmless(name: str) -> bool:
+    """May it be pressed twice? "Save and close" sends as much as "Save" does."""
+    return bool(HARMLESS.search(name)) and all(HARMLESS.search(p) or not COMMITS.search(p) for p in _PARTS.split(name))
 
 
 def bad(t: str) -> bool:
@@ -154,7 +160,7 @@ class Press:
 
     def again(self, step: Step, row: Row | None, s: Screen) -> bool:
         """The same control once more, although nobody knows what came of the first time?"""
-        if self.edited or s.key != self.key or step.act != self.step.act or HARMLESS.search(self.name):
+        if self.edited or s.key != self.key or step.act != self.step.act or harmless(self.name):
             return False
         if step.act == "click":
             return self.kind == "button" and row is not None and row.kind == "button" and cut(flat(row.name), 60) == self.name and step.id == self.step.id
