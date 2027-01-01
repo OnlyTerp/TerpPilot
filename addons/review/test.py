@@ -160,6 +160,14 @@ check("letters that are no UTF-8, and a page feed, do not break lines", by["a b/
 check("rename, mode, picture, other repository, merge", by["n.py"].old == "o.py" and by["mode.sh"].mode == ("100644", "100755") and by["p.png"].binary and by["sub"].module and by["both.py"].clash)
 check("a file with only a new date is left out", "touched.py" not in by)
 check("a difference that breaks off is marked", by["cut.py"].part)
+cut_ctx = patch.parse(b"diff --git a/ctx.py b/ctx.py\nindex 1..2 100644\n--- a/ctx.py\n+++ b/ctx.py\n@@ -10,9 +10,9 @@ def f():\n a = 1\n b = 2\n")
+cut_ctx[0].about = cut_ctx[0].sort()
+cut_stop = patch.stops(cut_ctx[0])[0]
+check("a hunk cut off before any changed line does not crash aloud", isinstance(aloud.tell(cut_stop), str) and "beginning" in aloud.tell(cut_stop))
+real.walk, real.files = [cut_stop], cut_ctx
+real.at = dict(top=str(WORK), spec=dict(what="changes", says=""), n=0, heard=[], skipped=[], ids=[cut_stop.id + cut_stop.file.path], used=time.time())
+check("a hunk cut off before any changed line does not crash tell", "line 10" in real.tell(True))
+real.at, real.walk, real.files = None, [], []
 near = patch.parse(b"diff --git a/a.py b/a.py\nindex 1..2 100644\n--- a/a.py\n+++ b/a.py\n@@ -1,4 +1,4 @@\n def one():\n-    x = 1\n+    x = 2\n def two():\n-    y = 1\n+    y = 2\n")
 aloud.split(near)
 got = [aloud.tell(c) for c in patch.stops(near[0])]
@@ -378,7 +386,7 @@ check("the place is kept, and no line of code with it", kept["at"]["skipped"] ==
 again = m.Addon(real.host)
 place = Path(host.data) / "addons-data" / "review" / "review.json"
 was = place.read_text("utf-8")
-for broken in ("", "[]", "{", json.dumps(dict(at=dict(kept["at"], used="now"))), json.dumps(dict(at=dict(kept["at"], spec=dict(what="commit", old="--output=x", new="HEAD"))))):
+for broken in ("", "[]", "{", json.dumps(dict(at=dict(kept["at"], used="now"))), json.dumps(dict(at=dict(kept["at"], n=1.5))), json.dumps(dict(at=dict(kept["at"], n=True))), json.dumps(dict(at=dict(kept["at"], used=True))), json.dumps(dict(at=dict(kept["at"], used=float("nan")))), json.dumps(dict(at=dict(kept["at"], spec={}))), json.dumps(dict(at=dict(kept["at"], spec=dict(what="commit", old="--output=x", new="HEAD"))))):
     place.write_text(broken, "utf-8")
     check(f"a broken note of the place is no place: {broken[:9]!r}", m.Addon(real.host).at is None)
 place.write_text(was, "utf-8")
@@ -399,6 +407,8 @@ has("the first commit of all", do("start", code, what="commit", ref="HEAD~1"), "
 has("more commits than there are", do("start", code, what="commit", n=9), "there are only 2 commits")
 has("numbers as words", do("start", code, what="commit", n="two"), "the last 2 commits")
 has("no number", do("start", code, what="commit", n="many"), "ERROR I need the number")
+for bad_n in (0, False, True, 2.5, float("nan")):
+    has(f"invalid commit count {bad_n!r}", do("start", code, what="commit", n=bad_n), "ERROR I need the number")
 
 # branches
 git(shop, "checkout", "-q", "-b", "feature/log-in")

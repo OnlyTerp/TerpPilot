@@ -5,6 +5,7 @@ looked through by a list of rules (risks.py). No model is asked, so the same cha
 """
 import hashlib
 import json
+import math
 import os
 import re
 import time
@@ -21,6 +22,19 @@ WORDS = {w: n for n, w in enumerate("zero one two three four five six seven eigh
 NEXT = re.compile(r"(?:(?:go (?:on )?to|show me|read(?: me)?|take me to|on to) )?(?:the )?next (?:change|hunk)")
 BACK = re.compile(r"(?:(?:go(?: back)? to|show me|read(?: me)?|take me(?: back)? to|back to) )?(?:the )?previous (?:change|hunk)|(?:go )?back (?:a|one) (?:change|hunk)")
 SKIP = re.compile(r"skip (?:this|the rest of this|the whole) file")
+
+
+def valid_spec(spec):
+    if not isinstance(spec, dict) or not isinstance(spec.get("says"), str):
+        return False
+    what = spec.get("what")
+    if what in WHAT:
+        return True
+    if what == "branch":
+        return isinstance(spec.get("base"), list) and all(isinstance(x, str) for x in spec["base"])
+    if what in ("commit", "range"):
+        return isinstance(spec.get("old"), str) and isinstance(spec.get("new"), str)
+    return False
 
 
 class Addon:
@@ -52,7 +66,8 @@ class Addon:
         kept = kept if isinstance(kept, dict) else {}
         self.known = [x for x in kept.get("known") or [] if local(x)][:50]
         at = kept.get("at")                     # where he was: names and numbers, never a line of code
-        self.at = at if isinstance(at, dict) and local(at.get("top")) and isinstance(at.get("spec"), dict) and all(isinstance(at.get(k), list) for k in ("heard", "skipped", "ids")) and all(isinstance(at.get(k), (int, float)) for k in ("n", "used")) and '"-' not in json.dumps(at["spec"]) else None
+        self.at = (at if isinstance(at, dict) and local(at.get("top")) and valid_spec(at.get("spec")) and all(isinstance(at.get(k), list) for k in ("heard", "skipped", "ids"))
+                   and type(at.get("n")) is int and isinstance(at.get("used"), (int, float)) and not isinstance(at.get("used"), bool) and math.isfinite(at["used"]) and '"-' not in json.dumps(at["spec"]) else None)
 
     # ---- what the user says -----------------------------------------------------------
     def serve(self, step, window):
@@ -153,18 +168,21 @@ class Addon:
         return next(iter(tops.values()))
 
     def number(self, x):
-        n = WORDS.get(str(x).casefold(), x)
-        try:
-            n = int(n)
-        except (TypeError, ValueError):
+        if isinstance(x, bool) or isinstance(x, float) and not x.is_integer():
             n = 0
+        else:
+            n = WORDS.get(str(x).casefold(), x)
+            try:
+                n = int(n)
+            except (TypeError, ValueError, OverflowError):
+                n = 0
         if not 1 <= n <= 1000:
             raise RuntimeError("I need the number of commits, from 1 to 1000")
         return n
 
     def spec(self, step, top):
         """What is compared with what. Commits are pinned to their numbers here, so a new one does not change the review; a branch and the open files are looked at anew each time."""
-        what = str(step.get("what") or ("range" if step.get("from") else "branch" if step.get("base") else "commit" if step.get("n") or step.get("ref") else "changes")).casefold()
+        what = str(step.get("what") or ("range" if step.get("from") else "branch" if step.get("base") else "commit" if step.get("n") is not None or step.get("ref") else "changes")).casefold()
         what = dict(working="changes", uncommitted="changes", all="changes", last="commit", commits="commit", cached="staged").get(what, what)
         version = lambda x: self.git.version(top, x) or self.no(f"there is no branch, tag or commit called {clean(x)}")
         if what in WHAT:
@@ -180,7 +198,7 @@ class Addon:
                 twin = "refs/remotes/origin/" + full[11:]
             return dict(what=what, base=[x for x in (full, twin) if x and self.git.line(top, "rev-parse", "--verify", "--quiet", x + "^{commit}", bad="")], says=f"this branch against {clean(re.sub('^refs/[a-z]+/', '', full))}")
         if what == "commit":
-            n = self.number(step.get("n") or 1)
+            n = self.number(1 if step.get("n") is None else step["n"])
             to = version(step["ref"]) if step.get("ref") else head
             old = self.git.line(top, "rev-parse", "--verify", "--quiet", f"{to}~{n}^{{commit}}", bad="")
             if not old:
@@ -467,7 +485,7 @@ class Addon:
         own = [x for x in self.walk if x.file is c.file]
         head = f"{n + 1} of {len(self.walk)}" + (f", {self.called(c.file)}" + (f", which has {len(own)}" if len(own) > 1 and own[0] is c else "") if whole else "")
         more = f" Only the first {many(c.file.added + c.file.removed, 'line')} of this file were read." if c.file.part and c is own[-1] and c.file.hunks else ""
-        line = f", line {c.hunk and next(x.n for x in c.hunk.lines if x.sign != ' ')}" if c.hunk and c.file.kind not in ("new", "deleted") else ""
+        line = f", line {next((x.n for x in c.hunk.lines if x.sign != ' '), c.hunk.new)}" if c.hunk and c.file.kind not in ("new", "deleted") else ""
         return f"{head}{line}. {aloud.tell(c)}{more}"
 
     def exact(self, step):
