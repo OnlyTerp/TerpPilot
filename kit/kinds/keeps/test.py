@@ -42,5 +42,9 @@ assert again.serve(dict(act="show"), None) == "coffee: 1."
 file.write_text('{"coffee": 1', "utf-8")
 fails("show", "could not be read")
 assert file.with_name(f"{a.name}-damaged.json").read_text("utf-8") == '{"coffee": 1' and do("show") == "Nothing is counted yet."
+file.write_text('{"tea":', "utf-8")
+fails("show", "could not be read")
+assert file.with_name(f"{a.name}-damaged.json").read_text("utf-8") == '{"coffee": 1'
+assert file.with_name(f"{a.name}-damaged-2.json").read_text("utf-8") == '{"tea":'
 assert not host.asked and not host.aloud, "nothing here can be lost, so nothing is asked"
 print("ok")

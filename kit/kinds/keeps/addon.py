@@ -25,6 +25,10 @@ class Addon:
         except ValueError:
             pass
         aside = self.file.with_name(f"{self.host.name}-damaged.json")       # never an empty one over it
+        number = 2
+        while aside.exists():
+            aside = self.file.with_name(f"{self.host.name}-damaged-{number}.json")
+            number += 1
         self.file.replace(aside)
         raise RuntimeError(f"my counts could not be read. The file is kept as {aside.name}, and the next count starts a new one")
 
