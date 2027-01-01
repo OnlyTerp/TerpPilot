@@ -18,6 +18,17 @@ def many(minutes):
     return f"{n} minute{'s' * (n != 1)}"
 
 
+def span(step, default, reason):
+    raw = default if step.get("minutes") is None else step["minutes"]
+    try:
+        minutes = None if isinstance(raw, bool) else float(raw)
+    except (TypeError, ValueError):
+        minutes = None
+    if minutes is None or not 1 <= minutes <= 480:
+        raise RuntimeError(reason)
+    return minutes
+
+
 class Addon:
     DO = {"focus"}
     PROMPT = """
@@ -98,9 +109,7 @@ class Addon:
         act = str(step.get("act") or "start")
         with self.lock:
             if act == "start":
-                minutes = float(step.get("minutes") or 25)
-                if not 1 <= minutes <= 480:
-                    raise RuntimeError("a focus time is between one minute and eight hours")
+                minutes = span(step, 25, "a focus time is between one minute and eight hours")
                 self.what, self.long = str(step.get("on") or "")[:60], minutes
                 self.ring(minutes)
                 told = f"Focus until {time.strftime('%H:%M', time.localtime(self.end))}{self.on()}."
@@ -111,9 +120,7 @@ class Addon:
                 raise RuntimeError("no focus time is running")
             left = max(0, self.end - time.time()) / 60
             if act == "more":
-                more = float(step.get("minutes") or 10)
-                if not 1 <= more <= 480:
-                    raise RuntimeError("it can be made one minute to eight hours longer")
+                more = span(step, 10, "it can be made one minute to eight hours longer")
                 self.long += more
                 self.ring(left + more)
                 return f"{many(left + more)} left."
@@ -139,7 +146,11 @@ class Addon:
         return {} if step.get("act") == "left" else None        # what only looks leaves "undo that" to what was done before it
 
     def told(self, step):
-        return dict(more="Focus made longer", left="Looked at the focus time", end="Focus ended").get(step.get("act"), f"Focus for {many(float(step.get('minutes') or 25))}")
+        done = dict(more="Focus made longer", left="Looked at the focus time", end="Focus ended")
+        if step.get("act") in done:
+            return done[step["act"]]
+        raw = 25 if step.get("minutes") is None else step["minutes"]
+        return f"Focus for {many(float(raw))}"
 
     def around(self):
         return f"Focus time: {many((self.end - time.time()) / 60)} left{self.on()}" if self.end else ""
