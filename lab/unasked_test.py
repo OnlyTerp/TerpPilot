@@ -74,10 +74,14 @@ def check(what, ok, got=""):
 
 class Ring(I.Rig):
     """He says yes to all, and his timers are real."""
+    more = ()
+
     def __init__(self, *a, **k):
         self.folder = Path(tempfile.mkdtemp(dir=SCRATCH))
         self.timers = t = pc.Timers(self.folder / "timers.json", lambda *a: None)
         t.add(3000, "jump test"); t.set(dict(at="07:00", alarm=True)); t.set(dict(at="09:00", days="daily", **{"for": "to take the pills"}))
+        for what in self.more:
+            t.add(3000, what)
         self.names = sorted(x["what"] for x in t.all)
         super().__init__(*a, **k)
 
@@ -91,9 +95,10 @@ class Ring(I.Rig):
     lost = property(lambda s: [n for n in s.names if n not in [x["what"] for x in s.timers.all]])
 
 
-def request(said, steps, talk=(), brain=None):
+def request(said, steps, talk=(), brain=None, more=()):
     """One request. The parts are stand-ins that write down what ran; the timers go through the program's own code."""
     ran, rig = [], Ring.__new__(Ring)
+    rig.more = more
 
     def part(do):
         def serve(step, window):
@@ -111,6 +116,7 @@ def request(said, steps, talk=(), brain=None):
     parts = {do: part(do) for do in {"timer"} | ({"habit", "work", "sys"} if brain else {s["do"] for s in steps} & {"habit", "work", "pair"})}
     try:
         rig.__init__(I.Page(), list(steps), said, talk=talk, parts=parts, brain=brain)
+        rig.kept = [x["what"] for x in json.loads(pc.bytes_of(rig.folder / "timers.json", 30))] if more else []          # what the file says
     finally:
         shutil.rmtree(rig.folder, ignore_errors=True)
     return rig, ran
@@ -141,10 +147,42 @@ def rule():
     for said in ("read out the messages from Sam and stop the music", "stop reading and mute the pc", "mute the pc and read my mail"):
         check(f"{said!r} ends nothing", not request(said, [watcher])[1])
     corrections()
+    negated()
     rig, ran = request(SAID, [DROP], SET)
     check("a timer spoken of before is not in this request", not rig.lost and not rig.asked, rig.asked)
     rig, ran = request("cancel the timer", [dict(do="timer", cancel="pills")])
     check("another one than he named is still asked about", rig.asked, rig.asked)
+
+
+# The word that ends something is there, and he says that it must not happen, or not to this one
+EGG, TEA, RESEARCH = dict(do="timer", cancel="egg"), dict(do="timer", cancel="tea"), dict(do="work", act="stop", name="research")
+SETEGG, SHALL, WHICH = ("user: set an egg timer for ten minutes", "assistant: Your egg timer is set."), ("user: what is running", "assistant: The egg timer. Shall I cancel it?"), ("user: cancel the timer", "assistant: Which one, tea or egg?")
+STAYS = [(EGG, (), """don't cancel the egg timer|do not stop the egg timer|never cancel the egg timer|don\u2019t stop the egg timer|mute the pc but don't stop the egg timer|mute the pc without stopping the egg timer|the egg timer should not stop|I am not done with the egg timer
+            don't forget the egg timer|delete everything except three files|don't turn the egg timer off|I don't want to cancel the egg timer|don't let the egg timer stop|mute the pc and make sure the egg timer doesn't stop|do not cancel or delete the egg timer|cancel the tea timer without stopping the egg timer
+            cancel every timer except the egg one|cancel all but the egg timer|cancel all timers but the egg one|cancel all timers except the tea and the egg|except for the egg timer, cancel every timer|stop everything except the timers|cancel the tea timer, not the egg timer
+            stop all timers but don't stop the egg timer|cancel the egg timer, no, don't cancel it|don't stop the egg timer and cancel all the other timers"""),
+         (EGG, SETEGG, "delete everything except three files|don't cancel it|mute the pc but don't stop it|I'm not done with it"), (EGG, SHALL, "no, don't stop it|don't cancel the egg timer"), (EGG, WHICH, "all but the egg one"),
+         (dict(do="timer", cancel="Alarm"), (), "don't stop the alarm|cancel all timers except the alarm"),
+         (RESEARCH, (), "stop all agents except research|stop all agents but research|don't stop the research"), (dict(RESEARCH, name="all"), (), "stop all agents except research"),
+         (dict(do="pair", act="stop", who="claude"), (), "don't stop claude|stop codex but don't stop claude"), (dict(do="habit", act="unwatch", what="the render"), (), "don't stop watching the render"),
+         (dict(do="habit", act="delete", name="stream mode"), (), "delete all routines except stream mode")]
+GOES = [(EGG, (), """why don't you cancel the egg timer|why not cancel the egg timer|I don't need the egg timer anymore|don't remind me about the egg|never mind the egg timer|don't forget to cancel the egg timer|the egg timer won't stop|can't you stop the egg timer
+            don't stop the egg timer yet, okay now cancel it|don't stop the music but cancel the egg timer|stop the egg timer without stopping the music|delete all files except egg.txt and cancel the egg timer"""),
+        (TEA, (), "cancel every timer except the egg one|cancel all but the egg timer|cancel all timers but the egg one|stop all timers but don't stop the egg timer|except for the egg timer, cancel every timer|don't stop the egg timer but cancel the tea timer"),
+        (EGG, SETEGG, "why don't you cancel it"), (EGG, SHALL, "yes|yes but don't stop the tea"), (EGG, WHICH, "the egg one|all but the tea one"), (TEA, WHICH, "tea, don't stop the egg|all but the egg one"),
+        (dict(RESEARCH, name="shop"), (), "stop all agents except research")]
+
+
+def negated():
+    for rows, goes in (STAYS, False), (GOES, True):
+        for step, talk, his in rows:
+            for said in [x.strip() for x in his.replace("\n", "|").split("|")]:
+                rig, ran = request(said, [step], talk, more=("egg", "tea"))
+                name = str(step.get("cancel") or step.get("name") or step.get("who") or step.get("what"))
+                if step["do"] == "timer":
+                    check(f"{said!r} {'ends' if goes else 'leaves'} {name!r}", rig.lost == [name] * goes and (name in rig.kept) != goes and sorted(rig.kept) == sorted(x["what"] for x in rig.timers.all) and (goes or not rig.asked), (rig.kept, rig.asked, rig.reply.get("say")))
+                else:
+                    check(f"{said!r} {'ends' if goes else 'leaves'} {name!r}", ran == ([step] if goes else []), (ran, rig.reply.get("say")))
 
 
 # He has just set it and corrects himself. Then the step gets as far as the question that it always had, and is never carried out without one
