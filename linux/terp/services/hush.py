@@ -15,7 +15,7 @@ _N = r"(?:\d|zero|oh|one|two|three|four|five|six|seven|eight|nine)"
 _NOT = "".join(f"(?<!{w} )" for w in "error exit status zip area country post postal".split())
 CODE = re.compile(rf"(?i){_NOT}\b((?:code|otp|pin|passcode|verification|2fa)\b[^\d\n]{{0,24}}?\b)(?:\d{{4,8}}|\d{{3}}[ -]\d{{3}})\b|\b\d{{4,8}}\b(?= is (?:your|the|my) [\w ]*(?:code|pin)\b)")
 THING = r"(?:password|passcode|passphrase|passwort|kennwort|contraseña|mot de passe|(?:seed|recovery|secret) (?:phrase|words)|(?:secret|private|api) key|security code|cv[vc]|(?:credit |debit |bank )?card number|account number|social security number)s?"
-SAID = re.compile(rf"(?i)\b({THING}(?: (?:for|to|of|on) [\w' .]{{1,30}}?)?(?: is| was| are|'s|:| =| should be| ist| es| est)|{_NOT}\b(?:pin|code)(?: (?:for|to|of|on) [\w' ]{{1,30}}?)?(?: is|:| =)(?= ?{_N}))"
+SAID = re.compile(rf"(?i)\b({THING}(?: (?:for|to|of|on) [\w'’ .@&/+-]{{1,30}}?)?(?: is| was| are|'s|:| =| should be| ist| es| est)|{_NOT}\b(?:pin|code)(?: (?:for|to|of|on) [\w'’ .@&/+-]{{1,30}}?)?(?: is|:| =)(?= ?{_N}))"
                   r"(?!\s*(?:wrong|not|in|on|incorrect|required|too|saved|empty|missing|invalid|expired|correct|the same|there|being|hidden|stored|written)\b)\s*[^\n]+?(?=[.!?](?:\s|$)|[\"\n]|$)")
 WITH = re.compile(r"(?i)\b((?:password|passcode|passphrase)(?: to| as| with)? )(?=[^\s\"]*\d)[^\s\"]{4,}")
 INTO = re.compile(r"(?i)\b((?:type|enter|put|write|fill in|paste|set)\b )[^\n]{1,80}?( (?:in|into|as|for|to)\b[^\n.]{0,24}?\b(?:password|passcode|pin|cv[vc]|security code|card number|one[- ]time code|verification code)\b)")
