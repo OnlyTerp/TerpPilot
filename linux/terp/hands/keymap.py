@@ -177,10 +177,11 @@ class Keymap:
             if g not in self._made:
                 self._made[g] = self._read(g)
             if (g < self._own or not places) and (hit := self._made[g][0].get(sym)):
-                places.append(hit[0])
-        if not self.sure and len(set(places)) > 1:          # Ctrl+A on an American keyboard is Ctrl+Q on a French one
-            raise Trouble(f"I can't tell which keyboard layout is on, and {quote(name)} has another place on each. Switch the layout once, or keep only one")
-        return places[0] if places else combo.keycode(name)
+                places.append(hit)
+        # Even at the same position, "1" needs Shift on French but not US.
+        if not self.sure and len(set(places)) > 1:
+            raise Trouble(f"I can't tell which keyboard layout is on, and {quote(name)} needs different keys on each. Switch the layout once, or keep only one")
+        return places[0][0] if places else combo.keycode(name)
 
     def needs(self, name: str) -> tuple[int, ...]:
         """The modifiers a key takes by itself: shift for "?" on a US keyboard."""
