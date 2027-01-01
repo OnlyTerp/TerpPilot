@@ -139,6 +139,9 @@ def words_():
     for text, want in (("what did you write in the document", {}), ("what did you say on the document just now", {}), ("what did you write for the document", {}), ("what did you tell document", ("told", "work/2")), ("what did you tell the document agent", ("told", "work/2")), ("what did you write in the document chat", ("told", "work/2")), ("what did you write in codex", ("told", "Codex/x1"))):
         got = of(text); check(f'an agent called "document": "{text}"', got == want or not want and not got, got)
     BOOK.drop("work/2")
+    for text, want in {"Fix foo_bar.py and port it to C#": "Fix foo_bar.py and port it to C#", "call my_module.my_func()": "call my_module.my_func()", "**bold**, _leaning_ and `code`": "bold, leaning and code", "## Plan": "Plan", "a | b": "a b", "see https://example.com/a_b": "see a link"}.items():
+        got = agentlog.brief(text, 99); check(f"said without the marks, and with its names whole: {text}", got == want, got)
+    check("tonight is today", of("what did the agents do tonight") == ("day", None) == of("what did my agents do today"), of("what did the agents do tonight"))
     said = lambda text: (h.spoken.clear(), a.serve(dict(a.quick(text), aloud=True), None))[1] or " ".join(h.spoken)
     r = said("what is claude working on"); check("what Claude works on: the one at work, and the one that waits for him", "Roblox economy" in str(r) and "Video edit" in str(r) and "wait" in str(r), r)
     r = said("what is codex doing"); check("nothing at work is said as it is", "Nothing is working in Codex" in str(r), r); check("what he asks about somebody else is not for this", not a.quick("what is sam working on") and not a.quick("what are you doing"))

@@ -282,7 +282,7 @@ def shown(t):
 
 # ---- when he asks, without a model ----
 SO = r"(?:(?:hey|so|ok|okay|and|please|can you) )*"
-END = r"(?: exactly| today| so far| just now| last| earlier| to do| all day| this (?:morning|afternoon|evening))*(?: please)?"
+END = r"(?: exactly| today| tonight| so far| just now| last| earlier| to do| all day| this (?:morning|afternoon|evening))*(?: please)?"
 TOLD = re.compile(SO + r"(?P<show>(?:show me|show|open|pull up) )?(?:read me |tell me )?(?:exactly )?what (?:exactly )?(?:(?:did|have) (?:you|we|i) (?:just |last |actually |already )?(?:tell|told|ask|asked|send|sent|write|written|give|given|say|said)(?: to)? (?P<a>.+?)|"
                        r"(?:you|we|i) (?:just |last )?(?:told|asked|sent|wrote|gave|said)(?: to)? (?P<b>.+?)|(?:was|has) (?P<c>.+?) (?:been )?(?:told|asked|sent)|did (?P<d>.+?) (?:get|hear) from (?:you|me|us))" + END)
 WHO = r"(?:all )?(?:of )?(?:(?:my|the|your|our) )?(?:ai |background )?(?:agents?|workers|swarm)(?: all)?"
@@ -317,7 +317,7 @@ def clock(at):
 
 def brief(text, most):
     """A text as it can be said: one line, and only the beginning of a long one."""
-    text = " ".join(re.sub(r"[*_`#|]+", "", re.sub(r"https?://\S+", "a link", text)).split())
+    text = " ".join(re.sub(r"[*`|]+|(?<!\w)[_#]+|_+(?!\w)", "", re.sub(r"https?://\S+", "a link", text)).split())
     return text if len(text) <= most else text[:most].rsplit(" ", 1)[0] + "..."
 
 
