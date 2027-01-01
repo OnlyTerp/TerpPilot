@@ -157,6 +157,25 @@ def clipboard_failure_leaves_no_partial_formats():
           dict(outcome=outcome, events=events, published=published))
 
 
+def clipboard_open_failure_frees_prepared():
+    events, memory, published, kernel, user = memory_clipboard()
+
+    def held_clipboard(self):
+        raise Trouble("another program is holding the clipboard")
+
+    with swapped(borrow.Clip, open=held_clipboard), swapped(borrow, k=types.SimpleNamespace(**kernel), u=types.SimpleNamespace(**user)):
+        try:
+            borrow.Clip().fill([(borrow.TEXT, "one\0".encode("utf-16-le")), (borrow.HTML, b"two\0")])
+            outcome = "returned"
+        except Trouble as e:
+            outcome = str(e)
+    freed = {x[1] for x in events if x[0] == "free"}
+    made = {x[1] for x in events if x[0] == "alloc"}
+    check("clipboard open failure frees what was prepared and publishes nothing",
+          outcome == "another program is holding the clipboard" and freed == made and not memory and not published and not any(x[0] in ("empty", "set") for x in events),
+          dict(outcome=outcome, events=events, published=published, memory=list(memory)))
+
+
 # ---- stop does not wait for a stuck File Explorer answer ---------------------------
 def enter_hears_stop():
     s = system.System.__new__(system.System)
@@ -362,6 +381,7 @@ def keys_after_keeps_closed_window_message():
 press_lets_go()
 clipboard_prepares_first()
 clipboard_failure_leaves_no_partial_formats()
+clipboard_open_failure_frees_prepared()
 enter_hears_stop()
 godot_questions_do_not_overwrite()
 strokes_look_detaches_after_error()

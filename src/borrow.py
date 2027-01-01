@@ -163,22 +163,22 @@ class Clip:
             for number, h in made:
                 (g.DeleteEnhMetaFile if number == DRAWING else k.GlobalFree)(h)
             raise
-        with self.open():
-            u.EmptyClipboard()
-            self.wrote = self.used = True
-            waiting = list(made)
-            try:
+        waiting = list(made)
+        try:
+            with self.open():
+                u.EmptyClipboard()
+                self.wrote = self.used = True
                 for number, h in made:
                     if not u.SetClipboardData(number, h):
                         raise Trouble("Windows did not take it onto the clipboard")
                     waiting.pop(0)                  # Windows owns it now
-            except BaseException:
-                for number, h in waiting:
-                    (g.DeleteEnhMetaFile if number == DRAWING else k.GlobalFree)(h)
-                if len(waiting) != len(made):       # half of it is not a clipboard to leave behind
-                    with contextlib.suppress(Exception):
-                        u.EmptyClipboard()
-                raise
+        except BaseException:
+            for number, h in waiting:
+                (g.DeleteEnhMetaFile if number == DRAWING else k.GlobalFree)(h)
+            if len(waiting) != len(made):           # half of it is not a clipboard to leave behind
+                with contextlib.suppress(Exception):
+                    u.EmptyClipboard()
+            raise
 
     def text(self):
         with self.open():
