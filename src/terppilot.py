@@ -346,7 +346,7 @@ def mcp():
 def step(said):
     """One step from the command line, such as: click "Save order". A number is an id."""
     do, *rest = said
-    if do not in WORDS or not rest:
+    if do not in WORDS or not rest or do == "set" and len(rest) < 2:         # without a value it would empty the box. To do that, say ""
         return None
     control = lambda x: dict(id=int(x)) if x.isdigit() else dict(name=x)
     if do == "click":
