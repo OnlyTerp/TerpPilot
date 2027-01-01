@@ -6,7 +6,8 @@ import os, sys, tempfile, threading, types
 from pathlib import Path
 HOME = Path(tempfile.mkdtemp(prefix="helper-")); os.environ.setdefault("TERPPILOT_SETUP", str(HOME / "none.toml")); os.environ.setdefault("TERPPILOT_DATA", str(HOME))
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import accounts, brain, dictate, helper, host as hosts, line, listen, onair, parts, pilot, privacy, reader, tongue, weather
+import httpx, openai
+import accounts, brain, dictate, helper, host as hosts, line, listen, onair, parts, pilot, privacy, reader, sent, tongue, weather
 F, good = types.SimpleNamespace, []
 
 
@@ -157,6 +158,227 @@ def videos():
     ANSWERS["brain"] = "usual"; m.ask("Q", over="NEW"); check("  what got no answer was not read", asked("brain")[-1] == "NEWQ")
 
 
+def eviction():
+    def msg_text(m):
+        c = m["content"]
+        return c if isinstance(c, str) else "".join(p.get("text", "") for p in c)
+
+    def reply(text="OK"):
+        yield F(choices=[F(delta=F(content=text, refusal=None, tool_calls=None, reasoning_content=None, reasoning=None), finish_reason="stop")], usage=None)
+
+    def full_error():
+        req = httpx.Request("POST", "http://127.0.0.1:1/v1/chat/completions")
+        return openai.BadRequestError("This model's maximum context length is exceeded", response=httpx.Response(400, request=req), body=None)
+
+    def open_mind(room, *, sees=True, handler=None, system="R", watch=False):
+        calls, pins = [], []
+
+        def create(**req):
+            calls.append(req["messages"])
+            pins.append(b.pinned)
+            return handler(b, calls, req) if handler else reply()
+
+        api = F(chat=F(completions=F(create=create)))
+        b = brain.OpenBrain("fixture", system, "http://127.0.0.1:1/v1", sees=sees, client=api, own=True)
+        b.room = room
+        if watch:
+            sent.watch(b, dict(use="local", model="fixture", address="http://127.0.0.1:1/v1", sees=sees), system)
+        m = hosts.Mind(system=system)
+        m.real = b
+        return m, b, calls, pins
+
+    # Weighted fixture: wide characters weigh 3x in OpenBrain, so SAME would evict the source.
+    src = "PREFIX:" + "東" * 840
+    m, b, calls, pins = open_mind(3000)
+    m.ask("A", over=src)
+    m.ask("東" * 140, over=src)
+    last = msg_text(calls[-1][-1])
+    check("weighted follow-up resends the full source once", len(calls) == 2 and b.cut == 1 and not last.startswith(hosts.SAME) and last == src + "東" * 140 and sum(map(b.size, b.talk)) <= 3000 and pins == [None, None] and b.pinned is None, (len(calls), b.cut, last[:40], pins, b.pinned))
+
+    # After resending the full source, a later small follow-up that fits uses SAME again.
+    m, b, calls, pins = open_mind(3200)
+    m.ask("A" * 200, over=src)
+    m.ask("東" * 140, over=src)
+    m.ask("B", over=src)
+    check("  and a follow-up that fits after full resend reuses SAME", len(calls) == 3 and msg_text(calls[-1][-1]) == hosts.SAME + "B" and any(src in msg_text(x) for x in calls[-1][:-1]) and pins == [None, None, 1] and b.cut == 1 and b.pinned is None, (len(calls), pins, b.cut))
+
+    # Exact fit retains SAME; one unit tighter resends the full source.
+    short_src = "PREFIX:" + "x" * 200
+    m, b, calls, pins = open_mind(10_000)
+    m.ask("A", over=short_src)
+    prior = sum(map(b.size, b.talk))
+    wide_q = "東" * 20
+    exact = prior + brain.OpenBrain.weigh(hosts.SAME + wide_q)
+    b.room = exact
+    m.ask(wide_q, over=short_src)
+    check("exact fit retains SAME", len(calls) == 2 and b.cut == 0 and msg_text(calls[-1][-1]) == hosts.SAME + wide_q and any(short_src in msg_text(x) for x in calls[-1][:-1]) and pins == [None, 0] and b.pinned is None, (b.cut, pins, b.pinned))
+
+    m, b, calls, pins = open_mind(10_000)
+    m.ask("A", over=short_src)
+    b.room = exact - 1
+    m.ask(wide_q, over=short_src)
+    check("  one character over resends full source", len(calls) == 2 and msg_text(calls[-1][-1]) == short_src + wide_q and pins == [None, None] and b.pinned is None, (msg_text(calls[-1][-1])[:40], pins))
+
+    # Suffix-only overflow (tongue.note()): fits without suffix, overflows with suffix.
+    was_code = tongue.code
+    try:
+        tongue.code = "de"
+        note = tongue.note()
+        m, b, calls, pins = open_mind(10_000)
+        m.ask("A", over=short_src)
+        prior = sum(map(b.size, b.talk))
+        no_note = brain.OpenBrain.weigh(hosts.SAME + "B")
+        with_note = brain.OpenBrain.weigh(hosts.SAME + "B" + note)
+        b.room = prior + with_note - 1
+        m.ask("B", over=short_src)
+        check("suffix-only overflow resends full source", with_note > no_note and b.room >= prior + no_note and msg_text(calls[-1][-1]) == short_src + "B" + note and pins == [None, None] and b.pinned is None, (b.room, prior + no_note, prior + with_note, msg_text(calls[-1][-1])[:40]))
+
+        m, b, calls, pins = open_mind(10_000)
+        m.ask("A", over=short_src)
+        b.room = sum(map(b.size, b.talk)) + with_note
+        m.ask("B", over=short_src)
+        check("  exact fit with language suffix retains SAME", b.cut == 0 and msg_text(calls[-1][-1]) == hosts.SAME + "B" + note and pins == [None, 0] and b.pinned is None, (b.cut, pins))
+
+        # Language suffix is snapshotted once so a mid-call language change cannot cause eviction.
+        tongue.code = "en"
+        m, b, calls, pins = open_mind(10_000)
+        m.ask("A", over=short_src)
+        b.room = sum(map(b.size, b.talk)) + no_note
+        real_forgets = b.forgets
+        def flip_after_forgets(n, more):
+            out = real_forgets(n, more)
+            tongue.code = "de"
+            return out
+        b.forgets = flip_after_forgets
+        m.ask("B", over=short_src)
+        check("  snapshotted language suffix prevents mid-call drift eviction", b.cut == 0 and msg_text(calls[-1][-1]) == hosts.SAME + "B" and any(short_src in msg_text(x) for x in calls[-1][:-1]) and pins == [None, 0] and b.pinned is None, (b.cut, msg_text(calls[-1][-1]), pins))
+    finally:
+        tongue.code = was_code
+
+    # Picture-only overflow: vision model (+6000) and text-only model (sent.NO_PICTURE).
+    m, b, calls, pins = open_mind(20_000, sees=True)
+    m.ask("A", over=short_src)
+    prior = sum(map(b.size, b.talk))
+    base_w = brain.OpenBrain.weigh(hosts.SAME + "B")
+    b.room = prior + base_w + 5999
+    m.ask("B", picture="AAAA", over=short_src)
+    check("picture-only overflow on vision model resends full source", msg_text(calls[-1][-1]) == short_src + "B" and pins == [None, None] and b.pinned is None, (msg_text(calls[-1][-1])[:40], pins))
+
+    m, b, calls, pins = open_mind(20_000, sees=True)
+    m.ask("A", over=short_src)
+    b.room = prior + base_w + 6000
+    m.ask("B", picture="AAAA", over=short_src)
+    check("  exact fit with picture retains SAME", b.cut == 0 and msg_text(calls[-1][-1]) == hosts.SAME + "B" and pins == [None, 0] and b.pinned is None, (b.cut, pins))
+
+    notice_w = brain.OpenBrain.weigh(hosts.SAME + "B" + sent.NO_PICTURE)
+    m, b, calls, pins = open_mind(20_000, sees=False, watch=True)
+    m.ask("A", over=short_src)
+    prior = sum(map(b.size, b.talk))
+    b.room = prior + notice_w - 1
+    m.ask("B", picture="AAAA", over=short_src)
+    check("text-only notice overflow resends full source", b.room >= prior + base_w and msg_text(calls[-1][-1]) == short_src + "B" + sent.NO_PICTURE and pins == [None, None] and b.pinned is None, (msg_text(calls[-1][-1])[:40], pins))
+
+    m, b, calls, pins = open_mind(20_000, sees=False, watch=True)
+    m.ask("A", over=short_src)
+    b.room = sum(map(b.size, b.talk)) + notice_w
+    m.ask("B", picture="AAAA", over=short_src)
+    check("  exact fit with text-only notice retains SAME without 6000 image cost", b.cut == 0 and msg_text(calls[-1][-1]) == hosts.SAME + "B" + sent.NO_PICTURE and pins == [None, 0] and b.pinned is None, (b.cut, pins))
+
+    # Server shrink (tighter): declines retry if trimming crosses the pinned source.
+    def shrink_on_second(b, calls, req):
+        if len(calls) == 2:
+            raise full_error()
+        return reply()
+
+    m, b, calls, pins = open_mind(4000, handler=shrink_on_second)
+    m.ask("A", over=short_src)
+    try:
+        m.ask("B", over=short_src)
+        err = None
+    except brain.Down as e:
+        err = e
+    check("server shrink declines retry when source would be trimmed", isinstance(err, brain.Down) and len(calls) == 2 and b.cut == 0 and pins == [None, 0] and b.pinned is None and m.real is None, (err, len(calls), b.cut, pins, b.pinned, m.real))
+
+    # Server shrink retries and succeeds when trimming drops only older unrelated turns and source survives.
+    def shrink_once_on_third(b, calls, req):
+        if len(calls) == 3:
+            raise full_error()
+        return reply()
+
+    m, b, calls, pins = open_mind(4000, handler=shrink_once_on_third)
+    m.ask("U" * 1500)
+    m.ask("A", over=short_src)
+    ans = m.ask("B", over=short_src)["text"]
+    check("server shrink retries when older turns are trimmed and source survives", ans == "OK" and len(calls) == 4 and b.cut == 1 and any(short_src in msg_text(x) for x in calls[-1][:-1]) and not any("U" * 1500 in msg_text(x) for x in calls[-1]) and msg_text(calls[-1][-1]) == hosts.SAME + "B" and pins == [None, None, 1, 1] and b.pinned is None, (ans, len(calls), b.cut, pins, b.pinned))
+
+    # Server shrink declines when older turn is too small and trimming would also cross the pinned source.
+    big_src = "PREFIX:" + "x" * 1200
+    m, b, calls, pins = open_mind(4000, handler=shrink_once_on_third)
+    m.ask("hi")
+    m.ask("A", over=big_src)
+    try:
+        m.ask("B", over=big_src)
+        err = None
+    except brain.Down as e:
+        err = e
+    check("server shrink declines when trimming older turn still crosses source", isinstance(err, brain.Down) and len(calls) == 3 and b.cut == 0 and pins == [None, None, 1] and b.pinned is None, (err, len(calls), b.cut, pins, b.pinned))
+
+    # Failed abbreviated call clears the pin.
+    def boom_on_second(b, calls, req):
+        if len(calls) == 2:
+            raise RuntimeError("boom")
+        return reply()
+
+    m, b, calls, pins = open_mind(4000, handler=boom_on_second)
+    m.ask("A", over=short_src)
+    try:
+        m.ask("B", over=short_src)
+        err = None
+    except RuntimeError as e:
+        err = e
+    check("failed abbreviated call clears pin", isinstance(err, RuntimeError) and pins == [None, 0] and b.pinned is None, (err, pins, b.pinned))
+
+    # Dropped abbreviated call clears the pin.
+    def drop_on_second(b, calls, req):
+        if len(calls) == 2:
+            def cut_stream():
+                yield F(choices=[F(delta=F(content="part", refusal=None, tool_calls=None, reasoning_content=None, reasoning=None), finish_reason=None)], usage=None)
+                b.dropped = True
+            return cut_stream()
+        return reply()
+
+    m, b, calls, pins = open_mind(4000, handler=drop_on_second)
+    m.ask("A", over=short_src)
+    try:
+        m.ask("B", over=short_src)
+        halted = False
+    except pilot.Halt:
+        halted = True
+    check("dropped abbreviated call clears pin", halted and pins == [None, 0] and b.pinned is None, (halted, pins, b.pinned))
+
+    # Dropped new source clears pin and does not mark the new source as known.
+    new_src = "NEW:" + "y" * 120
+    m, b, calls, pins = open_mind(4000, handler=drop_on_second)
+    m.ask("A", over=short_src)
+    try:
+        m.ask("B", over=new_src)
+        halted = False
+    except pilot.Halt:
+        halted = True
+    m.ask("C", over=new_src)
+    check("dropped new source clears pin and is not marked known", halted and b.pinned is None and msg_text(calls[-1][-1]) == new_src + "C" and not msg_text(calls[-1][-1]).startswith(hosts.SAME), (halted, b.pinned, msg_text(calls[-1][-1])[:40]))
+
+    # Failed new source clears pin and does not mark the new source as known.
+    m, b, calls, pins = open_mind(4000, handler=boom_on_second)
+    m.ask("A", over=short_src)
+    try:
+        m.ask("B", over=new_src)
+        failed = False
+    except RuntimeError:
+        failed = True
+    check("failed new source clears pin and is not marked known", failed and b.pinned is None and m.had[:2] == (b, hash(short_src)), (failed, b.pinned, m.had))
+
+
 def pages():
     def page(h, about="sum", text="The lease runs for a year. " * 20, **more):
         r = reader.Reader(h); r.read = lambda *a, **k: got; got = reader.Read("Lease", text, text); [setattr(got, k, v) for k, v in more.items()]; r.pictures = lambda *a: more.get("pics", False); r.picture = lambda w: "PIC"
@@ -174,5 +396,5 @@ def pages():
 
 
 if __name__ == "__main__":
-    for part in (rules, sizes, jobs, videos, pages): part()
+    for part in (rules, sizes, jobs, videos, eviction, pages): part()
     print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); os._exit(0 if all(good) else 1)

@@ -18,6 +18,7 @@ import parts
 import pc
 import plain
 import reflex
+import sent
 import spare
 import tongue
 import words
@@ -178,34 +179,54 @@ class Mind:
             if before:
                 before()                        # the wait for a turn or for the model to start may have outlasted permission to send this
             self.who, self.dropped = door.me(), False
+            note, reused, pinned = tongue.note(), False, None
             if over:
-                text, had = self.once(brain, over, text), (brain, hash(over), getattr(brain, "place", None), getattr(brain, "cut", 0))
+                text, reused, pinned = self.once(brain, over, text, picture, note)
+                had = (brain, hash(over), getattr(brain, "place", None), getattr(brain, "cut", 0))
             self.sent += len(text) + 6000 * bool(picture)
+            pin = pinned is not None and hasattr(brain, "pinned")
+            if pin:
+                brain.pinned = pinned
             try:
-                answer = brain.ask(text + tongue.note(), on_text, picture)
+                answer = brain.ask(text + note, on_text, picture)
             except Exception:
                 self.dropped = bool(getattr(brain, "dropped", False))
                 self.real = None                # a broken session never gets a second question
                 brain.close()
                 raise
             finally:
+                if pin:
+                    brain.pinned = None
                 self.who = None
                 if self.real and self.sent > min(self.limit, brain.long):
                     self.real = None
                     threading.Thread(target=lambda: (brain.close(), self.warm()), daemon=True).start()
             if getattr(brain, "dropped", False):        # half an answer is never taken for a whole one
                 raise pilot.Halt()
-            if over and not text.startswith(SAME):
+            if over and not reused:
                 self.had = had
             return answer
 
-    def once(self, brain, over, text):
+    @staticmethod
+    def weight(brain, text, picture=None):
+        """What this message will weigh in brain.talk, matching OpenBrain's size rules for wide text, pictures and text-only models."""
+        if picture and not getattr(brain, "sees", True):
+            text, picture = text + sent.NO_PICTURE, None
+        if hasattr(brain, "size"):
+            content = [dict(type="image_url", image_url=dict(url="")), dict(type="text", text=text)] if picture else text
+            return brain.size(dict(role="user", content=content))
+        return getattr(brain, "weigh", len)(text) + 6000 * bool(picture)
+
+    def once(self, brain, over, text, picture=None, note=""):
         """The question, with the text in front of it unless that is the last one this conversation was given. A brain that makes room by itself, or was summed up, may not have it any more."""
         if self.had and self.had[:2] == (brain, hash(over)):
             place, cut = self.had[2:]
-            if not brain.forgets(place, len(SAME + text)) if place is not None else getattr(brain, "cut", 0) == cut:
-                return SAME + text
-        return over + text
+            if place is not None:
+                if not brain.forgets(place, self.weight(brain, SAME + text + note, picture)):
+                    return SAME + text, True, place
+            elif getattr(brain, "cut", 0) == cut:
+                return SAME + text, True, None
+        return over + text, False, None
 
     def drop(self):
         """Nobody waits for this answer any more. The next question gets a new session."""
