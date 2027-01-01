@@ -6,6 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Correct the file name while it saves.** If you change your mind about the name while a job is still running, TerpPilot asks the job's brain which name you mean now and checks the answer against your own words before it writes. An old or invented name can no longer slip in, and if nothing is clear it asks you once instead of writing wrong. Try this: "Save this as report v1.txt, it takes a moment." Then "Actually, report final.txt."
 - **"Ask Hermes and OMP to check the build" reaches both.** Until now only the first of the two got it. If a name in there is not clear, it asks and sends nothing. Try this: "Ask Hermes and OMP to look over the plan."
 - **Change a timer without setting a second one.** If two fit, it asks which one. Try this: "Set a timer for 20 minutes." Then "Make that timer 35 minutes."
 - **A folder you just made.** You can use it by name even while TerpPilot is starting. It checks that each file arrived, and tells you which ones it couldn't verify. Try this: "Move both invoices into Taxes."

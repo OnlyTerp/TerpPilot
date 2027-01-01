@@ -356,11 +356,11 @@ class FileNames(unittest.TestCase):
         ("Speicher es als entwurf.txt", "doch lieber endfassung.txt", "Speicher es als endfassung.txt"),
     )
 
-    def test_a_name_he_corrects_is_exchanged_and_the_old_one_is_gone(self):
+    def test_a_name_he_corrects_is_exchanged_and_the_save_holds_for_the_brain(self):
         for goal, said, want in self.EXCHANGES:
             with self.subTest(said=said):
                 text, hold = self.stands(goal, said)
-                self.assertEqual((text, hold), (want, ""), said)                     # letter for letter, so no rest of the old name stays behind
+                self.assertEqual((text, hold), (want, "ask"), said)                  # the words exchange letter for letter, and the save holds: what the name is now, the brain says and the code checks
 
     def test_never_inside_a_longer_name(self):
         text, _ = self.stands("Save it as draft.txt and then open olddraft.txt", "Use final.txt, not draft.txt")
@@ -388,25 +388,18 @@ class FileNames(unittest.TestCase):
         text, _ = self.stands("Save it as report2024.txt and write 2024 in the box", "actually make it 2025")
         self.assertEqual(text, "Save it as report2024.txt and write 2025 in the box")
 
-    def test_a_clear_new_name_wins_even_where_the_old_one_is_not_named(self):
-        for goal, said, want in (("Speicher es als entwurf.txt und öffne dann notizen.txt", "nenne es final.txt", "final.txt"),       # the save is what "es" means in a save job
-                                 ("Save it as draft.txt", "use final.txt, not report.txt", "final.txt")):                             # the positive half is clear, the denied one stood nowhere
-            with self.subTest(said=said):
-                job = ledger.Job(goal)
-                job.changed(said, goal)
-                job.asked()
-                self.assertEqual(job.savefile, ("name", want), (goal, said))
-
-    def test_what_is_not_clear_holds_the_save_for_one_question(self):
-        for goal, said in (("Speicher es als entwurf.txt", "Moment, ich weiß nicht ob entwurf_a.txt oder entwurf_b.txt"),               # two names, neither denied, nobody can say which one
-                           ("Save it as draft.txt", "wait, I am not sure about the file name at all")):                               # doubt about the name itself
+    def test_every_touching_turn_holds_and_every_plainly_separate_one_does_not(self):
+        for goal, said in (("Speicher es als entwurf.txt und öffne dann notizen.txt", "nenne es final.txt"),
+                           ("Save it as draft.txt", "use final.txt, not report.txt"),
+                           ("Save it as draft.txt", "wait, I am not sure about the file name at all"),
+                           ("Save it as draft.txt", "scratch that filename")):
             with self.subTest(said=said):
                 text, hold = self.stands(goal, said)
-                self.assertEqual(hold, "ask", (goal, said))
-
-    def test_a_later_clear_correction_answers_the_question(self):
-        text, hold = self.stands("Speicher es als entwurf.txt und öffne dann notizen.txt", "nenne es final.txt", "use final.txt, not entwurf.txt")
-        self.assertEqual((text, hold), ("Speicher es als final.txt und öffne dann notizen.txt", ""))
+                self.assertEqual(hold, "ask", (goal, said))                          # rules only take away: the brain gives back, the code checks
+        for goal, said in self.ORDINARY:
+            with self.subTest(said=said):
+                text, hold = self.stands(goal, said)
+                self.assertEqual(hold, "", (goal, said))                             # plainly a separate order: the save is not in it
 
     def test_he_can_take_the_save_back_altogether(self):
         for said in ("Just show me the preview this time, no file.", "don't save it"):
