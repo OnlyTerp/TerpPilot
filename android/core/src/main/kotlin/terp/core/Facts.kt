@@ -110,7 +110,7 @@ internal object Facts {
             }
             return Asked(deed, name.ifBlank { code }, app, how, to, if (how == How.SET) value else body?.value.orEmpty(),
                 written.filter { it.id != body?.id }.map { Gate.Typed(Gate.title(it), it.value) }, things, says,
-                here.takeUnless { h -> to.any { it.name == h } }.orEmpty(), total, forever(), unknown)
+                here.takeUnless { h -> to.any { it.name == h || it.name == stripPresence(h) } }.orEmpty(), total, forever(), unknown)
         }
 
         private fun deed(): Deed {
@@ -169,17 +169,19 @@ internal object Facts {
             val heading = open(rows.filter { !it.kind.holdsText && Gate.header.containsMatchIn(Gate.code(it)) && person(it) })
                 ?: if (Gate.chats(pack)) bar() else null
             if (heading != null) {
-                // Some apps show the number in a line of its own under the name.
-                val next = rows.getOrNull(rows.indexOf(heading) + 1)?.takeIf { !it.kind.holdsText }?.let { who(it.label) }
-                return who(Gate.title(heading)).let { if (it.number.isEmpty() && next != null && next.name.isEmpty()) it.copy(number = next.number) else it }
+                // Some apps show the number or handle in a line of its own under the name.
+                val next = rows.getOrNull(rows.indexOf(heading) + 1)?.takeIf { !it.kind.holdsText }?.let { who(stripPresence(it.label)) }
+                val clean = stripPresence(Gate.title(heading))
+                if (clean.isEmpty()) return null
+                return who(clean).let { if (it.number.isEmpty() && next != null && next.name.isEmpty()) it.copy(number = next.number) else it }
             }
             return null
         }
 
         /** Weaker signs of who it is. */
         private fun hinted(): Who? {
-            messages.firstNotNullOfOrNull { hinted.matchEntire(it.label.ifBlank { it.hint }.flat)?.groupValues?.get(1) }?.let { return who(it) }
-            if (Gate.chats(pack) && own(page.title)) return who(page.title)
+            messages.firstNotNullOfOrNull { hinted.matchEntire(it.label.ifBlank { it.hint }.flat)?.groupValues?.get(1) }?.let { return who(stripPresence(it)) }
+            if (Gate.chats(pack) && own(page.title)) return who(stripPresence(page.title))
             // An answer in the notification shade goes to whoever the notification is from.
             if (pack.endsWith(".systemui")) return rows.filter { it.kind == Kind.ROW && it.box.area > target.box.area && it.box.has(target.box.x, target.box.y) }
                 .minByOrNull { it.box.area }?.label?.takeIf { it.isNotBlank() }?.let(::Who)
@@ -199,22 +201,49 @@ internal object Facts {
             return listOf(Who(person, numbers.singleOrNull().orEmpty())).filter { it.name.isNotEmpty() || it.number.isNotEmpty() }
         }
 
-        /** Two people called Tom, seen here or on an earlier screen with a number each, and nothing beside this one says which it is. */
+        /** Two people called Tom, seen here or on an earlier screen with a number, handle, or subtitle each, and nothing beside this one says which it is. */
         private fun ambiguous(who: Who): Boolean {
             if (who.number.isNotEmpty() || who.name.isEmpty()) return false
-            val line = Regex("""${Regex.escape(who.name)}(?: ?[,;:·•|()<-]+ ?(?:\p{L}{2,12}[\s,;:·•|()<-]{1,3})?| )(\+?[\d() .-]{6,}\d|\S+@\S+\.\w+)[)>]?(?:[\s,;:·•|()-]{1,3}\p{L}{2,12})?""", RegexOption.IGNORE_CASE)
-            return (known.lineSequence() + page.rows.asSequence().filter { !it.secret }.map { it.label })
-                .mapNotNull { line.matchEntire(it.flat)?.groupValues?.get(1)?.let(::same) }.distinct().take(2).count() > 1
+            val escaped = Regex.escape(who.name)
+            val line = Regex("""$escaped(?: ?[,;:·•|()<-]+ ?(?:\p{L}{2,12}[\s,;:·•|()<-]{1,3})?[(<]?| [(<]?)(\+?[\d() .-]{6,}\d|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\w+|@[\w.-]+\w)[)>]?(?:[\s,;:·•|()-]{1,3}\p{L}{2,12})?""", RegexOption.IGNORE_CASE)
+            val qual = Regex("""$escaped\s*[,·•|]\s*(.{2,40})""", RegexOption.IGNORE_CASE)
+            val ids = mutableSetOf<String>()
+            val quals = mutableSetOf<String>()
+            for (raw in known.lineSequence() + page.rows.asSequence().filter { !it.secret }.map { it.label }) {
+                val clean = stripPresence(raw)
+                val id = line.matchEntire(clean)?.groupValues?.get(1)?.let(::same)
+                if (id != null) {
+                    if (ids.add(id) && ids.size > 1) return true
+                    continue
+                }
+                val q = qual.matchEntire(clean)?.groupValues?.get(1)?.let(::qualifier)
+                if (q != null && quals.add(q) && quals.size > 1) return true
+            }
+            return false
         }
 
         // With or without the code of the country.
         private fun same(number: String) = if ('@' in number) number.lowercase() else number.filter(Char::isDigit).takeLast(8)
 
+        private fun qualifier(text: String): String? {
+            val q = text.trim(*" ,;:<>()·•|-".toCharArray())
+            if (q.length < 2 || q.none(Char::isLetter) || q.any { it in ":?!\n@" } || Gate.numbers(q).isNotEmpty()) return null
+            if (q.split(' ').size > 4) return null
+            val n = Gate.plain(q)
+            return if (ephemeral.matches(n)) null else n
+        }
+
         /** A name and not one of the app's own words, such as "New message". */
         private fun person(r: Row) = own(Gate.title(r))
         private fun own(text: String): Boolean {
             val n = Gate.plain(text)
-            return n.any(Char::isLetterOrDigit) && n != Gate.plain(page.app) && !usual.matches(n) && !Verbs.harmless(n, Tongue.ENGLISH) && !Gate.label(text)
+            return n.any(Char::isLetterOrDigit) && n != Gate.plain(page.app) && !usual.matches(n) && !presenceText.matches(n) && !Verbs.harmless(n, Tongue.ENGLISH) && !Gate.label(text)
+        }
+
+        /** A toolbar button that names a person rather than a navigation, media, call, or info control. */
+        private fun barPerson(r: Row): Boolean {
+            val text = Gate.title(r)
+            return own(text) && !Gate.searches(text, r.hint) && !barControl.matches(Gate.plain(text))
         }
 
         /** On a tablet the list stands beside the open chat, with a title of its own in the same bar. The chat's stands above the box for the message. */
@@ -231,9 +260,10 @@ internal object Facts {
             val line = placed.filter { it.box.y in top.top..top.bottom && it.box.height <= page.height / 6 }
             val buttons = line.filter { it.kind == Kind.BUTTON }
             if (buttons.isEmpty()) return null
-            // The name can be a button itself. Then it is the wide one between the icons.
+            // The name can be a button itself: either the wide one between the icons, or the sole person button among toolbar controls.
             return open(line.sortedBy { it.box.left }.filter { (it.kind == Kind.TEXT || it.kind == Kind.ROW) && person(it) })
-                ?: buttons.singleOrNull { one -> buttons.size > 1 && person(one) && buttons.all { it == one || it.box.width * 2 < one.box.width } }
+                ?: buttons.singleOrNull { one -> buttons.size > 1 && barPerson(one) && buttons.all { it == one || it.box.width * 2 < one.box.width } }
+                ?: buttons.takeIf { it.size > 1 }?.filter(::barPerson)?.singleOrNull()
         }
 
         /** What stands on the same line. */
@@ -247,8 +277,11 @@ internal object Facts {
         // What it is about
 
         private fun heading(deed: Deed): String {
-            if (own(page.title)) return page.title
-            (open(rows.filter { !it.kind.holdsText && Gate.header.containsMatchIn(Gate.code(it)) && person(it) }) ?: bar())?.let { return Gate.title(it) }
+            if (own(page.title)) return if (Gate.chats(pack)) stripPresence(page.title) else page.title
+            (open(rows.filter { !it.kind.holdsText && Gate.header.containsMatchIn(Gate.code(it)) && person(it) }) ?: bar())?.let {
+                val title = Gate.title(it)
+                return if (Gate.chats(pack)) stripPresence(title) else title
+            }
             if (twins || says.isNotEmpty() || deed !in setOf(Deed.DELETE, Deed.INSTALL, Deed.BOOK, Deed.ALLOW)) return ""
             return rows.firstOrNull { it.kind == Kind.TEXT && person(it) && Money.all(it.label).isEmpty() }?.label.orEmpty()
         }
@@ -317,14 +350,31 @@ internal object Facts {
         private fun who(text: String): Who {
             val words = text.flat
             if (digits.matches(words)) return Who("", words)
-            val one = (mail.findAll(words).map { it.value } + Gate.numbers(words)).toList().singleOrNull()?.let { if (')' in it) it else it.trimStart('(') } ?: return Who(words)
+            val handles = handle.findAll(words).toList()
+            val masked = if (handles.isEmpty()) words else handle.replace(words, " ")
+            val one = (mail.findAll(words).map { it.value } + handles.map { it.value } + Gate.numbers(masked)).toList().singleOrNull()
+                ?.let { if (')' in it) it else it.trimStart('(') } ?: return Who(words)
             return Who(empty.replace(words.replaceFirst(one, " "), " ").flat.trim(*" ,;:<>()·•|-".toCharArray()), one)
         }
     }
 
     private val mail = Regex("""[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+""")
+    private val handle = Regex("""(?<![\p{L}\p{N}._%+-])@[\w.-]+\w""")
     private val digits = Regex("""\+?[\d() *#.-]*\d[\d() *#.-]{2,}""")
     private val empty = Regex("""<\s*>|\(\s*\)""")
+    private const val PRESENCE = """(?:active (?:now|recently|today|yesterday|\d+\s*(?:[smhd]|(?:sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|days?|wks?|weeks?))\s+ago)|online|offline|(?:is )?typing(?:\.{1,3}|…)?|last seen(?:\s+\S.{0,40})?)"""
+    private val presence = Regex("""\s*[,·•|]\s*$PRESENCE\s*$""", RegexOption.IGNORE_CASE)
+    private val presenceText = Regex(PRESENCE, RegexOption.IGNORE_CASE)
+    private val barControl = Regex("""(?:(?:start|join|place|make) (?:an? |the )?)?(?:video|audio|voice|phone|group|conference|whatsapp|facetime|internet)(?: (?:call|chat))?\W*|(?:chat|conversation|thread|group|contact|profile|message) info(?:rmation)?\W*""")
+    private val ephemeral = Regex(
+        """$PRESENCE|now|just now|\d+\s*[smhdwy]|\d+\s*(?:sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|days?|wks?|weeks?|months?|mo)(?:\s+ago)?|""" +
+            """today|yesterday|(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day)?|\d{1,2}:\d{2}(?:\s*[ap]m)?|""" +
+            """sent|delivered|seen|read|unread|\d+\s+(?:unread|new(?: messages?)?)|new messages?|draft|muted|pinned|""" +
+            """(?:missed|incoming|outgoing|ended|video|voice|audio) call|voice message|photo|video|sticker|gif|attachment|file|""" +
+            """(?:sent|shared|reacted|liked|replied|missed|started|ended|called)\b.*""",
+        RegexOption.IGNORE_CASE,
+    )
+    private fun stripPresence(text: String) = presence.replace(text.flat, "").trim()
 
     private const val TO = "to|cc|bcc|an|para|a|à|pour|aan|till|til|do|kime|кому|宛先|받는 ?사람|收件人|收款人|إلى|الى|प्रति|kepada|đến"
     private val receiverBox = Regex("""^(?:$TO)(?:$|[^\p{L}\p{N}]*[:：,;(<])|^(?:recipients?|to recipients?|phone number|guests|attendees|beneficiary|payee|empfanger|destinataires?|destinatarios?|destinatari[oa]?|ontvanger|odbiorca|mottagare|modtager|mottaker|alici|получатель|отримувач|penerima)(?![\p{L}\p{N}])""")
