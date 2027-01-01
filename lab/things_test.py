@@ -1,0 +1,144 @@
+"""What plans may rely on when `api.spot` follows things instead of colours (src/things.py)."""
+
+from __future__ import annotations
+
+import pathlib
+import sys
+import threading
+import time
+from typing import Any
+
+import numpy as np
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+import live_reflex as lr
+import word_sight as ws
+from things import NOTHING, Things
+
+RED, BLUE, GOLD = (210, 60, 50), (50, 90, 210), (230, 180, 40)
+NAMES = {"round": "a round parcel", "square": "a square parcel"}
+
+
+def _belt(*things: tuple[str, float, float, tuple[int, int, int]], clock: int = 0) -> np.ndarray:
+    """A patterned scene in which the colour of a parcel says nothing about what it is."""
+    img = np.zeros((300, 500, 3), np.uint8)
+    img[:] = (190, 170, 140)
+    img[:, ::40] = (150, 130, 100)
+    img[10:22, 440 : 446 + clock % 5 * 8] = (30, 30, 30)  # a clock whose digits keep changing
+    yy, xx = np.mgrid[:300, :500]
+    for shape, x, y, rgb in things:
+        r = np.hypot(xx - x, yy - y) if shape == "round" else np.maximum(abs(xx - x), abs(yy - y))
+        img[r <= 14] = rgb
+    return img
+
+
+class _Eye:
+    """Stands in for the model: tells a round crop from a square one by its corners."""
+
+    available = True
+
+    def __init__(self) -> None:
+        self.asked = 0
+
+    def ask(self, _state: Any, questions: dict[str, Any], *, images: dict[str, np.ndarray], **_kw: Any) -> dict[str, Any]:
+        out = {}
+        for q in questions:
+            self.asked += 1
+            c = images["thing" + q[1:]]
+            mid = c[c.shape[0] // 2, c.shape[1] // 2].astype(int)
+            full = float((np.abs(c.astype(int) - mid).max(axis=2) < 20).sum()) / max(c.shape[:2]) ** 2
+            kind = NOTHING if mid.max() < 40 else "square" if full > 0.36 else "round"  # takes an empty place for a square
+            out[q] = {"choice": kind, "probabilities": {kind: 0.97}}
+        return {"ok": True, "answers": out}
+
+
+def _at(things: list[dict[str, Any]], *xs: float) -> bool:
+    return len(things) == len(xs) and all(abs(t["cx"] - x) < 4 for t, x in zip(sorted(things, key=lambda t: t["cx"]), xs))
+
+
+def _settle(w: Things) -> None:
+    end = time.monotonic() + 2
+    while w._busy and time.monotonic() < end:
+        time.sleep(0.005)
+
+
+def _play(w: Things, frames: Any, start: int, count: int) -> None:
+    for k in range(start, start + count):
+        w.step(frames(k), k / 60)
+        w.name_new(frames(k))
+        _settle(w)
+
+
+def test_kind_is_what_a_thing_is_not_its_colour() -> None:
+    eye = _Eye()
+    w = Things(eye, NAMES, "sort the parcels")
+    frames = lambda k: _belt(("square", 20 + 3 * k, 150, RED), ("round", -100 + 3 * k, 150, RED), ("square", -220 + 3 * k, 150, BLUE), ("round", -340 + 3 * k, 150, GOLD), clock=k // 20)
+    _play(w, frames, 0, 140)
+    squares, rounds = (w.spot(n, [], there_at_start=False) for n in ("square", "round"))
+    assert _at(squares, 197, 437), squares  # and not the place the first one left
+    assert _at(rounds, 77, 317), rounds
+    assert all(abs(t["vx"] - 180) < 25 and abs(t["vy"]) < 10 for t in squares + rounds), squares + rounds
+    before = {t["id"]: t["cx"] for t in squares}
+    _play(w, frames, 140, 5)
+    after = {t["id"]: t["cx"] for t in w.spot("square", [], there_at_start=False)}
+    assert after.keys() == before.keys() and all(after[i] > before[i] for i in before), "an id must stay with its thing"
+    assert eye.asked <= 12, f"{eye.asked} looks for four parcels and a clock"
+
+
+def test_a_named_thing_that_stops_is_still_there_and_gone_when_it_leaves() -> None:
+    w = Things(_Eye(), NAMES, "")
+    _play(w, lambda k: _belt(("square", 40 + 4 * min(k, 30), 100, BLUE)), 0, 240)  # three seconds standing still
+    here = w.spot("square", [], there_at_start=False)
+    assert len(here) == 1 and abs(here[0]["cx"] - 160) < 3, here
+    _play(w, lambda _k: _belt(), 240, 30)
+    assert w.spot("square", [], there_at_start=False) == []
+
+
+def test_colour_helps_only_where_nothing_better_is_known() -> None:
+    w = Things(_Eye(), NAMES, "")
+    frames = lambda k: _belt(("round", 40 + 3 * k, 60, RED), ("square", 300, 200, RED))
+    _play(w, frames, 0, 40)
+    legend = [{"cx": 300.0, "cy": 200.0, "w": 29, "h": 29, "area": 841}, {"cx": 157.0, "cy": 60.0, "w": 29, "h": 29, "area": 640}]
+    assert [round(t["cx"]) for t in w.spot("square", legend, there_at_start=True)] == [300], "the round one was taken for a square by its colour"
+    assert len(w.spot("round", legend, there_at_start=False)) == 1, "a printed example was taken for a thing"
+    assert w.spot("square", [], there_at_start=False) == []
+
+
+def test_a_moving_view_hands_back_to_colour() -> None:
+    w = Things(_Eye(), NAMES, "")
+    rng = np.random.default_rng(1).integers(0, 255, (300, 900, 3), np.uint8)
+    for k in range(20):
+        w.step(rng[:, 8 * k : 8 * k + 500], k / 60)
+    blob = [{"cx": 50.0, "cy": 50.0, "w": 20, "h": 20, "area": 300}]
+    assert w.view_moves and [t["cx"] for t in w.spot("square", blob, there_at_start=False)] == [50.0]
+
+
+def test_plans_get_it_through_spot() -> None:
+    eye = _Eye()
+    sight = ws.WordSight(None, NAMES, "", Things(eye, NAMES, ""))
+
+    class _Page:
+        k = 0
+
+        def sense_frame(self, **_kw: Any) -> tuple[np.ndarray, dict[str, Any]]:
+            self.k += 1
+            return _belt(("square", 20 + 2 * self.k, 150, RED if self.k < 90 else BLUE)), {}
+
+    api = lr.ReflexAPI(_Page(), None, "none", deadline=time.monotonic() + 20, stop_event=threading.Event(), judge_cache={}, sight=sight)  # type: ignore[arg-type]
+    img, got = np.zeros((1, 1, 3), np.uint8), []
+    for _ in range(60):
+        img, _meta = api.frame()
+        got = api.spot(img, "square")
+        time.sleep(0.004)
+    assert len(got) == 1 and abs(got[0]["cx"] - 140) < 4 and got[0]["vx"] > 0 and api.seen["square"], got
+    assert api.spot(img, "round") == []
+
+
+if __name__ == "__main__":
+    for name, test in list(globals().items()):
+        if name.startswith("test_"):
+            test()
+            print("PASS", name[5:])
+    print("ALL THINGS TESTS PASSED")

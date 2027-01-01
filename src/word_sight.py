@@ -10,9 +10,11 @@ from __future__ import annotations
 import re
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
+
+from things import Things
 
 MAX_NAMES = 8
 PRESENT = 0.45
@@ -22,6 +24,8 @@ _SAME_THING_IOU = 0.6
 _FOREGROUND = 36  # channel difference to the surroundings from which a pixel belongs to the thing
 TOL = 30
 MIN_SHARE = 0.3  # of the first example's area; smaller patches in the same colour are mostly letters and specks
+START_SCREEN_SHARE = 0.02  # start screens measured 0.004-0.005 of the picture apart from its main colour, games 0.010 and up
+START_SCREEN_S = 1.5
 
 
 def clean_names(raw: Any) -> dict[str, str]:
@@ -80,8 +84,10 @@ def _iou(a: dict[str, Any], b: dict[str, Any]) -> float:
 class WordSight:
     """`seen[name]` is `{x, y, w, h, rgb, at_s}` in frame pixels, or None while no such thing has been found."""
 
-    def __init__(self, jev: Any, names: dict[str, str], task: str) -> None:
+    def __init__(self, jev: Any, names: dict[str, str], task: str, things: Things | None = None) -> None:
         self._jev = jev
+        self.things = things
+        self.at_start: set[str] = set()  # kinds that were on the first picture of the game
         self.names = clean_names(names)
         self._task = task
         self.seen: dict[str, dict[str, Any] | None] = {n: None for n in self.names}
@@ -129,7 +135,13 @@ class WordSight:
         return found
 
     def offer(self, img: np.ndarray) -> None:
-        """Cheap to call with every frame: starts a look in the background when one is due."""
+        """Call with every frame: follows the things in it and starts a look in the background when one is due."""
+        if self.things is not None:
+            self.things.step(img, time.monotonic())
+            self.things.name_new(img)
+            for name in self.things.known:
+                if self.seen.get(name) is None:
+                    self._first_of(name, img)
         if (
             self.looks >= MAX_LOOKS
             or time.monotonic() - self._last_look < LOOK_EVERY_S
@@ -149,6 +161,53 @@ class WordSight:
                 self._running.release()
 
         threading.Thread(target=run, name="word-sight", daemon=True).start()
+
+    def _first_of(self, name: str, img: np.ndarray) -> None:
+        for t in self.things.spot(name, [], there_at_start=False) if self.things is not None else []:
+            box = (int(t["cx"] - t["w"] / 2), int(t["cy"] - t["h"] / 2), int(t["cx"] + t["w"] / 2), int(t["cy"] + t["h"] / 2))
+            rgb = telling_colour(img, box)
+            if rgb is not None:
+                self.seen[name] = {
+                    "x": t["cx"], "y": t["cy"], "w": t["w"], "h": t["h"], "rgb": rgb, "area": t["area"],
+                    "at_s": round(time.monotonic() - self._t0, 2),
+                }  # fmt: skip
+                return
+
+
+def _share_apart(a: np.ndarray, b: np.ndarray) -> float:
+    return float((np.abs(a[::2, ::2].astype(np.int16) - b).max(axis=2) > 24).mean())
+
+
+def nearly_empty(img: np.ndarray) -> bool:
+    """A start or loading screen: one flat colour with at most a few words on it."""
+    middle = np.median(img[::2, ::2].reshape(-1, img.shape[2]), axis=0).astype(np.int16)
+    return _share_apart(img, middle) < START_SCREEN_SHARE
+
+
+def first_game_picture(
+    frame: Any, grab: Callable[[], Any], look: Callable[[np.ndarray], list[str]] | None, wait_s: float = START_SCREEN_S
+) -> tuple[Any, list[str]]:
+    """Pages often paint "press start" or "loading" before the game: wait that out instead of planning on it.
+
+    `frame` and what `grab` returns are `(picture, meta)`. A picture on which `look` finds something is the game,
+    however little is on it; without that only a nearly empty one is waited out, and never longer than `wait_s`.
+    """
+    found = look(frame[0]) if look is not None else []
+    until = time.monotonic() + wait_s
+    while not found and nearly_empty(frame[0]) and time.monotonic() < until:
+        time.sleep(0.03)
+        try:
+            fresh = grab()
+        except Exception:
+            continue
+        same_size = fresh[0].shape == frame[0].shape
+        if same_size and _share_apart(fresh[0], frame[0][::2, ::2].astype(np.int16)) < 0.005:
+            continue
+        frame = fresh
+        if look is None:
+            break
+        found = look(frame[0])
+    return frame, found
 
 
 class Unnamed:

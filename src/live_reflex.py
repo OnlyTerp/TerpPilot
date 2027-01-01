@@ -66,6 +66,7 @@ import frame0_grounder as _frame0_grounder
 import survival_cerebellum as _survival_cerebellum
 import watch_metrics as _watch_metrics
 import web_ghost as _web_ghost
+import things as _things
 import word_sight as _word_sight
 import painted_counts as _painted_counts
 
@@ -873,6 +874,63 @@ def _extract_json_object(text: str) -> dict[str, Any] | None:
     return None
 
 
+HEDGE_S = 7.5
+
+
+def _end_process(p: subprocess.Popen[str]) -> None:
+    for step in (p.kill, getattr(p.stdin, "close", None), getattr(p.stdout, "close", None), lambda: p.wait(timeout=2)):
+        try:
+            if step is not None:
+                step()
+        except Exception:
+            pass
+
+
+class _Turn:
+    """One question to one CLI process, read on its own thread. Whoever speaks first has the `floor`, the other is not heard."""
+
+    def __init__(self, proc: subprocess.Popen[str], text: str, image: dict[str, Any] | None, on_delta: Any, floor: list[_Turn]) -> None:
+        self.proc, self.on_delta, self.floor = proc, on_delta, floor
+        self.over = threading.Event()
+        self.result: dict[str, Any] = {}
+        self.error: Exception | None = None
+        self.active = time.monotonic()
+        content = [{"type": "text", "text": text}] + ([image] if image else [])
+        assert proc.stdin is not None
+        proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n")
+        proc.stdin.flush()
+        threading.Thread(target=self._read, name="claude-turn", daemon=True).start()
+
+    def _read(self) -> None:
+        try:
+            assert self.proc.stdout is not None
+            for line in self.proc.stdout:
+                self.active = time.monotonic()
+                try:
+                    ev = json.loads(line)
+                except Exception:
+                    continue
+                if ev.get("type") not in ("stream_event", "result"):
+                    continue
+                if not self.floor:
+                    self.floor.append(self)
+                if self.floor[0] is not self:
+                    return
+                if ev["type"] == "result":
+                    self.result = ev
+                    return
+                delta = (ev.get("event") or {}).get("delta") or {}
+                if self.on_delta is not None and delta.get("type") == "text_delta" and delta.get("text"):
+                    try:
+                        self.on_delta(delta["text"])
+                    except Exception:
+                        pass
+        except Exception as exc:
+            self.error = exc
+        finally:
+            self.over.set()
+
+
 class ClaudeStreamSession:
     """Warm persistent `claude -p --input-format stream-json --output-format stream-json` session.
 
@@ -900,16 +958,18 @@ class ClaudeStreamSession:
         self._proc: subprocess.Popen[str] | None = None
         self._lock = threading.RLock()
         self._cum_cost = 0.0
+        self._said: list[tuple[str, str]] = []  # the conversation, for a process that has to take over
+        self._heard = 0  # how much of it the running process was part of
+        # Opus-style "anthropic/claude-opus-5.6" -> "claude-opus-5-6"
+        self._cli_model = self.model.split("/")[-1].replace(".", "-")
         self._start()
 
     def _start(self) -> None:
-        norm_model = self.model.split("/")[-1].replace(".", "-")
-        self._cli_model = norm_model
         if self._relay_url:
             req = urllib.request.Request(
                 f"{self._relay_url}/claude/session",
                 data=json.dumps({
-                    "model": norm_model,
+                    "model": self._cli_model,
                     "system_prompt": self.system_prompt,
                     "effort": self.effort,
                 }).encode("utf-8"),
@@ -920,12 +980,11 @@ class ClaudeStreamSession:
                 data = json.loads(resp.read().decode("utf-8"))
             self._relay_sid = str(data["session_id"])
             return
-        cli = _find_claude_cli()
-        # Normalize OpenRouter-style "anthropic/claude-opus-5.6" -> "claude-opus-5-6"
-        norm_model = self.model.split("/")[-1].replace(".", "-")
-        self._cli_model = norm_model
+        self._proc, self._cum_cost, self._heard = self._spawn(), 0.0, 0
+
+    def _spawn(self) -> subprocess.Popen[str]:
         cmd = [
-            cli,
+            _find_claude_cli(),
             "-p",
             "--input-format",
             "stream-json",
@@ -934,7 +993,7 @@ class ClaudeStreamSession:
             "--verbose",
             "--include-partial-messages",
             "--model",
-            norm_model,
+            self._cli_model,
             "--tools",
             "",
             "--no-session-persistence",
@@ -945,8 +1004,11 @@ class ClaudeStreamSession:
         ]
         if self.effort:
             cmd.extend(["--effort", self.effort])
-        self._proc = subprocess.Popen(
+        return subprocess.Popen(
             cmd,
+            # The CLI writes its working folder into the prompt, and that line alone can turn a plan around.
+            # One folder that says nothing about the task keeps every run the same.
+            cwd=Path.home().anchor,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -970,27 +1032,17 @@ class ClaudeStreamSession:
                     urllib.request.urlopen(req, timeout=3.0).close()
                 except Exception:
                     pass
-            p = self._proc
-            self._proc = None
+            p, self._proc = self._proc, None
             if p is not None:
-                try:
-                    p.kill()
-                except Exception:
-                    pass
-                try:
-                    if p.stdin:
-                        p.stdin.close()
-                except Exception:
-                    pass
-                try:
-                    if p.stdout:
-                        p.stdout.close()
-                except Exception:
-                    pass
-                try:
-                    p.wait(timeout=2)
-                except Exception:
-                    pass
+                _end_process(p)
+
+    def _with_past(self, text: str, heard: int) -> str:
+        """`text`, after what was said before for a process that was not there."""
+        past = self._said[heard:][-8:]
+        if not past:
+            return text
+        told = "\n\n".join(f"[host]\n{q}\n\n[you]\n{a}" for q, a in past)
+        return f"THE CONVERSATION SO FAR (pictures left out):\n{told[-60000:]}\n\n[host, now]\n{text}"
 
     def _ask_via_relay(
         self,
@@ -1096,80 +1148,43 @@ class ClaudeStreamSession:
                 )
             if self._proc is None or self._proc.poll() is not None:
                 self._start()
-            p = self._proc
-            assert p is not None and p.stdin is not None and p.stdout is not None
-            content: list[dict[str, Any]] = [{"type": "text", "text": text}]
-            if image_b64:
-                content.append(
-                    {
-                        "type": "image",
-                        "source": {"type": "base64", "media_type": media_type, "data": image_b64},
-                    }
-                )
-            payload = {"type": "user", "message": {"role": "user", "content": content}}
-            p.stdin.write(json.dumps(payload) + "\n")
-            p.stdin.flush()
-
-            result_box: dict[str, Any] = {}
-            err_box: list[Exception] = []
-            t_req_start = time.monotonic()
-            last_activity = [t_req_start]
+            assert self._proc is not None
+            image = {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": image_b64}} if image_b64 else None
+            began = time.monotonic()
             idle_limit = min(float(timeout), 24.0)
-
-            def _reader() -> None:
-                try:
-                    assert p.stdout is not None
-                    for line in p.stdout:
-                        line = line.strip()
-                        if not line:
-                            continue
-                        last_activity[0] = time.monotonic()
-                        try:
-                            ev = json.loads(line)
-                        except Exception:
-                            continue
-                        et = ev.get("type")
-                        if et == "stream_event" and on_delta is not None:
-                            inner = ev.get("event") or {}
-                            if inner.get("type") == "content_block_delta":
-                                delta = inner.get("delta") or {}
-                                if delta.get("type") == "text_delta":
-                                    chunk = delta.get("text") or ""
-                                    if chunk:
-                                        try:
-                                            on_delta(chunk)
-                                        except Exception:
-                                            pass
-                        elif et == "result":
-                            result_box.update(ev)
-                            return
-                except Exception as exc:
-                    err_box.append(exc)
-
-            t = threading.Thread(target=_reader, daemon=True)
-            t.start()
-            while t.is_alive():
+            floor: list[_Turn] = []
+            turns = [_Turn(self._proc, self._with_past(text, self._heard), image, on_delta, floor)]
+            while not (floor and floor[0].over.is_set()):
                 now_w = time.monotonic()
-                if (now_w - t_req_start) >= float(timeout):
+                if not floor and len(turns) == 1 and (now_w - began >= HEDGE_S or turns[0].over.is_set()):
+                    # Answers start within about 7 s or hang for 20 and more: ask once more and take whoever speaks first.
+                    turns.append(_Turn(self._spawn(), self._with_past(text, 0), image, on_delta, floor))
+                alive = floor[:1] or [t for t in turns if not t.over.is_set()]
+                if now_w - began >= float(timeout) or not any(now_w - t.active < idle_limit for t in alive):
                     break
-                if (now_w - last_activity[0]) >= idle_limit:
-                    break
-                t.join(timeout=0.5)
-            if t.is_alive():
-                elapsed_w = time.monotonic() - t_req_start
+                alive[0].over.wait(0.05)
+            speaker = floor[0] if floor else None
+            for t in turns:
+                if t is not speaker:
+                    _end_process(t.proc)
+            self._proc = speaker.proc if speaker else None
+            if speaker is None or not speaker.over.is_set():
                 self.close()
-                raise TimeoutError(f"Claude CLI turn timed out after {elapsed_w:.1f}s")
-            if err_box:
+                raise TimeoutError(f"Claude CLI turn timed out after {time.monotonic() - began:.1f}s")
+            if speaker is not turns[0]:
+                self._cum_cost = 0.0
+            if not speaker.result:
                 self.close()
-                raise err_box[0]
-            if not result_box:
-                self.close()
-                raise RuntimeError("Claude CLI ended stream without a result event")
+                raise speaker.error or RuntimeError("Claude CLI ended stream without a result event")
+            result_box = speaker.result
+            self._said.append((text, str(result_box.get("result") or "")))
+            self._heard = len(self._said)
 
             usage = result_box.get("usage") or {}
             in_tok = int(usage.get("input_tokens") or 0) + int(usage.get("cache_creation_input_tokens") or 0)
             cached = int(usage.get("cache_read_input_tokens") or 0)
             out_tok = int(usage.get("output_tokens") or 0)
+            in_tok += (in_tok + cached) * (len(turns) - 1)  # the silent one was sent the question too
             cum_cost = float(result_box.get("total_cost_usd") or 0.0)
             delta_cost = max(0.0, cum_cost - self._cum_cost)
             self._cum_cost = max(self._cum_cost, cum_cost)
@@ -1576,6 +1591,8 @@ class ReflexAPI:
             return []
         least = max(6, int(kind["area"] * _word_sight.MIN_SHARE))
         blobs = self.cv.color_blobs(img, tuple(kind["rgb"]), tol=_word_sight.TOL, min_area=least)
+        if self._sight is not None and self._sight.things is not None:
+            return self._sight.things.spot(name, blobs, there_at_start=name in self._sight.at_start)
         return sorted(blobs, key=lambda b: -b["area"])
 
     def others(self, img: np.ndarray) -> list[dict[str, Any]]:
@@ -1622,6 +1639,17 @@ class ReflexAPI:
         self._check()
         px, py = self._map_canvas_pt(cx, cy, meta)
         return self._b.mouse_move(px, py)
+
+    def mouse_down(self, cx: float, cy: float, meta: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Press and hold at a canvas point; `hover_canvas` then drags along any path, `mouse_up` lets go."""
+        self._check()
+        px, py = self._map_canvas_pt(cx, cy, meta)
+        self.actions_taken += 1
+        return self._b.mouse_down(px, py)
+
+    def mouse_up(self) -> dict[str, Any]:
+        self._check()
+        return self._b.mouse_up()
 
     def drag_canvas(self, x1: float, y1: float, x2: float, y2: float, meta: dict[str, Any] | None = None, *, steps: int = 8) -> dict[str, Any]:
         self._check()
@@ -2138,7 +2166,7 @@ Sandbox constraints: no filesystem/os/sys/network/dunder access; never call `glo
 
 - **Canvas Perception & Control (`api.cv`):**
   - `img, meta = api.frame(clip=None, roi=None, canvas_direct=True, lossless=None)` -> uint8 `(H, W, 3)` RGB array (`roi=(x, y, w, h)` captures cropped strips in <3 ms).
-  - `api.focus_canvas()` / `api.click_canvas(cx, cy, meta)` / `api.hover_canvas(cx, cy, meta)` / `api.drag_canvas(x1, y1, x2, y2, meta)`
+  - `api.focus_canvas()` / `api.click_canvas(cx, cy, meta)` / `api.hover_canvas(cx, cy, meta)` / `api.drag_canvas(x1, y1, x2, y2, meta)` / `api.mouse_down(cx, cy, meta)` holds the button, `api.hover_canvas(...)` then drags along any path, `api.mouse_up()`
   - `api.cv.color_blobs(img, (r,g,b), tol=25, min_area=6)` / `api.cv.color_mask(img, (r,g,b), tol=25)` / `api.cv.hsv_mask(img, h_range=(lo,hi), s_min=0.25, v_min=0.25)`
   - `api.cv.diff_mask(img1, img2, thresh=22)` / `api.cv.diff_blobs(img1, img2, thresh=22, min_area=6)` / `api.cv.blobs(mask, min_area=4, max_area=500000, downsample=1)`
   - `api.cv.pixel_hash(img, bbox=None)` / `api.cv.bbox_diff(img1, img2, (x0, y0, x1, y1))`
@@ -2400,18 +2428,32 @@ Respond with ONLY a single valid JSON object (no markdown outside the JSON objec
 
 
 _PLAN_IN_WORDS = (
+    "- First decide whether this can be planned before anything is visible. If winning depends on a layout that has to be read first (a maze, a map, a route to trace, "
+    "a board or puzzle position), return `prelude_code` as `\"\"`: you get the first picture right after the start and plan on that; a blind plan runs into walls. "
+    "Reacting to things that move, fall, appear or light up needs no such look: write `solve` now.\n"
     "- If the task is a continuous visual/canvas control problem: you cannot see the screen yet, but your code will not run blind. "
     "Also return `\"look_for\": {\"name\": \"description\", ...}` with one entry per KIND of thing your code must recognise "
     "(2-6 entries; describe what it is in the task's own words; a kind, never 'left', 'right' or 'nearest'), the thing the player controls first. "
     "The moment the task starts the host finds each one in the first frame and calls your `def solve(api, cfg):` at once. "
     "In every loop take a full frame (`img, meta = api.frame()`) and call `api.spot(img, name)`: it returns every thing of that kind in this frame as "
-    "`[{'cx','cy','w','h','area'}, ...]` in canvas pixels, biggest first, and `[]` while none has turned up; kinds that appear later start to work by themselves. "
-    "`cfg['seen'][name]` holds the first sighting `{'x','y','w','h','rgb'}` or None. Follow things from frame to frame yourself; two that touch come back as one.\n"
+    "{spot}"
     "- `solve` must act from its first frame on with whatever is there and treat the rest as not there yet: NEVER escalate because a kind is still missing. "
     "Assume arrow keys unless the task says otherwise, and check in the first half second that they move the thing you steer. "
     "Do not write a `calibrate` function.\n"
     "- Build `solve` on general primitives (`api.world.step`, `api.shadow`, `api.dream`, `api.dream_surprise`, `api.world.probe_action`, `api.world.servo_to`, "
     "`api.world.detect_grid`, `api.world.distance_transform`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
+)
+
+
+_SPOT_COLOURS = (
+    "`[{'cx','cy','w','h','area'}, ...]` in canvas pixels, biggest first, and `[]` while none has turned up; kinds that appear later start to work by themselves. "
+    "`cfg['seen'][name]` holds the first sighting `{'x','y','w','h','rgb'}` or None. Follow things from frame to frame yourself; two that touch come back as one.\n"
+)
+_SPOT_THINGS = (
+    "`[{'id','cx','cy','vx','vy','w','h','area'}, ...]` in canvas pixels and pixels per second, biggest first, and `[]` while none has turned up; kinds that appear later start to work by themselves. "
+    "The host looks at every new thing once (~0.3 s) and it then keeps its `id` and its kind for as long as it exists, whatever its colour. So give things that must be treated differently "
+    "(good and bad ones, each shape) a name of their own with a description that tells them apart, and do not work out shapes or colours from pixels yourself. "
+    "`cfg['seen'][name]` holds the first sighting `{'x','y','w','h','rgb'}` or None.\n"
 )
 
 
@@ -2471,6 +2513,7 @@ class LiveAgent:
         survival_cerebellum: bool = False,
         word_sight: bool = True,
         painted_counts: bool = False,
+        object_permanence: bool = True,
     ) -> None:
         self.browser = browser
         self.client = client
@@ -2493,6 +2536,7 @@ class LiveAgent:
         self.survival_cerebellum = bool(survival_cerebellum)
         self.word_sight = bool(word_sight)
         self.painted_counts = bool(painted_counts)
+        self.object_permanence = bool(object_permanence)
         self._sight: _word_sight.WordSight | None = None
         self._painted: _painted_counts.PaintedCounts | None = None
         self._learned_block = (
@@ -2712,18 +2756,6 @@ class LiveAgent:
             threading.Thread(
                 target=lambda: self.jev.noul("ready", "Is this text non-empty?", timeout_s=4.0),
                 name="tp-jev-warm",
-                daemon=True,
-            ).start()
-        if self._claude_spine is not None and not self._claude_spine._relay_url:
-            threading.Thread(
-                target=lambda: self._claude_spine._start(),
-                name="tp-spine-warm",
-                daemon=True,
-            ).start()
-        if self.rehearse and self._claude_main is not None and not self._claude_main._relay_url:
-            threading.Thread(
-                target=lambda: self._claude_main._start(),
-                name="tp-main-warm",
                 daemon=True,
             ).start()
         is_tide = hasattr(self.browser, "fetch_sheet") and hasattr(self.browser, "start_eye")
@@ -2966,7 +2998,8 @@ class LiveAgent:
                     )
                 )
                 if self.word_sight and not self.rehearse:
-                    cal_hint = _PLAN_IN_WORDS + (_PLAN_WITH_COUNTS if self.painted_counts else "")
+                    cal_hint = _PLAN_IN_WORDS.replace("{spot}", _SPOT_THINGS if self.object_permanence else _SPOT_COLOURS)
+                    cal_hint += _PLAN_WITH_COUNTS if self.painted_counts else ""
                 pf_raw = pf_session.ask(
                     "PRE-FLIGHT (clock has not started yet). Read the task carefully and return ONE JSON object:\n"
                     '{"plan": "3-6 concise bullets covering requirements and constraints", '
@@ -2985,7 +3018,8 @@ class LiveAgent:
                 if cand:
                     prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(cand, heal_sess=pf_session)
                     if look_for and "solve" in prelude_fns:
-                        self._sight = _word_sight.WordSight(self.jev, look_for, task_prompt)
+                        eye = _things.Things(self.jev, look_for, task_prompt) if self.object_permanence else None
+                        self._sight = _word_sight.WordSight(self.jev, look_for, task_prompt, eye)
                         counters = _painted_counts.clean_counters((pf or {}).get("counters")) if self.painted_counts else {}
                         if counters:
                             self._painted = _painted_counts.PaintedCounts(self.jev, counters, task_prompt)
@@ -3081,10 +3115,15 @@ class LiveAgent:
         # t≈0.15s with ZERO blocking LLM call between Start and the first real action!
         tier0_mode = ""
         rehearsal_crashed = bool(self.rehearse and rehearsal_total > 0 and rehearsal_wins == 0 and rehearsal_error_rate >= 0.5)
-        if self._sight is not None and first_canvas_frame is not None:
+        if first_canvas_frame is not None:
             t_look = time.monotonic()
-            found = self._sight.look(first_canvas_frame[0])
-            self._trace("first_look", {"ms": round((time.monotonic() - t_look) * 1000), "found": found, "missing": self._sight.missing(), "seen": self._sight.seen})
+            sight = self._sight
+            first_canvas_frame, found = _word_sight.first_game_picture(
+                first_canvas_frame, lambda: self.browser.sense_frame(canvas_direct=True), sight.look if sight is not None else None
+            )
+            if sight is not None:
+                sight.at_start = set(found)
+                self._trace("first_look", {"ms": round((time.monotonic() - t_look) * 1000), "found": found, "missing": sight.missing(), "seen": sight.seen})
             if found:
                 tier0_mode = "sight_solve"
         if tier0_mode:

@@ -645,6 +645,7 @@ class LiveBrowser:
         self._target_id: str | None = None
         self._held_keys: set[str] = set()
         self._saw_canvas_direct: bool = False
+        self._mouse_held: tuple[float, float] | None = None
         self._last_canvas_shape: tuple[int, int] | None = None
         self.started_at = time.monotonic()
         self.actions: list[ActionRecord] = []
@@ -1181,7 +1182,26 @@ class LiveBrowser:
         return res if isinstance(res, dict) else {"ok": False, "reason": "eval_failed"}
 
     def mouse_move(self, x: float, y: float) -> dict[str, Any]:
-        self.cdp("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": float(x), "y": float(y)})
+        held = {"button": "left", "buttons": 1} if self._mouse_held is not None else {}
+        self.cdp("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": float(x), "y": float(y), **held})
+        if self._mouse_held is not None:
+            self._mouse_held = (float(x), float(y))
+        return {"ok": True}
+
+    def mouse_down(self, x: float, y: float) -> dict[str, Any]:
+        """Press the left button and keep it down; `mouse_move` drags until `mouse_up`."""
+        self.mouse_move(x, y)
+        self.cdp("Input.dispatchMouseEvent", {"type": "mousePressed", "x": float(x), "y": float(y), "button": "left", "buttons": 1, "clickCount": 1})
+        self._mouse_held = (float(x), float(y))
+        self._record("mouse_down", {"x": x, "y": y})
+        return {"ok": True}
+
+    def mouse_up(self) -> dict[str, Any]:
+        if self._mouse_held is None:
+            return {"ok": True}
+        (x, y), self._mouse_held = self._mouse_held, None
+        self.cdp("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": x, "y": y, "button": "left", "clickCount": 1})
+        self._record("mouse_up", {"x": x, "y": y})
         return {"ok": True}
 
     def drag(self, x1: float, y1: float, x2: float, y2: float, *, steps: int = 8, button: str = "left") -> dict[str, Any]:
@@ -1694,6 +1714,10 @@ class LiveBrowser:
                 self.key_up(k)
             except Exception:
                 self._held_keys.discard(k)
+        try:
+            self.mouse_up()
+        except Exception:
+            pass
 
     def type_text(self, text: str) -> dict[str, Any]:
         self.cdp("Input.insertText", {"text": str(text)})

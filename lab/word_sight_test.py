@@ -105,6 +105,31 @@ def test_things_nobody_named_are_told_apart() -> None:
     print("PASS things_nobody_named_are_told_apart")
 
 
+def test_a_start_screen_is_not_the_game() -> None:
+    title = np.full((300, 400, 3), GROUND, dtype=np.uint8)
+    title[145:155, 170:230:3] = WHITE  # "press start"
+    sparse, busy = _scene((200, 250, ORANGE)), _scene(*[(x, y, BROWN) for x in range(30, 390, 40) for y in (60, 120, 180)])
+    assert ws.nearly_empty(title) and not ws.nearly_empty(busy)
+    look = lambda img: ["me"] if tuple(img[250, 200]) == ORANGE else []
+
+    shown = iter([title, title, title, sparse])
+    (img, _), found = ws.first_game_picture((title, {}), lambda: (next(shown), {}), look)
+    assert found == ["me"] and img is sparse, "planned on the start screen"
+
+    def never() -> Any:
+        raise AssertionError("looked again although the game was already there")
+
+    assert ws.first_game_picture((sparse, {}), never, look)[1] == ["me"]  # little on it, but it is the game
+    t = time.monotonic()
+    assert ws.first_game_picture((busy, {}), never, look) == ((busy, {}), [])  # the game, with nothing named in it yet
+    assert time.monotonic() - t < 0.1
+    shown = iter([title, busy])
+    assert ws.first_game_picture((title, {}), lambda: (next(shown), {}), None)[0][0] is busy  # a plan without names
+    t = time.monotonic()
+    assert ws.first_game_picture((title, {}), lambda: (title, {}), look, wait_s=0.2)[1] == [] and time.monotonic() - t < 0.5
+    print("PASS a_start_screen_is_not_the_game")
+
+
 def test_bad_answers_are_harmless() -> None:
     assert ws.clean_names(["a"]) == {} and ws.clean_names(None) == {}
     assert ws.clean_names({"ok": "x", "not ok!": "y", "empty": " "}) == {"ok": "x"}
@@ -124,5 +149,6 @@ if __name__ == "__main__":
     test_fills_in_what_turns_up_later_without_stopping_the_loop()
     test_one_thing_is_never_two_kinds()
     test_things_nobody_named_are_told_apart()
+    test_a_start_screen_is_not_the_game()
     test_bad_answers_are_harmless()
     print("ALL WORD SIGHT TESTS PASSED")

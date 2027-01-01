@@ -35,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--survival-cerebellum", action="store_true")
     ap.add_argument("--no-word-sight", dest="word_sight", action="store_false")
     ap.add_argument("--painted-counts", action="store_true")
+    ap.add_argument("--no-things", dest="things", action="store_false")
     ap.add_argument("--headed", action="store_true")
     args = ap.parse_args(argv)
 
@@ -73,6 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         survival_cerebellum=args.survival_cerebellum,
         word_sight=args.word_sight,
         painted_counts=args.painted_counts,
+        object_permanence=args.things,
     )
     try:
         res = agent.run(task_text)
