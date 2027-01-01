@@ -127,7 +127,15 @@ class Program:
     def _read(self) -> None:
         out = io.BufferedReader(self.p.stdout, 1 << 16)
         try:
-            while line := out.readline(LONGEST):
+            while line := out.readline(LONGEST + 1):
+                if len(line) > LONGEST and not line.endswith(b"\n"):
+                    # A long diagnostic can end with JSON. Only a new line starts a message.
+                    self.note(line)
+                    while (part := out.readline(65536)):
+                        self.note(part)
+                        if part.endswith(b"\n"):
+                            break
+                    continue
                 try:
                     o = json.loads(line)
                 except ValueError:
