@@ -3,6 +3,7 @@ from here import ROOT, SCRATCH
 import _winapi
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -43,6 +44,40 @@ class Files(unittest.TestCase):
                 links.commit([(self.a, None, b"new"), other])
             self.assertFalse(self.a.exists())
             self.assertEqual(self.b.read_bytes(), b"user edit")
+
+    def held(self, path, seconds):
+        """As a virus scanner or the search index has it: open to read, and everybody else may do anything."""
+        handle = win32file.CreateFile(str(path), win32con.GENERIC_READ, 7, None, win32con.OPEN_EXISTING, 0, None)
+        timer = threading.Timer(seconds, handle.Close)
+        self.addCleanup(timer.join)
+        timer.start()
+
+    def test_a_reader_for_a_moment_does_not_stop_a_removal(self):
+        self.a.write_bytes(b"ours")
+        self.b.write_bytes(b"old")
+        self.held(self.a, .3)
+        links.commit([(self.a, b"ours", None), (self.b, b"old", b"new")])
+        self.assertIsNone(links.read(self.a))
+        self.assertEqual(self.b.read_bytes(), b"new")
+
+    def test_a_reader_for_a_moment_does_not_stop_the_way_back(self):
+        write = links._write
+
+        def fails(path, *args):
+            if path == self.b:
+                self.held(self.a, .3)
+                raise OSError("private details")
+            return write(path, *args)
+
+        with patch.object(links, "_write", fails), self.assertRaisesRegex(links.FileError, "couldn't apply"):
+            links.commit([(self.a, None, b"first"), (self.b, None, b"second")])
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_a_reader_that_stays_still_stops_a_removal(self):
+        self.a.write_bytes(b"ours")
+        self.held(self.a, 1.6)
+        with self.assertRaises(links.FileError):
+            links.commit([(self.a, b"ours", None)])
 
     def test_size_limits_and_private_errors(self):
         limit = b"x" * (1024 * 1024)

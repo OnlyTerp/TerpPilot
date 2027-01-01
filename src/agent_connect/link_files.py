@@ -98,6 +98,11 @@ def _patient(do, *busy):
             time.sleep(.03)
 
 
+def _settled(path, expected):
+    """Is it as we left it? A file that we deleted is refused to everybody (5) until the last one who has it open lets go."""
+    _patient(lambda: _expect(_snapshot(path), expected), *((5,) if expected.data is None else ()))
+
+
 def _snapshot(path, *, remove=None):
     """With parents pinned, read and optionally delete this exact open file."""
     try:
@@ -189,18 +194,18 @@ def commit(changes: list[tuple[Path, bytes | None, bytes | None]], *, cancelled=
                     _parents(path, stack, create=True)
                 result = _write(path, before, after, before.permissions, cancelled)
                 done.append((path, before, result))
-                _expect(_snapshot(path), result)
+                _settled(path, result)
             for path, (before, after) in planned.items():
                 if before.data == after and _parents(path, stack):
                     _expect(_snapshot(path), before)
             for path, _, result in done:
-                _expect(_snapshot(path), result)
+                _settled(path, result)
         except Exception:
             uncertain = False
             for path, before, result in reversed(done):
                 try:
                     restored = _write(path, result, before.data, before.permissions)
-                    _expect(_snapshot(path), restored)
+                    _settled(path, restored)
                 except Exception:
                     uncertain = True
             if uncertain:
