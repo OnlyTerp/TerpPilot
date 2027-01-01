@@ -8,6 +8,7 @@ is only asked about one that is not plainly right. What he missed is kept in tes
 A cover follows its word a moment late while the page scrolls. It is there for learning, not for hiding something from others.
 """
 import datetime
+from decimal import Decimal
 import json
 import re
 import threading
@@ -108,6 +109,11 @@ def figures(text):
     for w in [*words.numbers(re.sub(r"(?<=\d)[.,](?=\d)", " point ", text)), ""]:
         if w.isdecimal() and out[-1:] == ["point"] and now is None:
             out.append(w)                       # keep the zero in 3.05
+        elif w in SCALES and now is None and len(out) >= 3 and out[-2] == "point" and out[-3].isdecimal() and out[-1].isdecimal():
+            scaled = Decimal(f"{out[-3]}.{out[-1]}") * SCALES[w]
+            del out[-3:]
+            int_part, _, frac_part = format(scaled.normalize(), "f").partition(".")
+            out.extend((int_part, "point", frac_part) if frac_part else (int_part,))
         elif w in SCALES:
             now = (1 if now is None else now) * SCALES[w]
             if w != "hundred":

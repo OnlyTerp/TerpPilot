@@ -143,6 +143,9 @@ def plain():
         for a, b in (("3.05", "three point zero five"), ("12.34", "twelve point thirty four"), ("3.005", "three point zero zero five"), ("1.200.000", "1200000"), ("3,05", "3.05")):
             check(f"{a} is {b}", lambda: quiz.same(I(a), b) is True or (quiz.bare(a), quiz.bare(b)))
         for a, b in (("200,000", "200 thousand"), ("1914", "nineteen fourteen"), ("1914", "nineteen hundred and fourteen"), ("2001", "two thousand and one"), ("a hundred", "one hundred"), ("3.5", "three point five"), ("25%", "twenty five"), ("Bismarck", "bis mark")): check(f"{a} is {b}", lambda: quiz.same(I(a), b) is True or (quiz.bare(a), quiz.bare(b)))
+        for text, want in (("1.5 million", "1500000"), ("2.5 billion", "2500000000"), ("1.2 thousand", "1200"), ("1.25 hundred", "125"), ("1.2345 thousand", "1234 point 5"), ("3.05", "3 point 05"), ("two hundred thousand", "200000")):
+            check(f"figures({text!r}) -> {want!r}", lambda: quiz.figures(text) == want or quiz.figures(text))
+        check("1,500,000 matches 1.5 million", lambda: quiz.same(quiz.Item("1,500,000", "The population is ___."), "1.5 million") is True)
 
         # ---- what he says while a question is open, and what becomes of it in the real call
         z = quiz.Quiz(h := Host(tmp)); t = z.test = quiz.Test(None, True, False); t.items = some; t.now, t.put = by["carbon dioxide"], time.monotonic(); on = lambda said: z.quick(reflex.plain(reflex.gist(said)), None) or {}
