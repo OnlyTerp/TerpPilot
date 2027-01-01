@@ -1,11 +1,16 @@
 """A spoken correction during a drag. Real local turn, planner and hand; no desktop input."""
+import os
+import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 from pauses_test import Call, EAR, app
 from physical_input_test import Fake
 from horizon_script import Script
+import carry
 import physical
 import strokes
 import sums          # noqa: F401  the host has loaded it long before a call. The one here is a stand-in, and loading it in the middle of the correction kept the hand from letting go
@@ -74,6 +79,34 @@ class DragTurn(unittest.TestCase):
         self.assertIn((1, {1: beta, 2: alpha}), reads)
         self.assertIn((2, {1: beta, 2: target}), reads)
         self.assertIn('leave Beta', p.brain.prompts[1])
+
+
+class CopyOrMove(unittest.TestCase):
+    """A file dragged to another folder in File Explorer, with real files. What he said decides whether the first one stays."""
+    def dragged(self, said):
+        import system
+        with tempfile.TemporaryDirectory() as top:
+            top = Path(os.path.realpath(top)); inbox, backup = top / 'Inbox', top / 'Backup'
+            inbox.mkdir(); backup.mkdir(); (inbox / 'report.txt').write_text('x')
+            files, hand, cards = system.System.__new__(system.System), strokes.Strokes.__new__(strokes.Strokes), []
+            files.store_lock, files.kept, files.home, files.halt, hand.halt = threading.RLock(), dict(done=[]), None, False, False
+            files.carry = lambda a, b, move, did, new, stopped: os.rename(a, b) if move else Path(b).write_bytes(Path(a).read_bytes())
+            hand.host = files.host = SimpleNamespace(system=files, said=said, order=said, approve=lambda what, *a, **k: cards.append(what) or True)
+            with patch.object(carry, 'folders', lambda *a: [(1, str(backup), [])]):
+                hand.filed([str(inbox / 'report.txt')], 'Backup', True, {})
+            self.assertTrue((backup / 'report.txt').exists())
+            return 'stays' if (inbox / 'report.txt').exists() else 'gone', cards
+
+    def test_a_copy_leaves_the_first_one_there(self):
+        for said in ('Drag a copy of the report into Backup.', 'Move a copy of the report into Backup.', 'Drag another copy of it into Backup.', 'Move copies of these into Backup.',
+                     "Copy the report into Backup, don't move it.", 'Copy it to Backup instead of moving it.', 'Copy the report into Backup.'):
+            with self.subTest(said=said):
+                self.assertEqual(self.dragged(said), ('stays', []))
+
+    def test_a_move_still_moves(self):
+        for said in ('Drag the report into Backup.', 'Drag the copy into Backup.', 'Move all my copies to Backup.', "Don't copy it, move it to Backup.", "Move it to Backup, don't drag a copy.", 'Move the duplicate into Backup.'):
+            with self.subTest(said=said):
+                self.assertEqual(self.dragged(said), ('gone', []))
 
 
 if __name__ == '__main__':
