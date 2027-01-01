@@ -221,6 +221,7 @@ TESTS += [
     "obs_window_test.py", "skill_forget_test.py",
     "savename_test.py", "filelines_test.py",
 ]
+TESTS.append("agenda_midnight_test.py"); STRICT.add("agenda_midnight")
 PRIVATE = {"a path on somebody's PC": r"(?<![A-Za-z\\])[ABD-Zabd-z]:[\\/]{1,2}(?=\w)(?!folder)|(?i:[\\/]Users[\\/]+(?!Public\b|you\b|name\b)\w)|(?<![A-Za-z])/home/\w|/mnt/\w",
            "a key": (r"sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[\w-]{30,}|hf_[A-Za-z0-9]{20,}|eyJ[\w-]{15,}\.[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE"
                      r"|\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}\b|\bwhsec_[A-Za-z0-9]{20,}\b"          # Stripe keys and webhook secrets

@@ -183,6 +183,8 @@ def span(said, now):
             if b and past is not None and (y <= past or b == "midnight"):    # "from nine to five", said at ten, is the one that is still going on. Only when it is over he means the evening, and with "nine to midnight"
                 x, y = stretch(a, b, part, past)
             t, u = day + timedelta(seconds=x), day + timedelta(seconds=y or x)
+        if day == today and how == "after" and a.endswith("midnight") and not name and not part and not text and now.hour >= 5:       # the midnight that comes next. In the night it is the one just past
+            return span(said + " tomorrow", now)
         if day == today and not text and not re.search(r"\bthis\b|\btonight\b", said) and (until <= now if not how else (max(until, t) if how == "after" else u + timedelta(minutes=30)) < now):       # "in the morning" or "at 9 AM", said in the evening
             return span(said + " tomorrow", now)
         if how:
