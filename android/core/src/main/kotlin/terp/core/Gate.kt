@@ -410,8 +410,23 @@ object Gate {
             (s.pack == "com.android.vending" || "google play" in text) && money.containsMatchIn(text)
     }
 
+    internal fun tipRole(r: Row): String? = if (r.kind != Kind.BUTTON) null else when (r.label.trim().lowercase()) {
+        "tip driver" -> "driver"
+        "tip courier" -> "courier"
+        else -> null
+    }
+
+    internal fun tipOnly(title: String, code: String): Boolean {
+        val page = plain(title)
+        return !actionCode(code) && !pays(page) && !strong.containsMatchIn(page) && !tipCaption(title) && Money.all(title).isEmpty()
+    }
+
+    private val receiptLabel = Regex("""^(?:(?:driver|courier|tip):|order total\b)""", RegexOption.IGNORE_CASE)
+    private val tipping = Regex("""\btip(?:ping)?\b""")
+    internal fun tipCaption(label: String) = receiptLabel.containsMatchIn(label.trimStart())
+
     // Preserve the whole draft, even when accessibility provided only a preview.
-    private fun question(s: Screen, first: Line, action: Event.Hold.Action, typed: Typed?, why: Line? = null): Prompt {
+    private fun question(s: Screen, first: Line, action: Event.Hold.Action, typed: Typed?, why: Line? = null, tip: Boolean = false): Prompt {
         val parts = mutableListOf<Prompt.Part>(Prompt.Part.Text(first))
         val seenText = linkedSetOf<String>()
         fun addRaw(text: String) { if (text.isNotBlank() && seenText.add(text)) parts += Prompt.Part.Raw(text) }
@@ -428,7 +443,8 @@ object Gate {
                     addLine(if (name.isBlank()) Line(Line.Key.GATE_TEXT_FIELD, whole) else Line(Line.Key.GATE_NAMED_FIELD, name, whole))
                     written = true
                 }
-            } else if (r.selected == true || plain(name).let { (coined(it) && money.containsMatchIn(it)) || receiver.containsMatchIn(it) } ||
+            } else if (r.selected == true || tip && r.kind == Kind.TEXT && tipCaption(name) ||
+                plain(name).let { (coined(it) && money.containsMatchIn(it)) || receiver.containsMatchIn(it) } ||
                 number.matches(name) || header.containsMatchIn(code(r))) {
                 addRaw(listOf(name, r.value).distinct().filter { it.isNotBlank() }.joinToString(" "))
             }
@@ -655,7 +671,7 @@ object Gate {
                 else -> Event.Hold.Action.PRESS
             }
         }
-        fun ask(why: Line? = null) = question(s, first, action, typed, why)
+        fun ask(why: Line? = null) = question(s, first, action, typed, why, tip = tipRole(r) != null)
         val onward = proceeds.containsMatchIn(name) || Verbs.goesOn(n, name)
         if (r.secret) return Prompt(Line(Line.Key.GATE_USE_PASSWORD, appPlace(s)))
         if (own(s)) return ask()
@@ -1533,7 +1549,8 @@ object Gate {
         val said = corrected(step, s, plain(goal))
         if (goal.split(" . ").any { forbiddenChange(step, s, it) } || s.row(step.id)?.let { untouched(step, it, said) } == true) return Line(Line.Key.RULED_OUT_CHANGE)
         // Composing a draft permits editing and opening a draft, never an implicit send.
-        val spoken = heldBack(said)
+        // A delivery tip is a payment, including when the user says "don't tip".
+        val spoken = heldBack(if ("tip" in said && s.row(step.id)?.let(::tipRole) != null) tipping.replace(said, "pay") else said)
         val refusals = spoken + if (step.act in reaching && draftRequest.containsMatchIn(said) && !sendDraft.containsMatchIn(said))
             listOf(Held("send", true)) else emptyList()
         if (refusals.isEmpty()) return null
@@ -1564,6 +1581,7 @@ object Gate {
             append(effects)
             if (row != null && !row.kind.holdsText) {
                 append(" ").append(shown).append(" ").append(code(row)).append(" ").append(row.url)
+                if (tipRole(row) != null) append(" pay")
                 for (action in more) append(" ").append(action)
                 if (!denies.matches(plain(title(row)))) s.dialog?.forEach { append(" ").append(it) }
             }
