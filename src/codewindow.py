@@ -582,7 +582,7 @@ class Editor:
             now += sign
             until(lambda: shows() == now)
         self.window.chord('enter', stay=holds(said))
-        until(lambda: self.at(f'Ln {line}, Col 1', f'Ln {line:,}, Col 1') and not self.box())
+        until(lambda: self.at(line, 1) and not self.box())
         self.loose = had
 
     def back_to(self, line):
@@ -605,10 +605,17 @@ class Editor:
             self.loose = False
         return '' if self.inputs() == was else BOXED if self.boxed else AFTER
 
-    def at(self, *labels):
-        """The status bar says so. Some versions write a line as 3804 and others as 3,804."""
+    def at(self, line, column, marked=0):
+        """The status bar says so, in the language of this VS Code. Some versions write a line as 3804 and others as 3,804."""
         import page
-        return next(filter(None, (self.root.FindFirst(4, self.uia.CreatePropertyCondition(page.NAME, x)) for x in dict.fromkeys(labels))), None)
+        from codeput import PLACE
+        more = f' ({marked} selected)' if marked else ''
+        for x in dict.fromkeys((f'Ln {line}, Col {column}{more}', f'Ln {line:,}, Col {column:,}{more}')):
+            if self.root.FindFirst(4, self.uia.CreatePropertyCondition(page.NAME, x)):
+                return True
+        found = self.root.FindAll(4, self.uia.CreatePropertyCondition(page.KIND, 50000))
+        said = next(filter(None, (PLACE.fullmatch(e.CurrentName or '') for e in map(found.GetElement, range(found.Length)))), None)
+        return bool(said) and [int(re.sub(r'\D', '', x)) for x in re.findall(r"\d[\d.,\u202f\xa0' ]*", said[0])] == [line, column, *[marked] * bool(marked)]
 
     def replace(self, text, start, end, value):
         import page
@@ -634,7 +641,7 @@ class Editor:
         # Verify the position too. Two numbers can have the same old value.
         column = page.units(prefix) + end-start + 1
         def selected():
-            return self.at(f'Ln {line}, Col {column} ({end-start} selected)', f'Ln {line:,}, Col {column:,} ({end-start} selected)')
+            return self.at(line, column, end-start)
         def still_selected():
             self.guard()
             if not selected():

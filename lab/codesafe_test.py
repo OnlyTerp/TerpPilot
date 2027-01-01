@@ -44,6 +44,7 @@ class Patches(contextlib.ExitStack):
 class Code:
     """One tab of VS Code. moment: counts each time before and after a key and each pause."""
     past_of_all = None
+    says = 'Ln', 'Col'          # what the status bar calls them
 
     def __init__(self, text=OLD, saved=True, autosave=0, spoils='', readable=False):
         self.text, self.a, self.b, self.disk, self.dirty = text, 60, 60, text if saved else text.replace('+ 3', '+ 33'), not saved
@@ -154,7 +155,7 @@ class Code:
     # ---- what the program sees of it
     def label(self):
         line = self.text.count('\n', 0, self.a) + 1
-        return f'Ln {line}, Col {self.a - self.text.rfind(chr(10), 0, self.a)}'
+        return f'{self.says[0]} {line}, {self.says[1]} {self.a - self.text.rfind(chr(10), 0, self.a)}'
 
     def change(self, edit=LINE, plan=None):
         """What codewindow.change gives, or what it raises."""
@@ -190,7 +191,7 @@ class Code:
         it.me, it.window, it.hwnd, it.path, it.focus = me, window, 1, PATH, 'focus'
         it.uia = Box(CreatePropertyCondition=lambda kind, value: value)
         it.root = Box(FindFirst=lambda n, what: (quick if code.quick is not None else focus) if what == 'focus' else what if what == code.label() else None,
-                      FindAll=lambda n, what: Box(Length=int(code.quick is not None), GetElement=lambda i: quick))
+                      FindAll=lambda n, what: Box(Length=2, GetElement=lambda i: Box(CurrentName=('Spaces: 4', code.label())[i])) if what == 50000 else Box(Length=int(code.quick is not None), GetElement=lambda i: quick))
         it.file = lambda: PATH
 
         def of(w):
@@ -414,6 +415,27 @@ class Moments(unittest.TestCase):
                 return result
             with patch.object(codewindow.Editor, 'change', twice):
                 code.change()
+
+
+class Languages(unittest.TestCase):
+    def test_a_change_goes_in_whatever_the_status_bar_calls_a_line(self):
+        """In a German VS Code the line was never found again, so no change went in."""
+        for says in (('Ln', 'Col'), ('Zeile', 'Spalte'), ('L\u00edn.', 'col.')):
+            code = Code()
+            code.says = says
+            (status, say), _ = code.change(LINE)
+            with self.subTest(says=says, say=say):
+                self.assertEqual((status, code.text), ('done', OLD.replace(*LINE)))
+
+    def test_only_the_very_place_counts(self):
+        editor = object.__new__(codewindow.Editor)
+        editor.uia = Box(CreatePropertyCondition=lambda kind, value: value)
+        for label, place, want in (('Zeile 30, Spalte 7 (3 ausgew\u00e4hlt)', (30, 7, 3), True), ('Zeile 30, Spalte 7 (3 ausgew\u00e4hlt)', (30, 7, 2), False), ('Zeile 30, Spalte 7 (3 ausgew\u00e4hlt)', (30, 7), False),
+                                   ('Zeile 30, Spalte 7', (30, 7, 3), False), ('Zeile 30, Spalte 7', (30, 7), True), ('Zeile 30, Spalte 7', (31, 7), False), ('Zeile 30, Spalte 7', (30, 1), False),
+                                   ('Zeile 3.804, Spalte 1', (3804, 1), True), ('Ln 3,804, Col 1', (3804, 1), True), ('Ln 30, Col 7 (3 selected)', (30, 7, 3), True), ('Ln 30, Col 7 (3 selected)', (30, 7), False), ('', (30, 7), False)):
+            editor.root = Box(FindFirst=lambda n, what: what if what == label else None, FindAll=lambda n, what: Box(Length=int(what == 50000), GetElement=lambda i: Box(CurrentName=label)))
+            with self.subTest(label=label, place=place):
+                self.assertEqual(bool(editor.at(*place)), want)
 
 
 if __name__ == '__main__':
