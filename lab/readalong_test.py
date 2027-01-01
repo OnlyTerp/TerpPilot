@@ -70,6 +70,8 @@ for (last, at, way, going), want in {(2, 2, "next paragraph", False): (4, 7), (2
                                      (5, 6, "last sentence", False): (5, 6), (5, 5, "last sentence", True): (4, 10), (0, 0, "last sentence", True): (0, 10), (5, 6, "next sentence", False): (6, 7), (5, 6, "previous sentence", False): (4, 5), (0, 1, "previous sentence", False): None, (9, 0, "last sentence", False): (9, 10),
                                      (5, 5, "again", True): (4, 10), (9, 0, "again", False): (8, 10), (5, 6, "again paragraph", False): (4, 7), (5, 5, "this sentence", False): (5, 6)}.items():
     got = readalong.goto(book(last, at), way, going); check(f"sentence {last}{'' if at != last else ', half said'}, {way}{', the page goes on' * going}", got == want, got)
+for (last, going), want in {(5, False): (0, 4), (7, False): (4, 7), (7, True): (4, 10), (0, False): None}.items():
+    got = readalong.goto(book(last), "last paragraph", going); check(f"sentence {last}, the last paragraph as the planner asks for it{', the page goes on' * going}: all of it", got == want, got)
 b = book(5, 6); b.span = 4, 6; check("again is what he asked for alone", readalong.goto(b, "again") == (4, 6))
 text = "Dear Anna,\r\n\r\nThe van is late. It comes on Friday. Please tell Marlo.\r\n\r\nBest wishes from the shop"; P = listen.Listen.paragraphs
 def at(mark, after=False):
