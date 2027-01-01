@@ -8,6 +8,7 @@ import codecs
 import difflib
 import posixpath
 import re
+import unicodedata
 from urllib.parse import SplitResult, parse_qsl, unquote, urlsplit, urlunsplit
 
 import effects
@@ -269,22 +270,43 @@ SURE = re.compile(r"(?:do |now )?(?:delete|remove|destroy|erase|purge|unsubscrib
 
 def betrays(url, said):
     """The same for a link that he or the brain presses by its name: only what is done to one certain thing, "/orders/7/cancel" and "?confirm=1". "/miravale/close" is a song."""
-    parts = split(url, True)
+    parts, way, frag = ways(url)
     if parts is UNREAD:
         return "do"
-    if not (parts.query or re.search(r"/\d+(?:/|$)", parts.path)):
+    if not (parts.query or parts.fragment.partition("?")[2] or re.search(r"/\d+(?:/|$)", way + "/" + frag)):
         return ""
     return next((x for x in deeds(url) if SURE.fullmatch(x) and words.strange(x, said)[0]), "")
 
 
+bare = lambda x: "".join(c for c in x if unicodedata.category(c) != "Cf")          # signs that nobody sees: "del​ete" is "delete"
+
+
+def ways(url):
+    """The parts of this address, and its path and fragment as a browser reads them: a backslash is a slash wherever it is written, every dress is opened, and ".." is climbed away."""
+    parts = split(str(url).replace("\\", "/"), True)                 # written with nothing but backslashes the way would land in the site's name
+    if parts is UNREAD:
+        return UNREAD, "/", ""
+    way = parts.path or "/"
+    frag = parts.fragment.partition("?")[0]
+    for _ in range(4):                                  # "%252e%252e" is ".." under two dresses: open them until nothing changes
+        if unquote(way) == way and unquote(frag) == frag:
+            break
+        way, frag = unquote(way), unquote(frag)
+    way = posixpath.normpath((way or "/").replace("\\", "/"))        # "%5c" is the same slash once it is opened: "/help/../messages/7/delete" is no help page
+    way = re.sub(r"/u/\d+(?=/|$)", "", way)                          # which of his accounts, no number of a mail
+    return parts, way, frag.replace("\\", "/")
+
+
 def deeds(url):
     """All words in this address that say it does something."""
-    parts = split(url, True)
-    apart = lambda x: " ".join(re.sub(r"[^\w]+|_", " ", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", unquote(unquote(x)))).split())
-    way = posixpath.normpath(unquote(parts.path) or "/")             # "/help/../messages/7/delete" is no help page
-    way = re.sub(r"/u/\d+(?=/|$)", "", way)                          # which of his accounts, no number of a mail
+    parts, way, frag = ways(url)
+    apart = lambda x: " ".join(re.sub(r"[^\w]+|_", " ", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", bare(unquote(unquote(x))))).split())
     query = parse_qsl(parts.query, True) + parse_qsl(parts.fragment.partition("?")[2], True)
-    path = [y for x in re.split(r"[/!?]+", way + "/" + parts.fragment.partition("?")[0]) if not READS.search(f"{parts.hostname or ''}{way}") and (y := apart(x)) and len(y.split()) < 4]
+    bits = [y for x in re.split(r"[/\\!?]+", way + "/" + frag) if (y := apart(x)) and len(y.split()) < 4]
+    read = READS.search(f"{parts.hostname or ''}{way}")
+    sure = lambda x: bool(ACT.fullmatch(x) or BACK.fullmatch(x) or GIVE.fullmatch(x) or effects.alone(x) in ("delete", "out", "unsubscribe", "block", "leave", "unfriend"))
+    pair = lambda i: bool(i and re.search(r"\d", bits[i - 1]) and sure(bits[i]))            # done to one certain thing: "/messages/7/delete" is no reading, wherever it stands
+    path = [x for i, x in enumerate(bits) if not read or pair(i) or i + 1 < len(bits) and pair(i + 1) and re.search(r"\d", x)]
     more = bool([k for k, v in query if v and not SEARCH.fullmatch(k)]) or any(re.search(r"\d", x) for x in path)       # which one it is about: a shop's own /order is a page, /buy?id=7 buys
     hits = [x for i, x in enumerate(path) if (x.casefold() != "trash" or i and re.search(r"\d", path[i - 1])) and (ACT.fullmatch(x) or BACK.fullmatch(x) or effects.alone(x) in ("delete", "out", "unsubscribe", "block", "leave", "unfriend") or more and GIVE.fullmatch(x))]
     for k, v in query:

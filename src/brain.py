@@ -458,18 +458,25 @@ class ClaudeBrain(Numbered):
     def rest(self):
         silent = threading.Timer(self.patience, end, (self.p,))         # one that never says it heard would keep every later question waiting. Without it a new one takes over
         silent.daemon = True
-        if self.stopped < self.stops:
+        if self.late or self.stopped < self.stops:                      # an answer that is still coming has to end somewhere as well: it is late, not owed
             silent.start()
-        while self.late or self.stopped < self.stops:
-            got = self.p.stdout.readline()
-            if not got:
-                self.late = False
-                break
-            event = json.loads(got)
-            kind = event.get("type")
-            self.late, self.stopped = self.late and kind != "result", self.stopped + (kind == "control_response")
-            self.aside(event)
-        silent.cancel()
+        try:
+            while self.late or self.stopped < self.stops:
+                got = self.p.stdout.readline()
+                if not got:
+                    self.late = False
+                    break
+                try:
+                    event = json.loads(got)
+                except ValueError:
+                    continue                                            # a line of its own, a warning or noise: it says nothing about what is owed
+                if not isinstance(event, dict):
+                    continue
+                kind = event.get("type")
+                self.late, self.stopped = self.late and kind != "result", self.stopped + (kind == "control_response")
+                self.aside(event)
+        finally:
+            silent.cancel()                                             # however this ends, the timer must not kill a later answer's process
 
     def gone(self):
         return self.p.poll() is not None

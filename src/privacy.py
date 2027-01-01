@@ -147,6 +147,31 @@ u.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, c.c_int]
 flat = lambda text: " ".join(re.sub(r"[^\w]+", " ", words.pluses(re.sub(r"(?i)\.exe$", "", str(text or "")))).casefold().split())
 
 
+def stores(url):
+    """The names that mean this password store itself, flattened and without blanks: the whole host, and the site's own word where the site is the store's own.
+    On a site that many share only the way up to it names it: "passwords.google.com" is freed by "not passwords.google.com", never by "not google"."""
+    if "//" not in str(url):                                                 # about:logins is one whole address: no part of it is a name by itself, "about" least of all
+        return {"passwordmanager", flat(url).replace(" ", "")} - {""}
+    parts = urlsplit(url)
+    host = (parts.hostname or "").casefold().rstrip(".")                     # a final dot is the same site: "passwords.google.com." is passwords.google.com
+    if parts.scheme not in ("http", "https"):
+        text = f"{host} {parts.path}" if host else parts.path                # a store inside the browser: "password manager", "chrome passwords" or its address lift it — the browser's own name never does
+        bits = flat(text).split()
+        names = {"passwordmanager", flat(text).replace(" ", ""), flat(url).replace(" ", "")} - {""}        # whatever its address calls it: this is the browser's password manager
+        names |= {"".join(bits[i:i + n]) for i in range(len(bits)) for n in (1, 2, 3) if "password" in bits[i]}
+        names |= {parts.scheme + x for x in list(names) if x.startswith("password")}      # "chrome passwords", never "chrome"
+        return names
+    names = {flat(host).replace(" ", "")} - {""}
+    labels = host.split(".")
+    if len(labels) > 1:
+        if labels[-2] in SHARED:
+            names.add(flat(".".join(labels[:-1])).replace(" ", ""))                      # "passwordsgoogle"
+        else:
+            names.add(flat(labels[-2]).replace(" ", ""))                                 # "1password"
+            names.add("".join(labels[-2:]))                                              # "1passwordcom"
+    return names - {""}
+
+
 class Names:
     """The list he makes, one name per line in data/private.txt. "not Bitwarden" opens a password manager again."""
 
@@ -183,7 +208,7 @@ class Names:
             self.list, self.free, self.tests = self.UNREAD, set(), [("everything", "", re.compile(""), "", "everything")]
             return self.list
         self.list = [x for x in lines if x and not x.startswith("#") and not x.casefold().startswith("not ")]
-        self.free = {flat(x[4:]) for x in lines if x.casefold().startswith("not ")}
+        self.free = {f for x in lines if x.casefold().startswith("not ") if (f := flat(x[4:]))}         # "not #" is nothing: an empty one would free them all, because nothing is in every address
         self.tests, self.stamp = [(n, *self.test(n)) for n in self.list], stamp
         return self.list
 
@@ -224,7 +249,7 @@ class Names:
     def _match(app, title, url, free, tests):
         if (m := MANAGERS.search(str(app or ""))) and flat(m[0]) not in free:
             return m[0]
-        if VAULTS.search(url or "") and not any(f.replace(" ", "") in url.casefold() for f in free):
+        if VAULTS.search(url or "") and not {f.replace(" ", "") for f in free} & stores(url or ""):
             return "a password manager"
         if not tests:
             return None
