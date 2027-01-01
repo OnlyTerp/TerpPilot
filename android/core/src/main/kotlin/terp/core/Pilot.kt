@@ -1236,10 +1236,14 @@ class Pilot(
             now != null && !now.secret && !Words.stands(now.value, wanted(step, old))
         }
 
+        fun sameTypingPage(before: Seen, page: Seen) =
+            before.key == page.key && before.pack == page.pack &&
+                before.app == page.app && before.dialog == page.dialog
+
         suspend fun cursorWritten(before: Seen, old: Row, text: String): Seen {
             fun unsure(): Nothing = throw Unsure(Line(Line.Key.CHECK_WHAT_WRITTEN))
             fun value(page: Seen): String {
-                if (phone.locked || page.partial || !before.samePage(page) || page.focus != old.id) unsure()
+                if (phone.locked || page.partial || !sameTypingPage(before, page) || page.focus != old.id) unsure()
                 val field = page.rows.singleOrNull { it.id == old.id } ?: unsure()
                 if (field.secret || field.kind != old.kind || field.label != old.label || field.code != old.code) unsure()
                 return field.value
@@ -1282,8 +1286,10 @@ class Pilot(
             return false
         }
 
-        fun editedControl(old: Row, page: Seen, after: Seen?): Row? {
-            val same = after?.takeIf { it.samePage(page) && !it.partial }?.row(old.id)?.takeIf { it.kind == old.kind && it.label == old.label }
+        fun editedControl(old: Row, page: Seen, after: Seen?, livePage: Boolean = false): Row? {
+            val same = after?.takeIf { (if (livePage) sameTypingPage(page, it) else it.samePage(page)) && !it.partial }
+                ?.let { if (livePage) it.rows.singleOrNull { r -> r.id == old.id } else it.row(old.id) }
+                ?.takeIf { it.kind == old.kind && it.label == old.label }
             val current = same ?: after?.let { twin(old, page, it) }
             return current?.takeIf { !it.secret && it.code == old.code }
         }
@@ -1308,7 +1314,7 @@ class Pilot(
         fun recordEdit(step: Step, old: Row, page: Seen, after: Seen?) {
             lastPress = null
             if (!reversible || serviceUndo) seal()
-            val current = editedControl(old, page, after)
+            val current = editedControl(old, page, after, livePage = step.act == "type")
             if (current == null) {
                 seal()
                 throw Unsure(Line(Line.Key.CHECK_WHAT_CHANGED))
