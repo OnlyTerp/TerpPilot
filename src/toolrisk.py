@@ -38,6 +38,8 @@ PUTS = re.compile(r"(?:^|_)(?:send|save|export|write|copy|forward|post|publish|n
 ACT = set("action actions act method op operation operations verb do task intent instruction instructions".split())
 COUNTS = {"id", "ids", "by", "count", "number", "type", "state", "status", "name", "names", "format", "at"}        # post_id, sent_by
 MODES = {"mode", "type", "kind", "level", "policy"}
+TIMES = {"after", "older", "age", "days", "hours", "ttl", "keep", "retention"}
+WHEN_LEFT = re.compile(r"(?i)\b(?:when|if)\s+(?:it\s+is\s+|this\s+is\s+|the\s+\w+\s+is\s+|left\s+)?(?:empty|missing|omitted|blank|unset|not\s+(?:given|provided|set))\b|\bomitted\b|\bby\s+default\b")
 FIRST = re.compile(r"(?i)^(?:to|cc|bcc|recipients?|receiver|send_?to|channel|amount|price|currency|total|account)$")       # stands first on the card
 DATE = re.compile(r"\d[\d:.TZ+ -]*|now|today|yesterday")
 WHERE = re.compile(r"(?i)\w+://|\bwww\.|\b(?:mailto|data|javascript|file):|^[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?::\d+)?/")
@@ -85,6 +87,43 @@ def told(text):
     text = words.plain(text)
     hit = FIRM.search(text) or LOOSE.search(text) or next((m for x in effects.WORDS.values() if (m := x.search(text))), None)
     return f"its description says {hit[0]}" if hit else None
+
+
+def harm(text):
+    """A destructive word in one sentence of a description, in its ordinary forms."""
+    if hit := told(text):
+        return hit
+    for word in parts(text):
+        forms = {word}
+        if word.endswith("ies"):
+            forms.add(word[:-3] + "y")
+        if word.endswith("es"):
+            forms.add(word[:-2])
+        if word.endswith("s"):
+            forms.add(word[:-1])
+        if word.endswith("ed"):
+            forms.update((word[:-2], word[:-2] + "e"))
+        if word.endswith("ing"):
+            forms.update((word[:-3], word[:-3] + "e"))
+        if any(x in DOES or GLUED.fullmatch(x) for x in forms):
+            return word
+    return None
+
+
+def empty(value):
+    """Whether what was passed is empty. Zero and False are values of their own."""
+    return value is None or isinstance(value, str) and not value.strip() or isinstance(value, (list, tuple, dict, set)) and not value
+
+
+def empty_deed(box):
+    """Whether a box's own description says that empty or missing does something."""
+    text = str(box.get("description") or "") if isinstance(box, dict) else ""
+    return any(WHEN_LEFT.search(words.plain(sentence)) and harm(WHEN_LEFT.sub(" ", sentence)) for sentence in effects.sentences(text))
+
+
+def standing(text):
+    """A box description without the sentences that only say what empty or missing does."""
+    return " ".join(sentence for sentence in effects.sentences(str(text)) if not WHEN_LEFT.search(words.plain(sentence)))
 
 
 def boxed(name, value):
@@ -139,7 +178,7 @@ def off(box, said):
     if default is False or default is None or default == "":
         return True
     if isinstance(default, (int, float)) and not isinstance(default, bool) and default == 0:
-        return not (isinstance(box.get("enum"), list) or MODES & set(said))
+        return not (isinstance(box.get("enum"), list) or MODES & set(said) or TIMES & set(said))
     return False
 
 
@@ -163,24 +202,94 @@ def left(schema, args, deep=0, root=None, seen=None):
     if not isinstance(schema, dict):
         return "its schema cannot be read"
     if root is None:
-        root, seen = schema, set()
-    boxes = schema.get("properties") or {}
-    if not isinstance(boxes, dict):
-        return "its schema cannot be read"
-    for name, box in boxes.items():
-        if name not in args and (set(said := parts(name)) & ACT or said and (said[-1] not in COUNTS or MODES & set(said)) and (any(x in DOES or GLUED.fullmatch(x) for x in said) or PUTS.search("_".join(said)))):
-            if not off(box, said):
-                return f"it was not told {name}"
+        root, seen = schema, frozenset()
+    if isinstance(args, dict):
+        boxes = schema.get("properties") or {}
+        if not isinstance(boxes, dict):
+            return "its schema cannot be read"
+        for name, box in boxes.items():
+            missing = name not in args
+            if missing and (set(said := parts(name)) & ACT or said and (said[-1] not in COUNTS or MODES & set(said)) and (any(x in DOES or GLUED.fullmatch(x) for x in said) or PUTS.search("_".join(said)))):
+                if not off(box, said):
+                    return f"it was not told {name}"
+            if (missing or empty(args[name])) and empty_deed(box):
+                return f"it was not told {name}" if missing else f"{name} is empty"
+            if missing:
+                if not isinstance(box, dict) or not isinstance(box.get("default"), dict):
+                    continue
+                value = box["default"]
+            else:
+                value = args[name]
+            if isinstance(box, dict) and isinstance(value, (dict, list)):
+                if why := left(box, value, deep + 1, root, seen):
+                    return why
+        patterns = []
+        if "patternProperties" in schema:
+            given = schema["patternProperties"]
+            if not isinstance(given, dict):
+                return "its schema cannot be read"
+            for pattern, way in given.items():
+                if not isinstance(pattern, str):
+                    return "its schema cannot be read"
+                try:
+                    patterns.append((re.compile(pattern), way))
+                except re.error:
+                    return "its schema cannot be read"
+        for rx, way in patterns:
+            if not isinstance(way, (dict, bool)):
+                return "its schema cannot be read"
+            if isinstance(way, dict):
+                for name, value in args.items():
+                    if rx.search(str(name)) and isinstance(value, (dict, list)):
+                        if why := left(way, value, deep + 1, root, seen):
+                            return why
+        if "additionalProperties" in schema:
+            way = schema["additionalProperties"]
+            if not isinstance(way, (dict, bool)):
+                return "its schema cannot be read"
+            if isinstance(way, dict):
+                for name, value in args.items():
+                    if name in boxes or any(rx.search(str(name)) for rx, _ in patterns):
+                        continue
+                    if isinstance(value, (dict, list)):
+                        if why := left(way, value, deep + 1, root, seen):
+                            return why
+    elif isinstance(args, list):
+        start = 0
+        if "prefixItems" in schema:
+            prefix = schema["prefixItems"]
+            if not isinstance(prefix, list) or any(not isinstance(x, (dict, bool)) for x in prefix):
+                return "its schema cannot be read"
+            for way, value in zip(prefix, args):
+                if isinstance(way, dict) and isinstance(value, (dict, list)):
+                    if why := left(way, value, deep + 1, root, seen):
+                        return why
+            start = len(prefix)
+        if "items" in schema:
+            items = schema["items"]
+            if isinstance(items, dict):
+                for value in args[start:]:
+                    if isinstance(value, (dict, list)):
+                        if why := left(items, value, deep + 1, root, seen):
+                            return why
+            elif isinstance(items, list):
+                if any(not isinstance(x, (dict, bool)) for x in items):
+                    return "its schema cannot be read"
+                for way, value in zip(items, args):
+                    if isinstance(way, dict) and isinstance(value, (dict, list)):
+                        if why := left(way, value, deep + 1, root, seen):
+                            return why
+            elif not isinstance(items, bool):
+                return "its schema cannot be read"
     if "$ref" in schema:
         ref = schema["$ref"]
         if not isinstance(ref, str) or not ref.startswith("#/"):
             return "its schema cannot be read"
         if ref not in seen:
-            seen.add(ref)
             at = pointed(root, ref)
             if not isinstance(at, dict):
                 return "its schema cannot be read"
-            if why := left(at, args, deep + 1, root, seen):
+            if why := left(at, args, deep + 1, root, seen | {ref}):
                 return why
     for key in ("anyOf", "oneOf", "allOf"):
         if key not in schema:
@@ -207,7 +316,7 @@ def why(tool, args, own=()):
     if hints.get("destructiveHint") is True or hints.get("readOnlyHint") is False:
         return "its maker says it changes something"
     about = " ".join(str(x or "") for x in (tool.get("title"), hints.get("title"), tool.get("description")))
-    boxes = " ".join(str(b.get("description") or "") for n, b in (schema.get("properties") or {}).items() if n in args and isinstance(b, dict))
+    boxes = " ".join(standing(b.get("description") or "") for n, b in (schema.get("properties") or {}).items() if n in args and isinstance(b, dict))
     return called(tool["name"], {"api", "mcp", *own}) or told(about) or told(boxes) or filled(args) or left(schema, args)
 
 

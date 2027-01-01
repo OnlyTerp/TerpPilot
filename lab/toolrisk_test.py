@@ -127,10 +127,15 @@ many("a box that does something and was left out: nobody knows what the server d
 many("unless it says that it is off by itself, or only counts or names", ((f"{n} {b}", why(tool(boxes={n: b}), {})) for n, b in [*itertools.product("delete purge delete_after markRead overwrite send_to action".split(), (dict(default=False), dict(default=None), dict(default=""))), *((n, {}) for n in "id query post_id deleted_at sent_by update_count limit page".split())]), False)
 many("nor when it was filled in as off", ((n, why(tool(boxes={n: {}}), {n: False})) for n in ("delete", "purge", "overwrite")), False)
 
-ZERO = [("ask", "delete_mode", dict(default=0)), ("ask", "delete_type", dict(default=0)), ("ask", "delete", dict(default=0, enum=[0, 1])),
+ZERO = [("ask", "delete_mode", dict(default=0)), ("ask", "delete_type", dict(default=0)), ("ask", "delete", dict(default=0, enum=[0, 1])), ("ask", "delete_after", dict(default=0)), ("ask", "delete_after_days", dict(default=0)),
         ("quiet", "delete", dict(default=0)), ("quiet", "delete_count", dict(default=0)), ("quiet", "max_deletes", dict(default=0)), ("quiet", "delete", dict(default=0.0))]
 zero_cases = [(want, n, b, why(tool(boxes={n: b}), {})) for want, n, b in ZERO]
-check("a zero default means none, except in a mode or choice", [(want, n, b, got) for want, n, b, got in zero_cases if bool(got) != (want == "ask")], len(ZERO))
+check("a zero default means none, except in a mode, choice or time", [(want, n, b, got) for want, n, b, got in zero_cases if bool(got) != (want == "ask")], len(ZERO))
+
+DESCRIBED = [("missing, when empty", {}, "Deletes all rows when empty.", True), ("empty, when empty", {"rows": ""}, "Deletes all rows when empty.", True), ("space, when empty", {"rows": " "}, "Deletes all rows when empty.", True),
+             ("missing, if omitted", {}, "If omitted, removes all rows.", True), ("missing, by default", {}, "Purges rows by default.", True),
+             ("filled, when empty", {"rows": "x"}, "Deletes all rows when empty.", False), ("missing, harmless", {}, "Uses all rows when empty.", False)]
+check("a description that says what empty or missing does", [(label, got) for label, args, text, want in DESCRIBED if bool(got := why(tool(boxes=dict(rows=dict(type="string", description=text))), args)) != want], len(DESCRIBED))
 
 
 def combined(kind, *parts, **boxes):
@@ -142,6 +147,28 @@ def combined(kind, *parts, **boxes):
 
 def object_schema(**boxes): return dict(type="object", properties=boxes)
 
+
+INNER = object_schema(purge=dict(type="boolean", default=True))
+OPTIONAL = dict(type="object", properties=dict(purge=dict(type="boolean", default=True)))
+ACTIVE = [("not passed", tool(boxes=dict(options=OPTIONAL)), {}, False), ("passed empty", tool(boxes=dict(options=OPTIONAL)), {"options": {}}, True),
+          ("default empty object", tool(boxes=dict(options=dict(OPTIONAL, default={}))), {}, True), ("passed off", tool(boxes=dict(options=OPTIONAL)), {"options": {"purge": False}}, False),
+          ("passed without the box", tool(boxes=dict(options=object_schema(query=dict(type="string")))), {"options": {}}, False)]
+check("an object inside is read only when it is passed or has an object default", [(label, got) for label, t, args, want in ACTIVE if bool(got := why(t, args)) != want], len(ACTIVE))
+refed = tool(boxes=dict(options={"$ref": "#/$defs/Options"}))
+refed["inputSchema"]["$defs"] = dict(Options=OPTIONAL)
+check("the same object rule behind a reference", [(label, got) for label, args, want in (("not passed", {}, False), ("passed empty", {"options": {}}, True)) if bool(got := why(refed, args)) != want], 2)
+twice = tool(boxes=dict(first={"$ref": "#/$defs/Options"}, second={"$ref": "#/$defs/Options"}))
+twice["inputSchema"]["$defs"] = dict(Options=OPTIONAL)
+check("the same reference is judged again with the next object's own values", [() for got in (why(twice, {"first": {"purge": False}, "second": {}}),) if not got], 1)
+ELEMENT = object_schema(purge=dict(type="boolean", default=True))
+ARRAYS = [("items, missing", dict(type="array", items=ELEMENT), {}, False), ("items, empty list", dict(type="array", items=ELEMENT), {"rows": []}, False),
+          ("items, one object", dict(type="array", items=ELEMENT), {"rows": [{}]}, True), ("items, one number", dict(type="array", items=ELEMENT), {"rows": [1]}, False),
+          ("prefixItems, one object", dict(type="array", prefixItems=[ELEMENT]), {"rows": [{}]}, True), ("prefixItems, no object", dict(type="array", prefixItems=[ELEMENT]), {"rows": []}, False)]
+check("array element schemas only count for elements that are passed", [(label, got) for label, rows, args, want in ARRAYS if bool(got := why(tool(boxes=dict(rows=rows)), args)) != want], len(ARRAYS))
+SPREAD = [("additional, empty object", dict(type="object", additionalProperties=ELEMENT), {"options": {"x": {}}}, True), ("additional, nothing passed", dict(type="object", additionalProperties=ELEMENT), {}, False),
+          ("additional, empty parent", dict(type="object", additionalProperties=ELEMENT), {"options": {}}, False), ("pattern, matching object", dict(type="object", patternProperties={"^x": ELEMENT}), {"options": {"x": {}}}, True),
+          ("pattern, other key", dict(type="object", patternProperties={"^x": ELEMENT}), {"options": {"y": {}}}, False)]
+check("additional and pattern properties only count where something is passed", [(label, got) for label, options, args, want in SPREAD if bool(got := why(tool(boxes=dict(options=options)), args)) != want], len(SPREAD))
 
 NESTED = [("anyOf", "get_item", "delete", dict(type="boolean", default=True)), ("oneOf", "list_records", "purge_all", dict(type="boolean", default=True)), ("allOf", "fetch_doc", "send_to", dict(type="string", default="a@b.com"))]
 nested_cases = []
