@@ -1185,9 +1185,10 @@ class Pilot(
                     }
                     throw Trouble(Line(Line.Key.SCREEN_SAYS_CHECK, complaintArg(it, 300)))
                 }
-                if (usedModel && !restoring && after != null && (!page.samePage(after) || write && after.row(row!!.id) == null)) {
+                if (usedModel && !restoring && (after == null || after.partial || !page.samePage(after) || (write && after.row(row!!.id) == null))) {
                     // A fresh look is needed for any new controls on this page.
                     ids = emptySet()
+                    if (after == null || after.partial) shown = null
                 } else if (!usedModel || restoring) shown = after
                 else if (write && after != null) {
                     // Refresh only the field we changed. Other ids must still match the planner's view.
