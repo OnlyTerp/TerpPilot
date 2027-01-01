@@ -43,12 +43,12 @@ internal fun amount(s: String): BigDecimal? {
 }
 
 // "A hundred and nine" is one number. The "and" between two leaves a number on both sides.
-private fun addends(words: String): Pair<String, String>? {
-    if (amount(words) != null) return null
+private fun addends(words: String, operand: (String) -> BigDecimal?): Pair<String, String>? {
+    if (operand(words) != null) return null
     val join = if (" to " in words) " to " else " and "
     return generateSequence(words.indexOf(join)) { words.indexOf(join, it + 1) }.takeWhile { it >= 0 }
         .map { words.take(it) to words.drop(it + join.length) }
-        .singleOrNull { (a, b) -> amount(a) != null && amount(b) != null }
+        .singleOrNull { (a, b) -> operand(a) != null && operand(b) != null }
 }
 
 // A slash inside a fraction is distinct from the operator between the two operands.
@@ -95,14 +95,15 @@ internal fun sumAnswer(s: String): String? {
         return if (root * root == n) root.toString() else null
     }
     if ('/' in words) fractionSum.matchEntire(words)?.let { return calculateFractions(it) }
+    fun operand(part: String) = amount(if (asked && part.startsWith("minus ")) "negative " + part.removePrefix("minus ") else part)
     val (first, sign, second) = when {
         asked && words.startsWith("the sum of ") -> {
             if (" to " in words) return null
-            val (a, b) = addends(words.removePrefix("the sum of ")) ?: return null
+            val (a, b) = addends(words.removePrefix("the sum of "), ::operand) ?: return null
             Triple(a, "+", b)
         }
         does == null && words.startsWith("add ") -> {
-            val (a, b) = addends(words.removePrefix("add ")) ?: return null
+            val (a, b) = addends(words.removePrefix("add "), ::operand) ?: return null
             Triple(a, "+", b)
         }
         does == null && words.startsWith("subtract ") -> {
@@ -122,7 +123,6 @@ internal fun sumAnswer(s: String): String? {
             Triple(words.take(m.range.first), m.value.trim(), words.drop(m.range.last + 1))
         }
     }
-    fun operand(part: String) = amount(if (asked && part.startsWith("minus ")) "negative " + part.removePrefix("minus ") else part)
     val a = operand(first) ?: return null
     val b = operand(second) ?: return null
     val result = when (sign) {
