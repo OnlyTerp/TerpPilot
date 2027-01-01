@@ -95,6 +95,29 @@ object ReflexApps {
         return words(raw)
     }
 
+    private const val ROAD = "st|ave|rd|blvd|ln|dr|ct|pl|sq"
+    private val addressDot = pattern("""\b($ROAD|ste|apt|n|s|e|w|ne|nw|se|sw|mt|ft)\.(?= |,|$)""")
+    private val street = pattern(
+        """\d+[a-z]? +[\p{L}\d][\p{L}\d '’-]*|""" +
+            """[\p{L}\d][\p{L}\d '’-]* (?:$ROAD|street|avenue|road|boulevard|lane|drive|court|place|square)"""
+    )
+    private val locality = pattern("""\p{L}[\p{L}'’-]*(?: +\p{L}[\p{L}'’-]*)*""")
+    private val postal = pattern("""(?:, *| +)\d{4,6}(?:-\d{4})?$""")
+    private val addressClause = pattern("""\b(?:to|stop|take|tell|text|message|show|find|navigate|go|home|work)\b""")
+
+    private fun streetAddress(raw: String): String? {
+        // After an optional postal code, only the street, city and state may remain.
+        val expanded = addressDot.replace(raw, "$1")
+        val parts = postal.replace(expanded, "").split(',').map { it.trim() }
+        if (parts.size > 3 || !street.matches(parts.first()) || parts.first().none(Char::isLetter)) return null
+        if (parts.drop(1).any { !locality.matches(it) }) return null
+        // Recheck clause and travel rules even when the speaker left no space after a comma.
+        val plain = parts.joinToString(" ")
+        if (destination(plain) == null || addressClause.containsMatchIn(plain) || qualifier.containsMatchIn(plain) ||
+            routeLimit.containsMatchIn(plain) || travelOption.containsMatchIn(plain)) return null
+        return raw
+    }
+
     internal fun read(text: String, mapText: String = text): Step? {
         if (hidden.containsMatchIn(text)) return null
         share.matchEntire(text)?.let { return app("share", "text" to (words(it.groupValues[1]) ?: return null)) }
@@ -118,7 +141,7 @@ object ReflexApps {
         }
         route.matchEntire(mapText)?.let {
             val (mode, verb, raw) = it.destructured
-            val name = destination(raw) ?: return null
+            val name = destination(raw) ?: streetAddress(raw) ?: return null
             if (name == raw) {
                 if ((mapText.equals("cycle to $raw", ignoreCase = true) ||
                         mapText.equals("navigate me to $raw", ignoreCase = true)) &&
@@ -137,8 +160,9 @@ object ReflexApps {
             return Step("do" to "navigate", "to" to name, "how" to how)
         }
         place.matchEntire(mapText)?.let {
-            if (modeDirections.containsMatchIn(it.groupValues[1])) return null
-            val query = destination(it.groupValues[1]) ?: return null
+            val raw = it.groupValues[1]
+            if (modeDirections.containsMatchIn(raw)) return null
+            val query = destination(raw) ?: streetAddress(raw) ?: return null
             return Step("do" to "go", "url" to (ReflexPlaces.search("search Maps for \"$query\"") ?: return null))
         }
         // mapText keeps quoted spacing and punctuation, but extra spaces around wake words
