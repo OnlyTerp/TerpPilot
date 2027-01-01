@@ -1164,6 +1164,7 @@ class Pilot(
                 // A page with a clock or a video never stands still. Then it counts as it is now.
                 val after = restored ?: if (step.act == "scroll") try { settled(page, first = first) } catch (_: Unsure) { look().seen }
                     else if (step.act == "set" && row!!.kind.holdsText) written(step, row, first)
+                    else if (step.act == "paste" && row!!.kind.holdsText) pasted(row, first)
                     else if (write && row!!.kind == Kind.CHECKBOX && flipped(step, row, page, first)) look().seen else first
                 // It was at the end already. So what the scroll before it brought up is still new.
                 if (step.act == "scroll" && earlier != null && after == page) before = earlier
@@ -1234,6 +1235,11 @@ class Pilot(
         suspend fun written(step: Step, old: Row, first: Seen?): Seen? = waitForWrite(first) { page ->
             val now = page.row(old.id)
             now != null && !now.secret && !Words.stands(now.value, wanted(step, old))
+        }
+
+        suspend fun pasted(old: Row, first: Seen?): Seen? = waitForWrite(first) { page ->
+            val now = page.row(old.id)
+            now != null && !now.secret && now.value == old.value
         }
 
         suspend fun cursorWritten(before: Seen, old: Row, text: String): Seen {
@@ -1314,14 +1320,16 @@ class Pilot(
                 throw Unsure(Line(Line.Key.CHECK_WHAT_CHANGED))
             }
             val reverse = if (old.kind.holdsText) {
-                if (step.act == "set" && !Words.stands(current.value, wanted(step, old))) {
+                if (step.act == "set" && !Words.stands(current.value, wanted(step, old)) ||
+                    step.act == "paste" && current.value == old.value) {
                     seal()
                     throw Unsure(Line(Line.Key.CHECK_WHAT_WRITTEN))
                 }
                 typed = Gate.Typed(current.label, current.value).also { written += it.copy(before = old.value) }
                 Step("do" to "set", "id" to old.id, "value" to old.value)
             } else {
-                if (step.act == "click" && old.selected != null && current.selected != !old.selected) {
+                val wanted = if (step.act == "click") old.selected?.not() else switchedOn(step.need("value", true))
+                if (wanted != null && current.selected != wanted) {
                     seal()
                     throw Unsure(Line(Line.Key.CHECK_SWITCH))
                 }
