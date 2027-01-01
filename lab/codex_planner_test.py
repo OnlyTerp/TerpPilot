@@ -4,6 +4,7 @@ import os
 import queue
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -254,6 +255,40 @@ class Planner(unittest.TestCase):
             self.assertFalse(page.did)
             self.assertEqual(len(w.calls("turn/start")), 1)
             p.mend.assert_not_called()
+
+
+class AccountOf(unittest.TestCase):
+    """Which sign-in an auth.json names, whatever shape or encoding the file was left in."""
+    BOM = b"\xef\xbb\xbf"
+
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def read(self, raw):
+        (self.home / "auth.json").write_bytes(raw)
+        return chatgpt.account_of(self.home)
+
+    def test_a_list_of_tokens_is_no_sign_in(self):
+        self.assertIsNone(self.read(b'{"tokens": []}'))
+
+    def test_text_for_tokens_or_a_list_for_the_file_is_no_sign_in(self):
+        for raw in (b'{"tokens": "str"}', b"[]"):
+            with self.subTest(raw=raw):
+                self.assertIsNone(self.read(raw))
+
+    def test_a_byte_order_mark_does_not_hide_the_sign_in(self):
+        raw = self.BOM + b'{"tokens": {"account_id": "acct_1", "login_owner_id": "own_1"}}'
+        self.assertEqual(self.read(raw), ("acct_1", "own_1"))
+
+    def test_a_byte_order_mark_without_a_login_owner(self):
+        self.assertEqual(self.read(self.BOM + b'{"tokens": {"account_id": "acct_1"}}'), ("acct_1", None))
+
+    def test_an_empty_account_is_no_sign_in(self):
+        self.assertIsNone(self.read(b'{"tokens": {"account_id": ""}}'))
+
+    def test_a_missing_or_broken_file_is_no_sign_in(self):
+        self.assertIsNone(chatgpt.account_of(self.home))
+        self.assertIsNone(self.read(b"{not json"))
 
 
 if __name__ == "__main__":

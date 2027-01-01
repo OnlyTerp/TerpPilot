@@ -166,7 +166,10 @@ def account():
 
 def account_of(home):
     try:
-        tokens = json.loads((home / "auth.json").read_text("utf-8"))["tokens"]
+        data = json.loads((home / "auth.json").read_text("utf-8-sig"))
+        tokens = data.get("tokens") if isinstance(data, dict) else None
+        if not isinstance(tokens, dict):
+            return None
         return (tokens["account_id"], tokens.get("login_owner_id")) if tokens.get("account_id") else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
