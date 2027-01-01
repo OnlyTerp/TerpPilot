@@ -973,7 +973,7 @@ def renew(d, now=None):
     """The text in the box is no longer what he dictated, so what he says next begins anew, where the cursor is. now: the text as it is."""
     d.count += len(d.text.split())
     d.earlier.append(d.text)                    # for "paste what I said"
-    d.box, d.text, d.old, d.raw, d.cur, d.kept, d.waits = None, "", "", "", [], "", ""
+    d.box, d.text, d.old, d.raw, d.cur, d.kept, d.waits = None, "", "", "", [], None, ""
     d.literal_end = 0
 
 
