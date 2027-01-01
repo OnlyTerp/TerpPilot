@@ -15,9 +15,10 @@ SAID = dict(button="button", buttons="button", key="button", icon="icon", icons=
 WAY = dict(top="top", upper="top", topmost="top", bottom="bottom", lower="bottom", left="left", leftmost="left", right="right", rightmost="right")
 UP, SIDE = "top|upper|topmost|bottom|lower", "left|right|leftmost|rightmost"
 THING = "|".join(SAID)
-CORNER = re.compile(rf"\b(?:(?:at|in|on) the (?:very |far )?(?:(?P<a>{UP}) (?:(?:on |in |to )?(?:the )?(?P<b>{SIDE}))?|(?P<c>{SIDE}|{UP}))(?: hand)?(?: (?:corner|side|edge))?(?! (?:of|from)\b)(?! \w+ of\b)|"
+CORNER = re.compile(rf"\b(?:(?:at|in|on) the (?:very |far )?(?:(?P<a>{UP})(?: (?:on |in |to )?(?:the )?(?P<b>{SIDE}))?|(?P<c>{SIDE}|{UP}))(?: hand)?(?: (?:corner|side|edge))?(?!(?: (?:{SIDE}|hand|corner|side|edge))* (?:of|from)\b)(?! \w+ of\b)|"
                     rf"(?:the|that|this) (?:very |far )?(?:(?P<d>{UP}) (?P<e>{SIDE})|(?P<f>{UP}|{SIDE}))(?: hand)?(?: corner)? (?P<k>{THING})\b)")
 BESIDE = re.compile(r"\b(?:(?:just |right |directly )?(?:(?:to|on) (?:the )?(?:far )?)?(?P<side>left|right)(?: hand)?(?: side)? of|(?:just |right |directly )?(?P<rel>next to|beside|below|underneath|beneath|under|above|over)) (?P<what>.+)")
+WHOLE = re.compile(rf"(?<= )({UP}|{SIDE}|corner|side|edge) of (?:the|this|that) (?:window|dialog(?: box)?|app)\b")          # there the place is meant as it is without that
 END = r"\b(?:and|then|please|with|to|so|if|because|in the|on the|at the|which|that)\b"
 ENDS = re.compile(END + ".*")
 LITTLE = {"the", "a", "an", "my", "this", "that", "one", "of", "called", "named", "says", "text", "word", "label", "heading", "title", "option", "entry"}
@@ -154,7 +155,7 @@ def hint(goal, window, view):
     every = tuple(f(r[2][k] for r in all_) for k, f in enumerate((min, min, max, max)))
     all_ = [(*r, every) for r in all_]
     can = [r for r in all_ if r[0] in told or r[3] == "Icon"]
-    said = spoken(goal, {r[1] for r in all_})
+    said = WHOLE.sub(r"\1", spoken(goal, {r[1] for r in all_}))
     if m := BESIDE.search(said):
         way = m["side"] or dict.fromkeys(("below", "underneath", "beneath", "under"), "below").get(m["rel"]) or dict.fromkeys(("above", "over"), "above").get(m["rel"], "next")
         what, called, anchor_kind = upto(m["what"], {r[1] for r in all_}, goal)

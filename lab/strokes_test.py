@@ -967,6 +967,17 @@ def rules():
         check(f"no arrow runs through a box: {name}", not through and len({i['points'][0] + i['points'][-1] for i in items if i['k'] == 'link'}) == sum(i['k'] == 'link' for i in items))
 
 
+def corners():
+    """"The button in the bottom right corner of the window": the corner he names, and not all of the bottom."""
+    import spots
+    at = lambda i, name, *box: (i, dict(id=i, role="Button", label=name, at=list(box)))
+    page = type("Page", (), dict(rows=dict([at(1, "Back", 0, 0, 40, 30), at(2, "Close", 960, 0, 1000, 30), at(3, "Help", 0, 770, 40, 800), at(4, "Send", 940, 770, 1000, 800), at(5, "Video", 300, 200, 700, 600)])))()
+    for said, want in (("press the button in the bottom right corner of the window", "4"), ("press the button in the bottom right-hand corner of this window", "4"), ("click the button at the top left of the window", "1"), ("click the button in the top right of the dialog", "2"),
+                       ("click the button at the bottom of the window", "3, 4"), ("press the button in the bottom right corner", "4"), ("press the button in the bottom right corner of the video", None), ("press the button at the bottom of the list", None), ("click the button to the right of the window", None)):
+        line = spots.hint(said, page, "\n".join(f"[{i}] x" for i in page.rows)); got = line.rpartition(" can be: ")[2].rstrip(".") or None
+        check(f"by its place: {said}", got == want, line)
+
+
 def apart(*more, file=None, most=180, turn=15):
     """Start the second half on a window station of its own, with a clipboard of its own."""
     import aside
@@ -992,7 +1003,7 @@ if __name__ == "__main__":
         except BaseException: __import__("traceback").print_exc(); bad.append("it broke")
         os._exit(bool(bad))
     part = sys.argv[1:] or ["rules", "desktop", "drawings"]
-    if "rules" in part: rules(), painted(), once(), sliders(), longlist(), farhands(), escapes()
+    if "rules" in part: rules(), painted(), once(), sliders(), longlist(), farhands(), escapes(), corners()
     if "desktop" in part: desktop()
     if "drawings" in part and os.environ.get("TERPPILOT_BROWSER") == "firefox": print("SKIP the drawings and the clipboard: on a station of its own Firefox shows no window. Chrome does that part")
     elif "drawings" in part and apart(): bad.append("drawings")
