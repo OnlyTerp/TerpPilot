@@ -72,5 +72,6 @@ def key_set(name: str, value: str) -> None:
 def key_drop(name: str) -> None:
     """Takes it out of the keyring. One in the environment stays: that is not ours."""
     name = named(name)
-    if program.find("secret-tool"):
-        _tool("clear", "service", SERVICE, "key", name)
+    got = _tool("clear", "service", SERVICE, "key", name)
+    if not got or got[0] != 0:
+        raise core.Down("The keyring did not confirm removal. Is it unlocked?")
