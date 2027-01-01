@@ -7,6 +7,7 @@ import terp.core.Asked.Deed.*
 internal object Deeds {
     // No letter and no digit of any script.
     private const val NONE = """[^\p{L}\p{N}]"""
+    private const val EMPTY_FOLDER = """empty (?:the )?((?:trash|(?:recycle )?bin|spam|junk)(?: folder)?)(?: now)?"""
 
     private const val ABOUT_REFUND = """(?! ?(?:s\b|\W*(?:polic|status|detail|histor|report|request|rule|term|info|guide|help|faq|form\b|option|reason|type|list|overview|setting|id\b|number|date|center|centre|protection|eligib|calculator|queue|tab\b)))"""
     private val refundButton = Regex(
@@ -36,7 +37,7 @@ internal object Deeds {
         BUY to """(?:buy|purchase)(?: (?:now|it now|it|with .+|for .+|(?:us|au|nz|ca|hk)?[$€£¥₹₩₽] ?\d.*|\d.*))?|order now|place (?:my |your |the |an )?order|(?:complete|confirm|submit|finish) (?:my |your |the )?(?:purchase|order)|""" +
             """(?:1|one)[- ](?:tap|click) (?:buy|order|purchase)""",
         BOOK to """(?:book|reserve)(?: now| it)?|(?:confirm|complete|finish|make|submit) (?:my |your |the |a )?(?:booking|reservation)|request to book""",
-        DELETE to """(?:(?:yes|ok|okay)$NONE+)?(?:permanently )?(?:delete|erase)(?: .+)?|(?:move )?to (?:the )?(?:trash|bin)|empty (?:the )?(?:trash|bin)|waste ?basket|🗑$NONE*""",
+        DELETE to """(?:(?:yes|ok|okay)$NONE+)?(?:permanently )?(?:delete|erase)(?: .+)?|(?:move )?to (?:the )?(?:trash|(?:recycle )?bin)|$EMPTY_FOLDER|waste ?basket|🗑$NONE*""",
         INSTALL to """install(?: now| app| anyway)?""",
         ALLOW to """(?:yes$NONE+)?(?:always )?allow(?: .+)?|while using the app|only this time|grant(?: .+)?""",
         SEND to """(?:re)?send(?: now| it| anyway| to .+)?|paper ?(?:air)?plane""",
@@ -91,6 +92,7 @@ internal object Deeds {
 
     /** Who or what the name itself says: "Priya" in "Call Priya", "alarm" in "Delete alarm". */
     fun rest(deed: Deed, label: String): String {
+        if (deed == DELETE) emptyFolder.matchEntire(label.flat)?.let { return it.groupValues[1] }
         val lead = when (deed) {
             CALL -> calls
             SEND -> sends
@@ -102,6 +104,7 @@ internal object Deeds {
     }
     private val calls = Regex("""$NONE*(?:(?:make |start )?(?:an? )?(?:video |voice |phone |audio |direct )?call|dial)(?: to| with)?[ ,:]+(.+)""", RegexOption.IGNORE_CASE)
     private val sends = Regex("""$NONE*(?:re)?send(?: \S+){0,2} to[ :]+(.+)""", RegexOption.IGNORE_CASE)
+    private val emptyFolder = Regex("""$NONE*$EMPTY_FOLDER$NONE*""", RegexOption.IGNORE_CASE)
     private val deletes = Regex("""$NONE*(?:(?:yes|ok|okay)$NONE+)?(?:permanently )?(?:delete|erase|empty)[ ,:]+(.+)""", RegexOption.IGNORE_CASE)
     private val idle = Regex("""(?:back|now|again|it|this|that|these|them|button|forever|permanently|anyway|for good)?""", RegexOption.IGNORE_CASE)
 }
