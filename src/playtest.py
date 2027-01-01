@@ -394,7 +394,8 @@ def told_way(root, line):
         raise Trouble("I can run one program with its words, without & or | between them")
     project = lent("build", "project")
     if words[0].lower() in ("python", "python3", "py"):
-        start = [python_of(root)[0]]
+        picks = words[0].lower() == "py" and re.match(r"-(?:\d|V:)", " ".join(words[1:2]))         # "py -3 main.py": only the launcher knows that -3
+        start = [picks and project.which("py", root) or python_of(root)[0]]
     elif (own := os.path.join(root, words[0])) and words[0].lower().endswith((".exe", ".bat", ".cmd")) and os.path.isfile(own):
         start = [own]
     else:
