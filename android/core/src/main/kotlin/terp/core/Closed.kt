@@ -78,8 +78,10 @@ class Closed(private val store: Store) {
         for (item in list) {
             if (item.pack == pack || item.name.equals(pack, true) || item.name.equals(app, true)) return PRIVATE_LINE
             val site = Vaults.host(item.name).removePrefix("www.")
+            // A machine at home may have just one word for a name, as in http://homeassistant:8123.
+            if (host.isNotEmpty() && ' ' !in site && host == site) return PRIVATE_LINE
             if ('.' in site && !site.contains(' ')) {
-                if (host == site || host.endsWith(".$site")) return PRIVATE_LINE
+                if (host.endsWith(".$site")) return PRIVATE_LINE
                 if (host.isEmpty() && web) {
                     val parts = site.split('.').dropLast(1)
                     val core = parts.lastOrNull { it !in suffixes } ?: parts.first()
