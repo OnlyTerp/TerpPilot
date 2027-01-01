@@ -161,6 +161,7 @@ internal class Later(private val goal: String) {
         private const val MOMENT = "(?: (?:for )?(?:a|one|just a|half a) (?:second|sec|moment|minute|bit))?"
 
         private const val FORGET = "(?:(?:actually|no|oh|ah|nah|just|never ?mind|you can|let's) )*forget (?:it|about it|the whole thing)(?: (?:stop|never ?mind|i'll do it myself))?"
+        private const val NOT_THAT = "(?:do not|don't) do that"
 
         private val lead = Regex("^$BEFORE")
         private fun rule(vararg phrases: String) =
@@ -168,7 +169,7 @@ internal class Later(private val goal: String) {
 
         // In the languages in which Reflexes knows a stop. Most phrases are from src/languages.
         private val stop = rule("stop (?:it|this|that|all of (?:it|this)|everything|right (?:there|now)|doing (?:that|this))|stop|halt|abort|enough|leave it|quit it|" +
-            "cancel(?: (?:it|that|this|everything|all of it))?|$FORGET")
+            "cancel(?: (?:it|that|this|everything|all of it))?|$FORGET|$NOT_THAT")
         private val wait = rule(
             "wait(?: up)?$MOMENT|hold (?:on|it|up)$MOMENT|hang on$MOMENT|(?:one|just a|a) (?:second|sec|moment)|just a minute|" +
                 "give me a (?:second|sec|moment|minute)|not yet|pause(?: there)?|let me think",
@@ -237,8 +238,8 @@ internal class Later(private val goal: String) {
             "ok|okay|yes|alright|all right|right|good|great|fine|perfect|nice|cool|thanks|thank you|mhm|uh huh|got it|i see|um|uh|hmm?|oh|well|" +
             "ja|gut|genau|passt|super|danke|sí|vale|bueno|gracias|oui|bien|d'accord|merci|sim|tá bom|obrigad[oa]|sì|bene|va bene|certo|grazie)" + AFTER)
 
-        private val dropped = rule(FORGET)
-        /** "Forget it", "actually, forget it". With nothing running it is no request either. */
+        private val dropped = rule(FORGET, NOT_THAT)
+        /** "Forget it", "do not do that". With nothing running it is no request either, and more words can still change what it means. */
         internal fun forgets(said: String) = said.length <= 80 && dropped.matches(plain(said))
 
         internal fun kind(said: String): Kind {

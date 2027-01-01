@@ -50,6 +50,61 @@ class LaterTest {
         check(Later.Kind.NOD, "yes|Ok|okay thanks|great|do it|Sí|ja, danke|oui|sì|はい|good")
     }
 
+    @Test fun `do not do that is a stop but only once it was heard to its end`() {
+        check(Later.Kind.STOP, "Do not do that.|don't do that|Don’t do that!|no, don't do that|please do not do that")
+        // The session takes it as a stop when the sentence is over, not while "one, pick the blue one" can still follow.
+        for (phrase in listOf("Do not do that.", "Don’t do that!")) {
+            assertTrue(phrase, Later.forgets(phrase))
+            assertNotEquals(phrase, Move.Stop, Reflexes.read(phrase, null, emptyList()))
+        }
+    }
+
+    @Test fun `stop with the name of the app is a stop`() {
+        val phrases = "STOP TerpPilot|stop terp pilot|Stop TerpPilot!|please stop TerpPilot"
+        check(Later.Kind.STOP, phrases)
+        for (phrase in phrases.split('|')) assertEquals(phrase, Move.Stop, Reflexes.read(phrase, null, emptyList()))
+    }
+
+    @Test fun `stop and do nothing is a stop`() {
+        val phrases = "stop, don't do anything|stop don't do anything|Stop. Don’t do anything!|stop, do not do anything"
+        check(Later.Kind.STOP, phrases)
+        for (phrase in phrases.split('|')) assertEquals(phrase, Move.Stop, Reflexes.read(phrase, null, emptyList()))
+    }
+
+    private fun goesOn(phrases: String) {
+        check(Later.Kind.MORE, phrases)
+        for (phrase in phrases.split('|')) {
+            assertFalse(phrase, Later.forgets(phrase))
+            assertNotEquals(phrase, Move.Stop, Reflexes.read(phrase, null, emptyList()))
+        }
+    }
+
+    @Test fun `do not do that one is a change and no stop`() =
+        goesOn("don't do that one, pick the blue one|do not do that one|don't do that, pick the blue one|don't send it to Tom")
+
+    @Test fun `stop with something else to stop is no stop of the work`() =
+        goesOn("stop the music|stop TerpPilot from reading aloud|stop, don't do anything with the blue one")
+
+    @Test fun `do not do that at an open card halts and presses nothing`() = runBlocking {
+        val phone = FakePhone(listOf(Row(1, Kind.BUTTON, "Send"), Row(2, Kind.TEXT, "To: Mia"), Row(3, Kind.TEXT, "Attached: List.pdf")))
+        val brain = object : Brain {
+            override val name = "Prepared"
+            override val room = 9000
+            override suspend fun ask(text: String, picture: ByteArray?, onText: (String) -> Unit) =
+                """{"do":"click","id":1}{"do":"fail","say":"I could not."}""".also(onText)
+            override fun fresh() {}
+        }
+        val open = CompletableDeferred<Unit>()
+        val pilot = Pilot(phone, phone, { brain }, { null }, { open.complete(Unit); awaitCancellation() }, {})
+        withTimeout(10_000) {
+            val work = async { pilot.run("Tell Mia") }
+            open.await()
+            assertTrue(pilot.hear("do not do that"))
+            assertEquals(Status.STOPPED, work.await().status)
+        }
+        assertEquals(emptyList<String>(), phone.did)
+    }
+
     @Test fun `a card takes a no and a change but never a yes`() = runBlocking {
         suspend fun card(said: String, taken: Boolean, ends: Boolean = false): String = coroutineScope {
             val later = Later("Send Mia a greeting")
