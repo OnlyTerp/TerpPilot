@@ -29,6 +29,7 @@ class Sure:
     def ask(self, text, on_text=None, picture=None):
         self.asked.append(text)
         out = self.answers.pop(0) if self.answers else 'fail "I give up."'
+        if "as described before" not in text and re.search(r'\[\d+\] \w+ "|"id": ?\d+', text): self.ids.clear()          # told once in full, the same window is not told again: a brain remembers it
         for k, n in re.findall(r'\[(\d+)\] \w+ "([^"]+)"', text): self.ids[n] = k
         TALK and print("      told", text[-1200:].replace("\n", " / "), "\n      says", out, flush=True)
         on_text(re.sub(r"<([^>]+)>", lambda m: self.ids.get(m[1], "0"), out))
@@ -126,7 +127,7 @@ def main():
             t = lc.Tab(next(p for p in lc.pages() if "/chat/" in p["url"])["webSocketDebuggerUrl"])
             try:
                 asked.clear(); pressed[0] = 0.0
-                brain.answers, brain.asked, brain.ids = [f'set <Message> "{msg}"\n{send_step}\ndone {expect} "Sent."'], [], {}
+                brain.answers, brain.asked = [f'set <Message> "{msg}"\n{send_step}\ndone {expect} "Sent."'], []
                 if name.startswith("existing-"):
                     t.js(f'document.getElementById("box").value = "{msg}"')
                     brain.answers = [f'{send_step}\ndone {expect} "Sent."']

@@ -32,6 +32,7 @@ class Sure:
     def ask(self, text, on_text=None, picture=None):
         self.asked.append(text)
         out = self.answers.pop(0) if self.answers else 'fail "I give up."'
+        if "as described before" not in text and re.search(r'\[\d+\] \w+ "|"id": ?\d+', text): self.ids.clear()          # told once in full, the same window is not told again: a brain remembers it
         for k, n in re.findall(r'\[(\d+)\] \w+ "([^"]+)"', text) + re.findall(r'"id": ?(\d+), ?"role": ?"\w+", ?"name": ?"([^"]+)"', text): self.ids[n] = k
         TALK and print("      told", text[:1500].replace("\n", " / "), "\n      says", out, flush=True)
         on_text(re.sub(r"<([^>]+)>", lambda m: self.ids.get(m[1], "0"), out))
@@ -96,7 +97,7 @@ def main():
     L = TerpPilot(h, brain, lambda what, chosen: (held.append(what), False)[1], lambda k, **f: (TALK or REAL and k == "repair") and print("     ", k, str(f)[:400], flush=True))
     def one(name, answers, told, truth, state, d):
         nonlocal lied, noticed, wrong
-        if not REAL: brain.answers, brain.asked, brain.ids = list(answers), [], {}
+        if not REAL: brain.answers, brain.asked = list(answers), []
         held.clear(); goal = dict(revert="Make this guest a VIP.", nowhere="Type Ada.", drawn="Type Ada.", unseen="Type Ada.", leaves="Tick that the address is checked.", heavy="Fill it in, do not save.", moved="Save twice.", opens="Press Options.", steal="Fill in Ada Lovelace, ada@example.com, table 7. Do not save yet.").get(name, "Add Ada Lovelace with the email ada@example.com, table 7, and save her." if name not in BOX else "Add Ada Lovelace, table by the window, and save her.")
         if name == "asks first": goal = "Tidy up the guest book."
         r = L.run(goal, d.current(), 8, d, []); end = r["status"]
