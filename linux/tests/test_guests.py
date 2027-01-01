@@ -661,3 +661,15 @@ def test_steps_said_in_words():
     assert guests.steps_of(said_step(["wait", "Saved"])) == [Step(do="wait", shows="Saved")]
     with pytest.raises(Trouble):
         guests.steps_of([1])
+
+
+@pytest.mark.parametrize("keys,question", [("ctrl v", "copied last"), ("ctl+v", "copied last"), ("Control_L+v", "copied last"), ("shift insert", "copied last"),
+                                           ("option+tab", "whole desktop"), ("alt tab", "whole desktop"), ("ctrl+c", None), ("ctrl c", None), ("shift+v", None)])
+def test_another_spelling_of_a_key_asks_the_same(pc, keys, question):
+    pc.in_()
+    pc.yes = False
+    got = pc.act({"do": "key", "keys": keys})
+    if question is None:
+        assert got["ok"] and not pc.questions
+    else:
+        assert got["status"] == "declined" and question in pc.questions[0] and pc.order.did == []

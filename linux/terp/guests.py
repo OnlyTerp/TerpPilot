@@ -34,6 +34,15 @@ _PASTE = re.compile(r"^\W*(?:paste|einfügen|coller|pegar|colar|incolla)\b", re.
 _OURS = re.compile(r"terp[\s_-]?pilot", re.I)
 
 
+def _pressed(said: str) -> set[str]:
+    """The keys as the hands will press them: "ctrl v", "ctl+v" and "Control_L+v" are all ctrl and v."""
+    from .hands.combo import keys
+    try:
+        return set(keys(said))
+    except Trouble:
+        return set()
+
+
 def more(step: Step, s: Screen | None, row: Row | None, gate: Any) -> str | None:
     """A question for a step that the user could do without one."""
     act = step.act
@@ -51,10 +60,10 @@ def more(step: Step, s: Screen | None, row: Row | None, gate: Any) -> str | None
     if row is not None and row.kind not in ("text", "field", "area") and act in ("click", "set") and _LETS.search(row.name):
         return f"{what} in {app}"
     names = [row.name] if act == "click" and row is not None else [str(p) for p in step.get("path") or []][-1:] if act == "menu" else []
-    keys = {k.strip().lower() for k in said.split("+")} if act in ("key", "hold") else set()
-    if any(_PASTE.search(n) for n in names) or keys & {"ctrl", "control", "shift"} and keys & {"v", "insert"} and keys != {"shift", "v"}:
+    combos = [{k.strip().lower() for k in said.split("+")}, _pressed(said)] if act in ("key", "hold") else []
+    if any(_PASTE.search(n) for n in names) or any(keys & {"ctrl", "control", "shift"} and keys & {"v", "insert"} and keys != {"shift", "v"} for keys in combos):
         return f"Paste what you copied last in {app}. The other program could then read it"
-    if keys & {"super", "win", "meta", "cmd"} or {"alt"} < keys and keys & {"ctrl", "control", "f1", "f2", "tab"}:
+    if any(keys & {"super", "win", "meta", "cmd"} or {"alt"} < keys and keys & {"ctrl", "control", "f1", "f2", "tab"} for keys in combos):
         return f"Press {cut(said, 40)}, which the whole desktop may listen to"
     return None
 
