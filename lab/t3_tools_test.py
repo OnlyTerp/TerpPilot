@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from agent_connect.t3_tools import configure, entry_scopes
+from agent_connect.t3_tools import configure, entry_scopes, existing_depth
 
 PYTHON = r"C:\A $Pilot's PC\.venv\Scripts\python.exe"
 ARGS = [r"C:\A $Pilot's PC\src\terppilot.py", "mcp"]
@@ -80,6 +80,20 @@ class Tools(unittest.TestCase):
             state, proposed = plan(before)
             self.assertEqual(state, "absent")
             self.assertEqual(plan(proposed, True), ("ready", before))
+
+    def test_settings_saved_by_notepad_or_powershell(self):
+        """They put a byte order mark in front. T3 Code reads past it, and it stays there."""
+        for before in ("{}", '{"theme":"blue"}', '{"projectSettingsOverrides":{"project-a":{"other":{}}}}'):
+            with self.subTest(before=before):
+                state, proposed = plan("\ufeff" + before)
+                self.assertEqual((state, proposed), ("absent", "\ufeff" + plan(before)[1]))
+                self.assertEqual(plan(proposed), ("ready", proposed))
+                self.assertEqual(entry_scopes(proposed, [PROJECT, "b"]), {PROJECT: "project"})
+                depth = existing_depth("\ufeff" + before, PROJECT)
+                self.assertEqual(depth, existing_depth(before, PROJECT))
+                self.assertEqual(configure(proposed, PYTHON, ARGS, project=PROJECT, remove=True, keep=depth), ("ready", "\ufeff" + before))
+        for state, wrong in (("invalid", "\ufeff{"), ("invalid", "\ufeff\ufeff{}"), ("conflict", "\ufeff" + settings({"terppilot": OTHER}))):
+            self.unchanged(state, wrong)
 
     def test_inherited(self):
         for entry in (SHORT, SAVED):
