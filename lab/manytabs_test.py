@@ -158,7 +158,7 @@ def halt(b, n=2):
 b = tube(); asked = []; me = Fake(check=lambda: None, waited=0, report="", past=undo.Past()); b.me = me; halt(b); s = surf.Surf(Fake(terppilot=me, approve=lambda *a, **k: True, desktop=None)); s.there = lambda _: None
 try: s.serve(dict(do="web", act="close tabs", of="youtube"), b); ended = False
 except pilot.Halt: ended = True
-check("stop in the middle: the rest stays, and it says how far it came", ended and len(b.open) == 4 and me.report == "Closed 1 tab." and len(me.past.done) == 1, (ended, me.report, len(b.open)))
+check("stop in the middle: the rest stays, and it says how far it came", ended and len(b.open) == 4 and me.report == "Closed 1 tab." and len(me.past.done) == 1 and b.on.name == "News", (ended, me.report, len(b.open), b.on.name))
 
 # undo, private windows, other browsers
 b = tube(); r = run(b, "youtube"); b.open.pop(1); check("he closed one himself since: they are opened by their addresses, and his stays closed", undo.take(r.me, {})[0] and sorted(b.went) == [V + "1", V + "2"] and "How I left YouTube" not in [t.name for t in b.open], b.went)

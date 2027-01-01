@@ -1194,6 +1194,7 @@ For other questions about the text use page."""
         self.hit(window, on, "ctrl+end" if atend else "ctrl+home", at)
         time.sleep(.1)
         for _ in range(typed):                  # each one takes a letter, wherever the cursor is
+            self.host.terppilot.check()         # hundreds of letters: a stop is heard in the middle of them
             self.hit(window, on, "backspace" if atend else "delete", at)
         if self.whole(window, lambda paper: paper.lines == before).lines != before:
             raise Trouble("it is not as it was before. Ctrl+Z in the document goes back step by step")

@@ -132,7 +132,7 @@ class Closer:
             tabs = self.now()
             hit = next((t for t in tabs if t["id"] == id), None)
             if hit and not hit["selected"] and self.front(tabs) == self.at:
-                self.surf.show(self.page, hit)
+                self.surf.show(self.page, hit, watch=False)         # clean-up after the job: a stop ends the job, not the way back
         except (pages.Stop, comtypes.COMError):
             pass
 
