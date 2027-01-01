@@ -148,7 +148,15 @@ def amount(text):
 
 def many(m):
     """"12,345", "12.345", "2.1k" people."""
-    return round(float(m["n"].replace(",", ".")) * (1e3 if m["k"] in "kK" else 1e6)) if m["k"] else int(re.sub(r"\D", "", m["n"])) if not re.search(r"[.,]\d$", m["n"]) else None
+    if m["k"]:
+        scale = 1000 if m["k"] in "kK" else 10 ** 6
+        if re.fullmatch(r"\d{1,3}(?:[., ]\d{3})+", m["n"]):
+            return int(re.sub(r"\D", "", m["n"])) * scale
+        try:
+            return round(float(m["n"].replace(",", ".")) * scale)
+        except ValueError:
+            return None
+    return int(re.sub(r"\D", "", m["n"])) if not re.search(r"[.,]\d$", m["n"]) else None
 
 
 def one_line(a, b):
@@ -338,11 +346,14 @@ def rated(text):
 @functools.lru_cache(4096)
 def home(address, base=""):
     """The address without what only says where he came from. An advert's own address has the real one in it."""
-    address = urljoin(base, address) if base else address
-    for _ in range(2):
-        inner = next((v for k, v in parse_qsl(urlsplit(address).query) if k in ("url", "u", "adurl", "dest", "redirect", "target") and ("/" in v)), None)
-        address = urljoin(address, unquote(inner)) if inner else address
-    p = urlsplit(address)
+    try:
+        address = urljoin(base, address) if base else address
+        for _ in range(2):
+            inner = next((v for k, v in parse_qsl(urlsplit(address).query) if k in ("url", "u", "adurl", "dest", "redirect", "target") and ("/" in v)), None)
+            address = urljoin(address, unquote(inner)) if inner else address
+        p = urlsplit(address)
+    except ValueError:
+        return str(address or "")
     path = re.sub(r"/(?:ref=|;)[^/]*", "", p.path).rstrip("/")
     asin = re.search(r"/(?:dp|gp/product|itm)/((?=\w*\d)\w+)(?=/|$)", path)          # what stands in front of it is only its name, and that changes
     rest = urlencode(sorted((k, v) for k, v in parse_qsl(p.query) if not IGNORED.match(k)))
