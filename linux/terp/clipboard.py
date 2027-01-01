@@ -23,6 +23,7 @@ from .core import Trouble
 _MARKS = ("x-kde-passwordmanagerhint", "application/x-nspasteboard-concealed-type")
 _HINT = ("x-kde-passwordManagerHint",)
 _TEXT = ("text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "STRING", "TEXT")
+_ABOUT = ("TARGETS", "TIMESTAMP", "MULTIPLE", "SAVE_TARGETS", "DELETE", "INSERT_SELECTION", "INSERT_PROPERTY")       # what X11 programs list beside what they hold
 _MOST = 8 << 20                             # more than this is not kept, and lend() then leaves the clipboard alone
 _lock = threading.RLock()
 _lent: tuple[Callable[[], bool], Callable[[], None]] | None = None         # is it still there? and: put back what was there before
@@ -204,8 +205,8 @@ def _lend_tool(text: str, back: Callable[[], None] | None) -> tuple[Callable[[],
     if back is None:
         kinds = _kinds(t)
         before = None
-        # One kind can be put back. Text is what nearly everybody wants; else a picture or files.
-        kind = _text(kinds) or next((k for k in kinds if k == "image/png"), None) or next((k for k in kinds if k in ("x-special/gnome-copied-files", "text/uri-list") or k.startswith("image/")), None)
+        # One kind can be put back. Text is what nearly everybody wants; else a picture or files, and then whatever it is.
+        kind = _text(kinds) or next((k for k in kinds if k == "image/png"), None) or next((k for k in kinds if k in ("x-special/gnome-copied-files", "text/uri-list") or k.startswith("image/")), None) or next((k for k in kinds if k not in _ABOUT), None)
         if kind:
             data = _read(t, kind)
             if data is None or len(data) > _MOST:
