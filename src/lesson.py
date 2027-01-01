@@ -156,6 +156,7 @@ def parsed(text):
             host = ""
         if not host or x.scheme not in ("http", "https") or "@" in x.netloc or "\\" in url or re.search(r"[\s\"<>|^`]", url):
             raise Trouble("this lesson leads to something that is not a web address")
+        host = f"[{host}]" if ":" in host else host     # [::1]: without the brackets its port cannot be told from it
         return x._replace(netloc=host + (f":{x.port}" if x.port else "")).geturl()
 
     def place(p):
