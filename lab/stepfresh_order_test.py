@@ -2,13 +2,17 @@
 from pathlib import Path
 import sys
 import time
+from types import SimpleNamespace as Fake
 import unittest
 from unittest.mock import patch
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]
 import ledger_test as rig
+import page
 import pilot
 import stepfresh
 from fresh import Fresh
+
+REAL_LIVE = stepfresh.Step.live
 
 class Form(rig.Form, Fresh):
     canvas = None
@@ -45,6 +49,100 @@ class Chat(Form):
     chord = key
 
 
+class WebButtons(Form):
+    """Same-label web controls with fake UIA elements so the real Step.live check and Page.signature run."""
+    signature = page.Page.signature
+
+    def __init__(self, label="Delete", *, count=2, role="Button"):
+        super().__init__()
+        self.label, self.count, self.role = label, count, role
+        self.read_focus, self.live_focus, self.provider_error = 1, 1, None
+        self.got, self.waits, self.reads = [], 0, 0
+        self.on_read = self.on_wait = None
+        self._build()
+
+    def _el(self, i, at, focused):
+        rect = Fake(left=at[0], top=at[1], right=at[2], bottom=at[3])
+        props = {page.FOCUS: focused, page.PASSWORD: False, page.TOGGLE: None, page.PICKED: False, page.VALUE: "", page.CANFOCUS: True}
+        def update(wanted):
+            if self.provider_error is not None:
+                raise self.provider_error
+            return self._el(i, at, self.live_focus == i)
+        return Fake(CachedName=self.label, CachedControlType=self.role, CachedIsEnabled=True,
+                    CachedBoundingRectangle=rect, CurrentHasKeyboardFocus=focused,
+                    GetCachedPropertyValue=props.get, GetRuntimeId=lambda: (42, i),
+                    BuildUpdatedCache=update)
+
+    def _build(self):
+        self.rows = {}
+        for i in range(1, self.count + 1):
+            at = (0, 40 * i, 200, 40 * i + 30)
+            focused = self.read_focus == i
+            self.rows[i] = dict(id=i, role=self.role, label=self.label, value="", selected=None, enabled=True,
+                                focused=focused, hint="", is_password=False, web=True, at=at,
+                                el=self._el(i, at, focused))
+
+    def read(self):
+        self.reads += 1
+        if self.on_read:
+            self.on_read(self)
+        self._build()
+        return super().read()
+
+    def key(self, keys, stay=None):
+        if self.on_wait:
+            self.on_wait(self)
+        if stay is not None:
+            self.waits += 1
+            stay()
+        self.got.append((keys, self.live_focus))
+
+    chord = key
+
+
+class WebChat(Chat):
+    """Web chat box with fake UIA elements for set-then-Enter under the real Step.live check."""
+    signature = page.Page.signature
+
+    def __init__(self):
+        super().__init__()
+        self.live_focus, self.waits, self.on_wait = None, 0, None
+        self._build()
+
+    def _el(self, i, label, role, value, at, focused):
+        rect = Fake(left=at[0], top=at[1], right=at[2], bottom=at[3])
+        props = {page.FOCUS: focused, page.PASSWORD: False, page.TOGGLE: None, page.PICKED: False, page.VALUE: value, page.CANFOCUS: True}
+        return Fake(CachedName=label, CachedControlType=role, CachedIsEnabled=True,
+                    CachedBoundingRectangle=rect, CurrentHasKeyboardFocus=focused,
+                    GetCachedPropertyValue=props.get, GetRuntimeId=lambda: (42, i),
+                    BuildUpdatedCache=lambda wanted: self._el(i, label, role, value, at, self.live_focus == i))
+
+    def _build(self):
+        self.rows = {
+            i: dict(r, web=True, focused=i == self.cursor_in, label=self.name if i == 1 else r["label"],
+                    el=self._el(i, self.name if i == 1 else r["label"], r["role"], r.get("value", ""), r["at"], i == self.cursor_in))
+            for i, r in self.rows.items()
+        }
+
+    def set(self, row, text):
+        super().set(row, text)
+        self.live_focus = row["id"]
+
+    def read(self):
+        self._build()
+        return Form.read(self)
+
+    def key(self, keys, stay=None):
+        if self.on_wait:
+            self.on_wait(self)
+        if stay is not None:
+            self.waits += 1
+            stay()
+        super().key(keys)
+
+    chord = key
+
+
 class Order(rig.Lab):
     def setUp(self):
         super().setUp()
@@ -58,6 +156,10 @@ class Order(rig.Lab):
         watch.ready = True
         self.enterContext(patch.object(p, "activity", watch, create=True))
         return watch
+
+    def real_live(self):
+        self.enterContext(patch.object(stepfresh.Step, "live", REAL_LIVE))
+        self.enterContext(patch.object(page, "client", lambda: Fake(wanted=None)))
     def test_input_pause_precedes_freshness_and_unchanged_target_runs_once(self):
         w, first = Form(), [True]
         def plan(text, p):
@@ -258,6 +360,159 @@ class Order(rig.Lab):
         w.set = moves
         self.say(p, "Write Hello Ada and send it", w)
         self.assertEqual((w.sent, w.got, w.sets), ([], [], [("Message", "Hello Ada")]))
+
+    def test_same_label_web_key_swap_during_approval_never_dispatches(self):
+        self.real_live()
+        for keys in ("enter", "space"):
+            with self.subTest(keys=keys):
+                w, rounds = WebButtons("Delete"), []
+                def plan(text, p):
+                    rounds.append(text)
+                    return [dict(do="key", keys=keys), dict(do="answer", say="Done.")] if len(rounds) == 1 else [dict(do="answer", say="Left it alone.")]
+                def approve(what):
+                    w.read_focus = w.live_focus = 2
+                    return True
+                p = self.start(w, plan, yes=approve)
+                self.watch(p)
+                self.say(p, f"Press {keys} on the focused Delete button", w)
+                self.assertEqual(w.got, [])
+                self.assertEqual(len(self.asked), 1)
+                self.assertIn("page_changed", p.brain.prompts[-1])
+
+    def test_same_label_web_key_swap_on_final_reread_never_dispatches(self):
+        self.real_live()
+        for keys in ("enter", "space"):
+            with self.subTest(keys=keys):
+                w, rounds = WebButtons("Delete"), []
+                def plan(text, p):
+                    rounds.append(text)
+                    return [dict(do="key", keys=keys), dict(do="answer", say="Done.")] if len(rounds) == 1 else [dict(do="answer", say="Left it alone.")]
+                p = self.start(w, plan)
+                self.watch(p)
+                verify = stepfresh.Step.verify
+                def swap_on_verify(gate, *args):
+                    def swap(win):
+                        win.read_focus = win.live_focus = 2
+                    w.on_read = swap
+                    return verify(gate, *args)
+                with patch.object(stepfresh.Step, "verify", swap_on_verify):
+                    self.say(p, f"Press {keys} on the focused Delete button", w)
+                self.assertEqual(w.got, [])
+                self.assertEqual(len(self.asked), 1)
+                self.assertIn("page_changed", p.brain.prompts[-1])
+
+    def test_space_rejects_focus_loss_after_snapshot_without_approval(self):
+        self.real_live()
+        for swap_snapshot in (False, True):
+            with self.subTest(swap_snapshot=swap_snapshot):
+                w, rounds = WebButtons("Open"), []
+                def plan(text, p):
+                    rounds.append(text)
+                    if len(rounds) == 1:
+                        # Snapshot stays on 1 (live moved) or both snapshot and live moved to 2.
+                        w.live_focus = 2
+                        if swap_snapshot:
+                            w.read_focus = 2
+                        return [dict(do="key", keys="space"), dict(do="answer", say="Opened.")]
+                    return [dict(do="answer", say="Left it alone.")]
+                p = self.start(w, plan)
+                self.watch(p)
+                self.say(p, "Press space on the focused Open button", w)
+                self.assertEqual(w.got, [])
+                self.assertIn("page_changed", p.brain.prompts[-1])
+
+    def test_web_key_focus_lost_or_provider_error_during_wait_never_dispatches(self):
+        self.real_live()
+        provider_err = page.comtypes.COMError(-2147220991, "UIA_E_ELEMENTNOTAVAILABLE", (None, None, None, 0, None))
+        for keys in ("enter", "space", "ctrl+enter"):
+            for cause in ("lost", "swapped", "provider_error"):
+                with self.subTest(keys=keys, cause=cause):
+                    w, rounds = WebButtons("Delete"), []
+                    def on_wait(win, cause=cause):
+                        if cause == "lost":
+                            win.live_focus = None
+                        elif cause == "swapped":
+                            win.live_focus = 2
+                        else:
+                            win.provider_error = provider_err
+                    w.on_wait = on_wait
+                    def plan(text, p):
+                        rounds.append(text)
+                        return [dict(do="key", keys=keys), dict(do="answer", say="Done.")] if len(rounds) == 1 else [dict(do="answer", say="Left it alone.")]
+                    p = self.start(w, plan)
+                    self.watch(p)
+                    self.say(p, f"Press {keys} on the focused Delete button", w)
+                    self.assertEqual(w.got, [])
+                    self.assertEqual(w.waits, 1)
+                    self.assertEqual(len(self.asked), 1)
+
+    def test_bound_key_dispatch_error_is_never_retried_without_stay(self):
+        for error in (TypeError, ValueError):
+            with self.subTest(error=error):
+                calls = []
+                def press(keys, stay=None):
+                    if stay is not None:
+                        stay()
+                    calls.append(keys)
+                    raise error("dispatch failed")
+                with self.assertRaises(error):
+                    pilot.TerpPilot.press_key(press, "enter", lambda: calls.append("checked"))
+                self.assertEqual(calls, ["checked", "enter"])
+
+    def test_web_key_stable_approved_target_delivers_once(self):
+        self.real_live()
+        for keys in ("enter", "space", "ctrl+enter"):
+            with self.subTest(keys=keys):
+                w, rounds = WebButtons("Delete"), []
+                def plan(text, p):
+                    rounds.append(text)
+                    return [dict(do="key", keys=keys), dict(do="answer", say="Done.")] if len(rounds) == 1 else [dict(do="answer", say="Stopped.")]
+                p = self.start(w, plan)
+                self.watch(p)
+                result = self.say(p, f"Press {keys} on the focused Delete button", w)
+                self.assertEqual((result["status"], len(rounds)), ("answer", 1))
+                self.assertEqual(len(self.asked), 1)
+                self.assertEqual(w.got, [(keys, 1)])
+                self.assertEqual(w.waits, 1)
+
+    def test_web_key_preserves_window_shortcuts_tab_landing_and_web_set_then_enter(self):
+        self.real_live()
+        for keys in ("escape", "alt+space"):
+            with self.subTest(shortcut=keys):
+                w, rounds = WebButtons("Open"), []
+                p = self.start(w, lambda text, p: [dict(do="key", keys=keys), dict(do="answer", say="Done.")] if rounds.append(text) or len(rounds) == 1 else [dict(do="answer", say="Stopped.")])
+                self.watch(p)
+                result = self.say(p, f"Press {keys}", w)
+                self.assertEqual((result["status"], len(rounds)), ("answer", 1))
+                self.assertEqual(w.got, [(keys, 1)])
+                self.assertEqual(w.waits, 0)
+
+        w, rounds = WebChat(), []
+        p = self.start(w, lambda text, p: [dict(do="set", id=1, value="Hello Ada"), dict(do="key", keys="enter"), dict(do="answer", say="Sent.")] if rounds.append(text) or len(rounds) == 1 else [dict(do="answer", say="Stopped.")])
+        self.watch(p)
+        result = self.say(p, "Write Hello Ada and send it", w)
+        self.assertEqual((result["status"], len(rounds), w.sent, w.waits), ("answer", 1, ["Hello Ada"], 1))
+
+        w2, rounds2 = WebChat(), []
+        w2.on_wait = lambda win: setattr(win, "live_focus", None)
+        p2 = self.start(w2, lambda text, p: [dict(do="set", id=1, value="Hello Ada"), dict(do="key", keys="enter"), dict(do="answer", say="Sent.")] if rounds2.append(text) or len(rounds2) == 1 else [dict(do="answer", say="Left it.")])
+        self.watch(p2)
+        self.say(p2, "Write Hello Ada and send it", w2)
+        self.assertEqual((w2.sent, w2.got, w2.waits), ([], [], 1))
+
+        # Tab landing onto the next editable web field stays unaffected.
+        w3 = WebChat()
+        w3.cursor_in, w3.live_focus = None, 1
+        w3._build()
+        w3.rows[1]["el"].CurrentHasKeyboardFocus = True
+        w3.keeps.of(w3.at["window_id"]).stirred = w3.seen_from + 1
+        tab = stepfresh.Step(w3, dict(do="key", keys="tab"))
+        self.assertIsNone(tab.key_id)
+        tab.landing()
+        typed = stepfresh.Step(w3, dict(do="type", text="Hello"))
+        typed.after_tab(tab)
+        w3.rows = {i: dict(r, focused=i == 1) for i, r in w3.rows.items()}
+        self.assertIsNone(typed.verify())
 
 
 if __name__ == "__main__":

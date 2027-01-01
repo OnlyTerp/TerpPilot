@@ -17,6 +17,7 @@ from concurrent.futures import CancelledError
 import contextlib
 import copy
 from difflib import SequenceMatcher
+import inspect
 import json
 import math
 import os
@@ -3523,6 +3524,11 @@ class TerpPilot:
             check()                        # "yes", and "stop" right after it
             if (do in ("click", "set") or do == "menu" and step.get("id") is not None) and step["id"] not in window.rows:
                 raise Stop("that control is gone")
+            if getattr(gate, "key_id", None) is not None:
+                try:
+                    gate.keep(window)
+                except stepfresh.Stale as e:
+                    raise Stop(str(e)) from e
             if (not there or now != seen
                     or (do in ("key", "type") or what.startswith("Press ") or pastes(step, window)) and (self.risk(step, window) or self.struck(step, window) or step.get("careful")) != what
                     or effects.approval_key(by_now := self.beside(step, window, what), batch=False) != approval):
@@ -3536,7 +3542,10 @@ class TerpPilot:
                     raise Changed(why, dict(step, id=at))
                 raise Changed(why, dict(step, id=same[0])) if len(same) == 1 else Stop(why)
             if gate:                            # the same thing stands there, looked up above by its line. From here on it may not change any more
-                gate.begin(window, step)
+                try:
+                    gate.begin(window, step)
+                except stepfresh.Stale as e:
+                    raise Stop(str(e)) from e
             self.agreed |= {(place(window), x) for x in by_now.get("names", ())}
             row = window.rows.get(step.get("id")) or (row if painted else None)
         if background:
@@ -3571,8 +3580,16 @@ class TerpPilot:
             check()
         if do == "type" or do == "key" and AT_CURSOR.fullmatch(step["keys"]):
             (seen, had), now = self.box_then, cursor(window)
-            if seen == (window.at["window_id"], len(self.steps)) and had and now and had[0] != now[0] and (had[1:] != now[1:] or not now[2]):
-                raise Stop("nothing was typed, because the cursor is not where it was when you looked" + (f". It is in {now[2][:80]!r} now" if now[2] else ""))
+            if seen == (window.at["window_id"], len(self.steps)) and had and now and had[0] != now[0]:
+                if (getattr(gate, "key_id", None) is not None
+                        or page and do == "key" and step.get("id") is None and stepfresh.ACTIVATES.fullmatch(disguise.key(step["keys"]))
+                        and ((window.rows.get(had[0]) or {}).get("web") or (window.rows.get(now[0]) or {}).get("web"))):
+                    try:
+                        raise stepfresh.Stale("the target changed since it was read, so nothing was pressed; look again")
+                    except stepfresh.Stale as e:
+                        raise Stop(str(e)) from e
+                if had[1:] != now[1:] or not now[2]:
+                    raise Stop("nothing was typed, because the cursor is not where it was when you looked" + (f". It is in {now[2][:80]!r} now" if now[2] else ""))
         if keeps and window.old and not page and do != "click" and step.get("id") is None:       # a click has read it already, and by a number nothing may move now
             window.read()
         if self.goes_on and not what:           # getting this ready took a moment, and he may have gone on in it
@@ -3683,10 +3700,21 @@ class TerpPilot:
                     return target
                 except stepfresh.Stale as e:
                     raise Stop(str(e)) from e
+            def key_stay():
+                self.check()
+                self.person_working(window)
+                try:
+                    gate.stay()
+                except stepfresh.Stale as e:
+                    raise Stop(str(e)) from e
+                if pair_ready and not pair_ready(step):
+                    raise Halt()
             window.sure = sure if gate else None
             try:
                 if colour_point is not None:
                     r = self.on_page(step, window, row, spot=(x, y))
+                elif getattr(gate, "key_id", None) is not None:
+                    r = self.on_page(step, window, row, stay=key_stay)
                 else:
                     r = self.on_page(step, window, window.rows.get(step.get("id")) if do == "menu" else row)
             finally:
@@ -4380,7 +4408,18 @@ class TerpPilot:
                 return None
         return r
 
-    def on_page(self, step, window, row, *, spot=None):
+    @staticmethod
+    def press_key(fn, keys, stay):
+        if stay is not None:
+            try:
+                inspect.signature(fn).bind(keys, stay=stay)
+            except (TypeError, ValueError):
+                stay()
+            else:
+                return fn(keys, stay=stay)     # dispatch errors must never trigger a second press
+        return fn(keys)
+
+    def on_page(self, step, window, row, *, spot=None, stay=None):
         self.check()
         do, start = step["do"], time.perf_counter()
         if do != "type" and (do, step.get("keys")) != ("key", "enter"):
@@ -4444,9 +4483,9 @@ class TerpPilot:
                 if why := termline.enter(self, window):
                     raise Stop(why)
             elif do == "key" and "+" not in step["keys"][1:]:
-                window.key(step["keys"])
+                self.press_key(window.key, step["keys"], stay)
             elif do == "key":
-                window.chord(step["keys"])
+                self.press_key(window.chord, step["keys"], stay)
             else:
                 raise Stop("this window has no menu bar; use the controls that are listed")
             if point and (amiss := lambda goal=self.goal: len(window.drawn(row)) <= len(drawn) if drawn else points.amiss(stood, str(window.all_of(row) or ""), goal))():
