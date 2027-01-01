@@ -252,6 +252,18 @@ def words_():
     many = {"Um, yeah, can you start on number three please?": ("go", 3), "Okay, forget the second one, I already did that yesterday": ("forget", 2), "Um, the second one, market day, go ahead and resume it.": ("go", 2), "Oh, the fourth one, just remove that.": ("forget", 4), "Sure, pick up where you left off with item two": ("go", 2), "Take number three off the list please.": ("forget", 3), "Um, the thing about the server logs, the second one, can you continue that?": ("go", 2),
             "Hey, just run item two for me.": ("go", 2), "Ignore item one, I already handled it.": ("forget", 1), "Delete job number one, I'm not going to need it.": ("forget", 1), "Let's tackle the third one first.": ("go", 3), "I'll take number four.": ("go", 4), "Pull item two off the list, I'm done with it.": ("forget", 2), "Hey, just remove the second item from what you read, thanks.": ("forget", 2)}
     check("a place in the list, however he puts it", all((own(t) or {}).get("act") == a and own(t)["id"] == ids[k - 1] for t, (a, k) in many.items()), [(t, own(t)) for t in many])
+    fresh = lambda text: (say(host, "what was I doing"), own(text))[1]; ids = [r["id"] for r in j.rows()]
+    back = ["forget the second one, don't do that", "resume the second one, actually don't"]
+    check("taken back in the same breath, nothing happens", all(fresh(t) is None for t in back), [(t, fresh(t)) for t in back])
+    check("  nor with the number of an item", (got := fresh("forget item one, actually do not")) is None, got)
+    for text, one in (("forget the second one, I already did that yesterday", 2), ("delete job number one, I'm not going to need it", 1)):
+        check(f"  but why he wants it is no taking back: {text}", (got := fresh(text)) == dict(do="jobs", act="forget", id=ids[one - 1], aloud=True) and type(got) is jobs.Own, got)
+    more = {"resume the second one, no, don't": None, "resume the second one, never mind": None, "forget the second one, don't do that because I need it": None, "forget the second one, please don\u2019t forget it": None, "resume the second one, I did half of it, don't go on with that": None,
+            "forget the second one, don't resume it": "forget", "forget the second one, I don't do that anymore": "forget", "forget the second one, don't worry about it": "forget", "resume the second one, don't stop": "go"}
+    check("  however he puts either", all((fresh(t) or {}).get("act") == act for t, act in more.items()), [(t, fresh(t)) for t in more])
+    good = fresh("resume the second one"); j.shown = j.shown[0], time.monotonic() - course.SOON - 1
+    check("going on with one needs a list he just heard", good == dict(do="jobs", act="go", id=ids[1], aloud=True) and own("resume the second one") is None, good)
+    say(host, "what was I doing"); host.by_phone = True; check("his phone picks no row of it", own("forget the first one") is None and own("resume the second one") is None); host.by_phone = False
     check("the planner hears that there are jobs, and not what they are", (tale := j.around()).startswith(f"What he gave you to do: {len(j.rows())} on") and not any(r["text"] in tale for r in j.rows()), tale)
     j.noted("open Notepad", dict(steps=[dict(do="open")])); check("after another request a bare number is no longer about the list", own("forget the second one") is None); say(host, "what was I doing")
     check("a request is gone on with where requests are", h.onward("go on with the first one") is True and own("go on with the first one")["id"] == ids[0]); check("  and a number of another part is not taken for one", h.onward(f"go on with the {['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'][n]} one") is False)
