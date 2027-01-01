@@ -2,6 +2,7 @@ package terp.core.brains
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import terp.core.Brain
@@ -33,9 +34,11 @@ class AddressBrain(
             call(address, "/models", key) { input, _ ->
                 val text = input.readText()
                 if (text.trimStart().startsWith('<')) throw Down(webPage)
-                val response = Json.parseToJsonElement(text) as? JsonObject
-                if (response?.containsKey("error") == true) throw problem(0, text, models = true)
-                val data = response?.get("data") as? JsonArray
+                val reply = Json.parseToJsonElement(text)
+                val response = reply as? JsonObject
+                if (response?.get("error").let { it != null && it !is JsonNull }) throw problem(0, text, models = true)
+                // Some services send the list by itself, without "data" around it.
+                val data = reply as? JsonArray ?: response?.get("data") as? JsonArray
                     ?: throw Down(Line(Line.Key.BRAIN_CHECK_MODEL_ADDRESS))
                 val names = data.mapNotNull { (it as? JsonObject)?.let(::chatId) }
                 if (names.isEmpty()) throw Down(Line(Line.Key.BRAIN_LOAD_MODEL))
