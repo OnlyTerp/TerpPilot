@@ -249,7 +249,7 @@ object Gate {
     private val codeAction = Regex("""\b(?:send|submit|post|reply|publish|tweet|repost|retweet|share|delete|trash|remove|destroy|discard|checkout|purchase|buy|pay|logout|signout|install|uninstall|update|call|dial|dialpad fab|archive|allow|approve|confirm|grant|accept|permission allow|subscribe|forward|transfer|donate|order|payment|sos|emergency|unlock|power off|(?:block|report|leave|unfriend|exit) (?:btn|button|fab|group|chat|user|contact|spam))\b""")
     private val prefixedAction = Regex("""(?:btn|fab|action|icon|button)(send|call|delete|submit|buy|pay|share|allow|install)""")
     private val codeEnds = Regex("""(?:send|call|delete|submit|buy|pay|share|allow|install)(?:btn|button|icon)""")
-    private val receiver = Regex("""^(?:to|cc|bcc|from|recipient|recipients|phone number|calling|sending to|message to|chat with|reply to|attached|attachment|subject|guests|attendees)\b""")
+    private val receiver = Regex("""^(?:to|cc|bcc|from|recipient|recipients|phone number|calling|sending to|message to|chat with|reply(?:ing)? to|attached|attachment|subject|guests|attendees)\b""")
     internal val header = Regex("""\b(?:recipient|recipients|chat title|conversation title|contact name|recipient name|toolbar title|chat header|conversation name|display name|thread title|phone number|contact chip)\b""")
     private val afterWriting = Regex("""(?:add (?:a )?)?(?:comment|answer|invite|respond|ask|say it|add reply|chat|call|sign up|register|join|create (?:an? |my |your )?account)""")
 
@@ -338,7 +338,7 @@ object Gate {
         """^\W*(?:(?:quick|smart|advanced|global|web|site) )?(?:search|find|filter|look ?up|jump to|address|spotlight|""" +
             """suche|suchen|recherche[rz]?|chercher|buscar|busqueda|pesquisar?|procurar|cerca(?! de\b)|ricerca)\b|durchsuchen\b"""
     )
-    private val writes = Regex("""\b(?:i?messages?|chat|reply|respond|comments?|post|write|compose|type to|say|send|dm|ask|whisper|caption|tweet|e-?mail)\b""")
+    private val writes = Regex("""\b(?:i?messages?|chat|reply|respond|comments?|post|write|compose|type to|say|send|dm|ask|whisper|caption|tweet|e-?mail|what['’]?s on your mind|start a discussion|share your thoughts)\b""")
     private val mixed = Regex("""\b(?:send|post|write|compose|reply|commenter|envoyer|enviar|publicar|escribir|respond|say|share|submit|or (?:type a )?message)\b""")
     private val tagged = Regex("""[#@][\w-]+""")
     private val searchy = Regex("""\bsearch|\bfind\b|look ?up|filter|address bar|address and|jump to|spotlight""")
@@ -410,6 +410,27 @@ object Gate {
             (s.pack == "com.android.vending" || "google play" in text) && money.containsMatchIn(text)
     }
 
+    private val audienceLabel = Regex(
+        """^(?:public|friends|only me|friends except(?:\b.*)?|specific friends|close friends|custom|everyone|anyone(?: on \w+)?|followers)$|""" +
+            """^(?:audience|visibility|visible to|who can see(?: this)?)\s*[:：]\s*\S.*$|""" +
+            """^(?:audience|visibility|visible to)$"""
+    )
+    private val postScreen = Regex("""\b(?:create post|new post|edit post|share|post|publish|tweet|compose|story|reel|status|what['’]?s on your mind|start a discussion|share your thoughts)\b""")
+    internal fun audience(r: Row): Boolean {
+        if (r.secret || r.kind.holdsText || r.kind == Kind.TAB || r.selected == false) return false
+        val n = plain(title(r))
+        if (n.isEmpty()) return false
+        if (n in setOf("audience", "visibility", "visible to")) return r.value.isNotBlank()
+        return audienceLabel.matches(n)
+    }
+    private fun audienceScreen(s: Screen): Boolean {
+        if (postScreen.containsMatchIn(plain(s.title))) return true
+        return s.rows.any { r ->
+            !r.secret && (r.kind.holdsText && !searches(r.label, r.hint) && writes.containsMatchIn(plain(r.label + " " + r.hint)) ||
+                r.kind == Kind.BUTTON && plain(title(r)) in setOf("post", "publish", "share", "tweet", "post now", "share now"))
+        }
+    }
+
     // Preserve the whole draft, even when accessibility provided only a preview.
     private fun question(s: Screen, first: Line, action: Event.Hold.Action, typed: Typed?, why: Line? = null): Prompt {
         val parts = mutableListOf<Prompt.Part>(Prompt.Part.Text(first))
@@ -418,6 +439,7 @@ object Gate {
         fun addLine(line: Line) { if (seenText.add(line.toString())) parts += Prompt.Part.Text(line) }
         s.dialog.orEmpty().forEach(::addRaw)
         var written = false
+        val showsAudience = audienceScreen(s)
         for (r in s.rows) {
             // The "98.0" of a bar without a name is no number to ring.
             if (r.secret || r.kind == Kind.PROGRESS && r.label.isBlank() && r.hint.isBlank()) continue
@@ -429,6 +451,7 @@ object Gate {
                     written = true
                 }
             } else if (r.selected == true || plain(name).let { (coined(it) && money.containsMatchIn(it)) || receiver.containsMatchIn(it) } ||
+                showsAudience && audience(r) ||
                 number.matches(name) || header.containsMatchIn(code(r))) {
                 addRaw(listOf(name, r.value).distinct().filter { it.isNotBlank() }.joinToString(" "))
             }

@@ -86,12 +86,17 @@ internal object Facts {
                 deed == Deed.SEND || deed == Deed.POST -> written.firstOrNull { it in messages } ?: written.lastOrNull { it.kind == Kind.AREA } ?: written.singleOrNull()
                 else -> written.firstOrNull { it in messages }
             }
-            val things = things(deed, body == null)
+            val contentThings = things(deed, body == null)
+            val audience = if (deed == Deed.POST) rows.filter(Gate::audience).map { r ->
+                val label = Gate.title(r)
+                if (r.value.isBlank() || r.value.equals(label, true)) label else "$label: ${r.value}"
+            } else emptyList()
+            val things = (contentThings + audience).distinct()
             val here = heading(deed)
             val refundOrPayout = deed == Deed.PAY && Deeds.isRefundOrPayout(word)
             val money = if (!refundOrPayout && (deed == Deed.BUY || deed == Deed.PAY || deed == Deed.BOOK || deed == Deed.PRESS)) amounts() else emptyList()
             val total = Money.one(money)
-            val what = written.isNotEmpty() || things.isNotEmpty() || told(Deed.SEND) != null
+            val what = written.isNotEmpty() || contentThings.isNotEmpty() || told(Deed.SEND) != null
             val unknown = buildSet {
                 val people = deed == Deed.SEND || deed == Deed.SHARE || deed == Deed.CALL || given
                 if (people && to.isEmpty()) add(Part.WHO)
@@ -118,18 +123,27 @@ internal object Facts {
             if (target.kind.holdsText) return if (how == How.ENTER && target in messages && target.value.isNotBlank()) Deed.SEND else Deed.PRESS
             // What a list shows reads like a sentence. That is no button.
             val content = target.kind == Kind.ROW && word.count { it == ' ' } > 3
-            if (!content) Deeds.of(word, boxes.isNotEmpty())?.let { return it }
+            if (!content) {
+                if (word in setOf("send", "send comment") && commentSubmit()) return Deed.POST
+                Deeds.of(word, boxes.isNotEmpty())?.let { return it }
+            }
             val calm = Verbs.harmless(word, Tongue.ENGLISH) || Gate.denied(word)
             if (!calm && Gate.permits(pack)) return Deed.ALLOW
             // "Just once" beside the list chooses nobody.
             if (!calm && Gate.shares(pack, page.title) && (target.kind == Kind.ROW || target.kind == Kind.BUTTON && pack != "android" && "resolver" !in pack) && rows.none { opens.containsMatchIn(it.label) })
                 return Deed.SHARE
-            if (!calm) Deeds.ofCode(code)?.let { return it }
+            if (!calm) Deeds.ofCode(code)?.let { return if (it == Deed.SEND && (word.isEmpty() || word in setOf("send", "send comment")) && commentSubmit()) Deed.POST else it }
             return when {
                 target.kind == Kind.BUTTON && Gate.priced(word) -> Deed.BUY
                 !content && Gate.numbers(word).isNotEmpty() -> Deed.CALL
                 else -> Deed.PRESS
             }
+        }
+
+        private fun commentSubmit(): Boolean {
+            if (Gate.chats(pack) || boxes.any(::receives)) return false
+            val written = boxes.filter { it.value.isNotBlank() }
+            return written.size == 1 && commentBox.containsMatchIn(Gate.plain(written[0].label + " " + written[0].hint))
         }
 
         // Who it goes to
@@ -343,6 +357,7 @@ internal object Facts {
     private val previewCode = Regex("""\b(?:content preview \w+|headline|preview text|preview title)\b""")
     private val file = Regex("""\S\.(?:pdf|jpe?g|png|gif|webp|heic|mp[34]|mov|m4a|docx?|xlsx?|pptx?|txt|zip|csv|apk)\b""", RegexOption.IGNORE_CASE)
     private val picture = Regex("""\b(?:photo|picture|image|video|gif|sticker|screenshot|foto|bild|imagen|imagem|immagine)\b""")
+    private val commentBox = Regex("""\bcomments?\b""")
 
     private val times = Regex("""\d ?[×x] ?\p{L}|\p{L} ?[×x] ?\d""")
     private val sentences = Regex("""[.!?;] +""")
