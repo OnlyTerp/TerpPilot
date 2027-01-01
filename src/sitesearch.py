@@ -7,7 +7,7 @@ It counts as done only when the address or the page shows his words, or the site
 import re
 import time
 from collections import namedtuple
-from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit
+from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urljoin, urlsplit
 
 import disguise
 import effects
@@ -192,18 +192,37 @@ def same_site(a, b):
     return bool(a) and a == b
 
 
+COUNTRY_LEVELS = {"co", "com", "org", "net", "gov", "edu", "ac", "sch", "or", "ne", "go", "mil", "asn", "id"}
+
+
 def same_home(a, b):
     """Also search.shop.example for www.shop.example."""
-    a, b = ((urlsplit(x or "").hostname or "").casefold().split(".")[-2:] for x in (a, b))
+    def home(url):
+        parts = (urlsplit(url or "").hostname or "").casefold().rstrip(".").split(".")
+        if len(parts) >= 3 and parts[-2] in COUNTRY_LEVELS and re.fullmatch("[a-z]{2}", parts[-1]):
+            return parts[-3:]                   # shop.co.uk, not just co.uk
+        return parts[-2:]
+
+    try:
+        a, b = home(a), home(b)
+    except ValueError:
+        return False
     return bool(a[0]) and a == b
 
 
 def pattern(rows, url):
     """How this site writes a search as an address, as far as a link on the page or its own address shows it: what goes before the words, and what separates them. Never guessed."""
-    home, bare = urlsplit(url), lambda x: re.sub(r"^www\.|:(?:80|443)$", "", x.netloc.casefold())
+    try:
+        home = urlsplit(url)
+    except ValueError:
+        return None
+    bare = lambda x: re.sub(r"^www\.|:(?:80|443)$", "", x.netloc.casefold())
     seen = [(url, None)] + [(str(r.get("value") or ""), r["label"]) for r in rows if r["role"] == "Hyperlink"]
     for link, label in seen:
-        parts = urlsplit(link)
+        try:
+            parts = urlsplit(link)
+        except ValueError:
+            continue
         if parts.scheme not in ("http", "https") or not same_site(link, url) or effects.LEAVES.search(link) or label is not None and (parts.scheme == "http" != home.scheme or "@" in parts.netloc or bare(parts) != bare(home)):
             continue                            # nor without encryption where he has it, with somebody's name in it, or at another door of the same machine
         way = any(WAY.fullmatch(x) for x in re.split(r"[/._-]", unquote(parts.path)))
@@ -396,8 +415,15 @@ class Sitesearch:
     def opened(self, page, found):
         """The box that comes up behind the site's magnifier, or nothing."""
         button = None if found.doubt else opener(page.body)
-        if not button or button["role"] == "Hyperlink" and str(button.get("value") or "").startswith("http") and not same_home(button["value"], page.url):
-            return None                         # a link to somebody else's search: his words are for this site
+        if not button:
+            return None
+        if button["role"] == "Hyperlink":
+            try:
+                target = urljoin(page.url, str(button.get("value") or ""))
+            except ValueError:
+                return None
+            if not same_home(target, page.url):
+                return None                     # a link to somebody else's search: his words are for this site
         had = {r["id"] for r in page.body}
         self.push(page, button)
         end = time.perf_counter() + 4
