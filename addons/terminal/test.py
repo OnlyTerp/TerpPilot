@@ -311,6 +311,10 @@ for said in [x.split("|")[0] for x in TAKEN.splitlines()] + LEFT + ["type docker
     slow = max(slow, one)
 check("quick is quick", slow < .002, slow)
 check("told", a.told(dict(act="type", text="git push")) == "Wrote git push into the terminal" and "sk-1" not in a.told(dict(act="run", text="export KEY=sk-1")) and a.told(dict(act="which")))
+number = sys.modules[a.module.__name__ + ".spoken"].number
+for said, want in {"two hundred thousand": "200000", "one hundred and twenty thousand": "120000", "one hundred twenty five thousand": "125000", "two hundred thousand five hundred": "200500", "five hundred and two thousand and six": "502006", "three thousand": "3000", "twenty five thousand": "25000",
+                   "two thousand five hundred": "2500", "one thousand two hundred and five": "1205", "two hundred": "200", "one hundred and five": "105", "twelve hundred": "1200", "eighty eighty": "8080", "fifty four thirty two": "5432"}.items():
+    check(f"the number {said}", number(said.split()) == (want, len(said.split())), number(said.split()))
 check("no key is said aloud", "ghp_" not in do(Terminal(), act="run", text="export X=ghp_abcdefghijklmnop"))
 a.close()
 print("PASS" if not bad else "FAIL", f"{good} checks went well, {len(bad)} did not")
