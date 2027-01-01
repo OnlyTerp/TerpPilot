@@ -16,6 +16,11 @@ HEAD = .25                      # seconds that an address gets before the next o
 def first(found, wait, end=math.inf):
     """A socket that is connected to the first of these addresses that answers, still without a time limit of its own. found: what getaddrinfo() gave, and nothing is looked up here.
     wait: seconds for each address; end: when all of it has to be over, by time.monotonic(). When none answers, what is raised is what the last one said."""
+    if not found:
+        raise OSError("getaddrinfo returns an empty list")
+    if wait is socket._GLOBAL_DEFAULT_TIMEOUT:
+        wait = socket.getdefaulttimeout()
+    limit = math.inf if wait is None else wait
     kinds = [w for w in found if w[0] == found[0][0]], [w for w in found if w[0] != found[0][0]]
     ways = [w for pair in itertools.zip_longest(*kinds) for w in pair if w]          # both kinds in turn: often it is the whole kind that leads nowhere
     trying, wrong, begin = {}, {}, time.monotonic()
@@ -38,7 +43,7 @@ def first(found, wait, end=math.inf):
                     except OSError as e:        # this PC does not have that kind
                         wrong[way] = e
                         continue
-                    trying[s] = way, min(now + wait, end)
+                    trying[s] = way, min(now + limit, end)
                     s.setblocking(False)
                     look.register(s, selectors.EVENT_WRITE)
                     try:
@@ -48,7 +53,8 @@ def first(found, wait, end=math.inf):
                     except OSError as e:
                         over(s, e)
                     continue
-                there = {key.fileobj for key, _ in look.select(max(0, min([until for _, until in trying.values()] + [begin] * bool(ways)) - now))}
+                next_at = min([until for _, until in trying.values()] + [begin] * bool(ways))
+                there = {key.fileobj for key, _ in look.select(None if math.isinf(next_at) else max(0, next_at - now))}
                 for s, (_, until) in list(trying.items()):
                     if s in there:
                         if not (n := s.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)):
@@ -63,8 +69,9 @@ def first(found, wait, end=math.inf):
     raise wrong[found[-1]]
 
 
-def connect(at, wait, source=None):
+def connect(at, wait=socket._GLOBAL_DEFAULT_TIMEOUT, source=None):
     """What socket.create_connection() is for http.client."""
+    wait = socket.getdefaulttimeout() if wait is socket._GLOBAL_DEFAULT_TIMEOUT else wait
     s = first(socket.getaddrinfo(*at, type=socket.SOCK_STREAM), wait)
     s.settimeout(wait)
     return s
