@@ -8,6 +8,7 @@ from here import LAB, ROOT, SCRATCH
 import http.server, json, msvcrt, re, shutil, sys, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import pc, reflex, words
 import host as hosts, pilot, memory, undo
@@ -279,6 +280,28 @@ def ways():
     m.close(); (HOME / "ways/memory/learned.json").write_text('{"ways": {"a": 1}, "meant": 3', "utf-8"); check("a broken file starts empty", memory.Memory(r.host).ways == {})
     way = dict(said="a", place="x.com", path=[dict(role="Button", name="A", on=False)], shows=[], worked=1, failed=0, last=1.0); m.path.write_text(json.dumps(dict(ways={"x.com\topen a": way, "b": dict(way, path=[dict(name="B")]), "c": 3}, meant=[1, dict(said="x", then="y")])), "utf-8-sig")
     x = memory.Memory(r.host); x.show(); check("one bad entry costs only itself", list(x.ways) == ["x.com\topen a"] and x.meant == [dict(said="x", then="y")], (x.ways, x.meant))
+
+    r = Room("clock"); m = r.m
+    now = time.time()
+    m.ways = {f"x.com\tthing {i}": dict(way, last=now + 86400) for i in range(memory.WAYS)}
+    with patch.object(memory, "time", Fake(time=lambda: now)):
+        r.did("open drafts", "Drafts")
+        first = m.way("open drafts", screen())
+        check("clock set back: the new way can be found", first is not None)
+        check("there is still room for exactly as many ways", len(m.ways) == memory.WAYS, len(m.ways))
+        now += 1
+        r.did("open inbox", "Inbox")
+        check("learning another way a second later keeps the first", first is not None and m.way("open drafts", screen()) is first)
+        second = m.way("open inbox", screen())
+        r.did("undo that")
+        check("undo applies only to the newest way", second is not None and not m.way("open inbox", screen()) and m.way("open drafts", screen()) is first)
+    m.close()
+
+    r = Room("oldest"); m = r.m
+    m.ways = {f"x.com\tthing {i}": dict(way, last=now - 100 - i) for i in range(memory.WAYS)}
+    r.did("open drafts", "Drafts")
+    check("the least recently used way goes first even if added last", f"x.com\tthing {memory.WAYS - 1}" not in m.ways and len(m.ways) == memory.WAYS)
+    m.close()
 
 
 def complete_lists():
