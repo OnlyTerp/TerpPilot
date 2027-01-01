@@ -414,6 +414,36 @@ def quick_and_undone():
 quick_and_undone()
 
 
+def only_ours():
+    """"Delete this board" can be about his Trello: it is for us only while something of ours is up, or in the making."""
+    d = draw.Draw(N(screens=lambda: [screen], shell=lambda *a, **k: None, push=lambda **m: None, log=lambda *a, **k: None))
+    his = ("delete this board", "close the board", "remove the whiteboard", "remove all annotations", "delete the drawing")
+    wipe = dict(do="draw", clear=True)
+    got = {text: d.quick(text, None) for text in his}
+    check("nothing of ours is up: his boards and annotations are left to him", not any(got.values()), got)
+    got = {text: d.quick(text, None) for text in ("clear the drawing", "clear the drawings", "stop drawing")}
+    check("what can only be about our drawings works with nothing up", all(step == wipe for step in got.values()), got)
+    d.made = [dict(id="a", k="ring", screen=0, batch=1, name="a", words="", raw=None, glue=None, show=True, bare=False)]
+    got = {text: d.quick(text, None) for text in his}
+    check("one shape of ours is up: all of them clear it", all(step == wipe for step in got.values()), got)
+    d.made, d.lesson = [], N(over=threading.Event(), stop=lambda: None)
+    got = d.quick("close the board", None); check("only a lesson is up: its board closes", got == wipe, got)
+    d.lesson = None
+    for kind in ("lesson", "art", "sheet"):                     # each stays on the object after it was cleared
+        one = N(over=threading.Event(), stop=lambda: None)
+        setattr(d, kind, one)
+        up = d.quick("delete this board", None)
+        one.over.set()
+        gone = d.quick("delete this board", None)
+        check(f"{kind}: his board is ours to clear only until it is over", up == wipe and gone is None, (up, gone))
+        setattr(d, kind, None)
+    d.making = 1
+    got = d.quick("delete the diagram", None); check("a diagram in the making can be cleared", got == wipe, got)
+    d.making = 0
+    d.close()
+only_ours()
+
+
 def acknowledgements():
     # Replies on separate monitor sockets may arrive out of order.
     d = object.__new__(draw.Draw)
