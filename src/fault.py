@@ -6,7 +6,7 @@ functions and of kinds of exceptions, which stand in the program itself, and the
 from pathlib import Path
 import sys
 
-HERE = Path(__file__).resolve().parent
+HERE = {Path(__file__).parent, Path(__file__).resolve().parent}         # two where the folder is reached by a link: Python names its files by the way it took
 LINKS = 4               # so many exceptions of a chain are told: the first ones and the one it all began with
 MOST = 300              # characters
 
@@ -55,7 +55,7 @@ def places(tb):
         at = None
         if foreign(f.f_globals.get("__name__")):
             at = "add-on"
-        elif (file := Path(where.co_filename)).parent == HERE:
+        elif (file := Path(where.co_filename)).parent in HERE:
             at = f"{file.stem}.{where.co_name}"
         if at:
             out.pop(at, None)                               # the last time it was in there is the one that counts

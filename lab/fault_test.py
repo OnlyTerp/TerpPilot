@@ -77,6 +77,16 @@ long = say("chain"); check("a long chain: its beginning and what it all came fro
 check("what is no exception gives nothing", [fault.code(x) for x in (None, "Berta", ValueError)] == ["", "", ""]); check("one that was never raised: its kind", fault.code(KeyError("Berta")) == "KeyError")
 
 
+# the folder is reached by a link: Python names its files by the way it took, and that is still the program
+import _winapi, subprocess
+way = OUT / "by a link"; _winapi.CreateJunction(str(SRC), str(way))
+try:
+    for at in (way, SRC):
+        said = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); import fault, signed\ntry: signed.says('1', None)\nexcept Exception as e: print(fault.code(e))", str(at)], capture_output=True, text=True, creationflags=0x08000000)
+        check(f"the place is told when the program lies {'behind a link' if at == way else 'where it says'}", re.fullmatch(r"TypeError signed\.says:\d+\n", said.stdout), said)
+finally: os.rmdir(way)          # only the link
+
+
 # a real app.py: the hook for threads that die, and what gets into the report
 import app
 kept, seen = threading.excepthook, []; threading.excepthook = seen.append; server = Fake(data=OUT, NOTING=threading.Lock()); server.note_down = lambda text: app.Server.note_down(server, text)
