@@ -91,6 +91,12 @@ class Gate(unittest.TestCase):
         got, asked = self.served(dict(do="engine", act="run"), "Run the game")
         self.assertEqual((len(got), asked), (1, []))
 
+    def test_what_hangs_on_a_condition_is_asked(self):
+        step = dict(do="callnotes", act="on")
+        got, asked = self.served(step, "Record the call unless they object")
+        self.assertEqual((got, [x[0] for x in asked]), ([], [mandate.SAYS["record"]]))
+        self.assertEqual([len(x) for x in self.served(step, "Record the call")], [1, 0])
+
     def test_the_one_mail_he_means(self):
         for said, asks in (("Archive it", False), ("Archive this mail", False), ("Archive the mail from Lena", False), ("Archive the mail from Ada Berger", True), ("Archive all but this one", True), ("Archive every mail but this one", True), ("Write a poem", True)):
             with self.subTest(said):
