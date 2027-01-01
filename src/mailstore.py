@@ -15,6 +15,7 @@ import time
 from collections import namedtuple
 from pathlib import Path
 
+import ics
 import undo
 import words
 from pc import Trouble
@@ -296,15 +297,22 @@ class Thunderbird:
                 return f"{name};VALUE=DATE:{at:%Y%m%d}"
             if zone == "floating":
                 return f"{name}:{at:%Y%m%dT%H%M%S}"
+            place = ics.zone(zone) if zone and not re.search(r'[:;,"\r\n]', zone) else None
+            if place and zone.upper() not in ("UTC", "GMT", "Z"):          # a series goes by the clock of its place: "every Monday at 9" is another day in UTC, and another hour once the clocks change
+                wall = place.wall(us // 10 ** 6)
+                if place.stamp(wall) == us // 10 ** 6:                      # not the second of an hour that comes twice
+                    return f"{name};TZID={zone}:{wall:%Y%m%dT%H%M%S}"
             return f"{name}:{at:%Y%m%dT%H%M%SZ}"
         lines, extra = ["BEGIN:VCALENDAR", "VERSION:2.0"], {}
         escaped = lambda text: re.sub(r"([\\;,])", r"\\\1", str(text)).replace("\n", "\\n")
-        for item, value in db.execute("select item_id, value from cal_properties where key = 'LOCATION'"):
-            extra.setdefault(item, []).append("LOCATION:" + escaped(value.decode("utf-8", "replace") if isinstance(value, bytes) else value))
+        own = lambda table: "recurrence_id" if any(c[1] == "recurrence_id" for c in db.execute(f"pragma table_info({table})")) else "null"          # which single day of a series a row is about
+        for item, day, value in db.execute(f"select item_id, {own('cal_properties')}, value from cal_properties where key = 'LOCATION'"):
+            extra.setdefault((item, day), []).append("LOCATION:" + escaped(value.decode("utf-8", "replace") if isinstance(value, bytes) else value))
         for table in ("cal_recurrence", "cal_attendees"):
-            for item, line in db.execute(f"select item_id, icalString from {table}"):
-                extra.setdefault(item, []).append(" ".join(str(line).split("\r\n ")).strip() if table == "cal_attendees" else str(line).strip())
-        for id, title, start, end, zone, last, flags, status in db.execute("select id, title, event_start, event_end, event_start_tz, event_end_tz, flags, ical_status from cal_events where recurrence_id is null"):
+            for item, day, line in db.execute(f"select item_id, {own(table)}, icalString from {table}"):
+                extra.setdefault((item, day), []).append(" ".join(str(line).split("\r\n ")).strip() if table == "cal_attendees" else str(line).strip())
+        series = {id: (zone, bool((flags or 0) & 8)) for id, zone, flags in db.execute("select id, event_start_tz, flags from cal_events where recurrence_id is null")}
+        for id, title, start, end, zone, last, flags, status, day in db.execute("select id, title, event_start, event_end, event_start_tz, event_end_tz, flags, ical_status, recurrence_id from cal_events"):
             whole = bool((flags or 0) & 8)                # CAL_ITEM_FLAG.EVENT_ALLDAY
-            lines += ["BEGIN:VEVENT", f"UID:{escaped(id)}", f"SUMMARY:{escaped(title or '')}", stamp("DTSTART", start, zone, whole), stamp("DTEND", end, last, whole), *([f"STATUS:{status}"] if status else []), *extra.get(id, ()), "END:VEVENT"]
+            lines += ["BEGIN:VEVENT", f"UID:{escaped(id)}", f"SUMMARY:{escaped(title or '')}", stamp("DTSTART", start, zone, whole), stamp("DTEND", end, last, whole), *([stamp("RECURRENCE-ID", day, *series.get(id, (zone, whole)))] if day is not None else []), *([f"STATUS:{status}"] if status else []), *extra.get((id, day), ()), "END:VEVENT"]
         return "\r\n".join(lines + ["END:VCALENDAR", ""]) if len(lines) > 2 else ""
