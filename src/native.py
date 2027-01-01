@@ -455,13 +455,19 @@ def titles():
     """Every window with a title that can be seen, in front first, as (window, process, title)."""
     out = []
 
-    def visit(h, _):
+    def entry(h):
         name, pid = c.create_unicode_buffer(300), w.DWORD()
         if u.IsWindowVisible(w.HWND(h)) and u.GetWindowTextW(w.HWND(h), name, 300):
             u.GetWindowThreadProcessId(h, c.byref(pid))
-            out.append((h, pid.value, name.value))
-        return True
-    u.EnumWindows(PROC(visit), 0)
+            return [(h, pid.value, name.value)]
+        return []
+    u.EnumWindows(PROC(lambda h, _: out.extend(entry(h)) or True), 0)
+    try:            # a security question of Windows is in front, and EnumWindows leaves it out
+        front = u.GetForegroundWindow()
+        if front and all(h != front for h, _, _ in out):
+            out = [x for x in entry(front) if x[2].strip()] + out
+    except AttributeError:          # a stand-in for Windows that only lists windows knows of none in front
+        pass
     return out
 
 

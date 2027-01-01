@@ -3,9 +3,10 @@
     python lab/winlist_test.py [times]        times: how long "open the calculator" takes in this pretended Windows, with a driver that needs 100 ms for its list
 """
 from here import ROOT
-import statistics, sys, time
+import statistics, sys, time, types
 sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
-import desktop, native
+import desktop, effects, native, privacy
+REAL_TITLES = native.titles
 failed = []
 
 
@@ -41,6 +42,184 @@ def opens(took, starts, what=("open", "calculator"), ticks=False, late=0):
     d.start = lambda path: (at.append(time.perf_counter() + starts), w.due.append((at[0], 9, "Calculator" if path == "calc" else "Downloads")))
     begun = time.perf_counter(); got = getattr(d, what[0])(what[1])
     return got, w.fronted[-1][1] - begun - starts, w.asked
+
+
+def check_foreground_window():
+    orig_u, orig_titles, orig_shape, orig_program = native.u, native.titles, native.shape, privacy.program
+
+    class FakeUser32:
+        def __init__(self):
+            self.enumerated = [1, 2]
+            self.front = 99
+            self.meta = {
+                1: (11, "Notes", True),
+                2: (12, "Letters", True),
+                99: (50, "Windows Security", True),
+                98: (50, "", True),
+                97: (50, "Hidden Dialog", False),
+                96: (200, "Admin Tool", True),
+                95: (55, "Unlock 1Password", True),
+                94: (54, "Quick settings", True),
+                93: (53, "Unknown Elevated", True),
+            }
+
+        def EnumWindows(self, callback, lparam):
+            for h in list(self.enumerated):
+                if not callback(h, lparam):
+                    break
+            return 1
+
+        def GetForegroundWindow(self):
+            return self.front
+
+        def IsWindowVisible(self, hwnd):
+            h = getattr(hwnd, "value", hwnd)
+            return int(bool(self.meta.get(h, (0, "", False))[2]))
+
+        def GetWindowTextW(self, hwnd, buf, n):
+            h = getattr(hwnd, "value", hwnd)
+            text = self.meta.get(h, (0, "", False))[1]
+            buf.value = text[:max(0, n - 1)]
+            return len(buf.value)
+
+        def GetWindowThreadProcessId(self, hwnd, pid_ptr):
+            h = getattr(hwnd, "value", hwnd)
+            pid = self.meta.get(h, (0, "", False))[0]
+            pid_ptr._obj.value = pid
+            return 1
+
+        def __getattr__(self, name):
+            return getattr(orig_u, name)
+
+    fake_u = FakeUser32()
+    programs = {
+        11: "Notes.exe",
+        12: "Letters.exe",
+        50: "CredentialUIBroker.exe",
+        53: "",
+        54: "ShellHost.exe",
+        55: "1Password.exe",
+        200: "AdminTool.exe",
+    }
+
+    class DriverMissingFront(Winlist):
+        def call(self, tool, **how):
+            if tool == "list_windows":
+                self.asked += 1
+                return dict(ok=True, data=dict(windows=[
+                    dict(window_id=h, pid=fake_u.meta[h][0], title=fake_u.meta[h][1], app_name=programs[fake_u.meta[h][0]],
+                         minimized=False, is_on_screen=True, bounds=dict(width=800), z_index=100 - h)
+                    for h in fake_u.enumerated
+                ]))
+            return super().call(tool, **how)
+
+    try:
+        native.u = fake_u
+        native.titles = REAL_TITLES
+        native.shape = lambda h: (0, 0, 800, 600, False, 0)
+        privacy.program = lambda pid: programs.get(pid, "")
+
+        # 1. missing visible titled foreground window is listed first
+        listed_titles = native.titles()
+        check("missing visible titled foreground window is listed first in native.titles",
+              listed_titles[0] == (99, 50, "Windows Security") and [h for h, _, _ in listed_titles] == [99, 1, 2], listed_titles)
+        w = DriverMissingFront()
+        d = object.__new__(desktop.Desktop); desktop.Desktop.watch = lambda self: None; d.__init__(w, only=set(range(100))); d.front = 1
+        found = d.windows()
+        asked_once = w.asked
+        found_again = d.windows()
+        check("missing visible titled foreground window is listed first in desktop.windows without re-asking",
+              found[0]["window_id"] == 99 and found[0]["title"] == "Windows Security" and found[0]["app_name"] == "CredentialUIBroker.exe"
+              and w.asked == asked_once and found_again[0]["window_id"] == 99, (found[:2], asked_once, w.asked))
+
+        # 6. security prompt / OS_ASKS rules still apply to it
+        sec_win = d.at(found[0])
+        check("security prompt and OS_ASKS rules still apply to missing foreground dialog",
+              bool(effects.OS_ASKS.fullmatch(sec_win.app))
+              and bool(effects.security_prompt(sec_win, label="Yes"))
+              and bool(effects.security_prompt(sec_win, label="OK"))
+              and bool(effects.security_prompt(sec_win, keys="enter"))
+              and effects.security_prompt(sec_win, label="Cancel") is None
+              and effects.security_prompt(sec_win, keys="esc") is None,
+              (sec_win.app, effects.security_prompt(sec_win, label="Yes")))
+
+        # 2. already listed foreground window produces no duplicate
+        fake_u.front = 2
+        dup_titles = native.titles()
+        dup_windows = d.windows()
+        check("already listed foreground window produces no duplicate",
+              [h for h, _, _ in dup_titles] == [1, 2] and [x["window_id"] for x in dup_windows].count(2) == 1,
+              (dup_titles, [x["window_id"] for x in dup_windows]))
+
+        # 3. untitled or invisible foreground window is not added
+        fake_u.front = 98
+        untitled_ok = all(h != 98 for h, _, _ in native.titles()) and all(x["window_id"] != 98 for x in d.windows())
+        fake_u.meta[98] = (50, "   ", True)
+        spaces_ok = all(h != 98 for h, _, _ in native.titles()) and all(x["window_id"] != 98 for x in d.windows())
+        fake_u.front = 97
+        invisible_ok = all(h != 97 for h, _, _ in native.titles()) and all(x["window_id"] != 97 for x in d.windows())
+        check("untitled or invisible foreground window is not added", untitled_ok and spaces_ok and invisible_ok,
+              (untitled_ok, spaces_ok, invisible_ok))
+
+        # 4. disallowed or private process stays hidden
+        fake_u.front = 96
+        disallowed_ok = all(x["window_id"] != 96 for x in d.windows())
+        fake_u.front = 95
+        private_ok = all(x["window_id"] != 95 for x in d.windows())
+        fake_u.front = 94
+        hidden_host_ok = all(x["window_id"] != 94 for x in d.windows())
+        fake_u.front = 93
+        unknown_app_ok = all(x["window_id"] != 93 for x in d.windows())
+        check("disallowed or private process stays hidden",
+              disallowed_ok and private_ok and hidden_host_ok and unknown_app_ok,
+              (disallowed_ok, private_ok, hidden_host_ok, unknown_app_ok))
+
+        # 5. new-window wait notices the foreground window
+        fake_u.front = 1
+        d.windows(0)
+        before = {1, 2}
+        appeared_at = time.perf_counter() + .05
+        orig_get_fg = fake_u.GetForegroundWindow
+        def delayed_fg():
+            if time.perf_counter() >= appeared_at:
+                fake_u.front = 99
+            return orig_get_fg()
+        fake_u.GetForegroundWindow = delayed_fg
+        noticed, noticed_at = None, None
+        for some in d.arriving(before, 1.0):
+            if some and some[0]["window_id"] == 99:
+                noticed, noticed_at = some[0], time.perf_counter()
+                break
+        fake_u.GetForegroundWindow = orig_get_fg
+        check("new-window wait notices the foreground window",
+              noticed is not None and noticed["title"] == "Windows Security" and noticed_at - appeared_at < .15,
+              (noticed, None if noticed_at is None else round(1000 * (noticed_at - appeared_at))))
+
+        # 7. a driver that is missing or only just starting lists nothing: then no window can be worked in, the one in front neither
+        fake_u.front = 99
+        for name, rows in (("no window", []), ("only windows that Windows does not know", [dict(window_id=7, pid=11, title="Old", app_name="Notes.exe", minimized=False, is_on_screen=True, bounds=dict(width=800), z_index=1)])):
+            bare = object.__new__(desktop.Desktop); bare.__init__(type("Hands", (), dict(call=lambda self, tool, **how: dict(ok=True, data=dict(windows=rows))))(), only=set(range(100)))
+            got = [x["window_id"] for x in bare.windows()]
+            check(f"a driver that lists {name}: the window in front is not offered", got == [x["window_id"] for x in rows], got)
+
+        # 8. a window whose title is only spaces stays in the list as EnumWindows gives it, or the driver's list would never count as complete
+        fake_u.front, fake_u.meta[3] = 1, (11, " ", True); fake_u.enumerated.append(3)
+        d.windows(0); asked_once = w.asked; d.windows()
+        check("a listed window with a blank title does not make every look ask the driver again", 3 in [h for h, _, _ in native.titles()] and w.asked == asked_once, (native.titles(), asked_once, w.asked))
+        fake_u.enumerated.remove(3)
+
+        # 9. other tests put a stand-in there that knows only some calls of Windows
+        calls = {n: getattr(fake_u, n) for n in ("EnumWindows", "IsWindowVisible", "GetWindowTextW", "GetWindowThreadProcessId")}
+        native.u = types.SimpleNamespace(**calls)
+        try: got = [h for h, _, _ in native.titles()], [x["window_id"] for x in d.windows(0)]
+        except AttributeError as e: got = repr(e)
+        check("a stand-in without GetForegroundWindow: the windows it lists, and no error", got == ([1, 2], [1, 2]), got)
+        native.u = types.SimpleNamespace(EnumWindows=lambda *a: 1, GetForegroundWindow=lambda: 99, IsWindowVisible=lambda h: 1)
+        try: got = native.titles()
+        except AttributeError as e: got = repr(e)
+        check("a stand-in that cannot say a title: no window, and no error", got == [], got)
+    finally:
+        native.u, native.titles, native.shape, privacy.program = orig_u, orig_titles, orig_shape, orig_program
 
 
 def main():
@@ -82,6 +261,7 @@ def main():
     try: d.open("calculator"); check("a window that Windows keeps behind is not called opened", False)
     except desktop.Stop as e: check("a window that Windows keeps behind is not called opened", "in front" in str(e))
     native.uncover = was
+    check_foreground_window()
     print("all good" if not failed else f"{len(failed)} failed: {failed}"); sys.exit(bool(failed))
 
 

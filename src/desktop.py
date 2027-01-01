@@ -134,6 +134,25 @@ def place(host):
     return page.host_of(host) if site(host) in ("google.com", "youtube.com") else site(host)
 
 
+def front_missing(now, listed, allowed):
+    """The window in front as the driver would list it, if Windows names it and the driver does not: a security question, for one.
+    now: what Windows says, with the shapes. A driver that knows none of these windows is missing or only just starting, and then no window can be worked in, this one neither."""
+    front, known = getattr(native.u, "GetForegroundWindow", lambda: None)(), {x["window_id"] for x in listed}
+    if not front or front in known or not known & {x[0] for x in now}:
+        return None
+    row = next((x for x in now if x[0] == front), None)
+    if not row:
+        return None
+    hwnd, pid, title, left, top, right, bottom, small, hidden = row
+    if not title.strip() or title == "Program Manager" or small or hidden or right - left <= 60 or not allowed(pid):
+        return None
+    app = privacy.program(pid)
+    if not app or app.casefold() in HIDDEN or privacy.names.hides(app, title) or privacy.names.shut(hwnd) or sent.BOOK.veiled.get(hwnd):
+        return None
+    return dict(window_id=hwnd, pid=pid, title=title, app_name=app, minimized=False, is_on_screen=True, z_index=max(x.get("z_index") or 0 for x in listed) + 1,
+                bounds=dict(x=left, y=top, width=right - left, height=bottom - top))
+
+
 class Desktop:
     quit = staticmethod(lambda: False)      # did he say stop? Then what starts slowly is not waited for any longer
     typing = staticmethod(lambda: False)    # do words grow on the bar that he has not sent yet. Only that is known here, never which
@@ -339,7 +358,10 @@ class Desktop:
         found = [x for x in listed
                  if x["title"] != "Program Manager" and x["app_name"].casefold() not in HIDDEN
                  and (x["is_on_screen"] or x["minimized"]) and x["bounds"]["width"] > 60 and self.allowed(x["pid"])]
-        found.sort(key=lambda x: (x["window_id"] != self.front, x["minimized"], native.elsewhere(x["window_id"]), -self.used.get(x["window_id"], 0) if x["minimized"] else 0, -(x["z_index"] or 0)))         # of two windows of a program the one on this desktop
+        extra = front_missing(now, listed, self.allowed)
+        front_id = extra and extra["window_id"]
+        found += [extra] if extra else []
+        found.sort(key=lambda x: (x["window_id"] != front_id, x["window_id"] != self.front, x["minimized"], native.elsewhere(x["window_id"]), -self.used.get(x["window_id"], 0) if x["minimized"] else 0, -(x["z_index"] or 0)))         # of two windows of a program the one on this desktop
         with self.counting:             # a layout opens several apps at once, and no two windows may get the same number
             for x in found:
                 self.numbers.setdefault(x["window_id"], len(self.numbers) + 1)
