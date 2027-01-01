@@ -52,9 +52,12 @@ object Words {
     fun onlyTiming(label: String): Boolean = Regex("""[\p{L}\p{N}:.,]+""").findAll(label.lowercase()).map { it.value.trim('.', ',', ':') }.filter { it.isNotEmpty() }
         .flatMap { Regex("""([0-9]+)([a-z]+)""").matchEntire(it)?.groupValues?.drop(1) ?: listOf(it) }.toList().let { all -> all.isNotEmpty() && all.all(timing::matches) }
 
-    private val counted = setOf("like", "likes", "inbox", "messages", "notifications", "comments", "alerts", "updates")
+    private val counted = setOf(
+        "like", "likes", "inbox", "messages", "notifications", "comment", "comments", "alerts", "updates",
+        "chats", "friends", "groups", "stories", "requests"
+    )
     private val count = Regex("""\d+[kmb]?(?: (?:unread|new|items?|messages?|notifications?))?""")
-    private val status = Regex("""online|offline|away|busy|unread|\d+ (?:unread|new)""")
+    private val status = Regex("""online|offline|away|busy|unread|\d+ (?:unread|new)|active now|active \d+[smhd] ago""")
 
     private fun hasBadgeOrStatus(label: String, full: String, want: String): Boolean {
         if (!full.startsWith("$want ")) return false

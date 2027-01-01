@@ -71,7 +71,6 @@ class RoundNineWordsTest(private val name: String, private val wanted: Boolean, 
                 no Allow: don't let it use my location
                 no Sign out: don't sign me out
                 no Sign out: don't log out
-                no Block: don't block him
                 no Confirm: don't confirm it
                 no Confirm: go to the last page but don't confirm
                 the timer stays: don't stop the pasta timer

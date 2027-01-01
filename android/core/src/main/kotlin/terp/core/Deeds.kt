@@ -48,6 +48,10 @@ internal object Deeds {
         POST to Regex("""$NONE*(?:post|publish|tweet)(?: (?:now|it|all|comment|reply|story|anonymously))?$NONE*"""),
     )
 
+    private val writtenAbroad: Map<String, Deed> = mapOf(
+        SEND to "antworten|répondre|responder|rispondi|beantwoorden|odpowiedz|svara|yanıtla|ответить|відповісти|返信|返信する|답장|답장하기|回复|回覆|رد|trả lời|balas",
+    ).flatMap { (deed, names) -> names.split('|').map { Gate.plain(it) to deed } }.toMap()
+
     private val abroad: Map<String, Deed> = mapOf(
         SEND to "senden|absenden|abschicken|nachricht senden|enviar|enviar mensaje|mandar|envoyer|envoyer le message|enviar mensagem|invia|inviare|invia messaggio|verzenden|verzend|" +
             "versturen|verstuur|stuur|bericht verzenden|skicka|skicka meddelande|send besked|send melding|wyślij|wyślij wiadomość|gönder|mesaj gönder|отправить|отправить сообщение|" +
@@ -82,7 +86,10 @@ internal object Deeds {
     /** [name] as [Gate.plain] writes it. [writing]: there is a box for a message on the page. */
     fun of(name: String, writing: Boolean): Deed? {
         if (emergency.containsMatchIn(name)) return null
-        return english.firstOrNull { it.second.matches(name) }?.first ?: (if (writing) written.firstOrNull { it.second.matches(name) }?.first else null) ?: abroad[name.trim(' ', '.', '!', '…')]
+        val trimmed = name.trim(' ', '.', '!', '…')
+        return english.firstOrNull { it.second.matches(name) }?.first
+            ?: (if (writing) written.firstOrNull { it.second.matches(name) }?.first ?: writtenAbroad[trimmed] else null)
+            ?: abroad[trimmed]
     }
     fun ofCode(code: String): Deed? = coded.firstOrNull { it.second.containsMatchIn(code) }?.first.takeUnless { emergency.containsMatchIn(code) }
 
