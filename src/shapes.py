@@ -29,7 +29,7 @@ def aged(m):
 def tally(said):
     """"One forty" is 140 here, and "one oh five" is 105."""
     said = said.casefold()
-    if said.isdigit():
+    if said.isdecimal():
         return int(said)
     first, _, rest = said.partition(" ")
     lone = lambda x: sum(int(DIGITS.get(w, 0)) for w in re.findall("[a-z]+", x))
@@ -47,7 +47,7 @@ def at_time(m):
 
 
 def put(text):
-    if " over " in text:
+    if " over " in text.casefold():
         for _ in range(3):                          # "from 150 over 95 to 140 over 90"
             text = PRESSURE.sub(pressure, text)
     if re.search(r"old", text, re.I):
