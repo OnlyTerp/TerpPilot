@@ -41,6 +41,8 @@ def boxes():
     got = start(7); check("  before anything of the mixed files runs. After a no he can still work with it", got[0][0] == "box" and got[1][0] == "env", got)
     got = start(6, TERPPILOT_TRYING="1"); check("  a new version that is being tried does not stop at that question", "one version and some of another" not in str(got[0]), got)
     import _winapi; held = _winapi.CreateFile(str(half), 0x80000000, 1, 0, 3, 0, 0); got = start(6); check("  while the files are still being copied, get.ps1 holds that mark: he is told to wait, and no second update begins", len(got) == 1 and "being updated this minute" in got[0][1] and got[0][2] & 0xF == 0, got); _winapi.CloseHandle(held)
+    half.chmod(0o444); got = start(6); check("  nobody holds it and he may not write to it: nothing is under way, so he is not told to wait for ever", "broke off half way" in got[0][1] and got[-1][1][-1] == ".\\update.cmd", got)
+    got = start(7); check("    and after a no he can still work with it", "broke off half way" in got[0][1] and got[1][0] == "env", got); half.chmod(0o666)
     half.unlink(); (src.parent / ".update/plan.json").write_text("{}"); got = start(6)
     check("  the same where its own update was cut off and cannot be taken back: swap.py is gone", "broke off half way" in got[0][1] and got[-1][1][-1] == ".\\update.cmd", got)
     shutil.copy(HOME / "swap.py", src.parent / ".update"); (src.parent / ".update/plan.json").write_text('{"state": "back"}'); got = start(6, TERPPILOT_REPAIRED="")

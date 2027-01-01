@@ -51,9 +51,12 @@ if __name__ == "__main__":
             import _winapi
             _winapi.CloseHandle(_winapi.CreateFile(str(half), 0xC0000000, 7, 0, 3, 0, 0))         # get.ps1 holds it as long as it copies. With 7 it can delete it meanwhile, which open() would not let it
             sorry("Some files of TerpPilot are of one version and some of another.", torn=True)
-        except PermissionError:
-            box("TerpPilot is being updated this minute. Wait until that window says that it is done, and start TerpPilot then.", 0x40)
-            sys.exit(1)
+        except PermissionError as e:
+            if e.winerror != 32:                # nobody holds it: he may not write to it, or it is read-only. Waiting would not help him
+                sorry("Some files of TerpPilot are of one version and some of another.", torn=True)
+            else:
+                box("TerpPilot is being updated this minute. Wait until that window says that it is done, and start TerpPilot then.", 0x40)
+                sys.exit(1)
         except FileNotFoundError:               # done just now
             pass
     try:
