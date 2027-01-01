@@ -58,8 +58,15 @@ def called(host, port=0):
 
 def at(address):
     """The same for an address as it stands in the setup."""
-    u = urlsplit(address or "https://api.openai.com")
-    return called(u.hostname or "", u.port)
+    raw = (address or "").strip() or "https://api.openai.com"
+    if "://" not in raw:
+        raw = "https://" + raw
+    try:
+        u = urlsplit(raw)
+        host, port = u.hostname or "", u.port
+    except ValueError:
+        return HOME
+    return called(host, port)
 
 
 def chain(e):
@@ -153,7 +160,7 @@ def of_service(kind, who, model="", key="", home=False):
         memory=f"There is not enough memory for {model or 'the model'}. Close other programs, or choose a smaller model.",
         loading=f"{Who} is still loading {model or 'the model'}. Ask me again in a minute.",
         template=f"{Who} cannot use the chat template of {model or 'the model'}. Choose another model in the settings.",
-        model=f"{Who} has no model called {model}. " + ("Check its name against the server's model list in Settings under Brain." if home else "Choose another one in the settings."),
+        model=(f"{Who} has no model called {model}. " if model else f"{Who} does not have that model. ") + ("Check its name against the server's model list in Settings under Brain." if home else "Choose another one in the settings."),
         rate=f"{Who} says that is too much right now. Wait a minute, then ask me again.",
         late=f"{model or Who} took too long to answer. " + ("Use a smaller model, or ask for less at once." if home else "Ask me once more."),
         cut=f"{Who} broke off in the middle. Ask me once more."), **own}.get({"limit": "credit", "extern": "out", "gone": "broken"}.get(kind, kind), unknown)
