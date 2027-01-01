@@ -97,7 +97,9 @@ TITLED = re.compile(r"(?i)\b(?:youtube(?: music)?|spotify|twitch|netflix|prime v
 SEARCH = {**{k: v.search for k, v in tunes.PLACES.items()}, "twitch": "https://www.twitch.tv/search?term=", "soundcloud": "https://soundcloud.com/search/sounds?q=", "vimeo": "https://vimeo.com/search?q="}
 HOSTS = {"youtube music": "music.youtube.com", "youtube": "youtube.com", "spotify": "open.spotify.com", "twitch": "twitch.tv", "soundcloud": "soundcloud.com", "vimeo": "vimeo.com"}
 ASKED_AS = ("search_query", "q", "term", "query", "p")           # how the sites call what was searched for
-LASTS = re.compile(r"(?i)(?:,? ?\b\d+ (?:hours?|minutes?|seconds?))+$")
+DURATION_UNIT = r"\d+ (?:hours?|minutes?|seconds?)\b"
+LASTS = re.compile(rf"(?i)(?:,? ?\b{DURATION_UNIT})+$")
+INLINE_DURATION = re.compile(rf"\bDuration: {DURATION_UNIT}(?:(?:, *| +){DURATION_UNIT}){{0,2}}")
 OTHER = re.compile(r"(?i)\b(?:cover|karaoke|reaction|reacts?|reacting|remix|slowed|sped up|reverb|nightcore|8d|instrumental|type beat|tutorial|lesson|how to|loop(?:ed)?|\d+ hours?|extended|mashup|parody|full album|playlist|compilation|bass boosted|clean version|trailer|teaser|interview|snippet|reversed?|unofficial|not offici\w*|fan ?made|guitar|piano|8.?bit|live (?:at|in|from|on|aid|performance|session|version))\b|\(live\)")
 KEEPS_OUT = re.compile(r"(?i)^playback error$|confirm you.re not a (?:bot|robot)|sign in to confirm|video (?:is )?(?:unavailable|private|not available)|isn.t available|age.restricted|not available in your (?:country|region)|(?:log|sign) (?:in|up)(?: for free)? to (?:listen|play|watch)|start listening with a free")
 OPEN = {"the", "a", "an", "of", "by", "and", "with", "from", "my", "some", "um", "uh"}          # more of the name is coming
@@ -278,7 +280,7 @@ def best(things, name, some=False, near=()):
 
 def seconds(label):
     """How long it is, where its name says so: "3 minutes, 2 seconds" or "3:02" at its end, "Duration: 3 minutes 2 seconds" in it."""
-    m = LASTS.search(label) or re.search(r"Duration: (?:\d+ (?:hours?|minutes?|seconds?) ?)+", label)
+    m = LASTS.search(label) or INLINE_DURATION.search(label)
     if m:
         return sum(int(n) * dict(h=3600, m=60, s=1)[u[0].lower()] for n, u in re.findall(r"(?i)(\d+) (hour|minute|second)", m[0]))
     m = re.search(r"\b(?:(\d+):)?(\d{1,2}):(\d\d)\W*$", label)
