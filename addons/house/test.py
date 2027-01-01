@@ -84,6 +84,8 @@ def after(service, thing, answer=()):
 
 
 # ---- reading ----------------------------------------------------------------
+fresh(one("light.all", "on", "All", entity_id=["light.upstairs", "light.kitchen"]), *HOME)
+assert do(kind="light", state="on").startswith("2 of 8 lights are on:"), "a group inside a group counted twice"
 fresh()
 host.yes = False
 said = do(kind="light", state="on")
