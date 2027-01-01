@@ -409,7 +409,12 @@ class HermesAdapter(Adapter):
                 self._check(cancelled)
                 if home != self.home() or not isinstance(ident, str) or not _ID.fullmatch(ident) or ident in self._chats:
                     raise ConnectError("Hermes didn't identify a new chat. I didn't send the message.")
-                name = " ".join((title or "").split())[:72] or f"Chat {len(self._chats) + 1}"
+                name = " ".join((title or "").split())[:72]
+                if not name:
+                    # Forget can leave Chat 2 without Chat 1. A second Chat 2 could not be told apart by name.
+                    taken, number = {c.title.casefold() for c in self._chats.values()}, len(self._chats) + 1
+                    while (name := f"Chat {number}").casefold() in taken:
+                        number += 1
                 chat = _Chat(ident, name, cwd, uuid.uuid4().hex, time.time())
                 self._bound, self._chats[ident] = home, chat
                 try:
