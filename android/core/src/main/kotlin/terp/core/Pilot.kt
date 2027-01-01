@@ -710,7 +710,7 @@ class Pilot(
                 return@runInterruptible (Gate.gravePrompt(step) ?: ReflexApps.questionPrompt(step))?.let { Question(it) }
             }
             fun risk(action: Step): Gate.Prompt? {
-                Gate.ruledOutLine(action, s, later.request)?.let { throw Blocked(it) }
+                Gate.ruledOutLine(action, s, later.request, w.seen?.width ?: phone.width, w.seen?.height ?: phone.height)?.let { throw Blocked(it) }
                 if (Gate.needsField(action, s, goal, recent, numberQuestionEpoch != stops.get(), later.added)) throw NeedField(
                     Line(if (Gate.numberName(goal)?.let { Gate.volumeChoice(s, it) } == true) Line.Key.CLARIFY_VOLUME else Line.Key.NEED_FIELD))
                 return Gate.riskPrompt(action, s, typed, spoken(action), context, written)
@@ -721,16 +721,36 @@ class Pilot(
                 if (raw == null) return@runInterruptible null
                 return@runInterruptible asking(raw, page?.let { Facts.read(step, it, it.row(if (step.act == "key") it.focus else step.id), context) })
             }
-            val target = Gate.at(step, s, (page ?: throw Trouble(changedLine)).width, page.height)
-            val mapped = target?.let { risk(Step("do" to "click", "id" to it.id)) }
+            val seen = page ?: throw Trouble(changedLine)
+            val target = Gate.at(step, s, seen.width, seen.height)
+            val destination = if (step.act == "swipe") Gate.atPoint(step, "to", s, seen.width, seen.height)
+                ?.takeUnless { it.id == target?.id } else null
+            val mapped = listOfNotNull(target, destination).mapNotNull { risk(Step("do" to "click", "id" to it.id)) }
             val base = raw ?: Gate.Prompt(Line(Line.Key.GATE_TOUCH_PLACE), when {
                 step.act == "swipe" -> Event.Hold.Action.SWIPE
                 step.string("how") == "hold" -> Event.Hold.Action.HOLD
                 else -> Event.Hold.Action.TAP
             })
-            val combined = if (mapped == null) base else Gate.Prompt(base.parts + mapped.parts,
-                mapped.action.takeUnless { it == Event.Hold.Action.NONE } ?: base.action)
-            asking(combined, Facts.read(step, page, page.row(target?.id), context))
+            val generic = setOf(Event.Hold.Action.NONE, Event.Hold.Action.SWIPE, Event.Hold.Action.TAP, Event.Hold.Action.HOLD)
+            val combined = mapped.fold(base) { acc, prompt ->
+                val action = when {
+                    prompt.action == Event.Hold.Action.NONE -> acc.action
+                    prompt.action == Event.Hold.Action.PRESS && acc.action !in generic -> acc.action
+                    else -> prompt.action
+                }
+                Gate.Prompt(acc.parts + prompt.parts, action)
+            }
+            val startFacts = Facts.read(step, seen, seen.row(target?.id), context)
+            val endFacts = destination?.let { Facts.read(step, seen, seen.row(it.id), context) }
+            val facts = when {
+                endFacts == null -> startFacts
+                target == null -> endFacts
+                startFacts == null -> endFacts
+                !endFacts.yes && startFacts.yes -> endFacts
+                startFacts.deed == Asked.Deed.PRESS && endFacts.deed != Asked.Deed.PRESS -> endFacts
+                else -> startFacts
+            }
+            asking(combined, facts)
         }
 
         fun actionOf(prompt: Gate.Prompt, asked: Asked?): Event.Hold.Action {
@@ -1726,9 +1746,17 @@ class Pilot(
             "scroll" -> Way.of(need("way")) ?: invalid()
             "wait" -> if ((double("seconds") ?: invalid()) < 0) invalid()
             "tell" -> need("say")
-            "point", "swipe" -> {
+            "point" -> {
                 need("on")
                 if ("how" in raw && string("how") !in setOf("hold", "click")) invalid()
+                if (Gate.coords(this) == null) invalid()
+            }
+            "swipe" -> {
+                need("on")
+                if ("how" in raw) invalid()
+                val from = Gate.coords(this, "from") ?: invalid()
+                val to = Gate.coords(this, "to") ?: invalid()
+                if (from == to) invalid()
             }
             "click", "hold", "mark", "dismiss", "undo" -> Unit
             else -> invalid()
@@ -1737,14 +1765,11 @@ class Pilot(
     }
 
     private fun place(step: Step, page: Seen, key: String = "from"): Pair<Int, Int> {
-        val pair = step.raw[key] as? JsonArray
-        fun pixel(index: Int, field: String, size: Int): Int {
-            val n = if (step.act == "point") step.int(field)
-                else (pair?.takeIf { it.size == 2 }?.get(index) as? JsonPrimitive)?.content?.toIntOrNull()
-            if (n == null || n !in 0..1000 || size < 1) throw Trouble(Line(Line.Key.SPOT_NOT_FOUND))
-            return (n * size / 1000.0).roundToInt().coerceAtMost(size - 1)
-        }
-        return pixel(0, "x", page.width) to pixel(1, "y", page.height)
+        val (x, y) = Gate.coords(step, key) ?: throw Trouble(Line(Line.Key.SPOT_NOT_FOUND))
+        if (page.width < 1 || page.height < 1) throw Trouble(Line(Line.Key.SPOT_NOT_FOUND))
+        val px = (x * page.width / 1000.0).roundToInt().coerceAtMost(page.width - 1)
+        val py = (y * page.height / 1000.0).roundToInt().coerceAtMost(page.height - 1)
+        return px to py
     }
 
     private companion object {
