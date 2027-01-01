@@ -316,6 +316,14 @@ def offline():
     talks = dict(use="chatgpt", model="x"); made, got = start(talks, talks, [parts.VOICE]); check("  and with ChatGPT as the brain", made and "ready" in [m["t"] for m in got] and "broken" not in [m["t"] for m in got], got)
 
 
+def versions():
+    """Which version he names is part of the order, and its dots are gone by the time the order is looked at."""
+    import reflex, renew
+    for said, yes in (("Update yourself to version 0.5.4", True), ("Update yourself to version 0.5.4.2 now", True), ("Upgrade TerpPilot to the version 0.6", True), ("Update yourself to the newest version", True), ("Update yourself", True),
+                      ("Update yourself to version 0.5.4 of Blender", False), ("Update Blender to version 4.5.1", False), ("Update yourself on version 0.5.4", False)):
+        check(f"{said!r} is {'an' if yes else 'no'} order to update this program", bool(renew.UPDATE.fullmatch(reflex.plain(said))) == yes, reflex.plain(said))
+
+
 if __name__ == "__main__":
-    for part in (localhost, script, signed, certificates, given_up, elevenlabs, others, moves, offline): part()
+    for part in (localhost, script, signed, certificates, given_up, elevenlabs, others, versions, moves, offline): part()
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)
