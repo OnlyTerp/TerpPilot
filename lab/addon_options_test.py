@@ -107,6 +107,11 @@ def fill(options):
 h, told = fill(dict(one=dict(currency="USD"))); check("the app hands each add-on what he set for it", h.addons["one"].options["currency"] == "USD" and h.addons["two"].options["currency"] == "EUR" and not told, (list(h.addons), told))
 h, told = fill(dict(one=dict(currency="YEN"))); check("a wrong one: that add-on is left out, the other one works, and he is told once", list(h.addons) == ["two"] and len(told) == 1 and told[0]["text"] == "The add-on one was left out: currency in [options.one] in data/setup.toml can be EUR, USD", told)
 
+for value in (False, 0, "", []):
+    h, told = fill(dict(one=value))
+    check(f"a malformed options table {value!r} does not silently start with defaults",
+          list(h.addons) == ["two"] and len(told) == 1 and "[options.one]" in told[0]["text"], (list(h.addons), told))
+
 # the settings page
 h, _ = fill(dict(one=dict(currency="USD"))); p = Fake(server=Fake(session=Fake(host=h))); p.now = lambda *a: choices.Choices.now(p, *a)
 def look(name, file={}): fields, wrong = choices.Choices.options(p, name, extras.manifest(HOME / name), file); return [f"{x['id']}: {x['now']}. {x['about']}" for x in fields] + [wrong] * bool(wrong)

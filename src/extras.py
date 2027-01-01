@@ -195,6 +195,8 @@ def manifest(folder):
 
 def settled(m, said):
     """Its options, as the user set them or as it brought them. said: his [options.NAME]. Nobody can write into what comes back."""
+    if said is not None and not isinstance(said, dict):
+        raise Bad(f"[options.{m['name']}] in data/setup.toml needs a table of settings")
     try:
         return options.chosen(m["name"], m.get("options", {}), said or {})
     except options.Off as e:
