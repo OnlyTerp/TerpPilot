@@ -101,6 +101,10 @@ for label in ("Reject and subscribe", "Reject and pay", "Decline and subscribe f
     got, found = pressed(ask, "[Accept all]", f"[{label}]"), does(ask, "[Accept all]", f"[{label}]").get("no"); check(f"{label!r} is no plain no", got is None and found is None, (got, found))
 for label in ("Reject all and close", "Decline optional cookies and continue", "Refuse non-essential cookies", "Alle ablehnen und schließen", "Tout refuser et fermer", "Refuser et continuer", "Rechazar todo y cerrar", "Rifiuta tutti e chiudi", "Alles weigeren en sluiten", "Odrzuć wszystkie i zamknij", "Rejeitar tudo e fechar"):
     check(f"{label!r} is a plain no", overlay.kind(label) == "no", overlay.kind(label))
+for label in ("Proceed without accepting", "Proceed with necessary cookies only", "Continue with essential cookies only", "Continue with the essential cookies only", "Essentials only", "Just essential", "Just the essentials", "Opt-out"):
+    check(f"{label!r} is a no as well", consent.kind(label) == "no", consent.kind(label)); got = pressed(ask, "[Accept all]", f"[{label}]"); check(f"{label!r} is pressed, and never the yes", got == label, got)
+for label in ("Essentials", "Proceed without accepting and subscribe", "Just essential and analytics", "Proceed without discount", "Continue with cookies", "Opt-out and pay"):
+    check(f"{label!r} is still no no", consent.kind(label) != "no", consent.kind(label))
 for label in ("Notwendige Cookies", "Noodzakelijke cookies", "Cookies nécessaires", "Cookies estrictamente necesarias", "Niezbędne pliki cookie"):
     check(f"{label!r} is a section of the settings, no no", "no" not in (overlay.kind(label), consent.kind(label)), overlay.kind(label))
 for label in ("Save and accept all", "Confirm all", "Enregistrer et tout accepter", "Auswahl aller Cookies: alle akzeptieren", "Guardar y aceptar todo", "Salva e accetta tutti", "Einstellungen akzeptieren", "Preferences: allow", "設定に同意する"):
