@@ -39,6 +39,8 @@ data class Asked(
     val forceStopConfirm: Boolean = false,
     /** YouTube's own Copy link row in its share sheet. It overwrites the clipboard, so it still needs a yes. */
     val copyLink: Boolean = false,
+    /** An explicit social or moderation action (e.g. Block, Unfriend, Leave group, Add friend, RSVP) with a visible target. */
+    val socialAction: Boolean = false,
 ) {
     enum class Deed { SEND, POST, SHARE, CALL, BUY, PAY, BOOK, DELETE, INSTALL, ALLOW, SAVE, PRESS }
     enum class How { TAP, HOLD, SWIPE, ENTER, ON, OFF, SET }
