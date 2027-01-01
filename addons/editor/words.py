@@ -38,7 +38,7 @@ IT = r"(?:this|that|it|these|those|this out|that out|it out|(?:this|that|the) (?
 LINE = r"(?:this|that|the|the current) line"
 IN = r"(?: (?:in|of) (?:the|my) (?:editor|code|ide))?"
 AT = re.compile(rf"(?:{GO}(?:the )?)?line (?:number )?([a-z0-9 -]+?){IN}")
-SEARCH = re.compile(r"(?:search|look)(?: in| through)? (?:all|all the|all of the) files for (.+)|(?:search|look) in files for (.+)")
+SEARCH = re.compile(r"(?:search|look)(?: in| through)? (?:all|all the|all of the) files for (.+)|(?:search|look) in files for (.+)", re.I)
 THIS = r"(?:it|(?:this|that)(?: one| symbol| method| function| variable)?)"
 RENAME = re.compile(rf"rename {THIS}(?: everywhere)? to ([^\W\d]\w*(?: \w+){{0,3}}?)(?: everywhere)?", re.I)
 NAMED = re.compile(rf"{GO}(?:the )?(function|method|class|symbol|file) (?:called |named )?([\w.][\w./\\-]*(?: \w+){{0,3}})", re.I)
@@ -73,6 +73,9 @@ def meant(text):
         if MORE.search(m[2].casefold()) or ".." in m[2]:
             return None
         return dict(do="editor", act="file" if m[1].casefold() == "file" else "symbol", what=m[2])
+    if m := SEARCH.fullmatch(text):
+        what = m[1] or m[2]
+        return dict(do="editor", act="search", what=what) if len(what.split()) <= 4 and not MORE.search(what.casefold()) else None
     text = text.casefold()
     if m := AT.fullmatch(text.replace(",", "")):
         parts = re.split(r" (?:no|sorry) (?:make that |i mean )?(?:line )?", m[1])
@@ -80,7 +83,4 @@ def meant(text):
             return None
         n = number(parts[-1])
         return dict(do="editor", act="line", n=n) if n and n <= MOST else None
-    if m := SEARCH.fullmatch(text):
-        what = m[1] or m[2]
-        return dict(do="editor", act="search", what=what) if len(what.split()) <= 4 and not MORE.search(what) else None
     return next((dict(do="editor", act=act) for rule, act in RULES if rule.fullmatch(text)), None)
