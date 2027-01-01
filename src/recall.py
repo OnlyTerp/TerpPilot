@@ -494,7 +494,8 @@ class Recall:
             self.began = "", 0.0
             what = meant(text, unsent=not f.left and not f.over, origin=f.app)
             if (not what and not f.left and not f.over and not words.quotes(text)
-                    and (mends.points(text) or mends.replaced(f.body, text) or mends.bare(f.body, text))):          # "No rush, I need coffee" begins with a no as well, and takes nothing back
+                    and (words.clean(text)[:1] in (["not"], ["nicht"]) and words.corrects(text)             # "Not Alex." But "No rush, I need coffee" takes nothing back
+                         or mends.points(text) or mends.replaced(f.body, text) or mends.bare(f.body, text))):
                 what = "back"
             if not what or what == f.app:
                 return bool(what) and self.mark(text)       # "yes, I meant Hermes"
