@@ -54,7 +54,7 @@ ASKS = dict(
     ult=rf"(?:when{IS}|is|how long (?:until|till?)) my (?:ult|ulti|ultimate)(?:{IS})? (?:back up|back|up|ready)(?: again| yet)?",
     buyback=r"(?:can i|do i have) buy ?back(?: now)?|how much is (?:my )?buy ?back")
 ASKS = {k: re.compile(v) for k, v in ASKS.items()}
-AMOUNT = r"(?P<n>\d+ \d ?k|\d+ ?k|\d{1,3}(?: \d{3})+|\d+|[a-z]+(?: [a-z]+)? (?:thousand|hundred)(?: [a-z]+ hundred)?)"
+AMOUNT = r"(?P<n>\d+ \d{1,2} ?k|\d+ ?k|\d{1,3}(?: \d{3})+|(?:\d+|[a-z]+(?: [a-z]+)?) (?:thousand|hundred)(?:(?: and)? (?:\d+|[a-z]+) hundred)?(?:(?: and)? (?:\d\d?|(?:twen|thir|for|fif|six|seven|eigh|nine)ty(?: (?:one|two|three|four|five|six|seven|eight|nine))?))?|\d+)"
 TELL = re.compile(r"(?:(?:tell|warn|ping|remind) me|let me know) (?:when|once|as soon as) (?:"
                   r"(?P<alive>i(?:'m| am) (?:back|alive|back up)(?: again)?|i (?:respawn|spawn)(?: again)?)|(?P<round>(?:the )?(?:next |new )?round (?:starts|begins))|"
                   rf"(?P<bomb>(?:the )?bomb is (?:planted|down)|they plant(?: the bomb)?)|(?P<money>i(?:'ve| have)?(?: got| have)? {AMOUNT}(?P<unit> gold| dollars| bucks)?)|"
@@ -66,17 +66,17 @@ WAITS = dict(alive="you are back", round="the next round starts", bomb="the bomb
 
 
 def amount(text):
-    """4 000, 4 5k (that was 4.5k), four thousand five hundred."""
-    if m := re.fullmatch(r"(\d+)(?: (\d))? ?k", text):
-        return int(m[1]) * 1000 + int(m[2] or 0) * 100
-    if text[:1].isdigit():
+    """4 000, 4 5k (that was 4.5k), four thousand five hundred and fifty."""
+    if m := re.fullmatch(r"(\d+)(?: (\d\d?))? ?k", text):
+        return int(m[1]) * 1000 + int((m[2] or "0").ljust(3, "0"))
+    if text.replace(" ", "").isdigit():
         return int(text.replace(" ", ""))
-    n = 0
-    for word, unit in re.findall(r"(\S+(?: \S+)?) (thousand|hundred)", text):
+    n, rest = 0, re.split(r".*(?:thousand|hundred)(?: and)?", text)[-1].strip()
+    for word, unit in re.findall(r"\b((?!and )\S+(?: \S+)?) (thousand|hundred)", text):
         if (x := 1 if word == "a" else number(word)) is None:
             return None
         n += x * (1000 if unit == "thousand" else 100)
-    return n
+    return n if not rest else None if (x := number(rest)) is None else n + x
 
 
 # ---- what the games send --------------------------------------------------------
