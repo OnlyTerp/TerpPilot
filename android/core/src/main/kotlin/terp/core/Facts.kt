@@ -26,9 +26,27 @@ internal object Facts {
         if (target.secret || step.act == "set" && target.kind.holdsText) return null
         val facts = Reading(page, target, how, app, known).asked(step.string("value").orEmpty())
         val checked = Gate.effect(facts, page, target, step.act)
+        if (deviceReset(page.pack, target)) {
+            val says = resetLines(checked.says, page.rows)
+            // “All data” names no specific item that can be approved for deletion.
+            return checked.copy(says = says, forever = says.any { cannotUndo(Gate.plain(it)) },
+                unknown = checked.unknown + Part.WHAT)
+        }
         if (checked.total != null && checked.deed in setOf(Deed.BUY, Deed.PAY, Deed.BOOK) && separateCharges(page, checked.total))
             return checked.copy(total = null, unknown = checked.unknown + Part.TOTAL)
         return checked
+    }
+
+    internal fun deviceReset(pack: String, target: Row) =
+        pack == "com.android.settings" && !target.secret && !target.kind.holdsText &&
+            Gate.title(target).trim().lowercase() in setOf("factory reset", "erase all data")
+
+    /** Settings can put the warning on the page instead of in a dialog. Keep its own words. */
+    internal fun resetLines(dialog: List<String>, rows: List<Row>): List<String> {
+        val warnings = rows.filter { it.kind == Kind.TEXT && !it.secret }
+            .flatMap { it.label.lines() + it.value.lines() }
+            .filter { cannotUndo(Gate.plain(it)) }
+        return (dialog.flatMap { it.lines() } + warnings).distinct()
     }
 
     /** Even equal prices cannot be folded together when one is due now and the other comes later. */
