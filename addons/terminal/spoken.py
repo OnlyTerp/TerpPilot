@@ -303,7 +303,7 @@ def signs(words):
 
 
 def number(words):
-    """The number at the beginning of these words as it is typed, and how many words it takes. "eighty eighty" is 8080, "eight thousand" is 8000."""
+    """The number at the beginning of these words as it is typed, and how many words it takes. "eighty eighty" is 8080, "eight thousand" is 8000, "two hundred thousand" is 200000."""
     out, i, big = "", 0, None
     while i < len(words):
         w = words[i]
@@ -318,8 +318,14 @@ def number(words):
         elif w == "and" and big is not None and i + 1 < len(words) and (words[i + 1] in TENS or words[i + 1] in SMALL):
             i += 1
             continue
+        elif w == "thousand" and big is not None and big < 1000:           # "two hundred" stood in front of it
+            big, i = big * 1000, i + 1
+            continue
         else:
             break
+        if big is not None and big < 1000 and i < len(words) and words[i] == "thousand":         # and here "two hundred and twenty"
+            big, i = (big + n) * 1000, i + 1
+            continue
         while i < len(words) and words[i] in ("hundred", "thousand"):
             n, i = n * (100 if words[i] == "hundred" else 1000), i + 1
             if n >= 1000 or words[i - 1] == "hundred":
