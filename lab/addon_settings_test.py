@@ -74,6 +74,25 @@ def main():
     os.environ["TEA_TOKEN"] = KEY; k = row("kettle"); check("there: nothing is missing", not k["wants"] and not k["needs"][0]["why"], k)
     os.environ["TEA_TOKEN"] = "two words " + KEY; k = row("kettle"); check("one that cannot be a key is said", "cannot be a key" in k["wants"], k); check("the key itself was never sent to the page", KEY not in json.dumps(a.out)); del os.environ["TEA_TOKEN"]
 
+    # Whole numbers travel through the page as text, even when they need 19 digits.
+    cups = tomllib.loads(TEA)["options"]["cups"]
+    for value in (10 ** 18, -(10 ** 18), 2 ** 63 - 1):
+        chosen = options.chosen("tea", {"cups": cups}, {"cups": value})["cups"]
+        text = options.field("cups", cups, chosen)["now"]
+        try:
+            back = options.typed(cups, text)
+        except options.Off as e:
+            back = str(e)
+        check(f"every digit kept going to the page and back: {value}", text == str(value) and type(back) is int and back == value, (text, back))
+    for option, text, why in [(cups, str(2 ** 63), "whole number"), (cups, "1.5", "whole number"),
+                              (dict(cups, one_of=[2, 10 ** 18]), str(10 ** 18 + 1), "not one of the choices")]:
+        try:
+            back = options.typed(option, text)
+        except options.Off as e:
+            check(f"refused {text}: {why}", why in str(e), str(e))
+        else:
+            check(f"refused {text}: {why}", False, back)
+
     # setting, while it is off
     r = ask("set", "tea", options=dict(cups="4")); check("set while it is off: kept, and said that it does not count yet", "once you switch this on" in r.get("kept", ""), r)
     check("only what was set stands in the file, below his note", file() == "# mine\n\n[options.tea]\ncups = 4\n", file())
