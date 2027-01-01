@@ -259,7 +259,8 @@ PUSHED = 12, 30, 34, 37, 43, 44, 45, 56, 57, 62                         # the sa
 
 def held_keys():
     """Is a key or a mouse button down, or was one since this was last asked?"""
-    return any([native.since(k, "typing") for k in range(1, 255)])
+    latched = getattr(native, "LATCHED", range(0xF0, 0xF7))
+    return any([native.since(k, "typing") & (1 if k in latched else 0x8001) for k in range(1, 255)])
 
 
 NO_KEY = 0xE8           # Windows has given this number to no key

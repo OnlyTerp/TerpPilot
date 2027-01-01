@@ -349,8 +349,9 @@ def send(tool, args, check=lambda: None):
 
 def quiet(check, wait=15):
     """Until he is not typing and holds no mouse button: what he presses while another window is in front would go there. Moving the mouse is no harm."""
+    latched = getattr(native, "LATCHED", range(0xF0, 0xF7))
     keys = [k for k in range(1, 255) if k not in (3, *chords.MODS)]
-    down = lambda: any([native.since(k, "deaf", u.GetAsyncKeyState) for k in keys]) or any(u.GetAsyncKeyState(k) & 0x8000 for k in chords.MODS)      # all of them are asked, or an old press would count at the next look
+    down = lambda: any([native.since(k, "deaf", u.GetAsyncKeyState) & (1 if k in latched else 0x8001) for k in keys]) or any(u.GetAsyncKeyState(k) & 0x8000 for k in chords.MODS)      # all of them are asked, or an old press would count at the next look
     down()
     since = begun = time.perf_counter()
     while time.perf_counter() < since + .5:
