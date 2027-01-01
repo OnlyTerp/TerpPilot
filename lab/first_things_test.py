@@ -99,4 +99,9 @@ began.clear(); mind = Fake(warm=lambda: starts("mind")); plain = Fake(brain=lamb
 d, p, team = draw.Draw(plain), strokes.Strokes(plain), workers.Workers(plain)
 check("nor does a host without all this stop them", until(lambda: len(began) == 3), began)
 
+# ---- a chart he asked for, as the model writes it ------------------------------
+import script
+rows = [k.words for k in script.read("chart bar: Rent\n  Flat: €400\n  House: £1,200\n  Car: $300\n  Boat: ¥900\n  Loss: -€40\n  Bus: 20 €")[0].kids[0].kids]
+check("no row of a chart is lost for the sign of its money", rows == [[400, "", "€"], [1200, "", "£"], [300, "", "$"], [900, "", "¥"], [-40, "", "€"], [20, "€", ""]], rows)
+
 print(f"{len(bad)} wrong" if bad else "all good"); sys.stdout.flush(); os._exit(bool(bad))
