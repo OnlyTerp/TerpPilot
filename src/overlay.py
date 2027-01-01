@@ -335,11 +335,20 @@ def plain(label):
 
 def leaves(r, url=""):
     """Does this link go to another page? One that only does something here has no address, or one on this same page."""
-    to, bare = str(r.get("value") or ""), lambda x: re.split(r"[?#]", x)[0].rstrip("/")
-    if r["role"] != "Hyperlink" or not to or to.startswith("javascript:") or to.endswith("#"):
+    to, bare = str(r.get("value") or "").strip(), lambda x: re.split(r"[?#]", x)[0].rstrip("/")
+    if r["role"] != "Hyperlink" or not to or to.casefold().startswith("javascript:"):
         return False
-    asks = lambda x: urlsplit(x).query          # "Skip" may lead to "?step=payment" of this same page; what only keeps his choice says so
-    return bare(to) != bare(url) or bool(asks(to)) and asks(to) != asks(url) and not re.search(r"(?i)cookie|consent|gdpr|privacy|reject|declin|refus|dismiss|close|hide", asks(to)) if url else "#" not in to
+    try:
+        asks = urlsplit(to).query
+        if to.endswith("#"):                    # a button in the clothes of a link, also in a frame of another site
+            return False
+        if not url:
+            return "#" not in to
+        here = urlsplit(url).query
+    except ValueError:                          # an address nobody can read
+        return True
+    # "Skip" may lead to "?step=payment" of this same page; what only keeps his choice says so
+    return bare(to) != bare(url) or bool(asks) and asks != here and not re.search(r"(?i)cookie|consent|gdpr|privacy|reject|declin|refus|dismiss|close|hide", asks)
 
 HUMAN = re.compile(r"\bi(?:['\u2019]m| am) (?:not a robot|(?:a )?human)\b|\b(?:verify|confirm|prove)(?: that)? (?:you(?:['\u2019]re| are) (?:a )?(?:human|not a robot)|(?:you|your) human)|\bcaptcha\b|(?:press|click)(?: and| &) hold|"
                    r"kein roboter|ein mensch (?:sind|bist)|pas un robot|\b(?:no soy|non sono) un robot|não sou um robô|geen robot|nie jestem robotem|не робот|不是机器人|不是機器人|ロボットではありません|로봇이 아닙니다", re.I)
@@ -490,7 +499,7 @@ def optional(rows, save):
         if r["role"] == "RadioButton" and r["selected"] and r["enabled"] and not off(r) and not needed(r["label"]):
             both = [next((x for x in some if x["role"] == "RadioButton"), None) for some in (rows[n + 1:n + 4], rows[n - 1:max(top, n - 4):-1])]
             other = next((x for x in both if x and not x["selected"] and off(x)), None)     # the one behind it, or else the one before
-            if not other:
+            if not other or not other.get("enabled", True):         # one that cannot be pressed is no way out, and the one before belongs to another question
                 return None
             out.append(other)
     return out
