@@ -12,6 +12,8 @@ import ctypes as c
 import functools
 import itertools
 import json
+import math
+import numbers
 import re
 import threading
 import time
@@ -34,6 +36,17 @@ LEFTWARD = re.compile(r"[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]")          # A
 # What a thing without words may do is only known from what the brain calls it, so more ways to say it count.
 RISKY = re.compile(r"\b(?:delet|remov|eras|discard|clear|empt|reset|send|submit|post|publish|share|repl(?:y|ies)|pay|buy|purchas|check ?out|order|transfer|withdraw|sell|trad|"
                    r"log ?out|sign(?:s|ing)? ?out|uninstall|install|allow|approv|accept|confirm|grant|trash|bin\b|garbage|dustbin|waste|recycl|paper ?(?:plane|airplane)|shut|restart|overwrit)", re.I)
+
+
+def finite_number(v):
+    """Finite real numeric value as float, or None for bools, NaN, infinities and non-numbers."""
+    if isinstance(v, (bool, np.bool_)) or not isinstance(v, numbers.Real):
+        return None
+    try:
+        x = float(v)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return x if math.isfinite(x) else None
 
 
 def loose(text):
@@ -887,7 +900,18 @@ class Sight:
 
     def outer(self, b):
         """From the picture to the screen."""
-        return tuple(round(v * self.k + self.corner[i % 2]) for i, v in enumerate(b))
+        k = finite_number(self.k)
+        if (k is None or not isinstance(b, (list, tuple)) or len(b) != 4
+                or not isinstance(self.corner, (list, tuple)) or len(self.corner) != 2):
+            raise ValueError("Windows could not check that place. Look again.")
+        corner = tuple(finite_number(v) for v in self.corner)
+        box = tuple(finite_number(v) for v in b)
+        if None in corner or None in box:
+            raise ValueError("Windows could not check that place. Look again.")
+        out = [v * k + corner[i % 2] for i, v in enumerate(box)]
+        if not all(math.isfinite(v) for v in out):
+            raise ValueError("Windows could not check that place. Look again.")
+        return tuple(round(v) for v in out)
 
     @staticmethod
     def part(image, box, more=0):
@@ -956,12 +980,23 @@ class Sight:
                 if len(fits) == 1:              # these very words stand there, once
                     return dict(fits[0], called=said)
                 raise ValueError(f"nothing on screen matches {json.dumps(said)}; give its number, or its place in the picture")
+            if not (isinstance(at, (list, tuple)) and len(at) == 2):
+                raise ValueError("that place is outside the picture")
+            at = [finite_number(v) for v in at]
+            if None in at:
+                raise ValueError("that place is outside the picture")
         elif at is not None:
             told = True
             if not (isinstance(at, (list, tuple)) and len(at) == 2):
                 raise ValueError('the place is two numbers, "at":[x,y]')
-            at, was = [float(v) / self.sent for v in at], self.given
-            if not np.isfinite(at).all():
+            if any(isinstance(v, (bool, np.bool_)) or not isinstance(v, numbers.Real) for v in at):
+                raise ValueError('the place is two numbers, "at":[x,y]')
+            raw = [finite_number(v) for v in at]
+            sent = finite_number(self.sent)
+            if None in raw or sent is None or sent <= 0:
+                raise ValueError("that place is outside the picture")
+            at, was = [v / sent for v in raw], self.given
+            if not all(math.isfinite(v) for v in at):
                 raise ValueError("that place is outside the picture")
             e = tuple(round(v + d) for d in (-8, 8) for v in at)
             if was is None:
@@ -1084,13 +1119,35 @@ class Sight:
         """In the background, like every other press. text: write it there afterwards. send: by which way, see deaf.py."""
         send = send or (lambda window, tool, **args: window.hands.call(tool, **args))
         start, r = time.perf_counter(), dict(ok=True, text="")
-        x, y = middle(self.outer(row["box"]))
+        bad = lambda: dict(ok=False, text="Windows could not check that place. Look again.", ms=round(1000 * (time.perf_counter() - start), 1))
+        try:
+            box = self.outer(row["box"])
+            if not (isinstance(box, (list, tuple)) and len(box) == 4):
+                return bad()
+            coords = tuple(finite_number(v) for v in box)
+            if None in coords:
+                return bad()
+            x, y = middle(coords)
+            page = hasattr(window, "tap")
+            origin = (0, 0) if page else self.window_corner
+            if not (isinstance(origin, (list, tuple)) and len(origin) == 2):
+                return bad()
+            left, top = (finite_number(v) for v in origin)
+            if left is None or top is None:
+                return bad()
+            rx, ry = x - left, y - top
+            if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(rx) and math.isfinite(ry)):
+                return bad()
+            dx, dy = round(rx), round(ry)
+            sx, sy = dx + left, dy + top
+            if not (math.isfinite(sx) and math.isfinite(sy)):
+                return bad()
+            sx, sy = round(sx), round(sy)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return bad()
         still = text is not None and getattr(window, "fox", False) and window.near((x, y, x, y))
         # Check the very pixel the driver will press, including its window-relative rounding.
-        page = hasattr(window, "tap")
-        left, top = (0, 0) if page else self.window_corner
-        dx, dy = round(x - left), round(y - top)
-        if why := native.unsafe_point(window.at["window_id"], dx + left, dy + top):
+        if why := native.unsafe_point(window.at["window_id"], sx, sy):
             return dict(ok=False, text=why, ms=round(1000 * (time.perf_counter() - start), 1))
         if page:
             window.tap(dx, dy)
