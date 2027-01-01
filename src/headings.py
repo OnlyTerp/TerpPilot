@@ -193,14 +193,15 @@ class Grid:
     def column(self, name):
         """Its number, or nothing. By its name, else counted: "column two"."""
         want = " ".join(words.numbers(name))
-        if not self.names:                      # nothing says that these are headings, but he may read them so
-            flat = [" ".join(words.numbers(x)) for x in self.row(0)]
-            if want in flat and self.high > 1:
-                self.names, self.first = self.row(0), 1
-        flat = [" ".join(words.numbers(x)) for x in self.names]
-        for test in (lambda t: t == want, lambda t: t.startswith(want + " "), lambda t: f" {want} " in f" {t} "):
-            if hits := [c for c, t in enumerate(flat) if want and test(t)]:
-                return hits[0]
+        tests = (lambda t: t == want, lambda t: t.startswith(want + " "), lambda t: f" {want} " in f" {t} ")
+        match = lambda cols: next((c for test in tests for c, t in enumerate(cols) if want and test(t)), None)
+        if not self.names and self.high > 1:    # nothing says that these are headings, but he may read them so
+            row = self.row(0)
+            if (hit := match([" ".join(words.numbers(x)) for x in row])) is not None:
+                self.names, self.first = row, 1
+                return hit
+        if (hit := match([" ".join(words.numbers(x)) for x in self.names])) is not None:
+            return hit
         n = NUMBER.get(want, int(want) if want.isdecimal() else None)
         return self.wide - 1 if n == 0 and want == "last" else n - 1 if n and n <= self.wide else None
 
@@ -438,7 +439,7 @@ class Outline:
         if m := MAIN.fullmatch(t):
             return go("part", part="main" if m["main"] else "contentinfo" if m["foot"] else "navigation")
         if (m := ROW.fullmatch(t)) and now and now.get("table"):
-            return go("row", way=m["way"] or "", n=int(m["n"] or 0))
+            return go("row", way=m["way"] or "") | (dict(n=int(m["n"])) if m["n"] is not None else {})
         if m := COLUMN.fullmatch(t):
             name = next(x for x in m.groups() if x)
             return go("column", name=name, more=True) if name not in VAGUE and len(name.split()) < 6 else None
@@ -714,9 +715,11 @@ class Outline:
 
     def row(self, step, tree, place):
         x, _, _ = self.find_table(tree, place)
-        g, way = tree.grid(x), step.get("way")
-        n = step["n"] - 1 if step.get("n") else {"next": place["row"] + 1, "previous": place["row"] - 1, "first": 0, "last": g.rows - 1}.get(way, max(0, place["row"]))
+        g, way, num = tree.grid(x), step.get("way"), step.get("n")
+        n = num - 1 if num is not None else {"next": place["row"] + 1, "previous": place["row"] - 1, "first": 0, "last": g.rows - 1}.get(way, max(0, place["row"]))
         if not 0 <= n < g.rows:
+            if num is not None and n < 0:
+                return "Rows start at 1."
             return "That was the last row." if way == "next" else "There is no row before this one." if way == "previous" else f"The table has only {many(g.rows, 'row')}."
         place["id"], place["was"], place["row"], self.kind = x["id"], x, n, ""
         tree.window.stir()
@@ -731,6 +734,8 @@ class Outline:
             names = [a for a in g.names if a]
             return f"No column is called {short(step['name'], 40)}. " + (f"There are {short(', '.join(names), 200)}." if names else f"This table has {many(g.wide, 'column')} without a name. Say read column 1.")
         name, self.kind = (g.names[c] if c < len(g.names) else "") or f"Column {c + 1}", ""
+        if not g.rows:
+            return f"{short(name, 40)} has no rows."
 
         def say(at):
             to = min(at + FEW, g.rows)

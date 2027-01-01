@@ -366,6 +366,30 @@ def pieces():
     check("the name of a heading over two lines", headings.words_after("Contact\nand help\nWrite", "Contact and help") == "Write" and headings.words_after("Other", "Contact") == "Other" and headings.words_after("Contact", "Contact") == "")
 
 
+def table_guards():
+    o, w = add_on(), Web(); w.stir = lambda: None
+    tree = Tree(w)
+    place = dict(key=tree.key, id=None, was=None, table=None, row=-1)
+    s = o.row({"do": "row", "n": 0}, tree, place)
+    check("row 0 is rejected", s == "Rows start at 1." and place["row"] == -1, (s, place))
+    s1 = o.row({"do": "row", "n": 1}, tree, place)
+    s99 = o.row({"do": "row", "n": 99}, tree, place)
+    check("row 1 reads first row and row 99 reports count", s1.startswith("Row 1. Name: Desk lamp;") and s99 == "The table has only 5 rows.", (s1, s99))
+    ask(o, "read the table")
+    check("spoken row 0 is rejected without moving", ask(o, "row 0") == "Rows start at 1." and ask(o, "first row").startswith("Row 1.") and ask(o, "last row").startswith("Row 5."))
+    g = grid([("Item", "Unit Price"), ("Apple", "$2")], [])
+    check("headerless 2-row table promotes row 0 on partial column name", g.column("price") == 1 and g.first == 1, (g.first, g.names))
+    g1 = grid([("Item", "Unit Price")], [])
+    check("headerless 1-row table does not promote its only row", g1.column("price") is None and g1.first == 0 and not g1.names, (g1.first, g1.names))
+    class EmptyTree(Tree):
+        def grid(self, item): return grid([["Name", "Price"]], ["Name", "Price"])
+    o2 = add_on(); o2.TREE = EmptyTree
+    sc = o2.column({"do": "column", "name": "price"}, EmptyTree(w), dict(key=tree.key, id=None, was=None, table=None, row=-1))
+    check("column on 0-row table returns clean message without empty pager", sc == "Price has no rows." and not sc.endswith(" ") and o2.talk is None, (sc, o2.talk))
+    gn = grid([("Item", "Unit Price"), ("Apple", "$2")], [])
+    check("headerless table resolves column by index and last", gn.column("2") == 1 and gn.column("last") == 1 and gn.first == 0 and not gn.names, (gn.first, gn.names))
+
+
 if __name__ == "__main__":
-    for part in (understood, moving, large, lists, reading, pressing, numbered_buttons, pieces): part()
+    for part in (understood, moving, large, lists, reading, table_guards, pressing, numbered_buttons, pieces): part()
     print("all good" if not bad else f"{len(bad)} failed: {bad}"); os._exit(bool(bad))
