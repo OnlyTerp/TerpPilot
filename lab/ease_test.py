@@ -139,6 +139,9 @@ def theme():
 check("his own contrast theme goes along, and Windows gets its memory back", theme)
 check("already so: said, nothing written, and what he may have meant", lambda: (start(), go("turn off sticky keys"))[1]["status"] == "done" and "already" in S.said[-1] and "sticky keys question" in S.said[-1] and all(keep == 0 for _, keep in W.calls))
 check("the sentence it offers there is one that works", lambda: S.host.quick("turn off the sticky keys question", None)["do"] == "tweak")
+for t, want in {"set the text size to one hundred and fifty percent": step("text", "150"), "set the text size to a hundred and fifty percent": step("text", "150"), "set the text size to two hundred percent": step("text", "200"), "set the double click time to five hundred milliseconds": step("double", "500"),
+                "turn sticky keys back off": step("sticky", "off"), "turn the magnifier back on": step("magnifier", "on"), "set the text size to a hundred and lots percent": None}.items():
+    check(f"hundreds, and back off: {t}", lambda: q(t) == want)
 check("is it on: only looked", lambda: (start(), go("is sticky keys on"))[1]["status"] == "done" and S.said[-1] == "Sticky Keys: off." and all(keep == 0 for _, keep in W.calls))
 check("what is on: all of them", lambda: (start(), go("mouse keys on"), go("turn on narrator"), go("what accessibility settings are on"))[3]["status"] == "done" and "Narrator" in S.said[-1] and "Mouse Keys" in S.said[-1] and "Magnifier" not in S.said[-1])
 check("as fast as it goes, and then no further", lambda: (start(), [go("make the mouse faster") for _ in range(4)], go("make the mouse faster"))[2]["status"] == "done" and W.plain[0x70] == 20 and "already, and that is as far" in S.said[-1])
