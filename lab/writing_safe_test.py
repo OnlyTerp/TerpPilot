@@ -106,6 +106,14 @@ def orders():
     check("  nor a full stop without a blank", rewrite.lost("Call the bank. It is late.", "Call the bank.it is late.", "Friendlier.")[2], [])
 
 
+# ---- stars that a model adds, and stars that are code -----------------------------------
+def stars():
+    for new, want in (("return a**2 + b**2", None), ("2**3 is 8 and 3**2 is 9", None), ("h(**a) + g(**b)", None), ("dict(a, **b) | dict(**c)", None), ("{**a,**b}", None), ("x[0]**2 + y[0]**2", None),
+                      ("It is **very** good, **really**.", "It is very good, really."), ("**Note:** the lamp", "Note: the lamp"), ("(**now**)", "(now)"), ("\u8fd9\u662f**\u91cd\u70b9**\u5185\u5bb9", "\u8fd9\u662f\u91cd\u70b9\u5185\u5bb9")):
+        check(f"stars: {new}", rewrite.placed.unmarked(new, "the old text", "make it better"), want or new)
+    s, doc = texts.session("return a**2 + b**2"), texts.Doc("return pow(a, 2) + pow(b, 2)", 0, 28); texts.say(s, doc, "Shorter."); check("and they are still there in the box", doc.text, "return a**2 + b**2")
+
+
 # ---- only their own changed text is changed ------------------------------------------
 def aim():
     s = texts.session("Okay then", "Okay"); doc = texts.Doc("ok", 0, 2); s.changed = None
@@ -150,7 +158,7 @@ def enter():
 
 if __name__ == "__main__":
     native.send, native.u.IsWindow = lambda *a: 0, lambda h: 1
-    for part in (broken, formulas, unseen, slow, orders, aim, words_kept, forgotten, enter):
+    for part in (broken, formulas, unseen, slow, orders, stars, aim, words_kept, forgotten, enter):
         if len(sys.argv) > 1 and part.__name__ not in sys.argv: continue
         try: part()
         except Exception as e: import traceback; traceback.print_exc(); bad.append(part.__name__); print("FAIL ", part.__name__, "stopped:", type(e).__name__)

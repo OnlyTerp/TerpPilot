@@ -52,4 +52,4 @@ def unmarked(new, old, said):
     """Without the ** that a model puts in though nobody uses them there. In a chat or a mail they would stand there as stars."""
     if "**" in old or re.search(r"\b(?:markdown|bold|headings?)\b", said):
         return new
-    return re.sub(r"\*\*(?=\S)([^*\n]+?)(?<=\S)\*\*", r"\1", new)
+    return re.sub(r"(?<![A-Za-z0-9_)\]*])\*\*(?=\S)([^*\n]+?)(?<=\S)\*\*(?![A-Za-z0-9_(*])", r"\1", new)          # a**2 + b**2 and f(**a) + g(**b) are code: there a letter, a digit or a bracket touches the stars from outside
