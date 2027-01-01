@@ -103,6 +103,26 @@ def format_():
             got = ", ".join(f"{HOME.wall(e.start):%m-%d} " + ("all" if e.whole else f"{HOME.wall(e.start):%H:%M}") for e in c.between(at(since), at(until)))
             if got != want: break
         check(f"calendar: {name}", got == want, (got, want))
+
+    def yearly(rule, start="20240101", since=2024, until=2025):
+        c = ics.Calendar(cal(f"{B}{start}T090000\nRRULE:FREQ=YEARLY;{rule}"), HOME)
+        return [HOME.wall(e.start).date().isoformat() for e in c.between(at(f"{since}-01-01"), at(f"{until}-01-01"))]
+
+    first = "BYDAY=1MO;COUNT=3"
+    filtered = first + ";BYMONTHDAY=1,2,3,4,5,6,7"
+    plain, got = yearly(first, until=2028), yearly(filtered, until=2028)
+    check("the first Monday of each year is in its first seven days", plain == got == ["2024-01-01", "2025-01-06", "2026-01-05"], (plain, got))
+    got = yearly("BYDAY=1MO;BYMONTHDAY=1", start="20180101")
+    check("the first Monday of the year falls on the first", got == ["2024-01-01"], got)
+    got = yearly("BYDAY=-1MO;BYMONTHDAY=25,26,27,28,29,30,31", start="20231225")
+    check("the last Monday of the year falls in the last seven days", got == ["2024-12-30"], got)
+    got = yearly("BYDAY=1MO;BYMONTH=1,2;BYMONTHDAY=1,2,3,4,5,6,7")
+    check("the first Monday of each named month", got == ["2024-01-01", "2024-02-05"], got)
+    got = yearly("BYDAY=MO;BYMONTHDAY=1")
+    check("every Monday that falls on the first", got == ["2024-01-01", "2024-04-01", "2024-07-01"], got)
+    got = yearly(filtered, since=2025, until=2027)
+    check("the first Monday before the query counts once", got == ["2025-01-06", "2026-01-05"], got)
+
     c = ics.Calendar(cal(B + "20261223T100000\nDURATION:PT1H30M\nSUMMARY:Käse\\, Brot\\nund We\n in\\; mit 🍷", "DTSTART:20261223T100000Z\nTRANSP:TRANSPARENT", "DTSTART;TZID=Nowhere/Land:20261223T100000"), HOME)
     e = {x.name: x for x in c.between(at("2026-12-23"), at("2026-12-24"))}; x = e.get("Käse, Brot und Wein; mit 🍷")
     check("how long, and a name over two lines with every kind of letter", x and x.end - x.start == 5400, e)

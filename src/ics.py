@@ -236,13 +236,16 @@ class Rule:
         if self.yeardays:
             a, b = date(y, 1, 1), date(y + 1, 1, 1)
             return [d for d in (a + timedelta(n - 1) if n > 0 else b + timedelta(n) for n in self.yeardays if n) if a <= d < b and self.fits(d)]
-        if self.days and not self.months and not self.dates:            # the 20th Monday of the year
+        if self.days and not self.months:              # BYMONTHDAY filters the year's weekdays without restarting the count each month
+            first, last = date(y, 1, 1), date(y, 12, 31)
             out = []
             for n, w in self.days:
-                a = date(y, 1, 1) + timedelta((w - date(y, 1, 1).weekday()) % 7)
-                every = [a + timedelta(7 * i) for i in range(53) if (a + timedelta(7 * i)).year == y]
-                out += every if n == 0 else every[n - 1:n] if n > 0 else every[n:len(every) + n + 1]
-            return out
+                offsets = range((w - first.weekday()) % 7, (last - first).days + 1, 7)
+                if not n:
+                    out.extend(first + timedelta(i) for i in offsets)
+                elif abs(n) <= len(offsets):
+                    out.append(first + timedelta(offsets[n - 1 if n > 0 else n]))
+            return [d for d in out if self.fits(d)] if self.dates else out
         return [d for m in self.months or (range(1, 13) if self.dates or self.days else [self.start.month]) for d in self.month(y, m)]
 
 
