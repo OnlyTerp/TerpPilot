@@ -335,7 +335,8 @@ class Glance:
                     continue
                 if sides[2] or sides[3]:       # above the tip, not over the words on the next line
                     sides[0] = sides[1] = False
-                name, tone = list(TONES.items())[index]
+                tones = list(TONES.items())
+                name, tone = tones[index % len(tones)]
                 place = x, y, area, k
             elif not (place := spot(hwnd, at, mine)):
                 continue
@@ -372,7 +373,8 @@ def all_of(rows):
     """Who is working: whoever needs him first, and nobody twice."""
     if not rows:
         return tongue.bar("Nobody is at work")
-    order = sorted(rows, key=lambda r: ("asks", "failed", "blocked", "waiting", "working", "checking", "done", "stopped").index(r.get("state") or "working"))
+    ranks = {s: i for i, s in enumerate(("asks", "failed", "blocked", "waiting", "working", "checking", "done", "stopped"))}
+    order = sorted(rows, key=lambda r: ranks.get(r.get("state") or "working", len(ranks)))
     return " ".join(one(r) for r in order)
 
 

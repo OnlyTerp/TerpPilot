@@ -129,6 +129,29 @@ rows = [row(says="reads prices", n=3), row("c", "coral", title="hotel", state="a
 ok("how far one is, said in one breath", crewlook.one(rows[0]) == "Blue, flights: reads prices, step 3 of 4.", crewlook.one(rows[0]))
 ok("who is working: whoever needs him comes first", crewlook.all_of(rows).startswith("Coral, hotel: asks you, step 1 of 4.") and "Green, invite: done." in crewlook.all_of(rows), crewlook.all_of(rows))
 ok("nobody is", crewlook.all_of([]) == "Nobody is at work")
+ok("unknown state in all_of does not raise", crewlook.all_of([{"id": "1", "name": "blue", "state": "paused", "says": "waiting"}]) == "Blue: waiting.")
+mixed_states = crewlook.all_of([
+    {"id": "1", "name": "teal", "state": "paused", "says": "on hold"},
+    {"id": "2", "name": "amber", "state": "stopped"},
+    {"id": "3", "name": "blue", "state": "working", "says": "typing"},
+    {"id": "4", "name": "coral", "state": "asks"},
+])
+ok("all_of orders asks before working and stopped before unknown state", mixed_states.index("Coral") < mixed_states.index("Blue") < mixed_states.index("Amber") < mixed_states.index("Teal"), mixed_states)
+ok("all_of empty returns tongue.bar message", crewlook.all_of([]) == tongue.bar("Nobody is at work"))
+first_name, first_tone = next(iter(crewlook.TONES.items()))
+orig_his, orig_film = crewlook.his, crewlook.stage.film
+crewlook.his, crewlook.stage.film = (lambda: []), (lambda: None)
+try:
+    for idx, label in ((6, "Glance.go wraps pressed tone index 6 to first tone"), (0, "Glance.go selects first tone for pressed index 0")):
+        pushed, stop_calls = [], [False, True]
+        g = object.__new__(crewlook.Glance)
+        g.push, g.windows, g.works = (lambda **m: pushed.append(m)), {1: 7}, (lambda hwnd: False)
+        g.halted, g.pressed, g.of, g.shown, g.through = (lambda: stop_calls.pop(0) if stop_calls else True), (idx, (100, 100, 140, 140)), idx + 100, {}, set()
+        g.go()
+        draws = [m for m in pushed if m.get("k") == "cursor" and not m.get("gone")]
+        ok(label, len(draws) == 1 and draws[0]["name"] == crewlook.named(first_name) and draws[0]["tone"] == first_tone, draws)
+finally:
+    crewlook.his, crewlook.stage.film = orig_his, orig_film
 ok("the first sentence", crewlook.opening(["flights", "hotel", "budget"]) == "3 at once: flights, hotel, budget.", crewlook.opening(["flights", "hotel"]))
 tongue.use("de")
 ok("in his language, also the name", crewlook.one(rows[1]) == "Koralle, hotel: fragt dich, Schritt 1 von 4." and crewlook.who(rows[0]) == "Blau, flights" and crewlook.opening(["Flug", "Hotel"]) == "2 auf einmal: Flug, Hotel.", (crewlook.one(rows[1]), crewlook.opening(["Flug", "Hotel"])))
