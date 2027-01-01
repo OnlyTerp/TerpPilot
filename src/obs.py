@@ -315,7 +315,8 @@ MUTE = re.compile(rf"(un)?mute {WHAT}(.+?){IN}|turn {WHAT}(.+?) (off|on){IN}")
 SOURCE = re.compile(rf"(show|hide|turn on|turn off|take off) {WHAT}(.+?)(?:{IN}| from (?:obs|{WHAT}stream))")
 CLIP = re.compile(r"clip (?:that|this|it)(?P<tall>(?: and)?(?: make it)?(?: for)? (?:a )?(?:vertical|shorts?|youtube shorts|tiktok|reels))?(?P<subs>(?: and)?(?: with| add| put)?(?: small)? (?:subtitles|captions)(?: on(?: it)?)?)?|"
                   r"save (?:the |that |a |my )?(?:instant )?replay(?: buffer)?")
-LAST = re.compile(r"(?:clip|save) (?:the )?last ([1-9][0-9]{0,3}) (seconds?|secs?|minutes?|mins?)(?: in obs)?")
+LAST = re.compile(r"(?:clip|save) (?:the )?last (?:([1-9][0-9]{0,3}) (seconds?|secs?|minutes?|mins?)|(half (?:a )?minute|minute and a half|couple (?:of )?minutes|minute))(?: in obs)?")
+LASTING = {"minute": 60, "half minute": 30, "half a minute": 30, "minute and a half": 90, "couple minutes": 120, "couple of minutes": 120}          # said without a number
 REPLAY = re.compile(r"(start|turn on|stop|turn off) (?:the |my |a )?(?:obs )?(?:instant )?replays?(?: buffer)?(?: in obs)?")
 LIVE = re.compile(rf"(start|begin) {WHAT}(?:a )?(?:live ?)?stream(?:ing)?(?: (?:in|on|with) obs)?|go live(?: (?:in|on|with) obs| now)?|(?:stop|end|finish) {WHAT}(?:live ?)?stream(?:ing)?(?: (?:in|on|with) obs)?")
 SPOT = r"(?: (?:moment|spot|part|point))?(?: in(?:to)? (?:the|my) recording)?"
@@ -863,9 +864,9 @@ class Obs:
         t = " ".join(text.split())
         if BEGINS.match(t):
             return self.marks(t)
-        if len(t) < 110 and t.startswith(("clip ", "save ")) and (last := LAST.fullmatch(" ".join(words.numbers(t)))):
+        if len(t) < 110 and t.startswith(("clip ", "save ")) and (last := LAST.fullmatch(t) or LAST.fullmatch(" ".join(words.numbers(t)))):
             if self.there():
-                return dict(do="obs", act="clip", seconds=int(last[1]) * (60 if last[2].startswith("m") else 1))
+                return dict(do="obs", act="clip", seconds=int(last[1]) * (60 if last[2].startswith("m") else 1) if last[1] else LASTING[last[3]])
             return None
         p, m = next(((p, m) for p in (CLIP, LIVE, REPLAY, HOW, LIST, FOLDER, MUTED, SCENE, MUTE, SOURCE) if len(t) < 110 and (m := p.fullmatch(t))), (None, None))
         if not m or not self.there():
