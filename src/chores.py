@@ -564,7 +564,14 @@ class Chores:
             raise Trouble("stopped, and the Recycle Bin is as it was")
         t = threading.Thread(target=self.bin.empty, daemon=True)
         t.start()
-        t.join(90)                              # a hundred thousand files take their time
+        end = time.monotonic() + 90             # a hundred thousand files take their time
+        while t.is_alive():
+            if self.halt:
+                raise Trouble("stopped, and Windows may still be emptying the Recycle Bin")
+            left = end - time.monotonic()
+            if left <= 0:
+                break
+            t.join(min(.2, left))
         left, _ = self.bin.look()
         if left < n:
             undo.note(self.host, "other", "I emptied the Recycle Bin")
