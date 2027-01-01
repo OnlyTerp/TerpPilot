@@ -134,7 +134,7 @@ internal object Facts {
 
         // Who it goes to
 
-        private fun receives(r: Row) = r.kind.holdsText && (receiverBox.containsMatchIn(Gate.plain(r.label.ifBlank { r.hint })) || Gate.code(r).let { receiverCode.containsMatchIn(it) || it in copies })
+        private fun receives(r: Row) = r.kind.holdsText && (Gate.plain(r.label.ifBlank { r.hint }).let { receiverBox.containsMatchIn(it) || RecipientBoxes.named(it) } || Gate.code(r).let { receiverCode.containsMatchIn(it) || it in copies })
 
         /** The name on the button or in the app's own question: "Send photo to Priya?" */
         private fun told(deed: Deed) = (listOf(name) + says).map { Deeds.rest(deed, it) }.firstOrNull { it.isNotEmpty() }?.let(::who)
@@ -143,7 +143,9 @@ internal object Facts {
         private fun people(): List<Who> {
             told(Deed.SEND)?.let { return listOf(it) }
             val to = rows.filter(::receives)
-            if (to.isNotEmpty()) return to.map { it.value.ifBlank { beside(it).takeIf(mail::containsMatchIn).orEmpty() } }.filter { it.isNotBlank() }.map(::who)
+            if (to.isNotEmpty()) return to.flatMap { box ->
+                if (box.value.isNotBlank()) RecipientBoxes.people(box.value) else listOfNotNull(beside(box).takeIf(mail::containsMatchIn))
+            }.map(::who)
             val partner = listOfNotNull(partner())
             // Anybody can write a message that says "To: Mum".
             return (if (Gate.chats(pack)) partner else receivers().ifEmpty { partner }).ifEmpty { listOfNotNull(hinted()) }
@@ -153,13 +155,13 @@ internal object Facts {
         private fun receivers(): List<Who> {
             // Under the box for the message can be an older one with a line like that.
             val end = messages.filter { it.box.area > 0 }.minOfOrNull { it.box.bottom } ?: Int.MAX_VALUE
-            return rows.filter { it.box.top < end }.mapNotNull { r ->
+            return rows.filter { it.box.top < end }.flatMap { r ->
                 val label = Gate.title(r)
                 when {
-                    r.kind.holdsText -> r.value.takeIf { it.isNotBlank() && receives(r) }
-                    alone.matches(Gate.plain(label)) -> beside(r).ifBlank { null }?.takeIf { r.kind == Kind.TEXT }
-                    else -> named.matchEntire(label)?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() }
-                        ?: label.takeIf { receiverCode.containsMatchIn(Gate.code(r)) && person(r) }
+                    r.kind.holdsText -> if (receives(r)) RecipientBoxes.people(r.value) else emptyList()
+                    alone.matches(Gate.plain(label)) -> listOfNotNull(beside(r).ifBlank { null }?.takeIf { r.kind == Kind.TEXT })
+                    else -> listOfNotNull(named.matchEntire(label)?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() }
+                        ?: label.takeIf { receiverCode.containsMatchIn(Gate.code(r)) && person(r) })
                 }
             }.map(::who)
         }
@@ -322,7 +324,7 @@ internal object Facts {
         }
     }
 
-    private val mail = Regex("""[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+""")
+    private val mail = RecipientBoxes.mail
     private val digits = Regex("""\+?[\d() *#.-]*\d[\d() *#.-]{2,}""")
     private val empty = Regex("""<\s*>|\(\s*\)""")
 
