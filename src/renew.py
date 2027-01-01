@@ -54,7 +54,7 @@ LOOK = re.compile(rf"(?:(?:is|are) there|check(?: if there(?:'s| is))?(?: for)?|
                   rf"(?:what|which) version (?:are you|of {_ME} is this|of {_ME} do i have)(?: on| running)?|what's your version|(?:does|do) {_ME} (?:need|have) (?:an|any) updates?")
 _THIS = rf"(?:{_ME}|(?:this|the {_NEWER}|the last|your {_NEWER}) {_VERSION}|the update)"
 NEWS = re.compile(rf"(?:(?:tell|show) me )?(?:what's|what is|whats) new(?: (?:in|with|about) {_THIS})?|(?:tell me )?what(?: has|'s)? changed in {_THIS}")
-UPDATE = re.compile(rf"(?:update|upgrade) (?:yourself|terp ?pilot|this assistant)(?: (?:now|to (?:the )?(?:{_NEWER}(?: {_VERSION})?|version \S+)))*|"
+UPDATE = re.compile(rf"(?:update|upgrade) (?:yourself|terp ?pilot|this assistant)(?: (?:now|to (?:the )?(?:{_NEWER}(?: {_VERSION})?|version \S+(?: \d+){{0,3}})))*|"
                     rf"(?:get|install|take|switch to|go to|download) (?:the|your) {_NEWER} {_VERSION} of (?:yourself|terp ?pilot)|(?:get|install) your (?:own )?(?:update|{_NEWER} version)")
 IT = re.compile(r"(?:update|install|get|take)(?: (?:it|that|the update|the new (?:one|version)))(?: now)?|update(?: now)?")          # right after it told him of one
 
