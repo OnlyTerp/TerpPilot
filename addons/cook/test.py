@@ -43,11 +43,18 @@ for line, by, want, left in (
         ("1 cup plus 2 tbsp sugar", F(3, 2), "1 1/2 cups plus 3 tbsp sugar", ""), ("1,5 l water", 2, "3 l water", ""), ("1,000 g beef", 2, "2000 g beef", ""), ("0,125 l cream", 2, "0.25 l cream", ""), ("100 g rice", F(1, 3), "about 33 g rice", ""),
         ("1/2 tsp salt", F(1, 3), "1/6 tsp salt", ""), ("about 200 g rice", F(1, 3), "about 67 g rice", ""), ("salt to taste", 2, "salt to taste", ""), ("2 onions (about 300 g)", 2, "4 onions (about 300 g)", "rest"),
         ("1 onion, cut into 2 cm cubes", 2, "2 onions, cut into 2 cm cubes", "rest"), ("3-inch piece of ginger", 2, "3-inch piece of ginger", "all"), ("2 cm ginger", 2, "2 cm ginger", "all"), ("2% milk", 2, "2% milk", "all"),
-        ("1/0 cup flour", 2, "1/0 cup flour", "all"), ("1,500 kg potatoes", 2, "1,500 kg potatoes", "all"), ("0 g salt", 2, "0 g salt", "all")):
+        ("1/0 cup flour", 2, "1/0 cup flour", "all"), ("1,500 kg potatoes", 2, "1,500 kg potatoes", "all"), ("0 g salt", 2, "0 g salt", "all"),
+        # the same in words
+        ("One and a half cups flour", 2, "3 cups flour", ""), ("one and one-half cups flour", 2, "3 cups flour", ""), ("1 and a half cups flour", 2, "3 cups flour", ""), ("Two and three quarters cups flour", 2, "5 1/2 cups flour", ""), ("A cup and a half of milk", 2, "3 cups of milk", ""),
+        ("one third cup sugar", 2, "2/3 cup sugar", ""), ("Two thirds of a cup sugar", F(1, 2), "1/3 cup sugar", ""), ("three quarters of a cup milk", 2, "1 1/2 cups milk", ""), ("Three-quarters cup milk", 2, "1 1/2 cups milk", ""), ("Half cup oil", 2, "1 cup oil", ""), ("one-half tsp salt", 3, "1 1/2 tsp salt", ""),
+        ("two and a half lemons", 2, "5 lemons", ""), ("half an onion", 3, "1 1/2 onions", ""), ("Juice of one lemon", 2, "Juice of 2 lemons", ""), ("juice of a lemon", 2, "juice of 2 lemons", ""), ("juice of half a lemon", 2, "juice of 1 lemon", ""), ("about two cups stock", 2, "about 4 cups stock", ""),
+        ("two to three cups stock", 2, "4 to 6 cups stock", ""), ("one or two cloves garlic", 2, "2 or 4 cloves garlic", ""), ("one and a half to two cups stock", 2, "3 to 4 cups stock", ""), ("one cup plus two tablespoons sugar", 2, "2 cups plus 4 tablespoons sugar", ""), ("A dozen eggs", 2, "2 dozen eggs", ""),
+        ("two half pints cream", 2, "2 pints cream", ""), ("one cup half and half", 2, "2 cups half and half", ""), ("half and half, to serve", 2, "half and half, to serve", ""), ("a little salt", 2, "a little salt", ""), ("salt, a good pinch", 2, "salt, a good pinch", ""),
+        ("Half fat milk", 2, "Half fat milk", "all"), ("twenty olives", 2, "twenty olives", "all"), ("twenty one and a half cups flour", 2, "twenty one and a half cups flour", "all"), ("2 half pints cream", 2, "4 half pints cream", "")):
     assert amounts.scaled(line, F(by)) == (want, left), (line, amounts.scaled(line, F(by)))
     assert amounts.scaled(line, F(1)) == (line, ""), "as written has to be as written"
 start = time.perf_counter()
-for nasty in ("juice zest of " * 140, "a " * 900 + "of 1", "1 " * 900, "1/" * 900, "(" * 1900, "1 cup (" * 250, "about " * 300):
+for nasty in ("juice zest of " * 140, "a " * 900 + "of 1", "1 " * 900, "1/" * 900, "(" * 1900, "1 cup (" * 250, "about " * 300, "one and a half " * 120, "two to three " * 140, "one cup and a " * 130):
     amounts.scaled(nasty, F(2)), recipe.times(nasty), recipe.amounts(nasty, ["1 egg"])
     try:
         recipe.read(["Ingredients", "1 egg", nasty, "Method", nasty, nasty])
