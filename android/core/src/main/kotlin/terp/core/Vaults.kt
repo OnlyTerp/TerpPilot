@@ -33,9 +33,14 @@ internal object Vaults {
             """passwords?|password manager|authenticator|authy|duo mobile|samsung pass|secure folder|locked folder|private space|okta verify|2fas|aegis authenticator)\b"""
     )
 
+    // The shade shows only a label. These names count as a whole: a bookkeeper or a game called Aegis Wars is no vault.
+    private val names = setOf("enpass", "keeper", "aegis", "freeotp", "freeotp+", "andotp", "pingid", "ente auth",
+        "zoho vault", "zoho oneauth", "oneauth")
+
     fun app(pack: String, app: String): Boolean {
         val name = pack.lowercase()
-        return name in packages || makers.containsMatchIn(name) || labels.containsMatchIn(app.lowercase())
+        val label = app.lowercase()
+        return name in packages || makers.containsMatchIn(name) || labels.containsMatchIn(label) || label.flat in names
     }
 
     private val sites = setOf(
