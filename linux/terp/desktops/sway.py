@@ -278,6 +278,7 @@ class Sway:
                 n, space = self._node(handle)
             if n.get("fullscreen_mode"):
                 self._run(handle, "fullscreen disable")
+                n, space = self._node(handle)       # its own size is there again
             r = space.get("rect") or {}
             if not r.get("width"):
                 raise Trouble("sway does not say how large the screen is")
@@ -341,6 +342,7 @@ class Sway:
             n, _ = self._node(handle)
         if n.get("fullscreen_mode"):
             self._run(handle, "fullscreen disable")
+            n, _ = self._node(handle)
         self._keep(n)
         self._place(handle, self.layout().unreal(Rect(*to)), False)
 
