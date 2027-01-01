@@ -238,6 +238,12 @@ ok("names, in order, once", names(["a {who} {Topic}", "{it} {who}", "{ } {} {1} 
 ok("hours of digits are quick to refuse", heard("send update to sam at " + "5 " * 50 + "about x", "send update", UPDATE + ["at {time}"]) is None)
 ok("filled", fill(UPDATE, dict(who="Sam", topic="the launch")) == ["message Sam", "say the launch is ready"])
 ok("a currency sign already in one step", fill(["record ${amount}", "copy {amount}"], "$ 20") == ["record $20", "copy $ 20"])
+ok("the step puts the currency sign on the other side",
+   fill(["in {amount} €"], "€ 15") == ["in 15 €"] and fill(["$ {amount}"], "20 $") == ["$ 20"])
+ok("a dollar sign right against the amount", fill(["${amount}"], "$20") == ["$20"])
+ok("the value supplies the only currency sign", fill(["in {amount}"], "€ 15") == ["in € 15"])
+ok("different currency signs both stay", fill(["$ {amount}"], "€ 20") == ["$ € 20"])
+ok("only a following percent sign replaces the one in the value", fill(["{amount}%", "% {amount}"], "15%") == ["15%", "% 15%"])
 ok("the unit goes after the number once", fill(["record {fee} €", "take {amount}%"], dict(fee="20 €", amount="5 %")) == ["record 20 €", "take 5%"])
 ok("in one go", fill(["{who} {topic}"], dict(who="{topic}", topic="{who} {topic} {")) == ["{topic} {who} {topic} {"])
 ok("signs of a regular expression", fill(["say {topic}"], dict(topic=r"\1 \g<0> $1")) == [r"say \1 \g<0> $1"])

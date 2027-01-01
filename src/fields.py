@@ -98,9 +98,11 @@ def fill(steps, values, rest=None):
         name, article = m[2].casefold(), m[1]
         new = has.get(name, rest)
         if name in MONEY and len(new) > 1:           # "${amount}" and "$ 20": keep the sign once, in this step
-            if new[0] in "$£€¥" and m.string[:m.start()].rstrip().endswith(new[0]):
+            if new[0] in "$£€¥" and (m.string[:m.start()].rstrip().endswith(new[0]) or
+                                     m.string[m.end():].lstrip().startswith(new[0])):
                 new = new[1:].lstrip()
-            if new and new[-1] in "%$£€¥" and m.string[m.end():].lstrip().startswith(new[-1]):
+            if new and new[-1] in "%$£€¥" and (m.string[m.end():].lstrip().startswith(new[-1]) or
+                                               new[-1] != "%" and m.string[:m.start()].rstrip().endswith(new[-1])):
                 new = new[:-1].rstrip()
         double = article and name != "it" and new.casefold().startswith(article.casefold() + " ")        # "the {topic}" and "the launch"
         return (article + " " if article and not double else "") + new
