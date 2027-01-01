@@ -244,16 +244,20 @@ object Reflexes {
         return target to (levelValue(hit) ?: return null)
     }
 
+    private fun completeRequest(said: String) = said.length <= 320 && ".." !in said && '…' !in said
+
+    // Quoted words are data. Keep their spacing, punctuation and case.
+    private fun quotedRequest(said: String) = if ('"' in said || '“' in said) unwrapped(said.trim()) else null
+
     private fun shortcut(said: String, screen: Screen?, apps: List<AppInfo>): Move? {
-        if (said.length > 320 || ".." in said || '…' in said) return null
+        if (!completeRequest(said)) return null
         val text = plain(said)
         val s = text.lowercase()
         if (s.isEmpty()) return null
         if (press.matches(s) && actionQuestion(said)) return null
         fixed.firstOrNull { it.first.matches(s) }?.let { return it.second }
         settingsPage(s)?.let { return move("settings", "page" to it) }
-        // Quoted words are data. Keep their spacing, punctuation and case.
-        val literal = if ('"' in said || '“' in said) unwrapped(said.trim()) else text
+        val literal = quotedRequest(said) ?: text
         ReflexForms.read(literal, screen)?.let { return Move.Do(listOf(it)) }
         if (s.contains("chart")) Flowchart.draft(said.flat.removeSuffix(".").removeSuffix("!").replace(start, ""))?.let { return it }
         val search = if ('‘' in said || " '" in said) unwrapped(said.trim()) else literal
@@ -424,7 +428,8 @@ object Reflexes {
     fun clarificationLine(said: String): Line? {
         val text = plain(said).lowercase()
         if (pointing.matches(text)) return Line(Line.Key.CLARIFY_WHICH_ONE)
-        if (ReflexDates.impossible(text)) return Line(Line.Key.CLARIFY_BAD_DATE)
+        val draft = completeRequest(said) && quotedRequest(said)?.let(ReflexForms::smsDraft) != null
+        if (!draft && ReflexDates.impossible(text)) return Line(Line.Key.CLARIFY_BAD_DATE)
         return null
     }
 

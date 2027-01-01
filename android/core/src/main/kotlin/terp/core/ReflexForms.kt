@@ -35,14 +35,16 @@ internal object ReflexForms {
 
     private fun literal(raw: String) = raw.drop(1).dropLast(1).takeUnless { it.isBlank() || hidden.containsMatchIn(it) }
 
+    fun smsDraft(text: String): Step? {
+        val (to, body) = draft.matchEntire(text)?.destructured ?: return null
+        return Step("do" to "message", "to" to (number(to) ?: return null), "text" to (literal(body) ?: return null))
+    }
+
     fun read(text: String, screen: Screen?): Step? {
         (enter.matchEntire(text) ?: open.matchEntire(text))?.let {
             return Step("do" to "dial", "number" to (number(it.groupValues[1]) ?: return null))
         }
-        draft.matchEntire(text)?.let {
-            val (to, body) = it.destructured
-            return Step("do" to "message", "to" to (number(to) ?: return null), "text" to (literal(body) ?: return null))
-        }
+        smsDraft(text)?.let { return it }
         if (screen == null || screen.closed != null || screen.partial || screen.dialog != null || screen.isBrowser) return null
         fun target(label: String, alternative: String = label) = screen.rows.singleOrNull {
             val name = it.label.ifBlank { it.hint }
