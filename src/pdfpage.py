@@ -195,8 +195,10 @@ def letters(font, raw):
 
 def joined(lines):
     """Pieces of one line that touch are one line: [(where, from, to)]. Word draws a table that way, cell by cell."""
-    out = []
-    for where, a, b in sorted((round(w * 2) / 2, a, b) for w, a, b in lines):
+    out, at, same = [], None, {}
+    for w in sorted({w for w, _, _ in lines}):          # 743.24 and 743.26 are one height. Rounded each for itself they are half a point apart, and then not sorted from left to right
+        at = same[w] = w if at is None or w - at > .6 else at
+    for where, a, b in sorted((round(same[w] * 2) / 2, a, b) for w, a, b in lines):
         if out and abs(out[-1][0] - where) < 1.1 and out[-1][1] - 1.5 <= a <= out[-1][2] + 1.5:
             out[-1][2] = max(b, out[-1][2])
         else:
