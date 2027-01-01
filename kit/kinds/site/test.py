@@ -29,9 +29,14 @@ host.web[at("Nobody")] = dict(docs=[])
 assert a.serve(dict(do="site", title="Nobody"), None) == "Open Library knows no book called Nobody."
 host.web[at("a%26limit%3D9")] = dict(docs=[dict(title="x\n" * 500)])
 assert len(a.serve(dict(do="site", title="a&limit=9"), None)) < 150, "words from outside have no end"
+host.web[at("BlankAuthor")] = dict(docs=[dict(title="Dune", author_name=["Frank Herbert", "   "])])
+assert a.serve(dict(do="site", title="BlankAuthor"), None) == "Open Library has Dune by Frank Herbert."
 
 # the site is down, or answers something else
-for n, wrong in enumerate((404, 500, [], "<html>", dict(docs=[1]), dict(docs=[dict(author_name="x")]))):
+for n, wrong in enumerate((404, 500, [], "<html>", dict(docs=[1]), dict(docs=[dict(author_name="x")]),
+                           dict(docs=[dict(title="Dune", author_name="Frank Herbert")]),
+                           dict(docs=[dict(title="")]), dict(docs=[dict(title=None)]),
+                           dict(docs={0: dict(title="Dune")}))):
     host.web[at(f"b{n}")] = wrong
     fails(f"b{n}", "")
 

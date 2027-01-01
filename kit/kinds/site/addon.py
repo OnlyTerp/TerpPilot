@@ -27,10 +27,16 @@ class Addon:
         # What the user said goes into query and never into the address. When the site does not answer, fetch raises an error in words for the user.
         found = self.host.fetch(ASK, query=dict(title=title.strip(), limit=1, fields="title,author_name,first_publish_year")).json()
         try:
-            book = found["docs"][0] if found["docs"] else None
+            docs = found["docs"]
+            if not isinstance(docs, list):
+                raise TypeError
+            book = docs[0] if docs else None
             if book is None:
                 return f"Open Library knows no book called {clean(title)}."
-            name, by, year = clean(book["title"]), [clean(x, 40) for x in book.get("author_name") or []][:3], book.get("first_publish_year")
+            raw_title, authors, year = book["title"], book.get("author_name"), book.get("first_publish_year")
+            if not isinstance(raw_title, str) or not (name := clean(raw_title)) or authors is not None and not isinstance(authors, list):
+                raise TypeError
+            by = [a for x in (authors or []) if isinstance(x, str) and (a := clean(x, 40))][:3]
         except (KeyError, TypeError, IndexError, AttributeError):       # an answer in a shape that nobody expected
             raise RuntimeError("Open Library gave an answer that I cannot read")
         # Say what was found and where, not only the answer: it can be another book than the user meant
