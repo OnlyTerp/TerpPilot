@@ -70,6 +70,50 @@ def texts(pieces):
 
 
 class EaselTests(unittest.TestCase):
+    def test_chart_numbers(self):
+        e = board(*SCREENS["hd"])
+        for value, unit, expected in ((1234.5, "$", "$1,234"), (999999.6, "$", "$1,000,000"),
+                                      (2.5e9, "", "2.5B"), (1e12, "kWh", "1T kWh"), (-250, "$", "-$250"),
+                                      (1234, "", "1,234"), (-3, "°", "-3°")):
+            with self.subTest(value=value, unit=unit):
+                e.head = dict(unit=unit)
+                self.assertEqual(e.number(value), expected)
+
+    def test_chart_rounds_before_choosing_suffix(self):
+        e = board(*SCREENS["hd"])
+        e.head = {}
+        self.assertEqual(e.number(1.25e6), "1.25M")
+        self.assertEqual(e.number(999999999), "1B")
+        self.assertEqual(e.number(999999999999), "1T")
+
+    def test_chart_small_numbers(self):
+        e = board(*SCREENS["hd"])
+        e.head = dict(unit="%")
+        self.assertEqual(e.number(.5), "0.5%")
+        e.head = {}
+        self.assertEqual(e.number(.0001), "0.0001")
+
+    def test_chart_rounds_hundreds_but_keeps_tenths(self):
+        e = board(*SCREENS["hd"])
+        e.head = dict(unit="$")
+        self.assertEqual(e.number(456.25), "$456")
+        self.assertEqual(e.number(99.5), "$99.5")
+
+    def test_budget_chart_has_no_exponents(self):
+        e = board(*SCREENS["hd"])
+        data = dict(Rent=1234.5, Food=456.25, Fun=99.5)
+        labels = texts(e.lay(dict(form="chart", unit="$"), [dict(k="bars", data=data)]))
+        self.assertNotIn("e+", labels)
+        for label in ("$1,234", "$456", "$99.5"):
+            self.assertIn(label, labels.split())
+
+    def test_chart_puts_minus_before_currency(self):
+        e = board(*SCREENS["hd"])
+        data = dict(Loss=-250, Gain=300)
+        labels = texts(e.lay(dict(form="chart", unit="$"), [dict(k="bars", data=data)]))
+        self.assertNotIn("e+", labels)
+        self.assertIn("-$250", labels.split())
+
     def test_nothing_touches(self):
         bad = []
         for size, screen in SCREENS.items():
