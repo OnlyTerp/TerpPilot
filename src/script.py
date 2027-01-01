@@ -93,7 +93,7 @@ def tidy(s):
 
 def amount(text):
     """The number that is written there, or None for a date or a version. 1,234,567 and 1.234.567 are the same, and half of the world writes 3,5."""
-    text = re.sub(r"[$+]", "", text).rstrip(".,")
+    text = re.sub(r"[$€£¥+]", "", text).rstrip(".,")
     for a, b in ((",", r"\."), (r"\.", ",")):
         if re.fullmatch(rf"-?\d+(?:{a}\d{{3}}){{2,}}(?:{b}\d+)?", text) or re.fullmatch(rf"-?\d+{a}\d{{3}}{b}\d+", text):
             return float(re.sub(a, "", text).replace(",", "."))
@@ -141,11 +141,11 @@ def read(script):
             extra[kind] = tidy(plain)
             continue
         if on.kind == "chart":
-            m = re.match(r"(.*)(?<=[\s:|=])([-+]?\$?\d[\d.,]*)\s*([^\d\s*]{0,6})((?:\s+[a-z*]+|\s*\*)*)\s*$", line.replace('"', ""))       # the last number is the value
+            m = re.match(r"(.*)(?<=[\s:|=])([-+]?[$€£¥]?\d[\d.,]*)\s*([^\d\s*]{0,6})((?:\s+[a-z*]+|\s*\*)*)\s*$", line.replace('"', ""))       # the last number is the value
             if m and (value := amount(m[2])) is not None:
                 tail, unit = (m[3] + " " + m[4]).casefold().split(), m[3]
                 unit = "" if clean_tone(unit.casefold()) or unit.casefold() in ("star", "big") else unit            # "400 lime" is a colour, "400 kg" is not
-                on.kids.append(Node("value", title=tidy(m[1]).strip(" :|="), words=[value, unit, "$" if "$" in m[2] else ""], flags=["star"] if "*" in m[4] or "star" in tail or "big" in tail else [], tone=next((clean_tone(t) for t in tail if clean_tone(t)), None)))
+                on.kids.append(Node("value", title=tidy(m[1]).strip(" :|="), words=[value, unit, "".join(re.findall(r"[$€£¥]", m[2]))], flags=["star"] if "*" in m[4] or "star" in tail or "big" in tail else [], tone=next((clean_tone(t) for t in tail if clean_tone(t)), None)))
             continue
         if on.kind == "art" and kind in ("circle", "oval", "rect", "line"):
             outline = shape(kind, [float(t) for t in re.findall(r"(?<![\w.])-?\d+(?:\.\d+)?", plain)])
