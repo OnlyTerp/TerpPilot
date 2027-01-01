@@ -185,14 +185,18 @@ def of_time(m):
         return (0, 0, "midnight", True) if m["noon"] == "midnight" else (12, 0, "", True)
     n = lambda x: number(re.sub(r"^oh? ", "", x))
     raw = m["h"] or m["h2"] or m["both"][:-2]
-    h, minute = n(raw), n(m["m"] or (m["both"] or "")[-2:] or "0")
+    h, minute, part = n(raw), n(m["m"] or (m["both"] or "")[-2:] or "0"), m["part"] or ""
     exact = raw[0] == "0" and bool(m["m"] or m["both"]) and not m["part"]    # "07:00 pm" still needs the pm applied
     if m["off"]:
         off = 30 if m["off"] == "half" else 15 if "quarter" in m["off"] else n(m["off"])
         if not off or off > 59 or h > 12 or m["off"] == "half" and m["way"] != "past":
             return None
+        if h == 12 and m["way"] not in ("past", "after"):
+            if part == "am":
+                return None                     # before midnight, so on the day before the one that was named
+            part = "am" if part == "pm" else part               # "ten to 12 pm" is before noon
         h, minute = (h, off) if m["way"] in ("past", "after") else (h - 1 if h > 1 else 12 if h else 23, 60 - off)
-    return None if h > 23 or minute > 59 or m["oc"] and h > 12 else (h, minute, m["part"] or "", exact or h > 12 or h == 0)
+    return None if h > 23 or minute > 59 or m["oc"] and h > 12 else (h, minute, part, exact or h > 12 or h == 0)
 
 
 def usual(h, alarm):
