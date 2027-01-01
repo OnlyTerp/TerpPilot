@@ -25,10 +25,28 @@ object Gate {
         internal fun checked(asked: Asked?): Prompt {
             if (asked == null) return this
             if (!asked.yes) return Prompt(listOf(Part.Joined(asked.byHandLines())) + parts.drop(1))
-            if (!asked.form) return this
-            val where = asked.app.site.ifBlank { asked.app.name }
-            val place = if (asked.page.isBlank()) where else Line(Line.Key.PLACE_WITH_TITLE, where, asked.page)
-            return Prompt(listOf(Part.Text(Line(Line.Key.GATE_SEND_FORM, place))) + parts.drop(1), Event.Hold.Action.SEND)
+            if (asked.form) {
+                val where = asked.app.site.ifBlank { asked.app.name }
+                val place = if (asked.page.isBlank()) where else Line(Line.Key.PLACE_WITH_TITLE, where, asked.page)
+                return Prompt(listOf(Part.Text(Line(Line.Key.GATE_SEND_FORM, place))) + parts.drop(1), Event.Hold.Action.SEND)
+            }
+            val total = asked.total
+            if (asked.deed == Asked.Deed.BUY && total != null && total.per.isNotEmpty()) {
+                val extra = mutableListOf<Part>()
+                val shown = parts.mapNotNull { (it as? Part.Raw)?.text }
+                for (thing in asked.things) {
+                    if (thing.isNotBlank() && shown.none { it.contains(thing, ignoreCase = true) }) extra += Part.Raw(thing)
+                }
+                val per = total.per
+                val needed = if (per.first().isDigit()) "every $per" else per
+                if (shown.none { it.contains(needed, ignoreCase = true) }) {
+                    val cadence = if (per.first().isDigit()) "${total.copy(per = "")} every $per" else total.toString()
+                    extra += Part.Raw(cadence)
+                }
+                val nextAction = if (action == Event.Hold.Action.PRESS && Gate.plain(asked.word) == "subscribe & save") Event.Hold.Action.BUY else action
+                return if (extra.isEmpty() && nextAction == action) this else copy(parts = parts + extra, action = nextAction)
+            }
+            return this
         }
 
         fun render(says: (Line) -> String, again: Boolean = false): String {
@@ -1364,7 +1382,7 @@ object Gate {
         val page = Seen.read(s, 0, 0)
         val target = page.row(if (step.act == "key") page.focus else step.id)
         val asked = Facts.read(step, page, target, known)
-        return prompt.checked(asked?.takeIf { it.deed == Asked.Deed.SEND }).render(Line::toString)
+        return prompt.checked(asked?.takeIf { it.deed == Asked.Deed.SEND || it.yes && it.deed == Asked.Deed.BUY && it.total?.per?.isNotEmpty() == true }).render(Line::toString)
     }
 
     private val keeps = Regex("""\b(?:remember|memori[sz]e|note|keep in mind|don['’]?t forget|routine|always|never|save)\b""")

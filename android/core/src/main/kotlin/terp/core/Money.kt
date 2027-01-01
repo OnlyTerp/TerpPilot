@@ -24,6 +24,19 @@ internal object Money {
     private const val NUMBER = """\d{1,3}(?:[ '’٬]\d{3})+(?:[.,٫]\d{1,2})?|\d{1,3}(?:[.,]\d{2,3})+(?:[.,]\d{1,2})?|\d+(?:[.,٫]\d{1,2})?"""
     private val amount = Regex("""(?<![\p{L}\p{N}]|[\p{N}][.,]|(?:^|[^\p{N}])[-−])(?:(?:($tight) ?($TIGHT)|($before) ?($NUMBER))(?![\p{N}]|[.,]\d)|($NUMBER) ?($after)(?![\p{L}\p{N}]))""")
     private val again = Regex("""^ ?(?:/ ?|(?:per|pro|par|por|al|a|an|each|every|all') )(\p{L}+)|^ (monthly|yearly|weekly|daily)\b""", RegexOption.IGNORE_CASE)
+    private val everyInterval = Regex("""^ every ([1-9]\d?) (weeks?|months?)(?![\p{L}\p{N}/])""", RegexOption.IGNORE_CASE)
+
+    private fun interval(tail: String): String {
+        val hit = everyInterval.find(tail) ?: return ""
+        val count = hit.groupValues[1].toIntOrNull() ?: return ""
+        val unit = hit.groupValues[2].lowercase()
+        val singular = !unit.endsWith('s')
+        if (singular != (count == 1)) return ""
+        val max = if (unit.startsWith("week")) 52 else 12
+        return if (count in 1..max) "$count $unit" else ""
+    }
+
+    internal fun isInterval(per: String): Boolean = per.isNotEmpty() && interval(" every $per") == per
 
     /** Signs and digits of every script in one form, so that a price can be compared. */
     private fun plain(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKC).flat
@@ -55,14 +68,22 @@ internal object Money {
         return if (bare.scale() <= 0) bare.setScale(0) else bare.setScale(maxOf(2, bare.scale()))
     }
 
-    fun all(text: String): List<Asked.Total> {
+    fun all(text: String): List<Asked.Total> = read(text, withInterval = false)
+
+    /** Subscription-specific price read preserving bounded exact "every N weeks/months" intervals in [Asked.Total.per]. */
+    fun recurring(text: String): List<Asked.Total> = read(text, withInterval = true)
+
+    private fun read(text: String, withInterval: Boolean): List<Asked.Total> {
         val words = plain(text)
         return amount.findAll(words).mapNotNull { hit ->
             val (a, one, b, two, three, c) = hit.destructured
             val sign = a + b + c
             val value = number(one + two + three) ?: return@mapNotNull null
-            val more = again.find(words.substring(hit.range.last + 1))
-            Asked.Total(value, names[sign] ?: sign, more?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }?.lowercase().orEmpty())
+            val tail = words.substring(hit.range.last + 1)
+            val per = (if (withInterval) interval(tail) else "").ifEmpty {
+                again.find(tail)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }?.lowercase().orEmpty()
+            }
+            Asked.Total(value, names[sign] ?: sign, per)
         }.toList()
     }
 

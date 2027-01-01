@@ -24,11 +24,92 @@ internal object Facts {
         // A bare place on a map or a drawing. The user sees it marked.
         if (target == null) return if (gesture) Asked(Deed.PRESS, "", app, how) else null
         if (target.secret || step.act == "set" && target.kind.holdsText) return null
-        val facts = Reading(page, target, how, app, known).asked(step.string("value").orEmpty())
+        val facts = subscribeSave(step, page, target, how, app)
+            ?: Reading(page, target, how, app, known).asked(step.string("value").orEmpty())
         val checked = Gate.effect(facts, page, target, step.act)
         if (checked.total != null && checked.deed in setOf(Deed.BUY, Deed.PAY, Deed.BOOK) && separateCharges(page, checked.total))
             return checked.copy(total = null, unknown = checked.unknown + Part.TOTAL)
         return checked
+    }
+
+    private fun validSubscribeCadence(per: String): Boolean =
+        per in subscribeCadences || Money.isInterval(per)
+
+    private fun subscribeSave(step: Step, page: Seen, target: Row, how: How, app: App): Asked? {
+        if (step.act != "click" || how != How.TAP || target.kind != Kind.BUTTON || !target.enabled ||
+            target.holds || target.selected != null || Gate.plain(target.label) != "subscribe & save" ||
+            target.value.isNotBlank() || target.hint.isNotBlank() && !target.hint.equals(target.label, ignoreCase = true)) {
+            return null
+        }
+        val rows = page.rows.filter { !it.secret && it.id != target.id }
+        val word = target.label.flat
+        val here = page.title.takeIf {
+            val n = Gate.plain(it)
+            n.any(Char::isLetterOrDigit) && n != Gate.plain(page.app) && !usual.matches(n) &&
+                !Verbs.harmless(n, Tongue.ENGLISH) && !Gate.label(it)
+        }.orEmpty()
+        val forever = (page.dialog.orEmpty() + word).map(Gate::plain).any { line -> gone.any { it in line } }
+        val blockedPage = page.partial || page.hidden != 0 || page.dialog != null || page.rows.any { it.secret }
+        val duplicateButton = rows.any { it.kind.pressable && Gate.plain(Gate.title(it)) == "subscribe & save" }
+
+        val products = rows.filter { r ->
+            if (r.kind.holdsText || r.kind == Kind.TAB || r.selected == false) return@filter false
+            if (times.containsMatchIn(r.label)) true
+            else r.selected == true && r.name.isNotBlank() && !totals.containsMatchIn(r.label) &&
+                !subscribeCadenceOnly.matches(Gate.plain(r.name)) && Gate.plain(r.name) != "subscribe & save"
+        }.map { it.name.flat }.filter { it.isNotBlank() }.distinct()
+
+        val totalsFound = mutableListOf<Total>()
+        var competingAmount = false
+        for (r in rows) {
+            if (r.kind.holdsText) {
+                if (r.value.isNotBlank() && Money.recurring(r.value).isNotEmpty()) competingAmount = true
+                continue
+            }
+            val text = (r.label + " " + r.value).flat
+            val prices = Money.recurring(text)
+            if (prices.isEmpty()) continue
+            val hit = totals.find(r.label)
+            val isTotal = r.selected != false && hit != null && !untaxed.containsMatchIn(r.label) &&
+                !extra.containsMatchIn(Gate.plain(r.label.take(hit.range.first)))
+            if (isTotal && prices.size == 1) {
+                totalsFound += prices.single()
+            } else {
+                competingAmount = true
+            }
+        }
+        val singleTotal = if (competingAmount || totalsFound.isEmpty()) null else Money.one(totalsFound)
+        val validTotal = singleTotal?.takeIf {
+            it.amount.signum() > 0 && validSubscribeCadence(it.per) &&
+                totalsFound.all { found -> found.per.equals(it.per, ignoreCase = true) }
+        }
+
+        val lines = rows.map { (it.label + " " + it.value).flat }
+        val unsupported = blockedPage || duplicateButton || lines.any { line ->
+            val p = Gate.plain(line)
+            subscribeTrial.containsMatchIn(p) || subscribeOffer.containsMatchIn(p) ||
+                future.containsMatchIn(line) || subscribeLater.containsMatchIn(p)
+        } || rows.any { r ->
+            r.kind.pressable && r.selected != false &&
+                Deeds.of(Gate.plain(Gate.title(r)), false)?.let { it in setOf(Deed.BUY, Deed.PAY, Deed.BOOK) } == true
+        }
+
+        val total = if (unsupported) null else validTotal
+        val unknown = buildSet {
+            if (products.size != 1) add(Part.WHAT)
+            if (total == null) add(Part.TOTAL)
+        }
+        return Asked(
+            deed = Deed.BUY,
+            word = word,
+            app = app,
+            how = how,
+            things = products,
+            page = here,
+            total = total,
+            forever = forever,
+            unknown = unknown,
+        )
     }
 
     /** Even equal prices cannot be folded together when one is due now and the other comes later. */
@@ -360,6 +441,11 @@ internal object Facts {
     private val within = Regex("""(?:$INSIDE).*?(?=[,;](?!\d)|[·|]|$)""", RegexOption.IGNORE_CASE)
     private val periods = ("mo month months monthly yr year years yearly annum wk week weeks weekly day days daily monat jahr woche tag mois an semaine jour mes ano año semana dia día mese anno settimana giorno maand jaar dag " +
         "månad vecka år måned uke uge miesiąc rok tydzień ay yıl hafta месяц год неделю місяць рік тиждень bulan tahun minggu tháng năm 月 年 週 周 日 월 년 주 माह वर्ष شهر شهريا سنة سنويا").split(" ").toSet()
+    private val subscribeCadences = setOf("week", "wk", "weekly", "month", "mo", "monthly")
+    private val subscribeCadenceOnly = Regex("""^(?:every )?(?:[1-9]\d? )?(?:weeks?|months?|wk|mo|weekly|monthly)$""")
+    private val subscribeTrial = Regex("""\b(?:trial|intro(?:ductory)?|promo(?:tional)?|free (?:for|first|\d+|day|week|month|box|order|delivery|gift)|first (?:\w+ )?free|\d+[- ]?(?:day|week|month)s? free)\b""")
+    private val subscribeOffer = Regex("""\b(?:one[- ]?time|buy once|single purchase|(?:other|alternat(?:e|ive)|another|annual|yearly) plan|switch to|instal{1,2}ments?|financ(?:e|ing)|apr|pay in \d+|add[- ]?on|bundle|membership)\b""")
+    private val subscribeLater = Regex("""\b(?:thereafter|later charge|billed later|price (?:changes?|increases?)|regular price|standard price|after (?:the |your )?(?:first|\d+)|starting (?:at|from|after))\b""")
     private val untaxed = Regex("""before|excl|without|vor steuer|ohne|hors|sin iva|小計|소계""", RegexOption.IGNORE_CASE)
     /** The words that say so by themselves, and those that also stand beside “free”: “permanently”, “forever”. */
     internal fun cannotUndo(line: String) = gone.any { it !in lasting && it in line }
