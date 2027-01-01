@@ -65,6 +65,8 @@ internal object Facts {
         val messages = boxes.filter { !receives(it) && Gate.message(it, pack) }
         /** The same button once more, so a name at the top of the page cannot tell which one this is. */
         val twins = word.isNotEmpty() && rows.any { it.kind == target.kind && Gate.plain(Gate.title(it)) == word }
+        /** Maps asks who gets the live location. */
+        val locates = Gate.sharesLocation(page)
         val says = page.dialog.orEmpty().filter { line ->
             line.isNotBlank() && page.rows.none { (it.kind.pressable || it.kind.holdsText) && it.label == line }
         }
@@ -124,6 +126,7 @@ internal object Facts {
             // "Just once" beside the list chooses nobody.
             if (!calm && Gate.shares(pack, page.title) && (target.kind == Kind.ROW || target.kind == Kind.BUTTON && pack != "android" && "resolver" !in pack) && rows.none { opens.containsMatchIn(it.label) })
                 return Deed.SHARE
+            if (locates && receiver()) return Deed.SHARE
             if (!calm) Deeds.ofCode(code)?.let { return it }
             return when {
                 target.kind == Kind.BUTTON && Gate.priced(word) -> Deed.BUY
@@ -133,6 +136,10 @@ internal object Facts {
         }
 
         // Who it goes to
+
+        /** A contact where Maps shares the location, and none of the page's own rows, such as how long it is shared. */
+        private fun receiver() = target.kind == Kind.ROW && word.any(Char::isLetterOrDigit) && !Verbs.page(word, Tongue.ENGLISH) &&
+            !Gate.denied(word) && !Gate.label(name) && !sharing.containsMatchIn(word)
 
         private fun receives(r: Row) = r.kind.holdsText && (receiverBox.containsMatchIn(Gate.plain(r.label.ifBlank { r.hint })) || Gate.code(r).let { receiverCode.containsMatchIn(it) || it in copies })
 
@@ -202,6 +209,8 @@ internal object Facts {
         /** Two people called Tom, seen here or on an earlier screen with a number each, and nothing beside this one says which it is. */
         private fun ambiguous(who: Who): Boolean {
             if (who.number.isNotEmpty() || who.name.isEmpty()) return false
+            // Two rows with the same name and nothing else: nobody can tell who would get the location.
+            if (locates && twins) return true
             val line = Regex("""${Regex.escape(who.name)}(?: ?[,;:·•|()<-]+ ?(?:\p{L}{2,12}[\s,;:·•|()<-]{1,3})?| )(\+?[\d() .-]{6,}\d|\S+@\S+\.\w+)[)>]?(?:[\s,;:·•|()-]{1,3}\p{L}{2,12})?""", RegexOption.IGNORE_CASE)
             return (known.lineSequence() + page.rows.asSequence().filter { !it.secret }.map { it.label })
                 .mapNotNull { line.matchEntire(it.flat)?.groupValues?.get(1)?.let(::same) }.distinct().take(2).count() > 1
@@ -333,6 +342,9 @@ internal object Facts {
     private val alone = Regex("""(?:$TO|recipients?)[^\p{L}\p{N}]*""")
     // "To Mia" without a colon only before a name: "To reply, tap here" is none.
     private val opens = Regex("""^(?:open with|complete action|öffnen mit|abrir con|abrir com|ouvrir avec|apri con|openen met)\b""", RegexOption.IGNORE_CASE)
+    // How long a location is shared, and what else such a page offers beside the people.
+    private val sharing = Regex("""^[^\p{L}\p{N}]*(?:for|until|till|always|indefinitely|custom|duration|stop|copy|get|add|new|more|choose|select|pick|request|manage|sharing|location|people|contacts|""" +
+        """(?:an?|one|\d+) ?(?:m|min|mins|minutes?|h|hrs?|hours?|days?|weeks?))(?![\p{L}\p{N}])""")
     private val named = Regex("""\s*(?i:$TO|recipients?|sending to|message to|chat with|replying to|reply to|invite|guests|attendees)\s*[:：]\s*(.*\S)\s*|\s*(?:To|Cc|Bcc|Sending to|Message to|Chat with|Replying to)\s+(?!Do\b|do\b)([^\p{Ll}\s].*\S|\S)\s*""")
     private val hinted = Regex("""(?:Message|Reply to|Write to|Text) ([@#]?[^\p{Ll}\s.…].*)""")
     private val usual = Regex("""(?:(?:new|your|my|all|edit|group|text|direct|write|create|compose|main|chat|chats|conversations?|messages?|messaging|message|e-?mail|mail|sms|thread|reply|post|draft|activity|details?|online|typing|today|yesterday|untitled|home|page|send|confirm|review|checkout|payment)[ .…]*)+""")
