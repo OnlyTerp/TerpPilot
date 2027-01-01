@@ -152,4 +152,8 @@ def pick(found, name):
 def listed(found):
     """Without the groups whose lamps are all in the list themselves, or they would count twice."""
     ids = {x.id for x in found if not x.group}
-    return [x for x in found if not (x.group and all(isinstance(i, str) and i in ids for i in x.group))]
+    # A group can itself be a member of a larger group. Only count it as
+    # covered once all its members are accounted for, even in a cycle.
+    while covered := {x.id for x in found if x.id not in ids and all(isinstance(i, str) and i in ids for i in x.group)}:
+        ids.update(covered)
+    return [x for x in found if not x.group or x.id not in ids]
