@@ -166,6 +166,20 @@ class Projects(unittest.TestCase):
                 (folder / name).unlink()
         self.assertEqual(len(self.h.asked), 1)
 
+    def test_missing_module_is_called_by_its_whole_name(self):
+        for name, said in {"ModuleNotFoundError: No module named 'flask_cors'": 'dependency flask_cors.', "No module named 'google.cloud'": 'dependency google.cloud.',
+                           "Error: Cannot find module 'express'": 'dependency express.', "Cannot find module 'lodash/fp'": 'dependency lodash.',
+                           "Cannot find package '@vitejs/plugin-react' imported from x": 'dependency @vitejs/plugin-react.', "Cannot find module '@scope/kit/deep'": 'dependency @scope/kit.'}.items():
+            self.assertIn(said, projectrun.problem(name), name)
+
+    def test_a_missing_file_of_his_own_is_no_dependency(self):
+        for line, file in {"Cannot find module './config'": 'config', "Cannot find module '../lib/db.js'": 'db.js', r"Cannot find module 'C:\work\ada\app\server.js'": 'server.js',
+                           "Cannot find module '/srv/app/main.js'": 'main.js'}.items():
+            said = projectrun.problem(line + "\nRequire stack:\n- x")
+            self.assertIn(f'its file {file}.', said, line)
+            self.assertNotIn('dependency', said)
+            self.assertNotIn('ada', said)
+
     def test_one_nested_project_not_two(self):
         self.a.serve(self.request())
         folder, _ = self.writer.sent[0]
