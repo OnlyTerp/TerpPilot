@@ -75,9 +75,6 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - When your AI cannot search the web, a question about the world is looked up in your browser and read out from there.
 - It says what it did after a file went to the Recycle Bin or a window came up, where it said "I couldn't confirm the result".
 - A quiet call no longer ends while you begin a sentence.
-- **Dictate and go on using your mouse.** When you clicked somewhere else in the same box while your words went in, up to two lines of them landed there, in the middle of your text. Now it stops at once, and the rest is copied. When you click into another box of the page, what you said before is no longer typed there a second time. In usual Windows boxes, words that you mark while you dictate are no longer typed over.
-- **No word is lost when you go away early.** When you left a box before your last word was heard to its end, only its beginning stayed there. And when words were still waiting because you had clicked into your text, "scratch that" now takes back only the last sentence, and no longer all of them.
-- **"Undo that" for text** works where the typed words stand right beside a number or a word of yours. It used to say that you had changed the box. And when you had already shortened what was added, it no longer takes out the same words that you had there before.
 - "Stop" right after a request, before it has begun, now keeps it from being done with the live voice too. Try this: "Open Notepad." Then at once: "Stop."
 - "Forget that", right after you told it something to remember, forgets it. Try this: "Remember that my page goes live on March 3." Then: "Forget that."
 - When "Undo that" is heard as "And do that" right after a change, TerpPilot now mostly asks "Undo that?" instead of doing something else. Try this: "Volume to 40." Then "Undo that."
