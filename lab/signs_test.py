@@ -159,6 +159,14 @@ There is no space on my disk.|There is no space between them.|No space left.|A p
 
 
 def rules():
+    for heard, want in {
+        "friends' at sign example.com": "friends' @example.com",
+        "friends\u2019 at sign example.com": "friends\u2019 @example.com",
+        "john dot smith at sign example.com": "john.smith@example.com",
+        "user+tag at sign example.org": "user+tag@example.org",
+        "ping at sign alice": "ping @alice",
+    }.items():
+        check(heard, signs.put(heard), want)
     for heard, want in SIGNS.items():
         got = dictate.written(heard); check(heard, signs.bare(got), want); check("the same when read again: " + want, dictate.written(got), got)
     for text in WORDS: check(text, written(text), text)

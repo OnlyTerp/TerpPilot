@@ -129,8 +129,7 @@ def sign(kind, mark, sure, name, head, tail, pre, post):
         return None if then in MORE or then in ("campaign", "trend", "trends", "trending", "we", "you", "i", "they", "with", "from", "not") else (head, "" if begins else pre.replace(",", "") + " ", mark, "")
     if kind == "at":
         site = SITE.match(tail.lstrip())
-        if site and was:
-            who = re.search(r"[\w+-]+(?:(?:\.| dot )[\w+-]+)*$", head)
+        if site and was and (who := re.search(r"[\w+-]+(?:(?:\.| dot )[\w+-]+)*$", head)):
             return head[:who.start()] + who[0].replace(" dot ", "."), "", mark, ""
         if near and AT.search(head) or not post and then in ("maker", "makers", "painter", "painters", "post", "posts", "shop", "shops", "company", "companies", "number"):
             return None
