@@ -83,7 +83,7 @@ class HiddenRecipientsTest {
     }
 
     @Test fun `a yes cannot send to people who are only counted`() = runBlocking {
-        val phone = mail(to("Tom, Ann +2"))
+        val phone = mail(this@HiddenRecipientsTest.to("Tom, Ann +2"))
         val holds = mutableListOf<Event.Hold>()
         val result = Pilot(phone, phone, { null }, { null }, { holds += it; true }).run("press send")
         assertEquals(Status.FAIL, result.status)
