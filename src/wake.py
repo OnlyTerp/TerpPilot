@@ -135,7 +135,7 @@ def behind(text, phrase):
         if far > AGAIN and tail and VERB.match(last) and TURNS.match(" ".join([last] + tail)):
             tail.insert(0, last)
         said = tail
-    rest = re.sub(r"^\W+", "", " ".join(said))
+    rest = re.sub(r"^(?:(?!(?<!\.)(?:[-−]?[$€£¥]?\.?\d|[.#@][^\W_]))\W)+", "", " ".join(said))          # but the sign of a number is his: "Hey Terp, -5 degrees in Fahrenheit", "$20 in euros"
     return rest[:1].upper() + rest[1:]
 
 
