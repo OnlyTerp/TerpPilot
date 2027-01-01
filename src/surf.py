@@ -164,8 +164,17 @@ def places(page, text, exact=False):
 
 def seen(page, row):
     """Bring this place to the middle of the page, and make sure that it is there."""
-    el = row["el"]
+    def place():
+        tab, doc = selected(page), page.which()
+        if not doc or (page.tabs and tab is None):
+            raise Trouble("I cannot tell which page that is")
+        return page.at["window_id"], tab, page.url, doc
+
+    el, number, role, label = row["el"], row.get("id"), row["role"], row["label"]
     try:
+        before, runtime = place(), tuple(el.GetRuntimeId() or ())
+        if number is None or not runtime:
+            raise Trouble("I cannot tell which place that is")
         p = el.GetCurrentPattern(10017)
         if p:
             p.QueryInterface(pages.U.IUIAutomationScrollItemPattern).ScrollIntoView()
@@ -174,11 +183,29 @@ def seen(page, row):
             time.sleep(.06)
             was = pages.box_of(el)
             time.sleep(.06)
+            if el.CurrentIsOffscreen or pages.box_of(el) != was:
+                continue
+            page.steady()
+            if place() != before:
+                raise Trouble("the page changed while I was scrolling")
+            # A detached element can still give its old box. Look it up on the page again.
+            matches = [r for r in page.body if r["id"] == number]
+            if not matches:                        # tidy drops text repeated by its containing link
+                found = pages.asked(page.at["window_id"], page.doc, "showing")
+                matches = [r for r in pages.rows_of(found, page.known_page, True) if r["id"] == number]
+            if len(matches) != 1:
+                break
+            now = matches[0]
+            if now["role"] != role or now["label"] != label or now.get("is_password"):
+                break
+            el = now["el"]
+            if tuple(el.GetRuntimeId() or ()) != runtime:
+                break
             if not el.CurrentIsOffscreen and pages.box_of(el) == was:
                 return was
     except (comtypes.COMError, ValueError, AttributeError):
         pass
-    raise Trouble("those words are there, but the page does not show them")
+    raise Trouble("I could not verify that the page still shows those words")
 
 
 def selected(page):
@@ -292,7 +319,7 @@ class Surf:
         self.host.terppilot.touch(dict(at=box))
         if step.get("brief") or way:
             return f"{at + 1} of {len(hits)} places. Say next one for the next" if len(hits) > 1 and not way else None
-        near = [r["label"] for r in page.steady().body if r["role"] == "Text" and r["at"][1] >= box[1] - 4]
+        near = [r["label"] for r in page.body if r["role"] == "Text" and r["at"][1] >= box[1] - 4]
         return f"Showing {text!r}, {at + 1} of {len(hits)} places on the page. There it says: {' '.join(near)[:900]}"
 
     def further(self, page, text, most, exact=False):
@@ -369,9 +396,10 @@ class Surf:
                 except (pages.Stop, comtypes.COMError):
                     continue
             if hits:
+                box = seen(page, hits[0])
                 self.where = t["label"][:80]
                 self.last = Last(page.at["window_id"], page.url, want, 0, time.time())
-                self.host.terppilot.touch(dict(at=seen(page, hits[0])))
+                self.host.terppilot.touch(dict(at=box))
                 return None
         if here:
             self.show(page, here)
