@@ -165,7 +165,7 @@ def smooth(text):
 
 # ---- a change of mind -----------------------------------------------------------------
 SURE = r"no,? wait|wait,? no|no,? sorry|sorry,? no|correction|(?:no,? |sorry,? |wait,? )?i meant"
-SWAP = re.compile(rf"(,| ?[\u2014\u2013]| -|\.)\s+((?:oh,? |uh,? |well,? )?(?:(?:{SURE}|(?:no,? |sorry,? |wait,? )?i mean),?|(?:actually,? )?no,|(?:oh )?sorry,))\s+([^,.!?;:\n]+)(?=([,.!?;\n]))", re.I)
+SWAP = re.compile(rf"(,| ?[\u2014\u2013]| -|\.)\s+((?:oh,? |uh,? |well,? )?(?:(?:{SURE}|(?:no,? |sorry,? |wait,? )?i mean),?|(?:actually,? )?no,|(?:oh )?sorry,))\s+((?:[^,.!?;:\n]|(?<=\d):(?=\d))+)(?=([,.!?;\n]))", re.I)
 SERIES = [set(x.split()) for x in ("north south east west northeast northwest southeast southwest", "northern southern eastern western", "red blue green yellow black white orange purple pink brown grey gray",
                                    "first second third fourth fifth sixth seventh eighth ninth tenth", "morning afternoon evening", "left right", "upstairs downstairs")]
 NUMBERS = {"one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"}
