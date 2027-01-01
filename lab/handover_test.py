@@ -219,7 +219,72 @@ def sheet():
     back = queue.Queue(); a.wait(turn, "Format this sheet", [], back, 0); a.serve(a.quick("done", None), None)
     check("even done before it notices the closed sheet cannot take it to the window in front", bool(back.window))
     check("a small sign-in window can still close by itself", h.Turn(job, "signin", "", {}, "", []).state() == "clear")
+    origins()
     resumed()
+
+
+def origins():
+    """It goes on by itself only at the exact origin where the request began or that it opened. An address, a neighbour or a page on the way gives no such right."""
+    import handover as h
+    from unittest.mock import patch
+    row = lambda role, label, **k: dict(role=role, label=label, value="", id=1, is_password=False, selected=None) | k
+    secret, fine = [row("Edit", "Password", is_password=True)], [row("Text", "Welcome back")]
+    def show(w, url, body):
+        w.url, w.body, w.rows = url, body, {r["id"]: r for r in body}
+        return w
+    def page(url):
+        return show(Fake(at=dict(window_id=7, pid=1), tap=None, tabs=[dict(id=4, selected=True)], title="", blind=False, doc=True, recent=lambda age: None, loading=lambda: False), url, secret)
+    def wait(url, *steps, began=None, went=None, kind="password"):
+        """A turn at the wall on url. began: where the request first looked, if that was another page."""
+        look = {7: Fake(url=began)} if began else {}
+        return h.Turn(Fake(window=page(url), steps=list(steps), filled={}, typed="", past=Fake(job=1)), kind, "", look, "", [], went)
+    def then(turn, url, body=fine):
+        show(turn.window, url, body)
+        return turn.state()
+    go, click = lambda url: dict(do="go", url=url), dict(do="click", id=1)
+    with patch.object(h, "u", Fake(IsWindow=lambda hwnd: True)):
+        for wall in ("https://login.shop.test/?next=https%3A%2F%2Fevil.test", "https://login.shop.test/?next=https%253A%252F%252Fevil.test%252Fa", "https://login.shop.test/?next=//evil.test", "https://login.shop.test/#https://evil.test"):
+            turn = wait(wall); there = turn.state()
+            check(f"an address inside {wall} gives no right to go on there", (there, then(turn, "https://evil.test/"), then(turn, "https://login.shop.test/me")) == ("there", "away", "clear"), turn.homes)
+        turn = wait("https://login.test/?next=https%3A%2F%2Fevil.test", go("https://shop.test/?u=https%3A%2F%2Fworse.test"))
+        check("nor one inside the address it opened", [then(turn, f"https://{x}/") for x in ("evil.test", "worse.test", "shop.test")] == ["away", "away", "clear"], turn.homes)
+
+        turn = wait("https://alice.github.io/in")
+        check("neighbours on a shared host are strangers", [then(turn, f"https://{x}/") for x in ("bob.github.io", "github.io", "x.alice.github.io", "alice.github.io")] == ["away", "away", "away", "clear"], turn.homes)
+
+        turn = wait("https://shop.test/in")
+        check("http is not https, and another port is another place", [then(turn, x) for x in ("http://shop.test/", "http://shop.test:443/", "https://shop.test:8443/", "https://shop.test/")] == ["away", "away", "away", "clear"], turn.homes)
+        turn = wait("http://localhost:3000/in")
+        check("also on this PC", [then(turn, x) for x in ("http://localhost:3001/", "http://localhost/", "http://localhost:3000/")] == ["away", "away", "clear"], turn.homes)
+
+        for a, b in (("HTTPS://Shop.TEST/a", "https://shop.test:443/b"), ("http://shop.test:80", "HTTP://SHOP.test/"), ("shop.test/a", "https://shop.test"), ("//shop.test", "https://shop.test"), ("shop.test:8443", "https://shop.test:8443/"), ("https://MÜNCHEN.test", "https://xn--mnchen-3ya.test/"), ("http://[::1]:80/", "http://[::1]/")):
+            check(f"{a} and {b} are one origin", h.origin(a) == h.origin(b) is not None, (h.origin(a), h.origin(b)))
+        check("different letters stay different", h.origin("https://straße.test") != h.origin("https://strasse.test"))
+        for x in ("", None, "about:blank", "file:///C:/a.html", "chrome://settings", "https://", "https://[1]/", "https://shop.test:x/", "https://shop.test@evil.test/", "https://evil.test\\@shop.test/"): check(f"{x!r} is no origin", h.origin(x) is None, h.origin(x))
+        check("no address is not a home", not wait("about:blank").homes and then(wait("about:blank"), "about:blank") == "away")
+
+        turn = wait("https://accounts.id.test/in", go("Shop.test/orders"))
+        check("what it was asked to open goes on exactly there", [then(turn, x) for x in ("https://www.shop.test/", "http://shop.test/", "https://shop.test/orders")] == ["away", "away", "clear"], turn.homes)
+        turn = wait("https://accounts.id.test/in", click, began="https://shop.test/cart")
+        check("back from signing in elsewhere, where the request began", (then(turn, "https://accounts.id.test/me"), then(turn, "https://shop.test/cart")) == ("away", "clear"), turn.homes)
+        turn = wait("https://shop.test/in/password", dict(do="set", id=1), click, began="https://shop.test/in/email")
+        check("a sign-in page he was on himself is where it began", then(turn, "https://shop.test/me") == "clear", turn.homes)
+        check("so is a tab he had open", then(wait("https://bank.test/in", dict(do="tab", id=4), began="https://shop.test/"), "https://bank.test/me") == "clear")
+
+        turn = wait("https://accounts.id.test/in", go("https://shop.test/"), began="https://accounts.id.test/in")
+        check("a wall on the way gives no right to its own site", turn.homes == {("https", "shop.test", 443)} and then(turn, "https://accounts.id.test/me") == "away", turn.homes)
+        check("nor does the next wall", (then(turn, "https://check.evil.test/code", [row("Edit", "Verification code")]), turn.kind, then(turn, "https://check.evil.test/")) == ("there", "code", "away"), turn.homes)
+        check("nor one it was sent to by a press before it looked", then(wait("https://evil.test/in", click, began="https://evil.test/in"), "https://evil.test/me") == "away")
+        again = wait("https://evil.test/in", click, began="https://shop.test/", went=turn)
+        check("a second turn keeps the homes of the first and adds no wall", again.homes == turn.homes and again.homes is not turn.homes, again.homes)
+        w = turn.window; w.tabs = [dict(id=4, selected=False), dict(id=5, selected=True)]; check("the right page in another tab is not it", then(turn, "https://shop.test/") == "away")
+        w.read, w.open_tab = lambda: w, lambda: 5
+        try: blocked = turn.ready(Fake(known=lambda hwnd: w)) and False
+        except h.pc.Trouble: blocked = True
+        check("nor may it go on there", blocked)
+        w.tabs = [dict(id=5, selected=True)]; check("and its tab closed is lost", turn.state() == "lost")
+        w.tabs = [dict(id=4, selected=True)]; w.loading = lambda: True; check("a page still loading is not done", then(turn, "https://shop.test/") == "there")
+        w.loading = lambda: False; check("loaded, it goes on", turn.state() == "clear")
 
 
 def resumed():

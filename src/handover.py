@@ -7,8 +7,9 @@ import os
 import re
 import threading
 import time
+import unicodedata
 from ctypes import wintypes as w
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
 
 import java
 import native
@@ -159,6 +160,23 @@ def site(host):
     return ".".join(parts[-3 if len(parts) > 2 and len(parts[-1]) < 3 and parts[-2] in ("co", "com", "org", "net", "gov", "gob", "gouv", "ac", "edu", "ne", "or") else -2:])
 
 
+STAYS = {"tab", "window", "look", "more", "scroll", "set"}         # steps that load no other page: a tab he already had open is his own choice
+
+
+def origin(url):
+    """(scheme, host, port) of a web address, written one way, or None. Only the whole of it says whose page that is: alice.github.io is not bob.github.io, and http is not https."""
+    url = str(url or "").strip()
+    try:
+        u = urlsplit(url if re.match(r"(?i)[a-z][\w+.-]*://", url) else "https://" + url.removeprefix("//"))        # without a scheme it is opened with https, see pilot.web_address
+        port = u.port
+    except ValueError:
+        return None
+    if u.scheme not in ("http", "https") or not u.hostname or "@" in u.netloc or "\\" in u.netloc or "[" in u.netloc and ":" not in u.hostname:
+        return None
+    host = ".".join(x if x.isascii() else "xn--" + unicodedata.normalize("NFC", x).encode("punycode").decode() for x in u.hostname.split("."))      # a browser may show either
+    return u.scheme, host, port if port is not None else 443 if u.scheme == "https" else 80
+
+
 class Turn:
     def __init__(self, job, kind, say, look, ran, came, went=None):
         window = job.window
@@ -167,15 +185,18 @@ class Turn:
         self.job, self.rounds, self.end = job.past.job, went.rounds + 1 if went else 1, time.monotonic() + MOST
         self.page, self.url = hasattr(window, "tap"), getattr(window, "url", "") or ""
         self.tab = next((t["id"] for t in getattr(window, "tabs", ()) if t["selected"]), None)
-        self.homes = went.homes if went else set()           # the sites this request is about: only there it goes on by itself
-        for x in (self.url, *(s.get("url") for s in self.steps if s["do"] == "go")):
-            self.knows(x)
+        self.homes = (set(went.homes) if went else {origin(self.began())}) | {origin(s.get("url")) for s in self.steps if s["do"] == "go"}         # where this request began and what it opened: only there it goes on by itself
+        self.homes.discard(None)
         self.say = self.words(say)
 
-    def knows(self, url):
-        """A sign-in page often names in its address where it leads."""
-        url = unquote(unquote(str(url or "")))
-        self.homes |= {site(h) for h in re.findall(r"//([\w.-]+)", url if "//" in url else "//" + url)}
+    def began(self):
+        """The address this request began at. The page that waits for him now may be one it was sent to on the way, and no address says by itself that it may be trusted."""
+        if all(s["do"] in STAYS for s in self.steps):
+            return self.url
+        first = getattr(next(iter((self.look or {}).values()), None), "url", "") or ""
+        if first == self.url or origin(first) == origin(self.url) and any(s["do"] == "go" for s in self.steps):
+            return ""                   # it may have been looked at only after it was sent there
+        return first
 
     def words(self, say=""):
         """One sentence, always with the same beginning, so that he knows it at once."""
@@ -208,8 +229,7 @@ class Turn:
                 return "away" if any(t["id"] == self.tab for t in self.window.tabs) or not self.window.tabs else "lost"
         kind = wall(self.window)
         if kind:
-            self.knows(getattr(self.window, "url", ""))
-            self.kind = kind
+            self.kind = kind            # where this one stands is not thereby a place to go on at
             return "there"
         if not self.page:
             return "clear" if self.kind != "other" else "there"
@@ -217,7 +237,7 @@ class Turn:
             return "there"
         if self.kind == "other" and self.window.url.split("#")[0] == self.url.split("#")[0]:
             return "there"
-        return "clear" if site(urlsplit(self.window.url).hostname) in self.homes else "away"
+        return "clear" if origin(self.window.url) in self.homes else "away"
 
 
 class Handover:
