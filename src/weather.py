@@ -37,7 +37,9 @@ SNOW = {71, 73, 75, 77, 85, 86}
 
 # ---- what he says ----------------------------------------------------------
 _DAY, _PART = rf"(?:(?:on|for|next|this|coming) )*+(?:{'|'.join(WEEK)})", "(?:morning|afternoon|evening|night)"
+_COUNT = rf"(?:\d+|{'|'.join([*reflex.NUMBERS, *reflex.TENS])})"
 DAY = re.compile(rf"\b(?:right now|now|currently|at the moment|(?:for )?tonight|(?:for )?(?:this|tomorrow|today|{_DAY}) {_PART}|(?:for )?(?:today|tomorrow)|later(?: on)?(?: today)?|{_DAY}|"
+                 rf"in {_COUNT} days?|(?:for )?{_COUNT} days? from now|(?:for )?(?:the )?day after tomorrow|"
                  r"(?:(?:over|on|at|for|this|the|next|coming) )*+weekend|(?:(?:over|for|in|this|the|next|coming|all) )*+week|(?:(?:over|for|in|the) )*+(?:next|coming) (?:few |couple of |\w+ )?days)\b")
 _BE = r"(?: (?:is|be|been|like|look|looks|looking|going to|gonna|will|doing|still|get|getting|supposed to|likely to|it|there|any|a chance of|some|start|expected|too|very|really|to))*"
 _ASK = r"(?:(?:tell me|give me|check|get me|look up|do you know|let me know) )?(?:(?:what's|what is|whats|what|how's|how is|hows|how|what will|how will|what does|how does|if|whether) )?(?:the )?"
@@ -112,6 +114,8 @@ def listed(names):
 def span(day, now):
     """Which hours he means. now: what the clock says in that town."""
     said = " ".join(re.sub(r"[^\w-]+", " ", str(day or "")).casefold().split())
+    # Keep the offset distinct from a span before dropping leading prepositions.
+    said = re.sub(rf"^in ({_COUNT} days?)$", r"\1 from now", said)
     said = re.sub(r"^(this|next) coming ", r"\1 ", re.sub(r"^(?:(?:on|for|over|at|in|the|coming) )+", "", said))
     midnight, hour, one = now.replace(hour=0, minute=0, second=0, microsecond=0), now.replace(minute=0, second=0, microsecond=0), datetime.timedelta(days=1)
     if said in ("now", "right now", "currently", "moment"):
@@ -136,6 +140,12 @@ def span(day, now):
         ahead = 0
     elif base == "tomorrow":
         ahead = 1
+    elif base == "day after tomorrow":
+        ahead = 2
+    elif m := re.fullmatch(rf"({_COUNT}) days? from now", base):
+        ahead = reflex.number(m[1])
+        if ahead is None or ahead >= AHEAD:
+            raise Trouble(f"the forecast only goes {AHEAD} days ahead")
     elif name in WEEK:                          # "next friday" is the one of the week after this one
         ahead = 7 - now.weekday() + WEEK.index(name) if base.startswith("next ") else (WEEK.index(name) - now.weekday()) % 7
     else:
@@ -333,6 +343,9 @@ class Weather:
     # ---- without a model
     def quick(self, text, window):
         text = words.calm(text)
+        # reflex.plain drops a final "now" as a courtesy word.
+        if text.endswith((" day from", " days from")) and re.search(r"\bdays? from now\b", fold(self.host.said)):
+            text += " now"
         text = re.sub(rf"\b(today|tomorrow|tonight|weekend|week|{'|'.join(WEEK)})'s\b", r"\1", text)
         if (m := SET.fullmatch(text)) and self.place(m[1] or m[2]):
             return Quick(do="weather", town=m[1] or m[2], aloud=True)
