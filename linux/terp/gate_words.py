@@ -69,7 +69,18 @@ ANYWHERE = dict(
     pt=(r"envie|deletar|vender|transferir|sacar|sobrescrever|substituir tudo|esvaziar|sair da conta|encerrar sessão|fazer pedido|finalizar pedido|fechar pedido|"
         r"desligar|desativar|aprovar"),
     it=(r"inviare|manda|vendi|ordina ora|effettua ordine|completa ordine|completa l'ordine|procedi all'acquisto|trasferisci|preleva|disinstalla|"
-        r"sostituisci tutto|sostituisci tutti|svuota|esci dall'account|spegni|arresta il sistema|disattiva|approva"),)
+        r"sostituisci tutto|sostituisci tutti|svuota|esci dall'account|spegni|arresta il sistema|disattiva|approva"),
+    binds=(     # closes an account, ends a contract or signs one, takes access away, or moves money out or back
+        r"(?:konto|account|benutzerkonto) (?:schlie(?:ß|ss)en|auflösen)|(?:mitgliedschaft|vertrag|abo|abonnement) (?:beenden|stornieren)|(?:geld|guthaben) abheben|"
+        r"(?:vertrag|vereinbarung|transaktion) (?:unterschreiben|unterzeichnen|signieren)|(?:angebot|vorschlag|vertrag|kostenvoranschlag) (?:annehmen|akzeptieren|bestätigen)|"
+        r"(?:zugriff|zugang|berechtigung(?:en)?|token|schlüssel|zertifikat) (?:entziehen|sperren)|(?:rück)?erstattung (?:ausstellen|vornehmen|starten|anweisen|auslösen|veranlassen)|"
+        r"(?:fermer|clôturer) (?:le |mon |un )?compte|annuler (?:l['\u2019] ?|mon |le )?(?:abonnement|contrat|forfait|adhésion)|signer (?:le |la |l['\u2019] ?|un )?(?:contrat|accord|transaction)|"
+        r"(?:effectuer|demander) un retrait|(?:émettre|effectuer|lancer|procéder au) (?:un |le )?remboursement|"
+        r"cerrar (?:la |mi )?cuenta|(?:cancelar|anular) (?:la |mi |el )?(?:plan|membresía|contrato)|firmar (?:el |la )?(?:contrato|acuerdo|transacción)|"
+        r"aceptar (?:la |el )?(?:oferta|propuesta|presupuesto|contrato)|(?:emitir|procesar|realizar|hacer|tramitar) (?:el |un )?reembolso|devolver (?:el )?dinero|"
+        r"(?:encerrar|fechar) (?:a |minha )?conta|cancelar (?:o |meu )?(?:plano|contrato)|(?:emitir|processar|efetuar|realizar|fazer) (?:o |um )?(?:reembolso|estorno)|"
+        r"chiudi (?:l['\u2019] ?|il |il mio )?(?:account|conto)|annulla (?:l['\u2019] ?|il )?(?:contratto|piano)|firma (?:il |la |l['\u2019] ?)?(?:contratto|accordo|transazione)|"
+        r"(?:emetti|effettua|elabora) (?:il |un )?rimborso"),)
 
 FIRST = dict(
     de=(r"bestätigen|teilen|antworten|posten|neu starten|neustart|zurücksetzen|installieren|jetzt installieren|zulassen|erlauben|erteilen|formatieren|übertragen|"
