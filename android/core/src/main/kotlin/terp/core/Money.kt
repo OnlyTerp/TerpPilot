@@ -69,6 +69,81 @@ internal object Money {
     /** One amount in several spellings, or nothing if they say different things. */
     fun one(all: List<Asked.Total>): Asked.Total? = all.reduceOrNull { a, b -> join(a, b) ?: return null }
 
+    fun sameCurrency(a: String, b: String): Boolean {
+        if (a.isEmpty() || b.isEmpty()) return false
+        return a == b ||
+            a in shared && b in shared.getValue(a) ||
+            b in shared && a in shared.getValue(b)
+    }
+
+    fun periodUnit(per: String): String = when (per.lowercase()) {
+        "mo", "month", "months", "monthly", "monat", "mois", "mes", "mese", "maand", "månad", "måned", "miesiąc", "ay", "месяц", "місяць", "bulan", "tháng", "月", "월" -> "month"
+        "yr", "year", "years", "yearly", "annum", "jahr", "an", "ano", "año", "anno", "jaar", "år", "rok", "yıl", "год", "рік", "tahun", "năm", "年", "년" -> "year"
+        "wk", "week", "weeks", "weekly", "woche", "semaine", "semana", "settimana", "vecka", "uke", "uge", "tydzień", "hafta", "неделю", "тиждень", "minggu", "tuần", "週", "周", "주" -> "week"
+        "day", "days", "daily", "tag", "jour", "dia", "día", "giorno", "dag", "dzień", "gün", "день", "hari", "ngày", "日", "일" -> "day"
+        else -> per.lowercase()
+    }
+
+    private const val LIMIT_NUM = """\d{1,3}(?:[,'’٬]\d{3})+(?:[.,٫]\d{1,2})?|\d+(?:[.,٫]\d{1,2})?"""
+    private const val LIMIT_SYM = """US\$|AU\$|A\$|CA\$|C\$|NZ\$|HK\$|S\$|[$€£]"""
+    private const val LIMIT_CODE = """USD|AUD|EUR|GBP|CAD|NZD"""
+    private const val LIMIT_WORD = """(?:us |australian )?dollars?|euros?|pounds?"""
+    private const val LIMIT_BEFORE = """(?:under|below|less than|at most|no more than|not more than|up to|max(?:imum)?(?: of)?|(?:spending |spend )?limit(?: of| is)?|cap(?:ped)? (?:at|of)|budget(?: of| is)?|within|(?:don['’]?t|do not|never) spend more than)\s*:?\s*"""
+    private const val LIMIT_AFTER = """\s*(?:max(?:imum)?|limit|budget)\b"""
+    private val limitPrefix = Regex(
+        """(?<![\p{L}\p{N}])$LIMIT_BEFORE(?:($LIMIT_SYM)\s*($LIMIT_NUM)(?![\p{N}%]|[.,]\d)|($LIMIT_CODE)\s*($LIMIT_NUM)(?![\p{N}%]|[.,]\d)|($LIMIT_NUM)\s*(?:($LIMIT_SYM)|($LIMIT_CODE|$LIMIT_WORD))(?![\p{L}\p{N}%]))""",
+        RegexOption.IGNORE_CASE
+    )
+    private val limitSuffix = Regex(
+        """(?<![\p{L}\p{N}])(?:($LIMIT_SYM)\s*($LIMIT_NUM)(?![\p{N}%]|[.,]\d)|($LIMIT_CODE)\s*($LIMIT_NUM)(?![\p{N}%]|[.,]\d)|($LIMIT_NUM)\s*(?:($LIMIT_SYM)|($LIMIT_CODE|$LIMIT_WORD)))$LIMIT_AFTER""",
+        RegexOption.IGNORE_CASE
+    )
+    private val negatedLimit = Regex("""\b(?:not|isn['’]t|aren['’]t)\s+$""", RegexOption.IGNORE_CASE)
+    private val rangeTail = Regex("""^\s*(?:[-–—]|to)\s*(?:[$€£]|\d)""", RegexOption.IGNORE_CASE)
+    private val limitPeriods = setOf("mo", "month", "months", "monthly", "yr", "year", "years", "yearly", "wk", "week", "weeks", "weekly", "day", "days", "daily")
+
+    private fun limitCurrency(raw: String): String? {
+        val t = raw.trim()
+        if (t.isEmpty()) return null
+        names[t]?.let { return it }
+        return when (t.lowercase()) {
+            "$", "dollar", "dollars" -> "$"
+            "us$", "usd", "us dollar", "us dollars" -> "USD"
+            "a$", "au$", "aud", "australian dollar", "australian dollars" -> "AUD"
+            "c$", "ca$", "cad" -> "CAD"
+            "nz$", "nzd" -> "NZD"
+            "hk$", "hkd" -> "HKD"
+            "s$", "sgd" -> "SGD"
+            "€", "eur", "euro", "euros" -> "EUR"
+            "£", "gbp", "pound", "pounds" -> "GBP"
+            else -> null
+        }
+    }
+
+    private fun extractLimits(words: String, regex: Regex, checkPeriod: Boolean): List<Asked.Total> = regex.findAll(words).mapNotNull { hit ->
+        if (negatedLimit.containsMatchIn(words.take(hit.range.first))) return@mapNotNull null
+        val tail = words.substring(hit.range.last + 1)
+        if (rangeTail.containsMatchIn(tail)) return@mapNotNull null
+        val (sym1, num1, code1, num2, num3, sym2, word2) = hit.destructured
+        val value = number(num1 + num2 + num3) ?: return@mapNotNull null
+        val currency = limitCurrency(sym1 + code1 + sym2 + word2) ?: return@mapNotNull null
+        val per = if (!checkPeriod) "" else again.find(tail)?.groupValues?.drop(1)
+            ?.firstOrNull { it.isNotEmpty() }?.lowercase()?.takeIf { it in limitPeriods }.orEmpty()
+        Asked.Total(value, currency, per)
+    }.toList()
+
+    /** Parse at most one clear spending limit from the user's spoken words. Returns null if missing or ambiguous. */
+    fun limit(spoken: String): Asked.Total? {
+        if (spoken.isBlank()) return null
+        for (line in spoken.lines().asReversed()) {
+            val words = plain(line)
+            if (words.isEmpty()) continue
+            val found = extractLimits(words, limitPrefix, checkPeriod = true) + extractLimits(words, limitSuffix, checkPeriod = false)
+            if (found.isNotEmpty()) return one(found)
+        }
+        return null
+    }
+
     private fun join(a: Asked.Total, b: Asked.Total): Asked.Total? {
         if (a.amount.compareTo(b.amount) != 0) return null
         val currency = when {
