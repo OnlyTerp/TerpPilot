@@ -21,7 +21,9 @@ import abroad
 import amend
 import course
 import cues
+import door
 import fields
+import ledger
 import once
 import privacy
 import sent
@@ -229,25 +231,48 @@ class Runs:
             out.append(f"{i}. {course.short(goal, 180)}. Checked: {'; '.join(done) or 'none'}. {why}. {int(course.age(run) // 60)} minutes ago.")
         return "Unfinished work: " + " ".join(out)
 
-    def lead(self, run, going=False):
+    def lead(self, run, going=False, *, checkpoint=False):
         """Update one model job by its stable identity; every other unfinished job keeps its own record."""
         with self.lock:
             now = self.state["course"]
-            if self.running or not run and not now.get("led"):
+            if self.running:
+                # A routine owns its own steps. A separate, already resumable job must still wait.
+                if checkpoint and not any(x.get("led") and course.identity(x) == run.get("id") for x in self.all_runs()):
+                    return ledger.IN_ROUTINE
+                return
+            if not run and not now.get("led"):
                 return
             if run.get("brief") and course.open(now) and not now.get("brief"):
                 return
+            if checkpoint and (not going or not course.saved(run).get("job")):
+                return
             if run:
                 key = course.identity(run)
+                others = [x for x in self.all_runs() if course.identity(x) != key and course.open(x)]
+                waiting = self.waiting
+                self.state["course"], self.waiting = run, others
+                if checkpoint:
+                    # A late answer cannot release the press. Keep the unissued one out of future saves too.
+                    saved = False
+                    try:
+                        self.save()
+                        saved = not door.left()
+                    finally:
+                        if not saved:
+                            self.state["course"], self.waiting = now, waiting
+                            if now.get("id") == key:
+                                self.leading = False
+                    if not saved:
+                        return
                 if now and course.identity(now) != key:
                     self.run_windows[course.identity(now)] = self.paused_window, self.step_windows
                     self.paused_window, self.step_windows = self.run_windows.get(key, (None, None))
-                others = [x for x in self.all_runs() if course.identity(x) != key and course.open(x)]
-                self.state["course"], self.waiting = run, others
             else:
                 self.state["course"] = self.waiting.pop(0) if self.waiting else {}
                 self.paused_window, self.step_windows = self.run_windows.get(course.identity(self.state["course"]), (None, None)) if self.state["course"] else (None, None)
             self.leading, self.led = going, True
+            if checkpoint:
+                return True
             self.jot()
         if not going:
             self.followed()

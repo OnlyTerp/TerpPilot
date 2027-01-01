@@ -24,6 +24,7 @@ import effects
 import privacy
 import proof
 import sent
+import settled
 import tongue
 import truth
 import words
@@ -31,6 +32,7 @@ import words
 TURNS, STEPS = 3, 6             # a job is long after so many answers in which something was done, or with so many steps
 KEEP, LINE = 60, 1500           # steps that are kept one by one; characters of them in one question
 NONE = {"look", "scroll", "more"}
+IN_ROUTINE = object()          # a step owned by a running routine has no model job of its own on disk
 SENDS = {"agent", "timer", "remember", "mail", "event", "chat", "tool", "list", "habit", "feedback", "doc", "cells"}         # steps of the add-ons that are not to be done twice, unless they only read
 READS = {"status", "waiting", "read", "more", "find", "list", "open", "show", "check", "where", "timers", "tell", "missed"}
 COUNTS = re.compile(r"(?i)\b(?:add|insert|duplicate|create)\b")
@@ -261,8 +263,8 @@ class Job:
             self.add(e)
         self.seen = len(steps)
         for _, sending in self.coming.values():
-            if sending in self.sent:
-                self.sent.remove(sending)
+            if sending:
+                self.sent = [x for x in self.sent if x is not sending]
         lost, self.coming = list(self.coming.values()), {}
         return lost
 
@@ -378,11 +380,15 @@ class Ledger:
         h = (getattr(self.pilot.host, "addons", None) or {}).get("habits")
         return h if getattr(h, "sign", "") else None
 
-    def store(self, run, going=False):
+    def store(self, run, going=False, *, checkpoint=False):
         if self.habits() is None:
             self.last = run or None
+        elif checkpoint and course.saved(run):
+            answer = door.ask(self.pilot.host, "habits", "lead", run, going, named=dict(checkpoint=True))
+            return answer is True or answer is IN_ROUTINE
         else:
             door.ask(self.pilot.host, "habits", "lead", run, going)
+        return True
 
     # ---- going on ------------------------------------------------------------------
     def kept(self):
@@ -473,10 +479,13 @@ class Ledger:
                 job.warned.add(at)
                 return f"{json.dumps(privacy.scrub(label(step, row) or step['do'])[:80], ensure_ascii=False)} was done for this job already, before it stopped, with some of the same content. If this is the same one in other words, leave it and go on with what comes after it. If it is another one, write the step again"
             sending = dict(at=at, had=had, sure=None)
-            job.sent = (job.sent + [sending])[-400:]
+            previous = job.sent
+            job.sent = (previous + [sending])[-400:]
+            if job.long and not self.write(True, checkpoint=True):
+                if job.sent and job.sent[-1] is sending:
+                    job.sent = previous          # also keep the oldest mark if the list was full
+                raise settled.Unsettled("fail", "It was not saved.")
         job.coming[len(p.steps)] = dict(job.entry(step, row), **({"go": True} if sending else {})), sending
-        if sending and job.long:
-            self.write(True)
         return ""
 
     def turn(self, moved):
@@ -493,11 +502,11 @@ class Ledger:
         if job.did and job.long:
             self.write(True)
 
-    def write(self, going, *how):
+    def write(self, going, *how, checkpoint=False):
         job = self.job
         job.private = job.private or self.shut()
         job.kept = job.kept or job.long
-        self.store(job.run(*how), going)
+        return self.store(job.run(*how), going, checkpoint=checkpoint)
 
     def shut(self):
         """Is a private window part of it?"""
