@@ -215,6 +215,30 @@ def test_a_lamp_that_lights_up_is_the_same_lamp() -> None:
     print("PASS a_lamp_that_lights_up_is_the_same_lamp")
 
 
+def test_moving_thing_over_foreground_never_leaves_a_ghost_at_start() -> None:
+    """A red bead rolling along a brown beam must stay tracked as it leaves its start box, not snap back to start."""
+    def frame(bead_x: int) -> np.ndarray:
+        img = np.full((300, 400, 3), GROUND, dtype=np.uint8)
+        img[145:165, 40:360] = BROWN  # beam remains behind the bead's start box
+        img[128:152, bead_x - 12 : bead_x + 12] = ORANGE  # bead sitting on the beam
+        return img
+
+    f0 = frame(210)
+    jev = _Eye({"bead": (210, 140, 0.95)})
+    eye = ws.Things(jev, {"bead": "the orange bead"}, "")
+    sight = ws.WordSight(jev, {"bead": "the orange bead"}, "", eye)
+    found = sight.look(f0)
+    assert found == ["bead"]
+    sight.begin(f0, found)
+    # Roll the bead well past one body-width from its start box (210 -> 120)
+    for x in (210, 195, 175, 150, 120):
+        f = frame(x)
+        sight.offer(f)
+        got = sight.spot(f, "bead", live_reflex.VisionKit.color_blobs)
+        assert len(got) == 1 and abs(got[0]["cx"] - x) < 4, f"at x={x} got {got}"
+    print("PASS moving_thing_over_foreground_never_leaves_a_ghost_at_start")
+
+
 def test_bad_answers_are_harmless() -> None:
     assert ws.clean_names(["a"]) == {} and ws.clean_names(None) == {}
     assert ws.clean_names({"ok": "x", "not ok!": "y", "empty": " "}) == {"ok": "x"}
@@ -238,5 +262,6 @@ if __name__ == "__main__":
     test_all_of_a_kind_are_found_whatever_their_colour()
     test_a_part_stands_for_the_whole()
     test_a_lamp_that_lights_up_is_the_same_lamp()
+    test_moving_thing_over_foreground_never_leaves_a_ghost_at_start()
     test_bad_answers_are_harmless()
     print("ALL WORD SIGHT TESTS PASSED")

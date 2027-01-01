@@ -303,18 +303,22 @@ class WordSight:
             free = right  # the rest is something small in the same colour, a shot of its own for instance
         else:
             free = right + [p for p in free if not _right_size(p)]
-        # A lamp that lights up no longer looks as it did, yet it is the same lamp in the same place. A place counts as
-        # left only when what stood there is found beside it, or when nothing stands out there any more.
+        # A lamp that lights up no longer looks as it did, yet it is the same lamp in the same place. A moving thing
+        # that already rolled away into `free` (e.g. a bead rolling along a beam) has NOT lit up in its old box, even
+        # when the beam behind its start box still stands out against the background.
+        many = sum(n == name for n, _, _ in self._homes)
         for n, box, then in self._homes:
             x0, y0, x1, y1 = box
             if n == name and name in self.at_start and (n, box) not in here and then.shape[0] > 4 and then.shape[1] > 4:
                 cx, cy, w, h = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
-                left = any(abs(p["cx"] - cx) < (p["w"] + w) / 2 and abs(p["cy"] - cy) < (p["h"] + h) / 2 for p in free)
+                left = len(out) + len(right) >= many or any(
+                    abs(p["cx"] - cx) < (p["w"] + w) / 2 and abs(p["cy"] - cy) < (p["h"] + h) / 2 for p in free
+                )
                 if not left and not in_place and stands_out(img, x0, y0, x1, y1) >= 0.6 * stands_out_then(then):
                     off = float(np.abs(img[y0:y1, x0:x1].astype(np.int16) - then).mean())
                     out.append({"cx": cx, "cy": cy, "w": w, "h": h, "area": w * h, "changed": off})
                     mine.append(box)
-        if not in_place and len(mine) == sum(n == name for n, _, _ in self._homes):
+        if not in_place and len(mine) == many:
             free, in_place = self._further_ones(img, name, free, mine), True
         return sorted(out, key=lambda p: -p["area"]) + free, in_place
 
