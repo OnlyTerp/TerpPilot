@@ -68,7 +68,7 @@ def follow_zone():
 
 def cut(text, n=80):
     text = " ".join(str(text).split())
-    return (text if len(text) <= n else text[:n].rsplit(" ", 1)[0] + "...").rstrip(".!?")
+    return text.rstrip(".!?") if len(text) <= n else text[:n].rsplit(" ", 1)[0].rstrip(".,;:!?") + "..."
 
 
 def listed(some, most=3):
