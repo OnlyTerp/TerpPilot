@@ -54,6 +54,8 @@ LOOSE = {           # while he is spelling, everything is letters
 
 
 def rules():
+    check("sharp s is one letter", spelling.spelled("spell a \u00df b"), "a\u00dfb")
+    check("keep the spelling of the domain", spelling.spelled("spell j at sign stra\u00dfe dot de"), "j@stra\u00dfe.de")
     for phrase in ("double triple a", "double double b"):
         check(phrase, spelling.spelled("spell " + phrase), None)
     check("W twice", spelling.spelled("spell double double u"), "ww")
