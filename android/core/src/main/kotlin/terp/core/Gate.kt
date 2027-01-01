@@ -25,6 +25,13 @@ object Gate {
         internal fun checked(asked: Asked?): Prompt {
             if (asked == null) return this
             if (!asked.yes) return Prompt(listOf(Part.Joined(asked.byHandLines())) + parts.drop(1))
+            if (asked.deed == Asked.Deed.SHARE && asked.to.isNotEmpty() && asked.things.isNotEmpty() && Gate.nativeResolver(asked.app.pack.lowercase())) {
+                val extra = asked.things.map { Part.Raw(it) }.filter { it !in parts }
+                if (extra.isNotEmpty()) {
+                    val split = minOf(1, parts.size)
+                    return Prompt(parts.take(split) + extra + parts.drop(split), action)
+                }
+            }
             if (!asked.form) return this
             val where = asked.app.site.ifBlank { asked.app.name }
             val place = if (asked.page.isBlank()) where else Line(Line.Key.PLACE_WITH_TITLE, where, asked.page)
@@ -469,6 +476,7 @@ object Gate {
     internal fun phones(pack: String) = dialer.containsMatchIn(pack)
     internal fun permits(pack: String) = "permission" in pack
     internal fun shares(pack: String, title: String) = receivers.containsMatchIn(pack) || quickShare.containsMatchIn(plain(title))
+    internal fun nativeResolver(pack: String) = pack == "android" || pack.endsWith(".intentresolver")
     internal fun denied(name: String) = denies.matches(name)
     internal fun priced(name: String) = price.matches(name)
     internal fun message(r: Row, pack: String): Boolean {
@@ -1364,7 +1372,7 @@ object Gate {
         val page = Seen.read(s, 0, 0)
         val target = page.row(if (step.act == "key") page.focus else step.id)
         val asked = Facts.read(step, page, target, known)
-        return prompt.checked(asked?.takeIf { it.deed == Asked.Deed.SEND }).render(Line::toString)
+        return prompt.checked(asked?.takeIf { it.deed == Asked.Deed.SEND || it.deed == Asked.Deed.SHARE }).render(Line::toString)
     }
 
     private val keeps = Regex("""\b(?:remember|memori[sz]e|note|keep in mind|don['’]?t forget|routine|always|never|save)\b""")
