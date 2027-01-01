@@ -270,9 +270,9 @@ class Voice:
 
     def hang_up(self):
         if self.live:
-            self.live = False
+            old, self.thread, self.live = self.thread, None, False
             try:
-                self.rpc("thread/realtime/stop", dict(threadId=self.thread), 6)
+                self.rpc("thread/realtime/stop", dict(threadId=old), 6)
                 self.new_thread()       # nothing of this call carries over to the next one
             except RuntimeError:
                 pass

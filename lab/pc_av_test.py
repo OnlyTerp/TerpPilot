@@ -181,6 +181,19 @@ def taken():
             got = rows(doctor.room)[0]; check("TerpPilot itself lies in a guarded folder: settings would be lost, so that is a fault", got["needed"] and GUARD in got["seen"] and "Move the whole TerpPilot folder" in got["fix"], got)
 
 
+def failed_hangup():
+    for fails in ("thread/realtime/stop", "thread/start"):
+        v = voice.Voice(lambda *a: None)
+        v.p, v.live, v.thread = types.SimpleNamespace(poll=lambda: None), True, "previous"
+        def rpc(method, *args):
+            if method == fails:
+                raise RuntimeError("no answer")
+            return {}
+        v.rpc = rpc
+        v.hang_up()
+        check(f"failure of {fails} leaves no old call for the next start", not v.live and v.thread is None and v.lost(""), v.thread)
+
+
 def sealed():
     der, real = base64.b64decode(ROOT_OF_SCANNER), ssl.enum_certificates
     knows = lambda b: {x[0][1] for c in b.client._client._transport._pool._ssl_context.get_ca_certs() for x in c["subject"] if x[0][0] == "commonName"}
@@ -206,7 +219,7 @@ def sealed():
 
 
 if __name__ == "__main__":
-    for part in [rename_wait, held, guarded, advice, taken, sealed]:
+    for part in [rename_wait, held, guarded, advice, taken, failed_hangup, sealed]:
         try: part()
         except Exception as e: check(f"{part.__name__} runs to its end", False, repr(e))
     [t.join() for t in KEPT]
