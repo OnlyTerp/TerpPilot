@@ -136,7 +136,7 @@ def find_things(img: np.ndarray, most: int = 30) -> list[dict[str, Any]]:
     e[1:-1, :] |= (np.abs(g[2:, :] - g[:-2, :]).max(axis=2) > 46).astype(np.uint8)
     core = ((fill > 0) & (e == 0)).astype(np.uint8)
     _, C, cs, _ = cv2.connectedComponentsWithStats(core, connectivity=4)
-    big = [i for i in range(1, len(cs)) if cs[i][4] > 90 and min(cs[i][2], cs[i][3]) >= 9]
+    big = [i for i in range(1, len(cs)) if cs[i][4] >= 24 and min(cs[i][2], cs[i][3]) >= 5]
     mk = np.zeros(m.shape, np.int32)
     z = 0
     for idx in big:
@@ -176,16 +176,17 @@ def find_things(img: np.ndarray, most: int = 30) -> list[dict[str, Any]]:
         for b in range(1, n)
         if a != b
         and st[a][4]
-        and st[b][4] > 1.5 * st[a][4]
-        and st[a][0] >= st[b][0] - 1
-        and st[a][1] >= st[b][1] - 1
-        and st[a][0] + st[a][2] <= st[b][0] + st[b][2] + 1
-        and st[a][1] + st[a][3] <= st[b][1] + st[b][3] + 1
+        and st[b][4]
+        and (st[b][2] * st[b][3]) > 1.35 * (st[a][2] * st[a][3])
+        and st[a][0] >= st[b][0] - 2
+        and st[a][1] >= st[b][1] - 2
+        and st[a][0] + st[a][2] <= st[b][0] + st[b][2] + 2
+        and st[a][1] + st[a][3] <= st[b][1] + st[b][3] + 2
     }
     out: list[dict[str, Any]] = []
     for idx in range(1, n):
         x, y, w, h, a = st[idx]
-        if idx in inner or w < 12 or h < 12 or a < 110 or a > 0.2 * m.size or w > 0.7 * f.shape[1] or a < 0.18 * w * h or w > 9 * h:
+        if idx in inner or w < 7 or h < 7 or a < 36 or a > 0.2 * m.size or w > 0.7 * f.shape[1] or a < 0.18 * w * h or w > 9 * h:
             continue
         cx, cy = float(x + w / 2.0) * s, float(y + h / 2.0) * s
         out.append({"x": cx, "y": cy, "cx": cx, "cy": cy, "w": float(w * s), "h": float(h * s), "area": int(a * s * s), "a": int(a)})
@@ -815,6 +816,13 @@ class GlanceGuard:
             if self._stop.is_set():
                 return
             if hit is None:
+                self._stop.wait(0.05)
+                continue
+            try:
+                if self._b.sense_dom().get("page_ended"):
+                    self.page_ended = True
+                    return
+            except Exception:
                 self._stop.wait(0.05)
                 continue
             with self._click_lock:

@@ -1618,6 +1618,7 @@ class ReflexAPI:
                 if hit is not None:
                     self._rescue_thumb = _glance.thumb(arr)
                     px, py = self._map_canvas_pt(hit["x"], hit["y"], meta)
+                    self._before_click()
                     self._b.click(px, py)
                     self.actions_taken += 1
         return arr, meta
@@ -1748,8 +1749,17 @@ class ReflexAPI:
         self._check()
         return self._b.focus_canvas()
 
+    def _before_click(self) -> None:
+        """Reject clicks immediately if the page already reached its terminal ended state (VS-0176)."""
+        self._check()
+        if getattr(self, "_terminal_observed", False) or (self._b is not None and self._b.sense_dom().get("page_ended")):
+            self._terminal_observed = True
+            raise _ReflexExit("page_ended", "page_reported_task_ended")
+        self._check()
+
     def click(self, x: float, y: float, *, button: str = "left", count: int = 1) -> dict[str, Any]:
         self._check()
+        self._before_click()
         self.actions_taken += 1
         return self._b.click(x, y, button=button, count=count)
 
@@ -1769,6 +1779,7 @@ class ReflexAPI:
         """Click pixel coordinates (cx, cy) inside the captured canvas/frame mapped to exact page CSS coords."""
         self._check()
         px, py = self._map_canvas_pt(cx, cy, meta)
+        self._before_click()
         self.actions_taken += 1
         self._last_plan_action_t = time.monotonic()
         return self._b.click(px, py, button=button, count=count)
@@ -2578,29 +2589,47 @@ Respond with ONLY a single valid JSON object (no markdown outside the JSON objec
 
 
 _PLAN_IN_WORDS = (
-    "- Also return `\"input_mode\"` (`\"click\"`|`\"keys\"`|`\"both\"`|`\"drag\"`) and `\"wait_first\": true/false` (true if watching/memorizing before acting).\n"
-    "- Leave `prelude_code: \"\"` ONLY for multi-screen web workflows (forms/tabs/tables) or static wall mazes. For ANY timed task (clicking, reading, matching, sorting, routing, timing, memory, or steering), write `def solve(api, cfg):` now (never helpers without `solve`; no `calibrate`).\n"
-    "- Eyes (mix as needed):\n"
-    "  A) DISCRETE / MATCHING / READING / ROUTING / MEMORY:\n"
-    "     * `api.things(img)` (~20 ms): `[{'id','x','y','cx','cy','w','h','vx','vy','area'}]`; `api.follow(target, img=img)` tracks ONE object across crossings/shuffles (`seen=False` while overlapped).\n"
-    "     * `api.which(q, things=None, img=img)` -> `(thing|None, p)` via number tags (best for clicking); `api.each(q, things=None, img=img)` -> `[(thing, p)]` batched yes/no.\n"
-    "     * `api.tell(q, options=None, at=None, img=img)` -> `{'answer','p','probs','ok'}` on screen or zoomed crop `at`; `api.glance(what=None, img=img)` for unsegmented zones; `api.wait_change(img, 0.6)` after clicks.\n"
-    "     * `api.same(a, b, img=img, exact=True)` (~2 ms, `>=0.5` match across size/bg; `exact=False` ignores overlay numbers/labels); `api.match(sample, things=None, img=img, exact=True)` -> `(thing|None, p)` (skips self); `api.crop(thing, img=img)` saves a crop.\n"
-    "     Rules: (1) Before the first action read every still readable state (arrows, lamps, switches, labels, samples) with `tell(..., at=item)`/`each` once rather than hand-coding pixel geometry or learning by mistakes; separate moving (`hypot(vx,vy)>8`) from static things via `api.things()` in 0 ms instead of calling `api.each()` on every new moving item. "
-    "(2) Never invent names for unseen items: compare pictures directly with `api.same`/`api.match` (pass `exact=False` if the preview stamps step numbers over icons). "
-    "(3) Detect when a temporary preview/card disappears via pixel diff in its box (not repeated `api.tell` loops); save its crops while visible; re-read painted rules when they change.\n"
-    "  B) CONTINUOUS STEERING / DODGING / CATCHING / AIMING: return `\"look_for\": {\"name\": \"description\"}` (2-6 distinct kinds, player first; never 'left'/'nearest'). "
-    "Loop: `img, meta = api.frame()`, `api.spot(img, name)` -> {spot}"
-    "- Act from frame 0 with whatever is visible (never escalate on missing kinds); assume arrow keys unless stated and verify motion in 0.5 s; use built-ins (`api.world.*`, `api.shadow`, `api.dream`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
+    "- Also return `\"input_mode\"` as one of `\"click\"`, `\"keys\"`, `\"both\"`, or `\"drag\"` (how the player interacts with the canvas), and `\"wait_first\": true/false` "
+    "(true if the player must watch, memorize, or count before acting).\n"
+    "- First decide whether this can be planned before anything is visible. Return `prelude_code` as `\"\"` ONLY for multi-screen web/DOM workflows or static wall-navigation mazes/labyrinths "
+    "whose fixed corridors must be read before moving. For ANY timed visual task — steering, dodging, catching, aiming, sorting, timing, matching, counting, reading on-screen text/values, "
+    "or clicking targets — write `def solve(api, cfg):` now.\n"
+    "- Choose the right eye for the task (or mix both):\n"
+    "  A) DECISIONS NEEDING UNDERSTANDING (on-screen text/values/symbols, matching, sorting, counting, memory): do NOT write hand-rolled pixel OCR — ask the ~130 ms visual eye directly:\n"
+    "     * `ts = api.things(img)` -> `[{'id','x','y','cx','cy','w','h','vx','vy','area'}, ...]` (~20 ms local finder, persistent `id` across frames); `api.follow(target, img=img)` optionally tracks one moving object across crossings (`seen=False` while overlapped).\n"
+    "     * `hit, p = api.which(question, things=None, img=img)` -> `(thing | None, p)`: puts small number tags on every thing and asks which tag matches. **Use `which()` to click/pick a thing** (far more accurate than raw boxes).\n"
+    "     * `pairs = api.each(question, things=None, img=img)` -> `[(thing, p), ...]`: asks one yes/no question about every tagged thing at once (~130 ms) for counting, sorting, or good vs bad; remember answers under `thing['id']`.\n"
+    "     * `ans = api.tell(question, options=None, at=None, img=img)` -> `{'answer','p','probs','ok'}`: yes/no (`options=None`) or multiple choice on the screen or a crisp zoom `at=(x, y, r)` / thing dict.\n"
+    "     * `api.same(a, b, img=img, exact=True)` (~2 ms, `>=0.5` match across sizes/backgrounds; `exact=False` ignores printed overlay numbers), `api.match(sample, things=None, img=img, exact=True)` -> `(thing | None, p)`, `api.crop(thing, img=img)`: optional picture matching only when fine surface marks or unlabeled icons cannot be told apart by a single name (otherwise prefer `tell`/`which`).\n"
+    "     * `hit = api.glance(what=None, img=img)` -> `{'x','y','p'}` or None for zones/text that are not a discrete thing; `img, meta = api.wait_change(img, 0.6)` waits up to 0.6 s for the screen to change after clicking.\n"
+    "     What experience says on decision tasks: (1) Instructions, targets, numbers and progress are often PAINTED on the canvas — read them with `tell`/`which`, and re-read them because conditions can change. "
+    "(2) Silence loses (rounds can be <3 s): act on the best answer rather than stalling for certainty; wait at most 0.6 s for a change after clicking (for moving targets, find and click immediately). "
+    "(3) Split a hard decision into two simple questions (first read the current criterion with `tell`, then pick the matching item with `which`); use `at=(x, y, r)` to read one small symbol cleanly. "
+    "(4) If items are shown briefly and then hidden, record WHERE each kind sits (`(x, y)`) via `things` + `tell`/`each` while visible, then click the remembered position when asked.\n"
+    "  B) CONTINUOUS STEERING / DODGING / CATCHING / AIMING: you cannot see the screen yet, but your code will not run blind. "
+    "Also return `\"look_for\": {\"name\": \"description\", ...}` with one entry per KIND of thing your code must recognise "
+    "(2-6 entries; describe what it is in the task's own words; a kind, never 'left', 'right' or 'nearest'), the thing the player controls first. "
+    "The moment the task starts the host finds each one in the first frame and calls your `def solve(api, cfg):` at once. "
+    "In every loop take a full frame (`img, meta = api.frame()`) and call `api.spot(img, name)`: it returns every thing of that kind in this frame as "
+    "{spot}"
+    "- `solve` must act from its first frame on with whatever is there and treat the rest as not there yet: NEVER escalate because a kind is still missing. "
+    "Assume arrow keys unless the task says otherwise, and check in the first half second that they move the thing you steer. "
+    "Do not write a `calibrate` function.\n"
+    "- Build `solve` on general primitives (`api.world.step`, `api.shadow`, `api.dream`, `api.dream_surprise`, `api.world.probe_action`, `api.world.servo_to`, "
+    "`api.world.detect_grid`, `api.world.distance_transform`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
 )
 
 
 _SPOT_COLOURS = (
-    "`[{'cx','cy','w','h','area'}]` biggest first (`[]` until seen); `cfg['seen'][name]` holds first sighting or None.\n"
+    "`[{'cx','cy','w','h','area'}, ...]` in canvas pixels, biggest first, and `[]` while none has turned up; kinds that appear later start to work by themselves. "
+    "`cfg['seen'][name]` holds the first sighting `{'x','y','w','h','rgb'}` or None. Follow things from frame to frame yourself; two that touch come back as one.\n"
 )
 _SPOT_THINGS = (
-    "`[{'id','cx','cy','vx','vy','w','h','area'}]` biggest first (`[]` until seen; late arrivals auto-track across colours). "
-    "Give distinct action kinds their own `look_for` name; read internal flashes/gauges/tilt from `img` pixels inside the box; `cfg['seen'][name]` holds first sighting or None.\n"
+    "`[{'id','cx','cy','vx','vy','w','h','area'}, ...]` in canvas pixels and pixels per second, biggest first, and `[]` while none has turned up; kinds that appear later start to work by themselves. "
+    "Each entry is one connected shape (a two-part target such as a pair of posts comes back as two entries; two things that touch come back as one). "
+    "The host looks at every new thing once (~0.3 s) and keeps tracking it by what it is, whatever its colour — so give things that need different actions (good vs bad, each distinct shape) "
+    "their own name in `look_for` with a clear description. For internal state inside a spotted object (brightness/glow flashes, gauge fill level, tilt/slope, or tiny printed symbols), "
+    "read `img` pixels inside its box directly. `cfg['seen'][name]` holds the first sighting `{'x','y','w','h','rgb'}` or None.\n"
 )
 
 
@@ -3164,18 +3193,13 @@ class LiveAgent:
                 if self.word_sight and not self.rehearse:
                     cal_hint = _PLAN_IN_WORDS.replace("{spot}", _SPOT_THINGS if self.object_permanence else _SPOT_COLOURS)
                     cal_hint += _PLAN_WITH_COUNTS if self.painted_counts else ""
-                esc_guideline = (
-                    "- Finish the whole timed task inside `solve(api, cfg)` (<8 KB): NEVER write a look-only scout that immediately escalates (escalating pauses control 10-15 s while the clock runs!), "
-                    "and NEVER escalate after 1-2 actions just to verify a move or because DOM lacks a painted counter. Only escalate if actions produce zero visible screen change for >8 s.\n"
-                    if (self.word_sight and not self.rehearse)
-                    else "- Verify early action effects empirically (`probe_action` / `dream_surprise`), keep your code concise (<8 KB) using built-in `api.cv`/`api.world`/`api.shadow` helpers instead of hand-rolling 150-line Python flood-fill loops, and call `api.debug_frame(...)` + `api.escalate(...)` within 5-6s if zero progress or reality diverges (NEVER spin blind until timeout).\n"
-                )
                 pf_raw = pf_session.ask(
                     "PRE-FLIGHT (clock has not started yet). Read the task carefully and return ONE JSON object:\n"
                     '{"plan": "3-6 concise bullets covering requirements and constraints", '
                     '"prelude_code": "optional pure-Python helper functions using only np/math/re/time/collections/heapq/VisionKit/api (no dunders/getattr/setattr/globals/locals/vars)"}.\n'
                     "Guidelines:\n"
-                    + cal_hint + esc_guideline +
+                    + cal_hint +
+                    "- Verify early action effects empirically (`probe_action` / `dream_surprise`), keep your code concise (<8 KB) using built-in `api.cv`/`api.world`/`api.shadow` helpers instead of hand-rolling 150-line Python flood-fill loops, and call `api.debug_frame(...)` + `api.escalate(...)` within 5-6s if zero progress or reality diverges (NEVER spin blind until timeout).\n"
                     "- For exploratory multi-screen web workflows where controls must be seen first, leave `prelude_code` as `\"\"`.\n\n"
                     f"TASK:\n{task_prompt}",
                     timeout=pf_to,

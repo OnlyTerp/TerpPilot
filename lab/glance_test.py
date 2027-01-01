@@ -326,9 +326,75 @@ def test_follow_keeps_identity_through_crossing() -> None:
     print("PASS follow_keeps_identity_through_crossing")
 
 
+def test_vs0176_terminal_click_guard() -> None:
+    f0 = np.full((240, 320, 3), 20, dtype=np.uint8)
+    f0[60:120, 60:120] = 240
+
+    # 1. ReflexAPI.click and click_canvas MUST abort with _ReflexExit('page_ended') and dispatch 0 clicks once page_ended=True
+    class _EndedBrowser(_StubBrowser):
+        def sense_dom(self) -> dict[str, Any]:
+            return {"page_ended": True}
+
+    eb = _EndedBrowser([f0], end_after_clicks=99)
+    api = _lr.ReflexAPI(
+        eb, None, "none", deadline=time.monotonic() + 9, stop_event=threading.Event(), judge_cache={}, jev=_StubJev(), task_prompt="Click target"  # type: ignore[arg-type]
+    )
+    for fn in (lambda: api.click(50, 50), lambda: api.click_canvas(50, 50, {"origin_x": 0.0, "origin_y": 0.0, "scale_x": 1.0, "scale_y": 1.0})):
+        raised = False
+        try:
+            fn()
+        except _lr._ReflexExit as exc:
+            raised = exc.status == "page_ended"
+        assert raised, "expected _ReflexExit('page_ended') before stale click"
+    assert len(eb.clicks) == 0, f"dispatched stale clicks on ended page: {eb.clicks}"
+
+    # 2. GlanceGuard MUST abort without clicking if page_ended becomes True DURING slow Jev inference
+    ended_flag = [False]
+
+    class _MidEndBrowser(_StubBrowser):
+        def sense_dom(self) -> dict[str, Any]:
+            return {"page_ended": ended_flag[0]}
+
+    class _FlippingJev(_StubJev):
+        def ask(self, *a: Any, **kw: Any) -> dict[str, Any]:
+            ended_flag[0] = True
+            return super().ask(*a, **kw)
+
+    mb = _MidEndBrowser([f0], end_after_clicks=99)
+    g = _glance.GlanceGuard(mb, _FlippingJev(loc_p=0.99, choice="1"), "Click target", min_p=0.52, min_interval_s=0.05).start()
+    deadline = time.monotonic() + 2.0
+    while not g.page_ended and time.monotonic() < deadline:
+        time.sleep(0.02)
+    st = g.stop()
+    assert st["page_ended"] and st["clicks"] == 0 and len(mb.clicks) == 0, f"GlanceGuard clicked after mid-inference end: {st} {mb.clicks}"
+    print("PASS vs0176_terminal_click_guard")
+
+
+def test_find_things_small_objects_and_hollow_ring_dedup() -> None:
+    import cv2
+
+    # 1. Small targets (18x18 circle + 28x16 ellipse) on >700px canvas (s=2 downsample) MUST be detected
+    img_sm = np.full((540, 720, 3), 30, dtype=np.uint8)
+    cv2.circle(img_sm, (140, 360), 9, (225, 70, 70), -1, cv2.LINE_AA)
+    cv2.ellipse(img_sm, (480, 150), (14, 8), 0, 0, 360, (70, 170, 235), -1, cv2.LINE_AA)
+    ts = _glance.find_things(img_sm)
+    assert len(ts) == 2, f"expected 2 small targets on 720x540 canvas, got {ts}"
+
+    # 2. Concentric outer ring + inner core MUST emit once per object, never double-counted
+    img_ring = np.full((540, 720, 3), 24, dtype=np.uint8)
+    for cx, cy in ((160, 240), (380, 140), (380, 340)):
+        cv2.circle(img_ring, (cx, cy), 30, (220, 180, 70), 3, cv2.LINE_AA)
+        cv2.circle(img_ring, (cx, cy), 22, (75, 85, 105), -1, cv2.LINE_AA)
+    tr = _glance.find_things(img_ring)
+    assert len(tr) == 3, f"expected 3 ringed objects (no inner dupes), got {len(tr)}: {tr}"
+    print("PASS find_things_small_objects_and_hollow_ring_dedup")
+
+
 if __name__ == "__main__":
     test_input_mode_classification_has_no_word_list()
     test_vs0165_wait_first_latch_and_missing_flag()
+    test_vs0176_terminal_click_guard()
+    test_find_things_small_objects_and_hollow_ring_dedup()
     test_glance_and_tell_surface()
     test_lineup_things_which_and_each()
     test_same_and_match_invariants()

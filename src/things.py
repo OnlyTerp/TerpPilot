@@ -218,7 +218,7 @@ class Things:
         n, _, stats, middle = cv2.connectedComponentsWithStats(mask, connectivity=8)
         boxes: list[Box] = []
         for (x, y, w, h, area), (mx, my) in zip(stats[1:n].tolist(), middle[1:n].tolist()):
-            if area >= 20 and min(w, h) >= 4 and area >= 0.12 * w * h:
+            if area >= 9 and min(w, h) >= 3 and area >= 0.12 * w * h:
                 boxes.append(((x + w / 2) / scale, (y + h / 2) / scale, w / scale, h / scale, int(area / scale**2), (mx + 0.5) / scale, (my + 0.5) / scale))
         self._differs, self._scale = mask, scale
         for t in self._all.follow(boxes, now):
