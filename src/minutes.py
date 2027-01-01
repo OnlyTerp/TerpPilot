@@ -539,12 +539,24 @@ def shown(lines, names):
 
 
 FACT = re.compile(rf"\b\d[\d.,:]*\b|(?<![.!?] )(?<!^)\b{NAME}")
+NO_SPACE = r"\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff"
+WORD = rf"[^\W{NO_SPACE}]"
+
+
+def whole(token, said):
+    """Does token stand as a whole word or number in said (already casefolded)?"""
+    if not token:
+        return True
+    left = (rf"(?<!{WORD})" if re.match(WORD, token[0]) else "") + (r"(?<!\d[.,:])" if token[0].isdigit() else "")
+    right = (rf"(?!{WORD})" if re.match(WORD, token[-1]) else "") + (r"(?![.,:]\d)" if token[-1].isdigit() else "")
+    return bool(re.search(left + re.escape(token) + right, said))
 
 
 def there(what, said, names):
     """Everything in it that can be right or wrong, names, numbers and days, was said."""
     said = said.casefold()
-    return all(x.strip(".,:").casefold() in said or x.strip(".,:") in names for x in FACT.findall(what)) and all(d.casefold() in said for d in PLAIN.findall(what))
+    return (all((t := x.strip(".,:")) in names or whole(t.casefold(), said) for x in FACT.findall(what))
+            and all(whole(d.casefold(), said) for d in PLAIN.findall(what)))
 
 
 def checked(text, lines, names):
@@ -574,7 +586,7 @@ def checked(text, lines, names):
                 v, who = int(m[1]), ""
             if who and who != "?" and not (v is not None and any(lines[n]["v"] == v for n in at) or re.search(rf"\b{re.escape(who)}\b", said)):
                 who, v = "", None                 # somebody who is not in those lines did not take it on there
-            if due and not all(w in said.casefold() for w in re.findall(r"[\w']+", due.casefold()) if w not in ("by", "on", "the", "at", "before")):
+            if due and not all(whole(w, said.casefold()) for w in re.findall(r"[\w']+(?:[.,:]\w+)*", due.casefold()) if w not in ("by", "on", "the", "at", "before")):
                 due = next((d for n in reversed(at) for d in dues(lines[n]["text"])), "")
             out["tasks"].append(dict(who="" if who == "?" else who, v=v, what=what, due=due, was="", about="", lines=at, asked=""))
     short = " ".join(str(got.get("short") or "").split())
