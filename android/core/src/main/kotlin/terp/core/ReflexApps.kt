@@ -27,6 +27,11 @@ object ReflexApps {
     // Consume extra spaces in the command suffix without flattening a quoted place.
     private const val MAP_SUFFIX = " +(?:with|using|in|on) +(?:(?:a|the) +map|(?:google +)?maps)"
     private val place = pattern("(?:show(?: me)?|find|locate) (.+?)$MAP_SUFFIX")
+    // A plain Maps search knows no route, no start and no minimum. "Directions to the museum in Paris" stays a search.
+    private val routeSearch = pattern(
+        """\S (?:on|along) (?:the|my|our) (?:way|route)\b|\S en route\b|\bfrom \S.* to \S|""" +
+            """^(?:the |a |my )?(?:\S+ )?(?:route|way) to \S|^(?:\S+ ){1,2}directions to \S|\S with (?:at least|over|more than) \d"""
+    )
     private val directionsHome = pattern("$MAP_PREFIX(?:(?:get(?: me)?|give me|show(?: me)?) )?(walking|cycling|driving|transit) directions home(?:$MAP_SUFFIX)?")
     private fun travelMode(mode: String) = when (mode.lowercase()) {
         "walking", "walk" -> "walk"
@@ -139,6 +144,8 @@ object ReflexApps {
         place.matchEntire(mapText)?.let {
             if (modeDirections.containsMatchIn(it.groupValues[1])) return null
             val query = destination(it.groupValues[1]) ?: return null
+            // Quoted words are the name of a place. Without quotes, the planner gets the whole request.
+            if (query == it.groupValues[1] && routeSearch.containsMatchIn(query)) return null
             return Step("do" to "go", "url" to (ReflexPlaces.search("search Maps for \"$query\"") ?: return null))
         }
         // mapText keeps quoted spacing and punctuation, but extra spaces around wake words
