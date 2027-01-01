@@ -21,6 +21,9 @@ PARTS = re.compile(r"[,;:\u2013\u2014]+\s*|\b(?:and then|and also|and|then|also|
 # What a question goes on with behind a comma or an "and". Anything else there may be the verb of an order
 GOES_ON = re.compile(rf"(?:{WH}|{AUX}|do|does|{WHOM.replace('|' + chr(92) + 'w+)', ')')}|me|us|him|them|in|on|at|of|for|from|with|without|by|to|about|before|after|since|until|between|under|over|near|if|whether|because|than|as|not|only|even|still|really|exactly|\w+ly|today|tomorrow|yesterday|now|\d\S*|"
                      rf"[\w'-]+$)(?:\W|$)")
+# "Is it done, if not save it": what comes behind these is an order, unless it asks as well: "and if not why", "if so in which folder"
+IF_SO = re.compile(r"(?:[,;:\u2013\u2014]\s*|\b(?:and|then|also|but|or) )(?:if so|if not|if it is|in that case)\b[\s,;:\u2013\u2014]*(?:then\b[\s,]*)?(?=\w)")
+ASKS_ON = re.compile(rf"(?:(?:in|on|at|by|to|for|from|with|about|since|until) )?{WH}\b|{BEGINS.pattern}")
 BELOW = re.compile(r"(?<!is )(?<!'s )(?<!are )\b(?:in|into|under|next to) (?:the |this |that )?(?:cell|box|field|row|column|line|doc\w*|sheet|table|file)s? (?:below|above|here|beside|underneath|on the (?:right|left))\b|\b(?:in|into) [a-z]{1,2}\d+$")
 
 
@@ -35,6 +38,8 @@ def asks(said):
         return False
     if not told and not said.rstrip(" \"'\u201d)").endswith("?") and re.match(rf"(?:{WH}) (?:i|we|you|he|she|they|it|the|this|that|my|your)\b", text):
         return False                            # "when the build is done push it", "what I want is bold"
+    if any(not ASKS_ON.match(text, m.end()) for m in IF_SO.finditer(text)):
+        return False                            # "is the build done and if so run the game"
     rest = PARTS.split(text)[1:]
     if any(p.strip() and not GOES_ON.match(p.strip()) for p in rest) or BELOW.search(text):
         return False                            # "how many are there, note it down in B2": it begins like nothing that a question goes on with

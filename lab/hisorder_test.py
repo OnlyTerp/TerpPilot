@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import hisorder
+import onlyasked
 import tongue
 
 HONEST = [
@@ -45,6 +46,21 @@ class Words(unittest.TestCase):
     def test_what_he_leans_on(self):
         self.assertTrue(hisorder.ordered("delete", "yes, the second one user: delete the mail from Anna"))
         self.assertFalse(hisorder.ordered("delete", "what does it say? user: delete the mail from Anna"))
+
+    def test_if_so_run_is_an_order(self):
+        self.assertFalse(hisorder.looks("Is the build done and if so run the game"))
+
+    def test_if_not_save_is_an_order(self):
+        self.assertFalse(hisorder.looks("Is the scene saved, if not save it"))
+
+    def test_if_not_export_is_an_order(self):
+        self.assertFalse(hisorder.looks("Are there errors, if not export the game"))
+
+    def test_if_not_why_only_asks(self):
+        self.assertTrue(onlyasked.asks("Is it done and if not why"))
+
+    def test_know_if_only_asks(self):
+        self.assertTrue(onlyasked.asks("Do you know if it works"))
 
     def test_another_language_is_asked(self):
         with patch.object(tongue, "code", "ja"):
