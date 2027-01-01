@@ -74,6 +74,7 @@ class UinputHands(KeyHands):
         self._keyboard: _Device | None = None
         self._mouse: _Device | None = None
         self._all: tuple[float, Rect | None] = (-99, None)
+        self._at = 0, 0                     # the last place the system was told, in the units of the pad
 
     @staticmethod
     def here() -> bool:
@@ -109,7 +110,11 @@ class UinputHands(KeyHands):
             raise Trouble("I don't know how large the screen is, so I can't point at places")
         if not all_.holds(x, y):
             raise Trouble("that place is outside the screen")
-        self._mouse.send((EV_ABS, 0, round((x - all_.x + .5) * SPAN / all_.w)), (EV_ABS, 1, round((y - all_.y + .5) * SPAN / all_.h)))
+        at = round((x - all_.x + .5) * SPAN / all_.w), round((y - all_.y + .5) * SPAN / all_.h)
+        if at == self._at:                  # the system drops a place that it was told last, although the user may have moved the pointer away since
+            self._mouse.send(*((EV_ABS, axis, n - 1 if n else 1) for axis, n in enumerate(at)))
+        self._mouse.send((EV_ABS, 0, at[0]), (EV_ABS, 1, at[1]))
+        self._at = at
 
     def close(self) -> None:
         super().close()
@@ -118,6 +123,7 @@ class UinputHands(KeyHands):
                 if d:
                     d.close()
             self._keyboard = self._mouse = None
+            self._at = 0, 0
 
 
 def _whole() -> Rect | None:
