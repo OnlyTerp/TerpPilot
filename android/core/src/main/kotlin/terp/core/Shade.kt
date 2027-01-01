@@ -215,6 +215,10 @@ object Shade {
     private val mixed = Regex("""\b(?=[\p{L}\p{N}]*\p{N})(?=[\p{L}\p{N}]*\p{L})[\p{L}\p{N}]{4,12}\b""")
     private val code = Regex("""(?i)\b(?:codes?|otp|2fa|passcodes?|login|verification|sign[ -]?in|one[ -]?time|tan|bank\w*)\b|验证码|驗證碼|認証コード|確認コード|인증 ?번호|код подтверждения|رمز التحقق""")
     private val hidden = Regex("""(?i)\b(?:(?:content|preview|message|details|notification|text) (?:is )?hidden|hidden (?:content|preview|message)|unlock to (?:view|read|see)|sensitive content)\b""")
+    // A decimal that is no part of a longer number: 4829.13, 482.913.5 and 1,482.913 are not prices of fuel.
+    private val decimal = Regex("""(?<![\p{N}.,])[0-9]{1,3}\.[0-9]{1,3}(?![.,]?\p{N})""")
+    private val fuelUnit = Regex("""(?i) ?(?:c|cents?|p|pence|(?:a|per|/) ?(?:l|litre|liter|gal|gallon))(?![\p{L}\p{N}])""")
+    private val fuel = Regex("""(?i)(?<![\p{L}\p{N}.,])(?:diesel|petrol|unleaded|e10|e85|lpg|91|95|98)(?!\p{L}|[.,]?\p{N})""")
     private val sentence = Regex("""(?<=[.!?。！？])(?:\s+|$)""")
 
     internal fun canNarrate(page: Seen) = page.pack != SYSTEM && !page.partial &&
@@ -224,7 +228,23 @@ object Shade {
     internal fun canNarrate(text: String): Boolean {
         val flat = text.flat
         return !containsSecret(text) && !containsSecret(flat) &&
-            !numbers.containsMatchIn(flat) && Describe.hideCodes(flat) == flat
+            !numbers.containsMatchIn(withoutFuelPrices(text)) && Describe.hideCodes(flat) == flat
+    }
+
+    /**
+     * Only for the test of [numbers]. Nothing is taken out of a text that is about a code.
+     * One digit stays for each price, so the rest of a longer number beside it still counts.
+     */
+    private fun withoutFuelPrices(text: String): String {
+        val flat = text.flat
+        if (code.containsMatchIn(text) || code.containsMatchIn(flat)) return flat
+        val fuels = fuel.findAll(flat).map { it.range.last + 1 }.toList()
+        return decimal.replace(flat) { price ->
+            val start = price.range.first
+            val isPrice = flat.getOrNull(start - 1)?.category == CharCategory.CURRENCY_SYMBOL ||
+                fuelUnit.matchesAt(flat, price.range.last + 1) || fuels.any { start - it in 0..20 }
+            if (isPrice) "0" else price.value
+        }
     }
 
     private fun preview(n: Notice, app: AppInfo): Line {
