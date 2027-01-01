@@ -22,6 +22,7 @@ def test_action_cannot_supply_the_main_entry_fields(tmp_path, monkeypatch, main,
 def test_quiet_only_changes_the_main_launch(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    monkeypatch.setattr(login, "PACKAGED", tmp_path / "sys")
     menu = login.menu()
     menu.parent.mkdir()
     action = "[Desktop Action Settings]\nExec=terppilot settings\n"
