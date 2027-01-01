@@ -5,7 +5,7 @@
 from here import LAB, ROOT
 import sys
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import dictate, signs
+import dictate, shapes, signs
 bad, n = [], 0
 written = lambda text: signs.bare(dictate.written(text))
 
@@ -87,6 +87,12 @@ def main():
         check(said, written(said), want); check("twice: " + said, written(written(said)), want)
     for said in STAYS:
         check("stays: " + said, written(said), said)
+    check("put OVER", shapes.put("Blood pressure is 140 OVER 90"), "Blood pressure is 140/90")
+    check("put Over", shapes.put("BP 120 Over 80"), "BP 120/80")
+    check("put over", shapes.put("BP 120 over 80"), "BP 120/80")
+    check("tally superscript", shapes.tally("²"), 0)
+    check("tally digits", shapes.tally("42"), 42)
+    check("tally words", shapes.tally("twenty five"), 25)
     print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.exit(bool(bad))
 
 
