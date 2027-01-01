@@ -496,6 +496,31 @@ class Direct(unittest.TestCase):
             self.sink.clear()
             self.a.last.clear()
 
+    def test_ask_two_reaches_both(self):
+        for raw, task in (("Ask Hermes and OMP to check the build", "check the build"), ("Tell OMP and Hermes to check the build.", "check the build."),
+                          ("Hey, can you ask Hermes and OMP to check the build?", "check the build?"), ("Please ask both Hermes and OMP to check the build", "check the build"),
+                          ("Have Hermes and OMP check the build", "check the build"), ("Ask Hermes and OMP both to check the build", "check the build"),
+                          ("Tell Hermes and T3 Code that the build is red", "that the build is red"), ("Ask Hermes and OMP if the build is red", "if the build is red")):
+            with self.subTest(raw=raw):
+                self.assertEqual(self.say(raw)["status"], "done")
+                self.assertEqual({app for app, *_ in self.sink}, {"hermes", "t3" if "T3" in raw else "omp"})
+                self.assertEqual([said for *_, said in self.sink], [task] * 2)
+            self.sink.clear()
+            self.a.last.clear()
+
+    def test_ask_two_never_hands_the_second_name_to_the_first(self):
+        for raw in ("Ask Hermes or OMP to check the build", "Ask Hermes and Claude Code to check the build", "Tell Hermes and OMP the build is red",
+                    "Ask Hermes, OMP and T3 Code to check the build", "Ask Hermes and OMP to stop", "Tell Hermes and OMP to use my password Synthetic9"):
+            with self.subTest(raw=raw):
+                self.assertEqual(self.say(raw)["status"], "ask")
+                self.assertFalse(self.sink)
+        for raw, task in (("Ask Hermes to compare OMP and T3 Code", "compare OMP and T3 Code"), ("Ask Hermes to check the build and OMP's notes", "check the build and OMP's notes")):
+            with self.subTest(raw=raw):
+                self.say(raw)
+                self.assertEqual([(app, said) for app, _, said in self.sink], [("hermes", task)])
+            self.sink.clear()
+            self.a.last.clear()
+
     def test_shared_task_rejects_ambiguous_and_private_words(self):
         for raw in ("Hey Hermes or OMP, run the build", "Hey Hermes and OMP, stop", "Hey OMP and T3 Code, yes, do that",
                     "Hey OMP and T3 Code, my password is synthetic", "Hey Hermes and OMP, approve the permission prompt",

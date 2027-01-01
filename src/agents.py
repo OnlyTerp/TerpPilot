@@ -762,6 +762,7 @@ _OTHER_ADDRESS = re.compile(
     rf"|\b(?:ask|tell|use) {_RECIPIENT} instead\b"
     rf"|\b(?:(?<!the )wrong (?:agent|recipient|chat|thread)|i meant? (?:the )?(?:other|different) (?:agent|chat|thread|project))$"
     rf"|^(?:stop|cancel) in {_RECIPIENT}")
+_SECOND_NAME = re.compile(rf"(?i)^[,.]? +(?:and|or|und|oder|et|ou|y|o|e) +(?:both +)?{_RECIPIENT}")
 _RETRACT = re.compile(
     r"\b(?:no wait|never ?mind|scratch that|(?:cancel|forget|disregard|belay|stop) (?:that|this|it|the request)|"
     r"(?:don ?t|do not)(?: (?:do|run|send|start) (?:that|this|it|anything)(?: yet)?)?|"
@@ -830,7 +831,7 @@ def _addressed(raw, *, single=False):
     # Validate it in each app's grammar before either one is contacted.
     if not single and (both := addressed.TO_BOTH.fullmatch(raw.strip())):
         left, right = (_addressed(f"Hey {both[side]}, {both['task']}", single=True) for side in ("first", "second"))
-        app = addressed.wake_target(raw)
+        app = addressed._app(both["first"])
         for one in (left, right):
             if one and one[1] == "clarify":
                 return app, "clarify", one[2], "", ""
@@ -892,6 +893,8 @@ def _addressed(raw, *, single=False):
     body = m["body"].strip()
     if _private_value(body):
         return app, "clarify", "secret", "", ""
+    if not implicit and _SECOND_NAME.search(line[m.end("app"):]):
+        return app, "clarify", "address", "", ""        # never "OMP to check the build" as a message for the first of the two
     if re.match(r"(?i)as (?:a|an|the|my)\b", body) and re.search(rf"(?i)\buse {dest} $", line[:m.start("body")]):
         return                                  # "use Hermes as the title"
     # From wake, the harness name comes first. A fresh chat must be explicit,
