@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--verify-finish", action="store_true")
     ap.add_argument("--log-web-calibration", action="store_true")
     ap.add_argument("--survival-cerebellum", action="store_true")
-    ap.add_argument("--word-sight", action="store_true")
+    ap.add_argument("--no-word-sight", dest="word_sight", action="store_false")
     ap.add_argument("--headed", action="store_true")
     args = ap.parse_args(argv)
 

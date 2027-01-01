@@ -2406,7 +2406,7 @@ class LiveAgent:
         verify_finish: bool = False,
         log_web_calibration: bool = False,
         survival_cerebellum: bool = False,
-        word_sight: bool = False,
+        word_sight: bool = True,
     ) -> None:
         self.browser = browser
         self.client = client
