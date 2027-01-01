@@ -62,6 +62,10 @@ def counts():
         n.rows = []; tell(n, said); check(f"counts: {said}", texts(n) == [kept], texts(n))
     same = [notices.understood(x).key for x in ("open my calendar", "go to the calendar", "Can you show me my calendar?")] + [notices.understood(x).key for x in ("volume 30", "set the volume to thirty percent")]
     check("the same request in other words is the same", len(set(same[:3])) == 1 and same[3] == same[4], same)
+    level = [notices.understood(x) for x in ("volume 20", "set the volume to 20", "turn the volume up to 20", "turn the volume down to twenty percent", "volume at 20")]
+    check("how loud it is to be is one request, whichever way it goes there", all(level) and {x.key for x in level} == {"volume 20"}, level)
+    for said in ("turn the volume up 20", "turn the volume down 20", "volume up twenty percent", "volume down ten", "turn the sound up 5"): check(f"a step from where it is now is no habit: {said}", notices.understood(said) is None, notices.understood(said))
+    n.rows = []; [tell(n, x, [STEP["volume"]]) for x in ("turn the volume up 20", "turn the volume down 20", "volume 20")]; check("louder, quieter and a level are not the same thing three times", texts(n) == ["volume 20"], texts(n))
     n.rows = []
     for said in ("open Priya", "open Priya's chat", "open my chat with Theo", "message Ada that I am late", "call Theo", "type hello in the box", "search for red shoes", "open the letter to my bank", "my password is hunter2x", "open hunter2x",
                  "next song", "pause", "scroll down", "close the tab", "open Discord and tell Priya hi", "remember that my dog is called Biscuit", "delete the report", "buy it", "x" * 5000): tell(n, said, [STEP["open"]])
