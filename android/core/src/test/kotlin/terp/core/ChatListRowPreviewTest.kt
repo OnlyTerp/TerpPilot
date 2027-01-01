@@ -34,7 +34,7 @@ class ChatListRowPreviewTest {
             for (label in rows) {
                 val phone = inbox(Row(1, Kind.ROW, label), app = app, pack = pack, title = title)
                 assertNotNull("$app still asks: $label", Gate.riskPrompt(click, phone))
-                assertTrue("$app allows yes: $label", Facts.read(click, phone).yes)
+                assertTrue("$app allows yes: $label", Gate.riskPrompt(click, phone)?.asked?.yes == true)
             }
         }
     }
@@ -44,26 +44,26 @@ class ChatListRowPreviewTest {
         for (title in listOf("Forward to", "Share with", "Send to")) {
             val byTitle = inbox(preview, title = title)
             assertNotNull("Title $title must stay gated", Gate.riskPrompt(click, byTitle))
-            assertFalse("Title $title must stay manual-only", Facts.read(click, byTitle).yes)
+            assertFalse("Title $title must stay manual-only", Gate.riskPrompt(click, byTitle)?.asked?.yes == true)
         }
         val byHeading = inbox(preview, title = "Chats", extra = listOf(Row(2, Kind.TEXT, "Forward to")))
         assertNotNull("Forward heading must stay gated", Gate.riskPrompt(click, byHeading))
-        assertFalse("Forward heading must stay manual-only", Facts.read(click, byHeading).yes)
+        assertFalse("Forward heading must stay manual-only", Gate.riskPrompt(click, byHeading)?.asked?.yes == true)
 
         val byShareHeading = inbox(preview, title = "Chats", extra = listOf(Row(2, Kind.TEXT, "Share with")))
         assertNotNull("Share heading must stay gated", Gate.riskPrompt(click, byShareHeading))
-        assertFalse("Share heading must stay manual-only", Facts.read(click, byShareHeading).yes)
+        assertFalse("Share heading must stay manual-only", Gate.riskPrompt(click, byShareHeading)?.asked?.yes == true)
     }
 
     @Test fun chatRowInsideOpenComposerOrDialogStillRequiresApproval() {
         val preview = Row(1, Kind.ROW, "Alex Rivera, Can you send me the link?, 10:42")
         val withComposer = inbox(preview, extra = listOf(Row(2, Kind.FIELD, "Message")))
         assertNotNull("Open composer must stay gated", Gate.riskPrompt(click, withComposer))
-        assertFalse("Open composer must stay manual-only", Facts.read(click, withComposer).yes)
+        assertFalse("Open composer must stay manual-only", Gate.riskPrompt(click, withComposer)?.asked?.yes == true)
 
         val withDialog = inbox(preview, dialog = listOf("Delete conversation?"))
         assertNotNull("Open dialog must stay gated", Gate.riskPrompt(click, withDialog))
-        assertFalse("Open dialog must stay manual-only", Facts.read(click, withDialog).yes)
+        assertFalse("Open dialog must stay manual-only", Gate.riskPrompt(click, withDialog)?.asked?.yes == true)
     }
 
     @Test fun dontSendRefusalStillAllowsOpeningNamedMessengerChat() {
