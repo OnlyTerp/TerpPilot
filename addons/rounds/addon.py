@@ -46,8 +46,11 @@ class Clock:
 
 def number(step, key, low, high, wrong, other=None):
     """What stands in a step was written by a model, so it may be anything."""
+    raw = other if step.get(key) is None else step[key]
+    if isinstance(raw, bool):
+        raise RuntimeError(wrong)
     try:
-        n = float(other if step.get(key) is None else step[key])
+        n = float(raw)
     except (TypeError, ValueError, OverflowError):
         raise RuntimeError(wrong)
     if not low <= n <= high:                    # not a number at all is not in between either
