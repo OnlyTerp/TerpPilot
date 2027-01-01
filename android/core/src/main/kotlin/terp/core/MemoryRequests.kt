@@ -4,7 +4,7 @@ package terp.core
 internal object MemoryRequests {
     private val fact = Regex("""(?i)^(?:please )?remember that (.+)$""")
     private val incomplete = Regex("""(?i)^(?:when I say\b.*|this|it|that|(?:to|as)(?: .*)?)$""")
-    private val refusal = Regex("""(?i)\b(?:don['’]?t|do not|never|without|not to|must not|no)\b.*\b(?:sav(?:e|ing)|remember(?:ing)?|stor(?:e|ing)|keep(?:ing)?|record(?:ing)?|retain(?:ing)?|persist(?:ing)?)\b""")
+    private val refusal = Regex("""(?i)\b(?:don['’]?t|do not|never|without|not to|must not|no)\b.*\b(?:sav(?:e|ing)|remember(?:ing)?|stor(?:e|ing)|keep(?:ing)?|record(?:ing)?|retain(?:ing)?|persist(?:ing)?|writ(?:e|ing) (?:it |this |that )?down)\b""")
     // A single noun can complete a pair ("tea and coffee"). Do not guess where a second clause ends.
     private val compound = Regex("""(?i)[,;?!？؟]|\.\s|\b(?:then|also|but|afterwards|next)\b|\band (?!\p{L}+$)|\band (?:stop|wait|pause|play|open|call|send|text|delete|start|go|post|navigate)$""")
     private val negative = Regex("""(?i)\b(?:don['’]?t|doesn['’]?t|not|never)\b""")
