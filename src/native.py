@@ -270,17 +270,39 @@ def photo(hands, at, most=1500):
         return None
     k = stretch(at["window_id"])
     r = hands.call("get_window_state", **at, include_accessibility_tree=False, max_image_dimension=round(most * k))
-    if not r["ok"] or not r.get("image") or k < 1.01:
-        return r["ok"] and r.get("image") or None
+    if not r["ok"] or not r.get("image"):
+        return None
     from PIL import Image
-    image, out, box = Image.open(io.BytesIO(base64.b64decode(r["image"]))).convert("RGB"), io.BytesIO(), w.RECT()
-    if not (small := corner_of(image.height, image.width, k, lambda b: not image.crop(b).getbbox())):
+    masked = False
+    try:
+        with Image.open(io.BytesIO(base64.b64decode(r["image"], validate=True))) as source:
+            source.load()                       # even at ordinary scaling, check the picture before passing it on
+            if source.has_transparency_data:
+                alpha = source.convert("RGBA").getchannel("A")
+                low, high = alpha.getextrema()
+                if not high:
+                    return None
+                masked = low == 0
+            if masked:
+                image = Image.new("RGB", source.size)
+                image.paste(source, mask=alpha.point(lambda a: 255 if a else 0))
+            elif k < 1.01:
+                return r["image"]
+            else:
+                image = source.convert("RGB")
+    except (OSError, TypeError, ValueError, SyntaxError, Image.DecompressionBombError):
+        return None
+    small = corner_of(image.height, image.width, k, lambda b: not image.crop(b).getbbox()) if k >= 1.01 else None
+    if not small and not masked:
         return r["image"]
-    c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(at["window_id"]), 9, c.byref(box), c.sizeof(box))
-    less = min(1.0, image.width / max(1, box.right - box.left - 2))         # the driver made it smaller to fit
-    x, y = (round(v * less) for v in missing(at["window_id"], k))
-    page = Image.new("RGB", small[::-1])
-    page.paste(image, (x, y))
+    page, out = image, io.BytesIO()
+    if small:
+        box = w.RECT()
+        c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(at["window_id"]), 9, c.byref(box), c.sizeof(box))
+        less = min(1.0, image.width / max(1, box.right - box.left - 2))         # the driver made it smaller to fit
+        x, y = (round(v * less) for v in missing(at["window_id"], k))
+        page = Image.new("RGB", small[::-1])
+        page.paste(image, (x, y))
     page.save(out, "PNG")
     return base64.b64encode(out.getvalue()).decode()
 

@@ -659,7 +659,72 @@ def guesses():
     check("quick enough for sixty", len(icons) == 60 and ms < 300, (len(icons), ms))
 
 
+def driver_frames():
+    """Only pixels the driver could show can be read or count as the result of a press."""
+    from unittest.mock import Mock, patch
+    hands, reader = Fake(call=Mock()), Fake(words=Mock(return_value=[]))
+    view, w = sight.Sight(), Fake(at=dict(window_id=7), canvas=None, hands=hands, number=int)
+    frame = np.full((40, 48, 3), (35, 80, 140), np.uint8)
+    frame[2:12, 2:12] = 225
+    opaque = cv2.cvtColor(frame, cv2.COLOR_BGR2BGRA)
+    grey = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    invisible = opaque.copy()
+    invisible[:, :, 3] = 0
+    box, still = (8, 12, 34, 29), np.zeros(frame.shape[:2], bool)
+
+    def png(image):
+        return base64.b64encode(cv2.imencode(".png", image)[1]).decode()
+
+    def photo():
+        return cv2.imdecode(np.frombuffer(base64.b64decode(native.photo(hands, w.at)), np.uint8), 1)
+
+    def blocked(call, *args):
+        try:
+            call(w, *args)
+        except OSError:
+            return True
+        return False
+
+    screen = Screens((0, 0, 48, 40), 96, head=0, border=0)
+    with screen.there(), patch.object(native, "kind", return_value="Board"):
+        for name, image, want in (("RGB", frame, frame), ("opaque RGBA", opaque, frame), ("grey", grey, cv2.cvtColor(grey, cv2.COLOR_GRAY2BGR))):
+            hands.call.return_value = dict(ok=True, image=png(image))
+            got = view.shot(w)
+            check(f"{name} keeps the window's size and colours", got.dtype == np.uint8 and got.flags.c_contiguous and
+                  np.array_equal(got, want) and np.array_equal(photo(), want))
+        for name, data in (("invisible pattern", png(invisible)), ("bad base64", "!" + png(frame)),
+                           ("non-image bytes", base64.b64encode(b"not a picture").decode()), ("missing picture", None)):
+            hands.call.return_value = dict(ok=True, image=data)
+            check(f"{name} stops before reading or pressing", blocked(view.look, reader) and not reader.words.called and blocked(view.ready))
+            check(f"{name} gives no proof or model picture", view.after(w, (frame, still), box, .15) is None and native.photo(hands, w.at) is None)
+        holes = opaque.copy()
+        holes[16:24, 12:20, 3] = 0
+        hands.call.return_value = dict(ok=True, image=png(holes))
+        before = view.shot(w)
+        holes[16:24, 12:20, :3] = 255
+        hands.call.return_value = dict(ok=True, image=png(holes))
+        check("hidden colours reach neither reader nor model", not before[16:24, 12:20].any() and
+              np.array_equal(before, view.shot(w)) and np.array_equal(before, photo()))
+        check("a change in a transparent hole proves nothing", view.after(w, (before, still), box, .15) == "")
+        holes[16:24, 24:32, :3] = 255
+        hands.call.return_value = dict(ok=True, image=png(holes))
+        check("a visible change beside the hole still counts", view.after(w, (before, still), box, .15) == "here")
+        screen.u.IsWindow = lambda hwnd: False
+        hands.call.return_value = dict(ok=False, text="closed")
+        check("a window that really closed still counts", view.after(w, (before, still), box, .15) == "elsewhere")
+
+    with Screens((0, 0, 48, 40), 192, 0, head=0, border=0).there():
+        invisible[:20, :24] = opaque[:20, :24]
+        hands.call.return_value = dict(ok=True, image=png(invisible))
+        check("invisible padding is cleared before the scaled corner is found", np.array_equal(view.shot(w), frame[:20, :24]) and
+              (view.k, view.size, view.corner) == (2, 1, (0, 0)) and np.array_equal(photo(), frame[:20, :24]))
+        hands.call.reset_mock()
+        with patch.object(native, "title", return_value=".env - Visual Studio Code"):
+            check("a private title prevents the capture itself", native.photo(hands, w.at) is None and not hands.call.called)
+
+
 def screens():
+    driver_frames()
     spots, places = ((.13, .15), (.5, .5), (.9, .9)), dict(plain=(100, 80, 940, 680), left_of_the_main_screen=(-1900, -300, -1200, 240), partly_off=(-333, -7, 401, 577), maximised=(-8, -8, 1288, 728), odd=(101, 83, 714, 602))
     wrong, n = {}, 0
     for (where, box), screen, (aware, main), how, (head, ground) in itertools.product(places.items(), (96, 120, 144, 192, 288), ((0, 96), (1, 120), (1, 144), (2, 96)), (83, 85, 0), ((30, 235), (0, 235), (0, 20))):
