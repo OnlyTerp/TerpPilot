@@ -221,17 +221,13 @@ object Shade {
         page.hidden == 0 && page.rows.none { it.secret }
 
     // Check the entire finding before clipping it for display or speech.
-    internal fun canNarrate(text: String): Boolean {
-        val flat = text.flat
-        return !containsSecret(text) && !containsSecret(flat) &&
-            !numbers.containsMatchIn(flat) && Describe.hideCodes(flat) == flat
-    }
+    internal fun canNarrate(text: String) = !containsSecret(text) && !numbers.containsMatchIn(text.flat)
 
     private fun preview(n: Notice, app: AppInfo): Line {
         // Check the entire card before clipping. A code cue may straddle the title and the message.
         val body = "${app.name} ${n.title} ${n.text}".flat
         val probe = "$body 000000".lowercase()
-        if (hidden.containsMatchIn(body) || containsSecret(body)) return Line(Line.Key.SHADE_HIDDEN)
+        if (hidden.containsMatchIn(body) || hasSecretCue(body)) return Line(Line.Key.SHADE_HIDDEN)
         if (code.containsMatchIn(body) || numbers.containsMatchIn(body) || mixed.containsMatchIn(body) ||
             Describe.hideCodes(probe) != probe) return Line(Line.Key.SHADE_CODE)
         val title = n.title.cut(48).trimEnd('.', '!', '?')
