@@ -241,9 +241,8 @@ class Session(
     /** Words for the request that runs. false: it did not take them, and the bubble says so. */
     private fun add(words: String): Boolean {
         if (words.isBlank()) return false
-        // A typed reply or an old card cannot turn an approval into a new command.
-        if (pending != null && (Trust.reviewAction(words) != null ||
-                Trust.answer(words, preferences.language.ifBlank(phoneLanguage)) == true)) {
+        // Even a yes in another language must stay out of follow-on commands.
+        if (pending != null && (Trust.reviewAction(words) != null || Trust.answer(words) == true)) {
             state = state.copy(answer = says(Line(Line.Key.NEED_YES_NO)))
             return false
         }
