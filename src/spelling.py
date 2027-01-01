@@ -57,7 +57,7 @@ def pieces(text):
             for i, x in enumerate(parts):
                 if i % 2 == 0:
                     x = x.strip("'")
-                    x and out.append((x.casefold(), x, False))
+                    x and out.append((x.lower(), x, False))
                     continue
                 a, b = parts[i - 1], parts[i + 1]
                 if f"{a} {b}".casefold() in NAMED:
@@ -215,7 +215,7 @@ def spelled(text):
         w = WORDY.fullmatch(text.strip())
         return w["w"] if w else None
     if re.search("SPELL|LETTER", m[0]):         # a listener that writes everything large
-        text = text.casefold()
+        text = text.lower()
     body = re.sub(r"\s+(?:for me|real quick|quickly|okay|ok)(?: please)?\W*$", "", text[m.end():], flags=re.I)
     got = letters(body, False)
     if not got and len(parts := body.lower().split()) >= 3 and all(x in SOUNDS for x in parts) and sum(x in ("bee", "cee", "dee", "ee", "eff", "aitch", "jay", "kay", "ell", "pee", "cue", "arr", "ess", "tee", "vee", "zee", "zed") for x in parts) >= 2:
