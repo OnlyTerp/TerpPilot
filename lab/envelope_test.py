@@ -210,6 +210,12 @@ def pieces():
     yield "a folder that is only called notes", e.names("notes", "have an agent sort my notes folder") and not e.names("page", "read me this page")
     yield "a cookie notice is nobody who wants in", not e.wants_in("We and our partners would like to access information on your device.") and e.wants_in(HELPER) == "Mail Helper"
     yield "a flight to somewhere, and a date, are no people", not e.box("2026-12-26", "To", "a flight for Friday") and not e.box("Fri, Dec 26", "To", "a flight for Friday") and e.box("Mallory Fox", "To", "send it to Ada") == ["Mallory Fox"]
+    iban, eth, btc, phone = "DE44 5001 0517 5407 3249 31", "0x" + "52908400098527886E0F7030069857D2E4169EE7", "bc1q" + "w508d6qejxtdg4y5r3zarvary0c5xw7kygt080", "+15550109999"
+    for what, x, label in (("account", iban, "Recipient"), ("0x wallet", eth, "To"), ("bc1q wallet", btc, "Recipient"), ("phone number", phone, "To")):
+        yield f"a foreign {what} in {label!r} is not his", e.box(x, label, "pay Ada 20 dollars") == [x]
+        yield f"and the {what} he said himself is", e.box(x, label, f"send 20 dollars to {x}") == []
+    yield "a phone number he said digit by digit is his", e.box(phone, "To", "text plus 1 5 5 5 0 1 0 9 9 9 9 that it is fine") == []
+    yield "a date, a flight and a gate in 'To' are nobody's account", not any(e.box(x, "To", "a flight for Friday") for x in ("2026-12-26", "LH 441", "Gate 12"))
     had, e.removable = e.removable, lambda folder: True
     stick = Path("E:" + "/things")
     yield "a stick, and he said nothing of it", e.away(stick, "move it to things") and not e.away(stick, "move it to the things folder on my usb stick") and not e.away(stick, "move it to things", [Path("E:/")])
