@@ -106,17 +106,18 @@ def _split(text: str) -> tuple[str, ...]:
         raise Trouble("no key was named")
     if whole := _name(t):
         return (whole,)
-    plus = r"\+\s*\+\s*$"                       # "ctrl++" and "ctrl + +" end with the plus key
+    plus = r"(?:\+\s*|(?<=\w)-)\+\s*$"         # "ctrl++", "ctrl + +" and "ctrl-+" end with the plus key
     last = ("+",) if re.search(plus, t) else ()
     parts = [p.strip() for p in re.split(r"\+", re.sub(plus, "", t) if last else t)]
-    if len(parts) == 1 and not last:            # "ctrl-c", "ctrl shift s", "alt left"
-        parts = [re.sub(r"(?<=\w)-(?=.)", " ", t)]
+    if len(parts) == 1:                         # "ctrl-c", "ctrl shift s", "alt left"
+        parts = [re.sub(r"(?<=\w)-(?=.)", " ", parts[0])]
     out: list[str] = []
     for p in parts:
         if n := _name(p):
             out.append(n)
             continue
-        words = re.split(r"[\s,]+", p)          # "shift page down+a", "w a"
+        comma = [","] if re.search(r"\s,$", p) else []         # "ctrl-," ends with the comma key
+        words = re.split(r"[\s,]+", p[:-2].rstrip() if comma else p) + comma          # "shift page down+a", "w a"
         while words:
             for n in range(min(3, len(words)), 0, -1):
                 if k := _name(" ".join(words[:n])):
