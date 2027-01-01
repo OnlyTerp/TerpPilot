@@ -236,7 +236,7 @@ EMPTY = {"the", "my", "a", "on", "to", "of", "out", "output", "input", "sound", 
 
 
 def words(s: str) -> list[str]:
-    return [w for w in re.findall(r"\w+", s.casefold().replace("_", " ")) if w not in EMPTY]
+    return [w for w in re.findall(r"\w+", re.sub(r"\bbuilt[- ]in\b", "built", s.casefold().replace("_", " "))) if w not in EMPTY]
 
 
 def fits(said: str, name: str, more: str = "") -> int:
