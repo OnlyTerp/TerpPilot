@@ -209,8 +209,11 @@ def number(words, i, digits=True):
         return None
     if j + 1 < len(words) and words[j] == "point":
         k, after = j + 1, ""
-        while k < len(words) and (words[k] in ONES and ONES[words[k]] < 10 or words[k].isdigit()):
-            after, k = after + str(ONES.get(words[k], words[k])), k + 1
+        while k < len(words) and (words[k] in ONES or words[k] in TENS or words[k].isdigit()):
+            if words[k] in TENS and k + 1 < len(words) and 0 < ONES.get(words[k + 1], 0) < 10:          # "point twenty five"
+                after, k = after + str(TENS[words[k]] + ONES[words[k + 1]]), k + 2
+            else:
+                after, k = after + str(ONES.get(words[k], TENS.get(words[k], words[k]))), k + 1
         if after:
             return f"{text}.{after}", k - i
     return text, j - i
