@@ -15,6 +15,12 @@ struct ApplesKnack: Knack {
 
     func asked(_ said: String, _ text: String) -> [String: String]? { Self.heard(said, text, Date(), Calendar(identifier: .gregorian)) }
 
+    /// "Add a reminder for tomorrow at nine to call the dentist", said with the Reminders app in front, is one for that app. Without an exact day and time Terp keeps it.
+    static func inFront(_ k: [String: String]) -> [String: String] {
+        guard k["do"] == "alarm", k["kind"] == "reminder", k["days"] == nil, k["every"] == nil, k["cancel"] == nil, let at = k["at"], let on = k["on"], let what = k["for"].map({ Rule("^to ").replace($0, "") }), !what.isEmpty else { return k }
+        return ["do": "reminders", "how": "add", "text": what.capital, "due": on + " " + at]
+    }
+
     private static let own = "(?:(?:my|the|our|apple|apple's) )*"
     /// Reminders itself, "my house reminders", or "my house list in Reminders". Two groups: the name of the list.
     private static let place = own + "(?:reminders(?: app| list)?+|reminder list|([\\w']+(?: [\\w']+)?) reminders(?: list)?+|([\\w']+(?: [\\w']+){0,2}) list (?:in|on) " + own + "reminders(?: app)?+)"
@@ -110,6 +116,8 @@ struct ApplesKnack: Knack {
     private static let explicitNote = #"(?:(?:\#(appleFirst)\#(creating)note)|\#(creating)(?:apple note|apple notes note|note\#(inNotes)))"#
     private static let nameFirst = Rule(#"\#(explicitNote) \#(named) (.+?)(?:\#(emptyBody)| \#(says) (.+))?"#)
     private static let nameLast = Rule(#"\#(creating)note \#(named) (.+?)(?:\#(emptyBody))?\#(inNotes)(?:\#(emptyBody)| \#(says) (.+))?"#)
+    /// With a name of its own it is a note in the app, and nothing for Terp to remember.
+    private static let plainlyNamed = Rule(#"(?!open|give)\#(creating)note \#(named) (.+?)(?:\#(emptyBody)| \#(says) (.+))?"#)
     private static let bodyOnly = Rule(#"\#(explicitNote) \#(says) (.+)"#)
     private static let extraInstruction = Rule(#"\b(?:or|but|and (?:change|rename|replace|share|leave|keep|don't|do not|no|then|with|nothing|make|call|write|type|give|put|it|just|only)|leave|leaving|keep it|with|blank|empty|nothing|body|title|no (?:text|content)|without|not|instead|then|in apple notes|that|which|saying|don't|do not|just|only|please|for me|so it)\b"#)
     private static let also = Rule(#"\b(?:and|then|but) (?:also )?(?:post|publish|share|delete|send|email|open|close|run|execute|launch)\b"#)
@@ -157,7 +165,7 @@ struct ApplesKnack: Knack {
 
     private static func notes(_ said: String, _ text: String) -> [String: String]? {
         guard !destination.has(said) else { return nil }
-        let title = nameFirst.full(said) ?? nameLast.full(said)
+        let title = nameFirst.full(said) ?? nameLast.full(said) ?? plainlyNamed.full(said)
         if let m = title ?? bodyOnly.full(said) {
             let name = title?[1] ?? "", body = m[title == nil ? 1 : 2] ?? ""
             guard !(name + body).isEmpty, !also.has(said), !goesOn.has(said), !instruction.has(body),

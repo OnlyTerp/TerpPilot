@@ -3387,6 +3387,11 @@ def sensitive_controls_wait_without_a_yes():
     from guards_test import cases, boundaries, decision
     return all(decision(case)[0] == case["want"] for case in (*cases(), *boundaries()))
 
+def windows_own_questions_and_money_that_goes_out_ask():
+    import unittest
+    from safety_speed_guards_test import MoneyGoesOut, WindowsAsks
+    return all(unittest.defaultTestLoader.loadTestsFromTestCase(x).run(unittest.TestResult()).wasSuccessful() for x in (WindowsAsks, MoneyGoesOut))
+
 def current_location_waits_for_a_card():
     from guards_test import Page, act_decision, decision
     for label in ("Use my location", "Use current location", "Your location", "Show your precise location", "Locate me",
@@ -3668,6 +3673,8 @@ TESTS += (editor_readback_cannot_approve_its_own_patch,)
 # The unpartitioned runner already starts these independent calls together. Share the
 # imports and their real-time observation windows once, not once per third.
 parallel = tuple(f for f in CALLS if f not in TIMED)
+TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
+TESTS += (windows_own_questions_and_money_that_goes_out_ask,)
 if HALF == "physical":
     TESTS = [power_and_money_need_a_physical_answer]
 elif HALF == "calls":

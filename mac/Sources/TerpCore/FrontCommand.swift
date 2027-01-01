@@ -83,7 +83,7 @@ enum FrontCommand {
     private static let competingPlayer = Rule(#"\b(?:song|music|track|other|another)\b"#)
     static func addsTerminalTab(_ step: Step) -> Bool {
         switch step.act {
-        case "menu": return step.strings("path") == ["Shell", "New Tab"]
+        case "menu": return step.strings("path").starts(with: ["Shell", "New Tab"])
         case "pc": return step.string("act") == "new tab"
         case "key": return Chord(step.string("keys") ?? "") == Chord([.cmd], "t")
         default: return false
@@ -239,6 +239,10 @@ enum FrontCommand {
                 $0.dropLast().elementsEqual(parent) && $0.last?.trimmingCharacters(in: CharacterSet(charactersIn: "….")) == item
             }
             if paths.count == 1 { return Step(["do": "menu", "path": paths[0]]) }
+            // Terminal opens a list of profiles there. The one with the usual shortcut is the user's own.
+            if paths.isEmpty, app == .terminal, let own = s.command(Chord([.cmd], item == "New Tab" ? "t" : "n")), own.count == 3, own.starts(with: [menu, item]) {
+                return Step(["do": "menu", "path": own])
+            }
             if paths.isEmpty, app == .godot, !s.partial {
                 let key = item == "Run Project" ? "F5" : "F6"
                 let buttons = s.rows.filter { !$0.web && $0.kind == .button && ($0.label == item || $0.label == "\(item) (\(key))") }
@@ -259,10 +263,11 @@ enum FrontCommand {
             }
         case .menu(.terminal, _, "New Tab"):
             let original = Set(s.tabs.map(\.id))
-            guard !s.partial, !original.isEmpty else { return nil }
+            // A window with one tab shows no tabs at all.
+            guard !s.partial else { return nil }
             return {
                 let now = s.tabs
-                guard !s.partial, now.count == original.count + 1, original.isSubset(of: now.map(\.id)),
+                guard !s.partial, now.count == max(1, original.count) + 1, original.isSubset(of: now.map(\.id)),
                       now.filter({ $0.selected == true }).count == 1,
                       now.contains(where: { $0.selected == true && !original.contains($0.id) }) else { return nil }
                 return "A new Terminal tab is selected."

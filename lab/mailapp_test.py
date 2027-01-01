@@ -7,6 +7,7 @@ from here import LAB, ROOT, SCRATCH
 import datetime as dt, shutil, sqlite3, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest import mock
 from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import mailapp, mailstore, mailweb, pilot
@@ -281,11 +282,17 @@ def orders():
               else not acts and brain.prompts and goal in brain.prompts[0])
         check(f"{want or 'whole order to planner'}: {goal}", bool(ok) and not window.did, (acts, window.did, result))
 
-    for goal, want in singles.items():
-        run(goal, want)
-    for left, join, right in pairs:
-        run(left + join + right)
-        run(right + join + left)
+    class Noon(dt.datetime):            # from midnight to four "tomorrow" can be either day, and then he is asked: see when.meant
+        @classmethod
+        def now(cls, tz=None):
+            return dt.datetime(2026, 12, 30, 12)
+    clock = Fake(**{**vars(dt), "datetime": Noon})
+    with mock.patch.object(mailapp, "dt", clock), mock.patch.object(mailweb, "dt", clock):
+        for goal, want in singles.items():
+            run(goal, want)
+        for left, join, right in pairs:
+            run(left + join + right)
+            run(right + join + left)
 
     # This time let the planner act. Only the program behind the service is
     # a stand-in: its receipt must not stand for the rest of the request.

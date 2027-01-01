@@ -379,12 +379,7 @@ class Pilot(
                     shown = page
                     if (item != null) {
                         val (label, number) = item.destructured
-                        val names = itemNames.firstOrNull { label.lowercase() in it }.orEmpty()
-                        val matches = page.rows.filter { !it.secret && it.kind.pressable }
-                            .mapNotNull { numberedRow.matchEntire(it.label)?.groupValues?.get(1) }
-                            .filter { it.lowercase() in names }.distinct()
-                        if (matches.size > 1) throw Trouble(Line(Line.Key.UNCLEAR_LIST))
-                        return selectItem(page, matches.singleOrNull() ?: label, number, request.endsWith(" tap it", true))
+                        return selectItem(page, label, number, request.endsWith(" tap it", true))
                     }
                     if (position != null) {
                         // Without our own numbers, require one list visibly starting at one.
@@ -484,16 +479,26 @@ class Pilot(
             throw Unsure(Line(Line.Key.LIST_KEPT_CHANGING))
         }
 
-        suspend fun selectItem(origin: Seen, label: String, number: String, tap: Boolean = false): Outcome? {
+        suspend fun selectItem(origin: Seen, requested: String, number: String, tap: Boolean = false): Outcome? {
             val target = number.toInt()
-            val name = Regex("""${Regex.escape(label)} ([1-9][0-9]{0,5})""", RegexOption.IGNORE_CASE)
+            val names = itemNames.firstOrNull { requested.lowercase() in it } ?: setOf(requested.lowercase())
+            val maxScrolls = 12
+            var label = requested
             var page = origin
             var direction: String? = null
-            for (attempt in 1..12) {
+            var previous: List<Int>? = null
+            for (scrolls in 0..maxScrolls) {
+                var pageLabel: String? = null
                 val items = page.rows.mapNotNull { row ->
                     if (row.secret || !row.kind.pressable) return@mapNotNull null
-                    name.matchEntire(row.label)?.let { it.groupValues[1].toInt() to row }
+                    val (prefix, value) = numberedRow.matchEntire(row.label)?.destructured ?: return@mapNotNull null
+                    if (prefix.lowercase() !in names) return@mapNotNull null
+                    if (pageLabel != null && pageLabel != prefix) throw Trouble(Line(Line.Key.UNCLEAR_LIST))
+                    pageLabel = prefix
+                    value.toInt() to row
                 }
+                if (scrolls == 0) label = pageLabel ?: return null
+                else if (!label.equals(pageLabel, true)) break
                 val hits = items.filter { it.first == target }
                 if (hits.size > 1) throw Trouble(Line(Line.Key.UNCLEAR_ITEM))
                 val row = hits.singleOrNull()?.second
@@ -520,14 +525,20 @@ class Pilot(
                     if (!selected && !confirmation) throw Unsure(Line(Line.Key.CONFIRM_SELECTION_FAILED))
                     return finish(Status.DONE, Line(Line.Key.SELECTED_ITEM, label, number))
                 }
-                if (items.size < 2 || items.zipWithNext().any { (a, b) -> b.first != a.first + 1 }) break
-                val way = if (target < items.first().first) "up" else "down"
-                if (direction != null && direction != way) break
+                if (scrolls == maxScrolls || items.size < 2) break
+                val numbers = items.map { it.first }
+                if (numbers.zipWithNext().any { (a, b) -> b != a + 1 }) throw Trouble(Line(Line.Key.UNCLEAR_LIST))
+                val way = if (target < numbers.first()) "up" else "down"
+                // The edge towards the target must advance even when every row gets a new id.
+                if (previous != null) {
+                    if (direction != way) break
+                    if (way == "down" && numbers.last() <= previous.last()) break
+                    if (way == "up" && numbers.first() >= previous.first()) break
+                }
+                previous = numbers
                 direction = way
                 act(Step("do" to "scroll", "way" to way))
-                val next = settled(origin)
-                if (page == next) break
-                page = next
+                page = settled(origin)
             }
             if (direction == null) return null
             throw Trouble(Line(Line.Key.ITEM_NOT_FOUND))
@@ -1022,6 +1033,8 @@ class Pilot(
             }
             val s = w.screen
             val target = row?.let { s?.row(it.id) ?: throw Trouble(changedLine) }
+            if (step.act == "type" && page?.run { rows.singleOrNull { it.id == focus } } == null)
+                throw Trouble(changedLine)
             val stepLine = when (step.act) {
                 "app" -> Line(Line.Key.STEP_ASKED_APP_OPEN)
                 // A choice is bound to its package. Nobody should have to read that.
@@ -1039,6 +1052,8 @@ class Pilot(
             val write = row != null && (row.kind.holdsText && step.act in setOf("type", "set", "paste") ||
                 row.kind == Kind.CHECKBOX && row.selected != null && step.act in setOf("click", "set"))
             if (!write && step.act !in setOf("mark", "scroll", "wait")) seal()
+            var cursorReadback: Seen? = null
+            val restored: Seen?
             try {
                 when (step.act) {
                     "wait" -> delay((step.double("seconds")!!.coerceIn(0.0, 15.0) * 1000).toLong())
@@ -1095,9 +1110,15 @@ class Pilot(
                         }
                     }
                 }
+                // Verify before reporting success or allowing the next step in the plan.
+                if (step.act == "type") cursorReadback = cursorWritten(page!!, row!!, step.need("text"))
+                // A reverse step must be visible before it counts as done or the next one starts.
+                restored = if (restoring && screenAction) verifyRestore(step, row!!, page!!) else null
             } catch (e: Exception) {
-                if (e is Unsure) { seal(); doubt = stepLine }
+                if (e is Unsure || step.act == "type") { seal(); doubt = stepLine }
                 if (e !is CancellationException && e !is Halt) emit(Event.Did(shownStep, false, now() - started, step.act))
+                // Once typing starts, a failed call or read must not send the planner back to type again.
+                if (step.act == "type" && (e is Trouble || e is Unsure)) throw Unsure(Line(Line.Key.CHECK_WHAT_WRITTEN))
                 if (privateList && e !is CancellationException && e !is Halt) {
                     val fail = Line(Line.Key.PRIVATE_LIST_READ_FAILED)
                     throw LocalReply(Status.FAIL, says(fail), fail.toString())
@@ -1139,9 +1160,9 @@ class Pilot(
                     val pressed = if ((step.act in presses || step.act == "dismiss") && target != null) step.atRow(target) else step
                     lastPress = pressed to page
                 }
-                val first = landed()
+                val first = restored ?: cursorReadback ?: landed()
                 // A page with a clock or a video never stands still. Then it counts as it is now.
-                val after = if (step.act == "scroll") try { settled(page, first = first) } catch (_: Unsure) { look().seen }
+                val after = restored ?: if (step.act == "scroll") try { settled(page, first = first) } catch (_: Unsure) { look().seen }
                     else if (step.act == "set" && row!!.kind.holdsText) written(step, row, first)
                     else if (write && row!!.kind == Kind.CHECKBOX && flipped(step, row, page, first)) look().seen else first
                 // It was at the end already. So what the scroll before it brought up is still new.
@@ -1200,15 +1221,42 @@ class Pilot(
         fun wanted(step: Step, old: Row) = (if (step.bool("add")) old.value else "") + step.need("value", true)
 
         /** An app can take a moment until it tells what stands in its field now. */
-        suspend fun written(step: Step, old: Row, first: Seen?): Seen? {
-            var page = first
+        suspend fun waitForWrite(first: Seen?, waiting: (Seen) -> Boolean): Seen? {
+            var page = first ?: return null
             repeat(8) {
-                val now = page?.row(old.id) ?: return page
-                if (now.secret || Words.stands(now.value, wanted(step, old))) return page
+                if (!waiting(page)) return page
                 delay(100)
-                page = look().seen
+                page = look().seen ?: return null
             }
             return page
+        }
+
+        suspend fun written(step: Step, old: Row, first: Seen?): Seen? = waitForWrite(first) { page ->
+            val now = page.row(old.id)
+            now != null && !now.secret && !Words.stands(now.value, wanted(step, old))
+        }
+
+        suspend fun cursorWritten(before: Seen, old: Row, text: String): Seen {
+            fun unsure(): Nothing = throw Unsure(Line(Line.Key.CHECK_WHAT_WRITTEN))
+            fun value(page: Seen): String {
+                if (phone.locked || page.partial || !before.samePage(page) || page.focus != old.id) unsure()
+                val field = page.rows.singleOrNull { it.id == old.id } ?: unsure()
+                if (field.secret || field.kind != old.kind || field.label != old.label || field.code != old.code) unsure()
+                return field.value
+            }
+            val after = waitForWrite(look().seen) { value(it) == old.value } ?: unsure()
+            if (!cursorEdit(old.value, value(after), before.selection.orEmpty(), text)) unsure()
+            return after
+        }
+
+        /** Only the selected text may disappear. The screen gives us the words but no cursor offset. */
+        fun cursorEdit(before: String, after: String, selected: String, text: String): Boolean {
+            val kept = before.length - selected.length
+            if (before == after || kept < 0 || after.length - text.length != kept) return false
+            // Both untouched ends must match, and exactly one position must explain the change.
+            val first = maxOf(0, kept - before.commonSuffixWith(after).length)
+            val last = minOf(kept, before.commonPrefixWith(after).length)
+            return (first..last).singleOrNull { before.startsWith(selected, it) && after.startsWith(text, it) } != null
         }
 
         /** A page is built anew when some switches change, such as the one for the dark theme. Then the only switch of that name on the same page tells how it went. */
@@ -1234,12 +1282,34 @@ class Pilot(
             return false
         }
 
+        fun editedControl(old: Row, page: Seen, after: Seen?): Row? {
+            val same = after?.takeIf { it.samePage(page) && !it.partial }?.row(old.id)?.takeIf { it.kind == old.kind && it.label == old.label }
+            val current = same ?: after?.let { twin(old, page, it) }
+            return current?.takeIf { !it.secret && it.code == old.code }
+        }
+
+        suspend fun verifyRestore(step: Step, old: Row, page: Seen): Seen {
+            val after = try {
+                val first = landed()
+                val candidate = if (old.kind.holdsText) written(step, old, first) else {
+                    if (!flipped(step, old, page, first)) throw Unsure(Line(Line.Key.CHECK_SWITCH))
+                    landed()
+                }
+                if (candidate == null) throw Unsure(changedLine)
+                settled(candidate, first = candidate)
+            } catch (_: Trouble) { throw Unsure(uncertainLine) }
+            val current = editedControl(old, page, after) ?: throw Unsure(Line(Line.Key.CHECK_WHAT_CHANGED))
+            if (old.kind.holdsText) {
+                if (!Words.stands(current.value, wanted(step, old))) throw Unsure(Line(Line.Key.CHECK_WHAT_WRITTEN))
+            } else if (old.selected == null || current.selected != !old.selected) throw Unsure(Line(Line.Key.CHECK_SWITCH))
+            return after
+        }
+
         fun recordEdit(step: Step, old: Row, page: Seen, after: Seen?) {
             lastPress = null
             if (!reversible || serviceUndo) seal()
-            val same = after?.takeIf { it.samePage(page) && !it.partial }?.row(old.id)?.takeIf { it.kind == old.kind && it.label == old.label }
-            val current = same ?: after?.let { twin(old, page, it) }
-            if (current == null || current.secret || current.code != old.code) {
+            val current = editedControl(old, page, after)
+            if (current == null) {
                 seal()
                 throw Unsure(Line(Line.Key.CHECK_WHAT_CHANGED))
             }

@@ -202,7 +202,7 @@ def stopped_in_cell():
             push("\n" if key == "alt+enter" else key)
 
         w.held, w.chord = held, chord
-        messages = Fake(SendMessageTimeoutW=lambda hwnd, msg, unit, *_: push(chr(unit)))
+        messages = Fake(SendMessageTimeoutW=lambda hwnd, msg, unit, *_: msg != 0x102 or push(chr(unit)))
         stopped = False
         with patch.object(page, "u", messages), patch.object(page, "native", Fake(HANDS=range(5), FED={})):
             try: g.write(w, {cell: "First\nSecond"}, {cell: "Original"}, kept)

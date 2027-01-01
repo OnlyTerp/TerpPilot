@@ -143,7 +143,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/points.py`, `src/kinds.py`, `src/remarks.py` | a new point of a list in a text of letters; changing a text on a page line by line so that its lists and headings stay; whether a comment in code stands where he said and the code is as it was |
 | `src/sight.py`, `src/eyes.py` | windows that paint themselves: text recognition, and boxes and icons in the picture |
 | `src/knobs.py`, `src/chords.py`, `src/strokes.py`, `src/carry.py`, `src/held.py` | menus, dates and sliders, shortcuts, dragging and drawing, real drag and drop, keys held down |
-| `src/terminal.py`, `src/java.py`, `src/jab.py`, `src/tk.py`, `src/gecko.py`, `src/deaf.py` | what needs a way of its own: terminals, Java programs, Tk programs, Firefox and its relatives, and programs that ignore keys or clicks in the background |
+| `src/terminal.py`, `src/termline.py`, `src/java.py`, `src/jab.py`, `src/tk.py`, `src/gecko.py`, `src/deaf.py` | what needs a way of its own: terminals, Java programs, Tk programs, Firefox and its relatives, and programs that ignore keys or clicks in the background |
 | `src/letgo.py` | a stop does not wait for a call that nobody can end, such as Windows describing a page of thousands of lines: that call is left behind, and nothing it does later counts |
 | `src/host.py`, `src/extras.py` | built-in abilities, and add-ons from others. `ADDONS` in the first lists the built-in ones: `draw` is `src/draw.py`. The rows below are mostly these |
 | `src/recipe.py` | an add-on without Python: sentences and steps in words, in its `addon.toml` |

@@ -138,18 +138,48 @@ def models(b):
     """He chose one to try, but Look again finds only the other one."""
     g = opened(b); g.goto((UI / "panel.html").as_uri() + "?preview#settings")
     g.evaluate("""window.out=[];ws={readyState:1,send:t=>out.push(JSON.parse(t))};open.add('set brain');
-        window.offerModels=models=>on({t:'choices',brains:[{id:'at home',name:'Home',models,model:{brain:'one'}},
+        window.offerModels=(models,reply={})=>on({t:'choices',brains:[{id:'at home',name:'Home',models,model:{brain:'one'}},
           {id:'editor',name:'Editor',types:true,models:['suggestion'],model:{brain:'suggestion'}}],
           absent:[],told:{brain:'Home',thinker:'Home',voice:'Typing',ears:'auto'},addons:[],bad:[],voices:[],hears:[],
-          speech:{ears:[],voice:[]},tried:{},leaves:''});offerModels(['one','two'])""")
+          speech:{ears:[],voice:[]},tried:{},leaves:'',...reply});offerModels(['one','two'])""")
     g.fill('[data-k="model brain editor"]', 'my-model')
-    g.select_option('[data-k="model brain at home"]', 'two'); g.evaluate("offerModels(['one'])")
-    g.click('[data-k="try brain at home"]'); g.click('[data-k="try brain editor"]')
+    model = '[data-k="model brain at home"]'
+    g.select_option(model, 'two')
+    got = g.evaluate("""()=>{const b=document.querySelector('[data-k="brain at home"]');b.click();
+        return [b.getAttribute('aria-busy'),b.getAttribute('aria-pressed'),b.innerText.includes('Checking'),
+                out.filter(m=>m.t==='choose')]}""")
+    check("selecting a model immediately checks it once and never preselects it",
+          got == ["true", "false", True, [dict(t="choose", do="use", what="brain", id="at home", model="two")]], got)
+    g.evaluate("offerModels(['one','two'],{doing:{what:'brain',id:'at home',say:'Trying it'}})")
+    check("the server trial can be stopped", g.inner_text('[data-k="try brain at home"]') == "Stop")
+    g.evaluate("""offerModels(['one','two'],{brain:'editor',last:{id:'at home'},
+        tried:{'brain at home':{wrong:'No reply',of:['two','']}}})""")
+    check("a failed check keeps the previous route and explains the error on this card",
+          g.locator('.pick.route:has([data-k="brain editor"]) .dot.on').count() == 1 and
+          'In use: suggestion' in g.inner_text('.pick.route:has([data-k="brain editor"])') and
+          'No reply' in g.inner_text('.route.failed') and not g.locator('.route.checking').count())
+    g.evaluate("out.length=0;offerModels(['one'])")
+    g.click('[data-k="try brain at home"]')
+    g.evaluate("offerModels(['one'],{last:{id:'at home'}})")
+    g.click('[data-k="try brain editor"]')
     got = g.evaluate("out.filter(m=>m.t==='choose')")
     check("the only one shown is the one tried, but a suggestion never replaces the model he typed",
           got == [dict(t="choose", do="try", what="brain", id=i, model=m) for i, m in (("at home", "one"), ("editor", "my-model"))], got)
+    g.evaluate("out.length=0;offerModels(['two'],{brain:'at home',last:{}})")
+    check("when the active name drops from a one-model list, it stays visible alongside the replacement",
+          g.input_value(model) == "one" and g.locator(model + " option").all_text_contents() == ["one", "two"])
+    g.select_option(model, 'two')
+    got = g.evaluate("out.filter(m=>m.t==='choose')")
+    check("the only replacement is selectable in one step",
+          got == [dict(t="choose", do="use", what="brain", id="at home", model="two")], got)
+    g.evaluate("""offerModels(['two'],{brain:'at home',last:{id:'at home'},
+        tried:{'brain at home':{wrong:'Offline',of:['two','']}}})""")
+    check("the failed replacement stays selected and names the current model",
+          g.input_value(model) == "two" and 'Offline' in g.inner_text('.route.failed') and
+          'In use: one' in g.inner_text('.route.failed'))
     for button, action in (("try brain at home", "try"), ("brain at home", "use")):
-        g.evaluate("offerModels(['one','two'])"); g.select_option('[data-k="model brain at home"]', 'two')
+        g.evaluate("offerModels(['one','two'],{last:{}})"); g.select_option(model, 'two')
+        g.evaluate("offerModels(['one','two'],{last:{id:'at home'}})")
         # The click that leaves the box can come before the deferred redraw.
         got = g.evaluate("""k=>{out.length=0; $('own').focus(); const b=document.querySelector('[data-k="'+k+'"]');
             offerModels(['one']); const focused=document.activeElement.id; $('own').blur(); if(b.isConnected)b.click();
@@ -159,6 +189,12 @@ def models(b):
         g.evaluate("out.length=0"); g.click(f'[data-k="{button}"]')
         got = g.evaluate("out.filter(m=>m.t==='choose')")
         check(f"a new click can {action} the remaining model", got == [dict(t="choose", do=action, what="brain", id="at home", model="one")], got)
+    g.evaluate("offerModels(['one'],{last:{id:'at home'},brain:'at home'})")
+    check("only a confirmed choice gets the active card", g.inner_text('.route.active .flag') == "In use")
+    g.evaluate("ws.readyState=3;out.length=0")
+    g.click('[data-k="brain editor"]')
+    check("a disconnected panel does not claim to be checking",
+          "Not connected" in g.inner_text('.route.failed') and not g.evaluate("out.length"))
     check("  and no error", not g.wrong, g.wrong); g.close()
 
 

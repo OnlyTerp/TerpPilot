@@ -138,7 +138,7 @@ check(f"all {len(NAMES)} add-ons load beside them", sorted(OWNER) == NAMES, {n: 
 ORDERS = [NAMES, NAMES[::-1]] + [random.Random(n).sample(NAMES, len(NAMES)) for n in (1, 2)]; hosts = [(S, H)] + [together(o, Fake(addons=mine, failed={})) for o in ORDERS[1:]]
 check(f"in {len(ORDERS)} orders", all([n for n, a in h.addons.items() if isinstance(a, extras.Extra)] == o and not h.failed.keys() & set(NAMES) for (_, h), o in zip(hosts, ORDERS)), [h.failed for _, h in hosts])
 classes = {n: getattr(importlib.import_module(n), c) for n, c in OWN.items()}; steps = {}
-for d in pilot.ACTIONS | pilot.MOVES | pilot.HOST | {"look", "done", "ask", "fail", "more"}: steps.setdefault(d, []).append("the planner")
+for d in pilot.ACTIONS | pilot.MOVES | pilot.HOST | {"look", "done", "ask", "fail", "more", "tell"}: steps.setdefault(d, []).append("the planner")
 for n, a in [*classes.items(), *OWNER.items()]: [steps.setdefault(d, []).append(n) for d in a.DO]
 check("no step has two owners, also none of a part that did not start here", not (two := {d: n for d, n in steps.items() if len(n) > 1 and set(n) & set(NAMES)}), two)
 pages = {d: n for n, c in classes.items() for p in [getattr(c, "PAGE", ())] if isinstance(p, (set, frozenset, tuple, list, dict)) for d in p}

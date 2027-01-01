@@ -4,8 +4,9 @@ import AppKit
 enum FilesMac {
     static let hand: FilesHand = {
         let fm = FileManager.default, home = fm.homeDirectoryForCurrentUser
+        let downloads = fm.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? home.appendingPathComponent("Downloads")
         return FilesHand(
-            home: home, downloads: fm.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? home.appendingPathComponent("Downloads"),
+            home: home, downloads: downloads,
             front: { NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "" },
             selected: { try selected($0) }, place: { try place($0) },
             open: { NSWorkspace.shared.open(URL(fileURLWithPath: $0)) },
@@ -17,7 +18,8 @@ enum FilesMac {
             clip: { text in NSPasteboard.general.clearContents(); return NSPasteboard.general.setString(text, forType: .string) },
             disks: { disks() },
             eject: { try NSWorkspace.shared.unmountAndEjectDevice(at: URL(fileURLWithPath: $0, isDirectory: true)) },
-            zip: { try zip($0, $1, $2) })
+            zip: { try zip($0, $1, $2) },
+            search: { search($0, folder: $1, home: home, downloads: downloads, stopped: $2) })
     }()
 
     // The scripts never change. Addresses come back instead of paths, because a name can have a line break in it.
@@ -82,6 +84,7 @@ enum FilesMac {
         if (try? FileManager.default.moveItem(atPath: from, toPath: to)) != nil { return }
         // macOS guards the Trash. The Finder may always reach into it.
         let dir = (to as NSString).deletingLastPathComponent, middle = dir + "/" + (from as NSString).lastPathComponent
+        guard from.hasPrefix("/"), dir.hasPrefix("/") else { throw Trouble("it could not be taken out of the Trash. Take it out by hand") }
         try FilesKnack.free(middle)
         _ = try tool("/usr/bin/osascript", ["-e", back, from, dir], seconds: 12, or: "it could not be taken out of the Trash. Take it out by hand", { false })
         if middle != to { try FilesKnack.move(middle, to) }
@@ -98,6 +101,49 @@ enum FilesMac {
     }
 
     /// One thing the way the Finder does it, several with zip. Names begin with "./", so none of them is taken for an option.
+    /// Walk Desktop, Documents and Downloads (fast, works even before Spotlight indexes a new file),
+    /// then supplement with Spotlight `mdfind` under the home folder.
+    private static func search(_ name: String, folder: Bool, home: URL, downloads: URL, stopped: @escaping () -> Bool) -> [String] {
+        var found = OpenTarget.walkStandardFolders(
+            name: name,
+            folder: folder,
+            home: home,
+            downloads: downloads,
+            package: { NSWorkspace.shared.isFilePackage(atPath: $0) },
+            stopped: stopped
+        )
+        guard !stopped(), let query = mdfindQuery(name: name, folder: folder) else {
+            return found
+        }
+        if let out = try? tool("/usr/bin/mdfind", ["-0", "-onlyin", home.path, query], seconds: 4, or: "", stopped) {
+            let homePrefix = home.standardizedFileURL.path.hasSuffix("/") ? home.standardizedFileURL.path : home.standardizedFileURL.path + "/"
+            for part in out.split(separator: "\0") {
+                let p = String(part)
+                guard p.hasPrefix(homePrefix) else { continue }
+                let rel = p.dropFirst(homePrefix.count).split(separator: "/")
+                guard rel.first != "Library", !rel.contains(where: { $0.hasPrefix(".") }) else { continue }
+                found.append(p)
+            }
+        }
+        return found
+    }
+
+    static func mdfindQuery(name: String, folder: Bool) -> String? {
+        guard !name.isEmpty,
+              !name.contains("/"), !name.contains("\\"), !name.contains(":"),
+              !name.unicodeScalars.contains(where: { [.control, .format, .lineSeparator, .paragraphSeparator].contains($0.properties.generalCategory) }) else {
+            return nil
+        }
+        let escaped = name
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "*", with: "\\*")
+            .replacingOccurrences(of: "?", with: "\\?")
+        return folder
+            ? "kMDItemFSName == \"\(escaped)\"c && kMDItemContentType == \"public.folder\""
+            : "kMDItemFSName == \"\(escaped)\"c"
+    }
+
     private static func zip(_ all: [String], _ to: String, _ stopped: @escaping () -> Bool) throws {
         guard let first = all.first else { return }
         let failed = "the zip could not be made"

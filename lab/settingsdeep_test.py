@@ -306,6 +306,18 @@ def switches():
         return s.settings, s.lost, home
     first, lost, home = start(None)
     check("no file: as on the first day, nothing to tell, and logs get an end", not lost and first["record"] is True and first["listen"] is False and first["inbox"] is False and first["keep"] == privacy.KEEP == json.loads((home / "settings.json").read_text())["keep"], first)
+    server = app.Server(port=47799, logs=home / "calls")
+    server.push = lambda **m: None
+    server.current_settings = lambda: server.settings
+    for change, wanted in [(dict(steps=False), "minimal"), (dict(steps=True), "full"), (dict(steps=False), "off"),
+                           (dict(talkback="minimal"), "minimal"), (dict(steps=1), "minimal"),
+                           (dict(talkback=[], steps=True), "full"), (dict(talkback="off", steps=True), "off")]:
+        saved = server.set(**change)
+        level = narrate.Narrate._mode(Fake(data=home))
+        check(f"talkback after {change}", saved and server.settings["talkback"] == level == wanted
+              and server.settings["steps"] is (wanted == "full"), level)
+    got, _, home = start(dict(talkback=[], steps=True))
+    check("bad level falls back to legacy steps", got["talkback"] == "full" and got["steps"] and narrate.Narrate._mode(Fake(data=home)) == "full")
     check("an older file without an end for logs, and logs are there: they stay", start(dict(record=False), logs=True)[0]["keep"] == 0 and start(dict(record=False))[0]["keep"] == privacy.KEEP)
     got, lost, home = start(BOM + json.dumps(dict(keep=7, name="Zoë", steps=True, inbox=True, silent=True), ensure_ascii=False).encode())
     check("a mark in front, as editors put it: read all the same", not lost and (got["keep"], got["name"], got["steps"], got["inbox"], got["silent"]) == (7, "Zoë", True, True, True) and silent.on, (got, lost))

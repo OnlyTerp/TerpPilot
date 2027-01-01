@@ -772,9 +772,14 @@ def span(text, now=None):
 
 # "Which files did I change today?" is about what stands in them. One that was unpacked, copied or only opened today was not changed today
 CHANGED = re.compile(r"(?i)\b(?:changed|modified|edited|updated|altered|revised|reworked|work(?:ed|ing) on|(?:did|have|had) i (?:\w+ )?(?:change|modify|edit|update|alter|revise|rework|work on)|ge\u00e4ndert\w*|bearbeitet\w*|modifi[c\u00e9]\w*|chang\u00e9\w*|(?:he|has) cambiado|editad[oa]s?|alterad[oa]s?|alterei|editei)\b")
-ARRIVED = re.compile(r"(?i)\b(?:new|arrived|got|came|download(?:ed)?|added?|created?|made|unzipped|extracted|copied|opened)\b")
+ARRIVED = re.compile(r"(?i)\b(?:new(?! (?:lines?|rows?|paragraphs?|pages?|columns?|sheets?|slides?|sections?|tabs?|windows?|folders?|names?|titles?|text|words?|sentences?|entry|items?)\b)|arrived|got|came|download(?:ed)?|added?|created?|made|unzipped|extracted|copied|opened)\b")
 
 SAVED = re.compile(r"(?i)\b(?:saved?|saving|written|wrote)\b")
+
+
+def newest(text):
+    """Is this about which of his files is the newest? Not "what's new in my mail"."""
+    return bool(RECENT.search(ELSEWHERE.sub(" ", str(text or "").replace("\u2019", "'"))))
 
 
 def ago(t):
@@ -1874,6 +1879,11 @@ class Files:
         if (m := re.fullmatch(r"(?:my |the )?(?:([a-z]):(?: drive)?|([a-z]) drive|drive ([a-z]):?)", name, re.I)) and os.path.isdir(at := f"{m[1] or m[2] or m[3]}:\\".upper()):
             return [Path(at)]                   # "my D drive"
         want = re.sub(r"^my | folder$", "", name.casefold())
+        if "/" in want.replace("\\", "/"):        # "Work/Archive", as its place is shown on top of the window
+            way = "/" + want.replace("\\", "/").strip("/")
+            same = [d for d in list(self.dirs) if d.replace("\\", "/").casefold().endswith(way) and os.path.isdir(d)]
+            if len(same) == 1:
+                return [Path(same[0])]
         end = until or time.perf_counter() + 1.5
         choices, nested = set(), set()
 
@@ -2659,6 +2669,9 @@ THINGS = r"video|recording|clip|pdf|picture|photo|image|screenshot|document|spre
 DATES = r"(?:sav|download|add|creat|chang|modif|edit|touch|made|put|got|arriv|land|work)\w*"
 # He means what is newest, whatever it is called: then only dates can tell which one it is
 RECENT = re.compile(rf"(?i)\b(?:newest|latest|freshest|most current|recent(?:ly)?|lately|what(?:'s| is) new|just (?:\w+ )?{DATES}|last (?:(?:few|couple of|\w+) )?(?:{THINGS}|thing|item|stuff)s?|{DATES}(?: \w+){{0,3}} (?:last|just now|a (?:moment|second|minute|bit|while) ago)|last(?: \w+){{0,3}} {DATES})\b")
+# These are looked up where they stand, not among his files
+ELSEWHERE = re.compile(rf"(?i)\b(?:(?:newest|latest|most recent|recent|last)(?: (?!(?:{THINGS})s?\b)\w+)? (?:e-?mails?|mails?|messages?|news|posts?|tweets?|comments?|repl(?:y|ies)|orders?|notifications?|episodes?|songs?|commits?|pull requests?|issues?)"
+                       r"|what(?:'s| is) new (?:in|on|at|with|from) (?:\w+ ){0,2}(?:e-?mails?|mails?|mailbox|inbox|gmail|outlook|chats?|messages?|slack|discord|teams|x|twitter|github|site|page))\b")
 BY_DATE = re.compile(r"(?i)prop:-system\.datemodified;")          # how File Explorer writes "newest first"
 POINTS = re.compile(r"(?i)\b(?:here|this|these|folder|directory|window|explorer|tab)\b")          # he means the folder in front of him
 ALL_FOLDERS = {"all", "all folders", "any", "any folder", "anywhere", "everywhere", "everything", "every folder", "pc", "my pc", "this pc", "the pc", "computer", "my computer"}
@@ -3716,8 +3729,7 @@ More: screenshots, one app's sound, lock or restart, tidy a folder, move, rename
     def wants_newest(self):
         """Does he want what is newest, and has nothing in this request looked at the dates yet?"""
         job = getattr(self.host, "terppilot", None)
-        asked = tongue.en(getattr(job, "goal", "") or "").replace("\u2019", "'")
-        return bool(RECENT.search(asked)) and not any(s.get("do") == "sys" and s.get("act") in ("recent", "find") for s in getattr(job, "steps", None) or ())
+        return newest(tongue.en(getattr(job, "goal", "") or "")) and not any(s.get("do") == "sys" and s.get("act") in ("recent", "find") for s in getattr(job, "steps", None) or ())
 
     def named_place(self, raw, window):
         """Did he say this folder, or point at it? The one that happens to be open is no answer to "the last thing I saved". What he says in another language is left to the brain."""
@@ -3741,8 +3753,7 @@ More: screenshots, one app's sound, lock or restart, tidy a folder, move, rename
 
     def undated(self, goal, say, steps):
         """Why this answer cannot tell what is newest: it names files of an open folder or of an older list, and nothing in this request looked at their dates."""
-        plain_ = lambda text: str(text or "").replace("\u2019", "'")
-        if any(s.get("do") == "sys" and s.get("act") in ("recent", "find") for s in steps) or not (RECENT.search(plain_(tongue.en(goal))) or RECENT.search(plain_(say))):
+        if any(s.get("do") == "sys" and s.get("act") in ("recent", "find") for s in steps) or not (newest(tongue.en(goal)) or newest(say)):
             return ""
         low = str(say or "").casefold()
         told = lambda names: any(len(stem) > 2 and re.search(rf"(?<!\w){re.escape(stem)}(?!\w)", low) for stem in (os.path.splitext(x)[0].casefold() for x in names))

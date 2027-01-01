@@ -264,6 +264,7 @@ def held_keys():
     return any([native.since(k, "typing") for k in range(1, 255)])
 
 
+NO_KEY = 0xE8           # Windows has given this number to no key
 HERS = set()            # windows in the background whose page got the cursor by a press from here. It has it until he brings that window to the front
 
 
@@ -276,6 +277,12 @@ def carried(f, proves=True):
         with self.goes_on(more.get("box") or next((x for x in given[:1] if isinstance(x, dict)), None) or self.cursor(), proves):
             return f(self, *given, **more)
     return go
+
+
+def catch_up(hwnd):
+    """A browser still waits for the end of the last key he pressed there, if he let go of it in another window: alt+tab, or the ctrl+alt+K of our bar. When a page has kept that key for itself, as VS Code
+    does with alt, the next letter goes with it: "git status" arrived as "it status". So a key goes up that no keyboard has."""
+    u.SendMessageTimeoutW(w.HWND(hwnd), 0x101, NO_KEY, 1 | 3 << 30, 2, 800, c.byref(c.c_size_t()))
 
 
 class Astray(Stop):
@@ -1991,10 +1998,11 @@ class Page(Window):
                 break
         return "\n".join(lines + body) + self.about_painted()
 
-    def signature(self, step):
-        """What a yes covers here: this page, this control, and what has been typed. Not the video playing next to it."""
+    def signature(self, step, console=False):
+        """What a yes covers here: this page, this control, and what has been typed. Not the video playing next to it.
+        console: the cursor is in the terminal of VS Code, and its line is known from there. The box behind it empties itself as soon as he looks at the card, and every Enter was dropped for that."""
         r = self.rows.get(step.get("id")) or {}
-        return json.dumps([self.url, r.get("label"), r.get("role"), [(x["label"], x["value"]) for x in self.body if x["role"] == "Edit"]])
+        return json.dumps([self.url, r.get("label"), r.get("role"), [(x["label"], x["value"]) for x in self.body if x["role"] == "Edit" and not (console and x["focused"])]])
 
     @staticmethod
     def his(r):
@@ -3150,6 +3158,9 @@ class Page(Window):
                 for k in native.HANDS:
                     now[k] = 0x80 if k in keys else 0
                 u.SetKeyboardState(now)
+                if keys and not self.fox:       # with the first key that it looks at, it takes over what his keyboard did while it was not in front, and forgets ctrl: ctrl+c after a card wrote a "c"
+                    catch_up(self.at["window_id"])
+                    u.SetKeyboardState(now)
                 yield clear                     # it believed that already
             finally:
                 now[0x14] = caps
@@ -3978,6 +3989,8 @@ class Page(Window):
         sure or self.aimed()
         self.stir()
         hwnd, out, taken, over, his = w.HWND(self.at["window_id"]), c.c_size_t(), self.hears(), self.had_stop(), self.fox
+        if taken and not his:
+            catch_up(self.at["window_id"])
         some, clear, n = 1 if his or stay or between or delivered else 8, False, 0
         while n < len(text):
             if self.quit() and not over:

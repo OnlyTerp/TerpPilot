@@ -90,6 +90,7 @@ public enum Knacks {
         MusicKnack(),
         RecapKnack(),
         RedPenKnack(),
+        WordingKnack(),
         BrowsingKnack(),
         QuickKnack(),
         DoctorKnack(),

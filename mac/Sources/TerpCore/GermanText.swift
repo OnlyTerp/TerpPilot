@@ -207,6 +207,10 @@ public enum GermanText {
         if text.hasPrefix(run), text.hasSuffix(prints) {
             return "Diesen Befehl ausführen:\n\(text.dropFirst(run.count).dropLast(prints.count))\n(Die Ausgabe geht an dein Modell.)"
         }
+        let there = "Run this command in "
+        if text.hasPrefix(there), text.hasSuffix(prints), let end = text.range(of: ":\n") {
+            return "Diesen Befehl in \(text[text.index(text.startIndex, offsetBy: there.count)..<end.lowerBound]) ausführen:\n\(text[end.upperBound...].dropLast(prints.count))\n(Die Ausgabe geht an dein Modell.)"
+        }
         let play = "Play in ", moves = ". I then make moves there without asking before each one"
         if text.hasPrefix(play), text.hasSuffix(moves) {
             return "In \(text.dropFirst(play.count).dropLast(moves.count)) spielen. Ich mache die Züge dann, ohne jedes Mal zu fragen"

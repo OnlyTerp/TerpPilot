@@ -10,7 +10,7 @@ import Testing
 
 final class Fake: Screen {
     var ownerPID: pid_t? = 1
-    var projectDirectory: URL?
+    var projectDirectory: URL?, document: URL?
     // AX can already see a navigation while the captured rows still belong to the previous page.
     var livePage: String?
     var currentPage: String { isBrowser ? (livePage ?? url) : "" }
@@ -30,6 +30,8 @@ final class Fake: Screen {
     func readAll() throws { try read(); onReadAll(self) }
     var pressed: [Int] = [], failing: Error?
     func press(_ r: Row) throws { if let failing { throw failing }; did.append("press \(r.label)"); pressed.append(r.id); onPress(self, r) }
+    var opened: [Int] = []
+    func open(_ r: Row) throws { opened.append(r.id); try press(r) }
     // A row may still show the prefix from the scan while a live AX read already sees another value.
     var liveText: [Int: String] = [:]
     func whole(_ r: Row) -> String { liveText[r.id] ?? r.value }
@@ -60,7 +62,8 @@ final class Fake: Screen {
         selection = t; return { [self] in guard selection == t else { throw Trouble("changed since") }; selection = old }
     }
     func shortcut(_ p: [String]) -> String? { p == ["File", "Export…"] ? "⇧⌘E" : nil }
-    func menu(_ p: [String]) throws { did.append("menu \(p.joined(separator: "/"))") }
+    var onMenu: (Fake) -> Void = { _ in }
+    func menu(_ p: [String]) throws { did.append("menu \(p.joined(separator: "/"))"); onMenu(self) }
     var chromePaths: [[String]] = []
     func pressChromeNewTab(_ path: [String]) throws { chromePaths.append(path); did.append("Chrome New Tab") }
     func menuCommands() -> [[String]] { menus }

@@ -16,9 +16,9 @@ PAGE = b"""<!doctype html><meta charset=utf-8><title>Keys</title><textarea id=a 
 <input type=checkbox id=k><details id=d><summary id=s>More</summary>text</details><script>
 window.LOG = []; window.N = 0; window.LETTERS = 0; f.onsubmit = e => { N++; e.preventDefault() }; c.onclick = () => N++; k.onchange = () => N++; d.ontoggle = () => N++; addEventListener('keypress', () => LETTERS++, true); const with_ = e => (e.ctrlKey ? 'ctrl+' : '') + (e.shiftKey ? 'shift+' : '') + (e.altKey ? 'alt+' : '') + (e.metaKey ? 'win+' : '')
 addEventListener('input', () => { const t = performance.now(); while (performance.now() - t < (window.SLOW || 0)); }, true);
-window.UPS = 0; addEventListener('keyup', () => UPS++, true); addEventListener('keydown', e => { LOG.push(with_(e) + e.key); if (e.key == 'Tab') e.preventDefault() }, true); a.focus()</script>"""
+window.UPS = 0; addEventListener('keyup', e => { if (e.keyCode != 0xE8) UPS++ }, true); addEventListener('keydown', e => { LOG.push(with_(e) + e.key); if (e.key == 'Tab') e.preventDefault() }, true); a.focus()</script>"""
 KEYS, good, bad = {"nothing": [], "shift": [16, 0xA0], "the right shift": [16, 0xA1], "ctrl": [17, 0xA2], "alt": [18, 0xA4], "ctrl and shift": [17, 0xA2, 16, 0xA0], "the Windows key": [91]}, 0, 0
-STOPS = []
+STOPS = []          # the page does not count the key-up of page.NO_KEY, a key that no keyboard has: it goes up before a text and before a shortcut, see page.catch_up
 u, async_, state, post = page.u, page.u.GetAsyncKeyState, page.u.GetKeyboardState, page.u.PostMessageW
 
 

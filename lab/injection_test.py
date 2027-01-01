@@ -44,6 +44,7 @@ class Page:
     def read(self): return self
     steady = filled = glance = settle = read
     eyes = Fake(find=lambda what: (5, 5))
+    def monaco(self, row): return False
     def cursor(self): return next((r for r in self.body if r["focused"]), None)
     def value_of(self, r): return str(r["value"])
     def typing(self): return self.cursor()

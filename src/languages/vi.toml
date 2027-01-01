@@ -1276,6 +1276,7 @@ over = ["(kết thúc|dừng) bài kiểm tra", "không hỏi nữa", "đủ câ
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Tôi không thể xác nhận kết quả"
 "Check Audio output in Settings" = "Kiểm tra đầu ra âm thanh trong phần cài đặt"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Micro đã lưu không khả dụng. Kiểm tra đầu vào âm thanh trong phần cài đặt."
 "Switch it on there, then press Talk" = "Bật ở đó, rồi bấm Nói"
 "That did not start. Try once more" = "Chưa khởi động được. Thử lại lần nữa"
 "Your plan's voice is used up. Choose another one" = "Giọng trong gói của bạn đã hết. Chọn giọng khác"
