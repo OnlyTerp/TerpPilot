@@ -50,6 +50,7 @@ MORE = {"more", "another", "plus", "extra"}
 HOLDS = set("box can pack packet bottle bag case carton crate roll jar tin tub tray percent total altogether left overall".split())         # what stands behind a count and is no name: "six cans of", "fourteen boxes", "nine left"
 HAVE = set("is are have has had got we've you've there's there're".split())             # "we have no forks" is a count, and "no forks" alone can put right the row before
 ORDERS = AGAINST | MORE | NONE | MARKS | {"not"}        # these can be a part of a name too, "no sugar cola", but only beside the rest of it
+PARTS = dict(half=2, third=3, quarter=4, eighth=8)
 WAITS = {(1, "second"), (1, "sec"), (1, "moment"), (1, "minute"), (2, "seconds"), (2, "secs")}
 TOKEN = re.compile(r"\b\d{1,2}[a-f]\b|((?!0)\d{1,3}(?:,\d{3})+)(?!\d)|\d+\.\d+|(?<!\d,)\d+,\d+(?![.,]?\d)|\d+|[^\W\d_]+(?:'[^\W\d_]+)?|[,.;]")
 
@@ -181,8 +182,25 @@ def number(t, i):
         while k < len(t) and (t[k].isdecimal() or t[k] in ("oh", "o") or ONE.get(t[k], 10) < 10):
             after, k = after + (t[k] if t[k].isdecimal() else "0" if t[k] in ("oh", "o") else str(ONE[t[k]])), k + 1
         if after:
-            return float(f"{now}.{after}"), k
+            much = float(f"{now}.{after}")
+            if t[k:k + 1] in (["thousand"], ["million"]):           # "one point five thousand"
+                much, k = round(much * SCALE[t[k]], 4), k + 1
+                much = int(much) if much == int(much) else much
+            return much, k
     return now, i
+
+
+def parted(t, got, rows):
+    """The same number with the part of one that was said behind it, and where it ends: "two and a quarter", "three quarters", "one third". A name in the list can have such a word in it, and then it is that."""
+    now, i = got
+    if not isinstance(now, int):
+        return got
+    k = i + 1 if t[i:i + 1] == ["and"] else i
+    few = (now, i) if k == i else (1, k + 1) if t[k:k + 1] == ["a"] else small(t, k)
+    part = stem(t[few[1]]) if few and few[1] < len(t) else ""
+    if part not in PARTS or part in rows.words or not isinstance(few[0], int) or not 0 < few[0] < PARTS[part]:
+        return got
+    return round((now if k > i else 0) + few[0] / PARTS[part], 4), few[1] + 1
 
 
 def one_of(run, apart):
@@ -277,8 +295,8 @@ def heard_as(text, rows, waiting=False, typed=False, comma=False):
             if (got[0], then) in WAITS and stem(then) not in rows.words:
                 i = got[1] + 1                              # "red mugs, one second ... fourteen"
                 continue
-            if got[0] == 3 and then == "quarters" and "quarter" not in rows.words:
-                got = .75, got[1] + 1
+            got = parted(t, got, rows)
+            then = t[got[1]] if got[1] < len(t) else ""
             name = [x for _, x in seq[next((k + 1 for k in range(len(seq) - 1, -1, -1) if seq[k][0] != "w"), 0):]]
             if w.isdecimal() and then[:2] == "0." and not isinstance(then, Dashed) and not (name and rows.numbered(name, w, None)) and not rows.numbered([], then, unit((t[got[1] + 1:got[1] + 2] or [""])[0])) and not rows.numbered([w], then, None):
                 got = got[0] + float(then), got[1] + 1      # "1 1/2". In "box 1 0.75" the one is the box
