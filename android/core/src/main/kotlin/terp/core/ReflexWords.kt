@@ -66,7 +66,7 @@ internal class ReflexWords(
     private val wake = Regex(alarm.replace("{time}", "(.{1,35}?)"))
     private val am = Regex(morning)
     private val pm = Regex(afternoon)
-    private val launch = Regex(open.replace("{x}", """([\p{L}\p{N}][\p{L}\p{N}\p{M} .'-]{0,69}?)"""))
+    private val launch = Regex(open.replace("{x}", """([\p{L}\p{N}][\p{L}\p{N}\p{M} .'+&-]{0,69}?)"""))
 
     fun number(value: String): Int? =
         counts[value.replace('\u02bc', '\'').replace('\u2019', '\'')]
@@ -115,14 +115,15 @@ internal class ReflexWords(
             return timed("alarm at ${clock(it.groupValues[1]) ?: return null}")
         }
         arithmetic.matchEntire(s)?.let {
-            val a = number(it.groupValues[1]) ?: return null
-            val b = number(it.groupValues[3]) ?: return null
-            return sumAnswer("$a ${it.groupValues[2]} $b")?.let { answer -> Move.Tell(answer.replace("About ", "≈ ")) }
+            val a = number(it.groupValues[1])
+            val b = number(it.groupValues[3])
+            // The sign may also stand in the name of an app, as in "e-Boks" or "Disney+".
+            if (a != null && b != null) return sumAnswer("$a ${it.groupValues[2]} $b")?.let { answer -> Move.Tell(answer.replace("About ", "≈ ")) }
         }
         if (apps.isEmpty()) return null
         val match = launch.matchEntire(s) ?: return null
         val target = match.groupValues.drop(1).firstOrNull { it.isNotEmpty() } ?: return null
-        if (unclearAppName(target, unclear, apps) || target.last() in " .'-") return null
+        if (unclearAppName(target, unclear, apps) || target.last() in " .'&-") return null
         val app = Words.app(target, apps) ?: return null
         return step("open", "app", Reflexes.openTarget(target, app, apps))
     }
