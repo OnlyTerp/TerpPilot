@@ -118,7 +118,8 @@ internal object Facts {
             if (target.kind.holdsText) return if (how == How.ENTER && target in messages && target.value.isNotBlank()) Deed.SEND else Deed.PRESS
             // What a list shows reads like a sentence. That is no button.
             val content = target.kind == Kind.ROW && word.count { it == ' ' } > 3
-            if (!content) Deeds.of(word, boxes.isNotEmpty())?.let { return it }
+            val writing = boxes.isNotEmpty() && !(Gate.chats(pack) && word == "reply" && boxes.none { it.value.isNotBlank() && !receives(it) })
+            if (!content) Deeds.of(word, writing)?.let { return it }
             val calm = Verbs.harmless(word, Tongue.ENGLISH) || Gate.denied(word)
             if (!calm && Gate.permits(pack)) return Deed.ALLOW
             // "Just once" beside the list chooses nobody.
