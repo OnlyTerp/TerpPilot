@@ -385,7 +385,7 @@ class Parts:
                 self.brains.reset(later=self.later)
             else:
                 self.later(self.brains.reset)
-        if any(VOICE.fullmatch(n) for n in names):
+        if any(VOICE.fullmatch(n) for n in names) or "speaks" in names and self.settings.get("speaks") and not self.voice:       # without ears and speech there was no voice yet
             if self.voice:
                 self.later(lambda: self.voice.change(**voice_settings(self.settings)))
             elif self.app:
