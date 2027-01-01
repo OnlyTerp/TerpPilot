@@ -76,6 +76,17 @@ def rules():
     host = Fake(live=True, data=HOME, s=Fake(real=False), desktop=Fake(front=1), push=lambda **m: notes.append(m["text"]), log=lambda *a, **k: notes.append(str(k)), approve=lambda *a: False)
     mixer = Fake(apps=lambda: [(11, v), (12, other)]); G = gaming.Gaming(host, mixer)
     check("a test has no OBS and no pop-ups of his to change", G.obs is None); G.off.set(); G.wake.set(); G.thread.join(3)
+    from unittest.mock import patch
+    with patch.object(mixer, "apps", return_value=[]):
+        G.turn_down(files[11])
+        check("no audio session yet: nothing to restore", G.low == "" and "sound" not in G.old)
+    v.at = .01
+    G.turn_down(files[11])
+    skipped = G.low == "" and "sound" not in G.old and not v.old
+    v.at = .8
+    G.turn_down(files[11])
+    check("a nearly silent game can be turned down once it plays", skipped and G.low == files[11] and abs(v.at - .32) < .001)
+    G.turn_up()
 
     def begin(**more):
         G = gaming.Gaming(host, mixer, **more); time.sleep(.05); return G
@@ -137,10 +148,14 @@ def rules():
     crashed = [real_runs(O) for _ in range(5)]; O.log, listed = "a new log", [(7, "obs64.exe", 0, 0, 0)]; check("a stream that ended with a crash is asked about once, a new start of OBS again", crashed == [False] * 5 and len(asked) == 1 and real_runs(O) and real_runs(O) and len(asked) == 2, (crashed, asked)); psutil.pids = real_pids
     system.procs, privacy.file, O.log, O.dead, O.pid = procs, real_file, None, None, 0; O.live(); tick()
     Bell.broken = True; write(START); tick(); check("Windows does not take it: it says so", "could not" in notes[-1], notes[-1]); Bell.broken = False; write(STOP); tick()
+    write(START); G.stream(); write(STOP)
+    with patch.object(G, "quiet", side_effect=OSError("restore failed")):
+        G.stream()
+    check("a failed pop-up restore is logged and kept for retry", "do not disturb:" in notes[-1] and "restore failed" in notes[-1] and G.old.get("quiet") == Bell.OFF, notes[-1])
+    G.stream()
     gaming.wants["quiet"] = False; n = len(notes); write(START); tick(); check("switched off: nothing", Bell.now == Bell.OFF and len(notes) == n); gaming.wants["quiet"] = True; write(STOP); tick(); gaming.Obs.runs = real_runs
 
     # Portable OBS keeps its log beside the running program, even if a regular copy was installed first.
-    from unittest.mock import patch
     portable = HOME / "portable"
     path = portable / "config/obs-studio/logs/stream.txt"
     path.parent.mkdir(parents=True)
@@ -152,8 +167,8 @@ def rules():
         check("portable OBS went off air", not seeing.live())
     import psutil
     asked, pids = [], {4, 8}
-    with patch.dict(os.environ, APPDATA=str(HOME)), patch.object(psutil, "pids", lambda: list(pids)), patch.object(system, "procs", lambda: asked.append(1) or [(p, "obs64.exe" if p == 12 else "quiet.exe", 0, 0, 0) for p in pids]), \
-            patch.object(privacy, "file", lambda pid: str(portable / "bin/64bit/obs64.exe") if pid == 12 and 12 in pids else ""):
+    with patch.dict(os.environ, APPDATA=str(HOME)), patch.object(psutil, "pids", lambda: list(pids)), patch.object(system, "procs", lambda: asked.append(1) or [(p, "obs64.exe" if p in (12, 13) else "quiet.exe", 0, 0, 0) for p in pids]), \
+            patch.object(privacy, "file", lambda pid: str(portable / "bin/64bit/obs64.exe") if pid in (12, 13) and pid in pids else ""):
         path.write_text(START)
         seeing = gaming.Obs()
         check("no OBS: every program is looked through once, and not every few seconds", not any(seeing.live() for _ in range(5)) and len(asked) == 1, len(asked))
@@ -161,6 +176,20 @@ def rules():
         check("  and one that starts is seen at once", seeing.live() and len(asked) == 2, len(asked))
         pids.remove(12)
         check("  and so is that it is gone", not seeing.live())
+        pids.add(13)
+        reopened = seeing.live()
+        with path.open("a") as f: f.write(START)
+        check("OBS reopens after a crash: the old log stays off air", not reopened and not seeing.live() and seeing.pid == 13)
+        os.utime(path, (1, 1))
+        fresh = path.with_name("next.txt")
+        fresh.write_text("OBS started\n")
+        idle = not seeing.live()
+        with fresh.open("a") as f: f.write(START)
+        check("OBS goes live again on a start in the fresh log", idle and seeing.live())
+        with fresh.open("a") as f: f.write("more output\n")
+        still_live = seeing.live()
+        with fresh.open("a") as f: f.write(STOP)
+        check("OBS stays live as its log grows until a stop", still_live and not seeing.live())
 
     # ---- what he says
     import reflex
