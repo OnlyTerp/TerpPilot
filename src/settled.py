@@ -152,7 +152,7 @@ def consequences(step, window, what):
     if re.search(r"\bgit(?:\.exe)?[: ]+commit\b", line):
         kinds.add("commit")
     kinds |= {k for k, rule in OUT.items() if rule.search(line)}
-    if re.search(r"\b(?:rm|del|delete|remove-item)\b", line):
+    if re.search(r"\b(?:rm|rmdir|del|erase|delete|remove-item)\b|(?:^|[;&|({]|\s/[ck])\s*[\"']?(?:rd|ri)\s", line):       # rd and ri only where a command begins
         kinds.add("delete")
     if re.search(r"\bsend\b", line):
         kinds.add("send")

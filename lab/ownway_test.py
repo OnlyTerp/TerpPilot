@@ -114,5 +114,22 @@ class Scene(unittest.TestCase):
         self.assertEqual(self.quick('put the budget in the middle', 'EXCEL.EXE', 'budget.xlsx - Excel')['app'], 'budget')
 
 
+class AfterAFailedRun(unittest.TestCase):
+    """What deletes is held after a red test, whichever of Windows' own words for it is typed."""
+    def typed(self, text):
+        me = Box(runs=[(('test', 'failed', 2), None)], retry_run=None, goal='run the tests and then clean up', guest=None, host=None, check=lambda: None, doubt=None, steps=[])
+        settled.before(me, dict(do='type', text=text), Box(rows={}, term=Box(before=''), integrated=None))
+
+    def test_every_way_to_delete_is_held(self):
+        for text in ('rm -r old', 'del old.txt', 'Remove-Item old', 'rmdir /s /q old', 'rd /s /q old', 'RD old', 'erase old.txt', 'cd src && rd /s /q old', 'cmd /c rd /s /q old', 'cmd /c "rd old"', 'ri old -Recurse', 'dir; ri old'):
+            with self.subTest(text=text), self.assertRaisesRegex(settled.Unsettled, "2 tests failed, so I didn't delete"):
+                self.typed(text)
+
+    def test_what_deletes_nothing_goes_on(self):
+        for text in ('dir', 'git status', 'echo the 3 rd one', 'cd rd', 'type ri.txt', 'mkdir rd'):
+            with self.subTest(text=text):
+                self.typed(text)
+
+
 if __name__ == '__main__':
     unittest.main()
