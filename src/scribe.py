@@ -32,9 +32,12 @@ def hints(seen):
     out = {n.casefold(): n for n in OWN}
     room = ROOM - sum(map(len, OWN))
     for text in seen:
-        if getattr(text, "typed", False) or "://" in text or privacy.secret(str(text)):
+        if getattr(text, "typed", False):
             continue
-        for part in re.split(r"[\n|\u2022\u00b7()\[\]{}:;,!?\"<>]+| [-\u2013\u2014] ", str(text)[:400]):
+        raw = "" if text is None else str(text)
+        if not raw or "://" in raw or privacy.secret(raw):
+            continue
+        for part in re.split(r"[\n|\u2022\u00b7()\[\]{}:;,!?\"<>]+| [-\u2013\u2014] ", raw[:400]):
             said = part.split()
             name = " ".join(said).strip(" .-\u2013\u2014")
             if not 0 < len(said) <= 5 or not 3 <= len(name) <= 48 or not re.search(r"[^\W\d_]{2}", name) or re.search(r"[@/\\_=]|\d{4,}|\.\w{2,4}$", name) or name.casefold() in words.SMALL:
@@ -167,7 +170,8 @@ class Scribe:
                     ws = await asyncio.wait_for(web.ws_connect(f"{self.where}?{urlencode(ask)}", headers={"xi-api-key": self.key}, proxy=through), 4)
                     break
                 except aiohttp.ClientProxyConnectionError:         # a VPN that was closed leaves its address behind
-                    pass
+                    if through is None:
+                        raise
         except BaseException:
             await web.close()
             raise
