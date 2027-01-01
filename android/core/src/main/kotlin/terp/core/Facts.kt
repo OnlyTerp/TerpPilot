@@ -24,8 +24,12 @@ internal object Facts {
         // A bare place on a map or a drawing. The user sees it marked.
         if (target == null) return if (gesture) Asked(Deed.PRESS, "", app, how) else null
         if (target.secret || step.act == "set" && target.kind.holdsText) return null
-        val facts = Reading(page, target, how, app, known).asked(step.string("value").orEmpty())
+        val count = SelectionCount(page)
+        val facts = Reading(page, target, how, app, known, count).asked(step.string("value").orEmpty())
         val checked = Gate.effect(facts, page, target, step.act)
+        // Six names on the card while twelve mails go. What is known to touch no mail, such as the menu, stays as it is.
+        if (checked.deed in setOf(Deed.DELETE, Deed.PRESS) && !Gate.knownPress(checked) && count.hides(target))
+            return checked.copy(unknown = checked.unknown + Part.WHAT)
         if (checked.total != null && checked.deed in setOf(Deed.BUY, Deed.PAY, Deed.BOOK) && separateCharges(page, checked.total))
             return checked.copy(total = null, unknown = checked.unknown + Part.TOTAL)
         return checked
@@ -55,7 +59,7 @@ internal object Facts {
         return price.takeIf { !cue.value.equals("then", ignoreCase = true) || billing.containsMatchIn(after) }
     }
 
-    private class Reading(val page: Seen, val target: Row, val how: How, val app: App, val known: String) {
+    private class Reading(val page: Seen, val target: Row, val how: How, val app: App, val known: String, val count: SelectionCount) {
         val pack = page.pack.lowercase()
         val name = Gate.title(target)
         val word = Gate.plain(name)
@@ -179,7 +183,7 @@ internal object Facts {
         /** Weaker signs of who it is. */
         private fun hinted(): Who? {
             messages.firstNotNullOfOrNull { hinted.matchEntire(it.label.ifBlank { it.hint }.flat)?.groupValues?.get(1) }?.let { return who(it) }
-            if (Gate.chats(pack) && own(page.title)) return who(page.title)
+            if (Gate.chats(pack) && !count.inTitle && own(page.title)) return who(page.title)
             // An answer in the notification shade goes to whoever the notification is from.
             if (pack.endsWith(".systemui")) return rows.filter { it.kind == Kind.ROW && it.box.area > target.box.area && it.box.has(target.box.x, target.box.y) }
                 .minByOrNull { it.box.area }?.label?.takeIf { it.isNotBlank() }?.let(::Who)
@@ -210,8 +214,8 @@ internal object Facts {
         // With or without the code of the country.
         private fun same(number: String) = if ('@' in number) number.lowercase() else number.filter(Char::isDigit).takeLast(8)
 
-        /** A name and not one of the app's own words, such as "New message". */
-        private fun person(r: Row) = own(Gate.title(r))
+        /** A name and not one of the app's own words, such as "New message" or the number of selected mails. */
+        private fun person(r: Row) = !count.isCount(r) && own(Gate.title(r))
         private fun own(text: String): Boolean {
             val n = Gate.plain(text)
             return n.any(Char::isLetterOrDigit) && n != Gate.plain(page.app) && !usual.matches(n) && !Verbs.harmless(n, Tongue.ENGLISH) && !Gate.label(text)
@@ -247,9 +251,9 @@ internal object Facts {
         // What it is about
 
         private fun heading(deed: Deed): String {
-            if (own(page.title)) return page.title
+            if (!count.inTitle && own(page.title)) return page.title
             (open(rows.filter { !it.kind.holdsText && Gate.header.containsMatchIn(Gate.code(it)) && person(it) }) ?: bar())?.let { return Gate.title(it) }
-            if (twins || says.isNotEmpty() || deed !in setOf(Deed.DELETE, Deed.INSTALL, Deed.BOOK, Deed.ALLOW)) return ""
+            if (twins || count.shown || says.isNotEmpty() || deed !in setOf(Deed.DELETE, Deed.INSTALL, Deed.BOOK, Deed.ALLOW)) return ""
             return rows.firstOrNull { it.kind == Kind.TEXT && person(it) && Money.all(it.label).isEmpty() }?.label.orEmpty()
         }
 
