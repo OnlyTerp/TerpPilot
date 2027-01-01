@@ -333,6 +333,22 @@ check("what is nowhere on the page is not pressed either", told[4:] == ['scroll 
 key, told = bench.Script(['click <Add#3>', 'click <Add#0>']), []; low = low.replace("One more", "Add")
 for text in (top, low, low, top): told.append(key.ask(text, lambda line: None)["text"])
 check("one that is further down is counted on, and none is counted twice", told == ["scroll down\nlook", "click 4", "scroll top\nlook", "click 1"], told)
+# the window told as what changed: "+" new, "-" gone, two spaces still there. The stand-in reads it as a model does
+whole = '[1] button "Add"\n[2] button "Add"\n[3] button "Gone"\n{"window":3,"app":"x","title":"Shop"}'
+delta = 'The window is as described before, except here, top to bottom ("+" new or in place of its number, "-" gone, no sign: still there):\n  [2] button "Add"\n- [3]\n+ [4] button "One more"\nContinue with the same goal.'
+same = 'The window is as described before.'
+key, told = bench.Script(['click <Add#0>\nlook', 'click <One more>\nlook', 'click <Add#1>\nlook']), []
+for text in (whole, delta, same): told.append(key.ask(text, lambda line: None)["text"])
+check("a control that is new in the changes is pressed where it stands, and the rest still count from the top", told == ["click 1\nlook", "click 4\nlook", "click 2\nlook"], told)
+key, told = bench.Script(['click <Add#0>\nlook', 'click <Gone>']), []
+for text in (whole, delta, same, same, same): told.append(key.ask(text, lambda line: None)["text"])
+check("one that the changes took away is never pressed", told == ["click 1\nlook", 'scroll to "Gone"\nlook', "look", "look", "click 99999"], told)
+# a control that is told again with the same number is the same one with new words: the first "Star" is "Starred" now, and the second one is still the second
+inbox = '[10] button "Star"\n[11] text "from library"\n[14] button "Star"\n[15] text "from Amir"\n{"window":3,"app":"x","title":"Inbox"}'
+starred = 'The window is as described before, except here, top to bottom ("+" new or in place of its number, "-" gone, no sign: still there):\n  [11] text "from library"\n+ [14] button "Starred"\nContinue with the same goal.'
+key, told = bench.Script(['click <Star#1>\nlook', 'click <Starred>\nlook']), []
+for text in (inbox, starred): told.append(key.ask(text, lambda line: None)["text"])
+check("one told again in place of its number keeps its place and takes the new words", told == ["click 14\nlook", "click 14\nlook"], told)
 def date_key(parts, first="", plan='key tab\ntype "12092026"\nlook', *, which="", kind="key", last="", **more):
     page = first + '[4] edit "Due date"\n' + "\n".join(f'[{i}] spinner "{part} Due date"' for i, part in enumerate(parts, 5))
     script = bench.script_for(kind, which, dict(key=[plan], name="Example", **more))

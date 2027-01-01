@@ -294,8 +294,35 @@ class Script:
         self.mdy = mdy
         self.answers, self.rows, self.again, self.above = list(answers), [], 0, []             # above: what it has passed on the way down from the top of a page. None: it is somewhere further down
     def ask(self, text, on_text=None, picture=None):
-        seen = [(r["id"], r["role"], r["name"]) for r in (json.loads(x) for x in re.findall(r'^\{"id".*\}$', text, re.M))] + [(int(i), role, json.loads(name)) for i, role, name in re.findall(r'^\[(\d+)\] (\w+) ("(?:[^"\\]|\\.)*")', text, re.M)]
-        self.rows = seen or self.rows; page, lost, unsure = re.search(r"^\[\d+\] ", text, re.M), [], []; "-v" in sys.argv and print(text[:6000], "\n----", flush=True)
+        def rows_in(x):
+            return [(r["id"], r["role"], r["name"]) for r in (json.loads(v) for v in re.findall(r'^\{"id".*\}$', x, re.M))] + [(int(i), role, json.loads(name)) for i, role, name in re.findall(r'^\[(\d+)\] (\w+) ("(?:[^"\\]|\\.)*")', x, re.M)]
+        if "as described before" in text:
+            # Told as what changed: "+" new or in place of its number, "-" gone, two spaces still there.
+            # A model reads that as the window it knows with these put in, each where its anchor stands.
+            rows, hunks = list(self.rows), []
+            for x in text.split("\n"):
+                if x[:2] not in ("  ", "+ ", "- "): continue
+                if x[:2] == "  " and (not hunks or any(y[:2] in ("+ ", "- ") for y in hunks[-1])): hunks.append([])
+                if not hunks: hunks.append([])
+                hunks[-1].append(x)
+            def gone_ids(end):
+                return {int(m[1] or m[2]) for x in (x for h in hunks for x in h) if x[:2] == "- " and x.endswith(" (moved)") == end for m in (re.match(r"\[(\d+)\]|\{\"id\": ?(\d+)\}", x[2:]),) if m}
+            moving, gone = gone_ids(True), gone_ids(False)
+            rows = [r for r in rows if r[0] not in gone and r[0] not in moving]            # taken away or put somewhere else, wherever in the list that is told
+            for h in hunks:
+                stay = [r for x in h if x[:2] == "  " for r in rows_in(x[2:])]
+                ids = [r[0] for r in rows]; here = set(ids); insert = []
+                for r in (r for x in h if x[:2] == "+ " for r in rows_in(x[2:])):
+                    if r[0] in here: rows[ids.index(r[0])] = r                           # in place of its number: same place, new words
+                    elif r not in insert: insert.append(r)
+                anchor = next((ids.index(s[0]) for s in reversed(stay) if s[0] in ids), None)
+                at = anchor + 1 if anchor is not None else len(rows)
+                rows[at:at] = insert
+            seen = rows
+        else:
+            seen = rows_in(text)
+        self.rows = seen or self.rows
+        page, lost, unsure = re.search(r"^[ +]{0,2}\[\d+\] ", text, re.M), [], []; "-v" in sys.argv and print(text[:6000], "\n----", flush=True)
         def number(m):
             if m[1].startswith('"'): return next((n for n, title in re.findall(r'"window": ?(\d+),.*?"title": ?("(?:[^"\\]|\\.)*")', text) if title == m[1]), "999")
             role, label, nth = re.fullmatch(r"(?:(\w+):(?=\S))?(.*?)(?:#(\d+))?", m[1]).groups()
