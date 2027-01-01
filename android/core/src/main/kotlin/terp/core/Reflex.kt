@@ -470,16 +470,21 @@ object Reflexes {
     }
 
     private val chosen = Regex("^(?:(?:click|press|tap|hit|open|choose|take|select|pick|use|it's|it is|i mean|i want)(?: on)? )?(?:the )?(?:number |option |# ?)?")
-    private val ordinals = "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split(" ")
-    private val numbered = "1st 2nd 3rd 4th 5th 6th 7th 8th 9th 10th 11th 12th".split(" ")
+    private val choiceNoun = Regex(" (?:one|option|item|result|choice)$")
+    private val ordinals = ("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth " +
+        "thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth").split(" ")
+    private val numbered = "1st 2nd 3rd 4th 5th 6th 7th 8th 9th 10th 11th 12th 13th 14th 15th 16th 17th 18th 19th 20th".split(" ")
 
     /** While numbers are shown: which one was said, from 1. */
     fun pick(said: String, of: Int): Int? {
         if (of < 1 || said.length > 100) return null
         val s = plain(said).lowercase().replaceFirst(chosen, "")
-        val n = spokenInt(s) ?: when (val name = s.removeSuffix(" one")) {
+        val name = s.replaceFirst(choiceNoun, "")
+        // Try the whole number first so "twenty one" still means 21.
+        val n = spokenInt(s) ?: spokenInt(name) ?: when (name) {
             "last", "bottom", "lowest" -> of
             "top", "upper" -> 1
+            "middle" -> if (of >= 3 && of % 2 == 1) of / 2 + 1 else return null
             else -> maxOf(ordinals.indexOf(name), numbered.indexOf(name)) + 1
         }
         return n.takeIf { it in 1..of } ?: Answers.number(said, of)
