@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from agents_test import App, Host, Hub, agents, receipt_for
+from agent_connect.adapters import agy, agy_client
 
 
 class WatchFailure(unittest.TestCase):
@@ -89,6 +90,51 @@ class WatchFailure(unittest.TestCase):
         self.assertEqual((event["do"], event["text"]), ("answer", "Two tests passed."))
         self.assertEqual(self.turn.answer, event["text"])
         self.assertEqual(self.reader.call_count, 2)
+
+
+class Reopened(unittest.TestCase):
+    """Antigravity was restarted after it answered. It gives no status for a chat that has not run since."""
+
+    def setUp(self):
+        self.host, self.ad = Host(), agy.AgyAdapter()
+        self.summary = dict(annotations=dict(title="Studio"), stepCount=3)
+        self.steps = [dict(type="CORTEX_STEP_TYPE_USER_INPUT", userInput=dict(userResponse="Check tests")),
+                      dict(type="CORTEX_STEP_TYPE_PLANNER_RESPONSE", plannerResponse=dict(response="Two tests passed."))]
+        self.ad._agy = agy_client.Agy(agy_client.Hub(1, 1, "fixture"))
+        self.enterContext(patch.object(self.ad._agy, "rpc", self.rpc))
+        self.enterContext(patch.object(agents.parts, "stays", return_value=True))
+        self.enterContext(patch.object(agents.native, "locked", return_value=False))
+        self.a = agents.Agents(self.host, Hub({"agy": self.ad}))
+        self.addCleanup(self.a.close)
+        self.enterContext(patch.object(self.a, "veiled", return_value=False))
+
+    def rpc(self, method, body=None, timeout=0):
+        if method == "GetAllCascadeTrajectories":
+            return dict(trajectorySummaries=dict(chat=self.summary))
+        self.assertEqual(method, "GetCascadeTrajectorySteps")
+        return dict(steps=self.steps[body["stepOffset"]:])
+
+    def watch(self):
+        conv, = self.ad.list()
+        mine = dict(conv=conv, receipt=receipt_for("Check tests"), turn=agents.agentlog.Turn(windows=({},)), owed=None,
+                    later=False, since=time.time(), gone=threading.Event(), team=None)
+        with patch.object(mine["gone"], "wait", side_effect=[False, False, False, True]):
+            self.a.stay(mine, True, "landed")
+        return conv, [e["text"] for e in self.host.pushed if e.get("do") == "answer"]
+
+    def test_the_answer_is_told_after_a_restart(self):
+        conv, answers = self.watch()
+        self.assertEqual((conv["status"], conv["state"]), ("UNKNOWN", "idle"))
+        self.assertFalse(self.ad.busy(conv))
+        self.assertEqual(answers, ["Two tests passed."])
+
+    def test_a_running_chat_is_still_waited_for(self):
+        for more in (dict(status="CASCADE_RUN_STATUS_RUNNING"), dict(notFullyIdle=True)):
+            with self.subTest(more=more):
+                self.summary = dict(annotations=dict(title="Studio"), stepCount=3, **more)
+                conv, answers = self.watch()
+                self.assertTrue(self.ad.busy(conv))
+                self.assertEqual(answers, [])
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ from . import agy_client
 from .agy_client import Agy, AgyError, AgyGone
 
 _ROLE_MAP = {"message": "inbox"}
+_RESTS = ("IDLE", "UNKNOWN")         # UNKNOWN: a chat that has not run since Antigravity was started has no status at all
 
 
 class AgyAdapter(Adapter):
@@ -50,7 +51,7 @@ class AgyAdapter(Adapter):
 
     @staticmethod
     def _conv(r: dict) -> dict:
-        state = (NEEDS_YOU if r.get("waiting") else WORKING if r.get("working") or r.get("status") not in ("IDLE", "UNKNOWN")
+        state = (NEEDS_YOU if r.get("waiting") else WORKING if r.get("working") or r.get("status") not in _RESTS
                  else rest_state(r.get("modified")))
         return {"app": "agy", "id": r["id"], "title": strip_frame(r.get("title") or ""), "status": r.get("status") or "?",
                 "state": state, "updated": r.get("modified") or "", "steps": r.get("steps") or 0,
@@ -89,7 +90,7 @@ class AgyAdapter(Adapter):
 
     def busy(self, conv: dict) -> bool:
         s = self._do(lambda a: a.summary(conv["id"]))
-        return s.get("status") != "IDLE" or s.get("working", False)
+        return s.get("status") not in _RESTS or s.get("working", False)
 
     def send(self, conv: dict, text: str, sender: Optional[str] = None, note: str = "", wait: bool = True, *, cancelled=None) -> dict:
         steps = self._do(lambda a: a.summary(conv["id"]))["steps"]
