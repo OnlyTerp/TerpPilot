@@ -13,6 +13,7 @@ import json
 import re
 import threading
 import time
+import unicodedata
 from pathlib import Path
 from types import SimpleNamespace as Site
 
@@ -151,8 +152,9 @@ def form_in(body):
 
 def fit(want, names):
     """The category he means among those the site offers. Between two it never guesses."""
-    w = set(flat(want).split())
-    for test in (lambda n: flat(n) == flat(want), lambda n: joined(n) == joined(want), lambda n: w and w <= set(flat(n).split())):
+    bare = lambda x: flat(re.sub(r"(?<=[A-Za-z])[\u0300-\u036f]+", "", unicodedata.normalize("NFD", str(x))))          # "Pok\u00e9mon", which ears write without the accent. Only in Latin letters: elsewhere such a mark makes another letter
+    w = set(bare(want).split())
+    for test in (lambda n: flat(n) == flat(want), lambda n: joined(n) == joined(want), lambda n: bare(n).replace(" ", "") == bare(want).replace(" ", "") != "", lambda n: w and w <= set(bare(n).split())):
         if hits := [n for n in dict.fromkeys(names) if test(n) and words.same_numbers(want, n)]:
             return hits[0] if len(hits) == 1 else None
     return None

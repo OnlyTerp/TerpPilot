@@ -133,6 +133,11 @@ def words_():
     check("even when the site offers that one category alone", refuses("which category", lambda: o.pick(side, {}, "Version 2.2", onair.SITES["twitch"])) and side.body)
     games = ["Counter-Strike 2", "Counter-Strike", "Counter-Strike: Source", "VALORANT", "Just Chatting", "Games + Demos"]
     for want, name in (("counter strike 2", "Counter-Strike 2"), ("valorant", "VALORANT"), ("chatting", "Just Chatting"), ("counter-strike", "Counter-Strike"), ("strike", None), ("Tetris", None), ("", None), ("games and demos", None)): check(f"category {want!r}: {name}", onair.fit(want, games) == name, onair.fit(want, games))
+    marks = ["Pok\u00e9mon GO", "Pok\u00e9mon Scarlet/Violet", "Ragnar\u00f6k Online", "God of War Ragnar\u00f6k", "Caf\u00e9", "Cafe", "Abz\u00fb"]
+    for want, name in (("pokemon go", "Pok\u00e9mon GO"), ("POK\u00c9MON GO", "Pok\u00e9mon GO"), ("ragnarok online", "Ragnar\u00f6k Online"), ("abzu", "Abz\u00fb"), ("god of war ragnarok", "God of War Ragnar\u00f6k"), ("pokemon", None), ("ragnarok", None), ("cafe", "Cafe"), ("caf\u00e9", "Caf\u00e9")):
+        check(f"category {want!r}, whatever the accents: {name}", onair.fit(want, marks) == name, onair.fit(want, marks))
+    check("an accent in his words and none on the site", onair.fit("Pok\u00e9mon", ["Pokemon", "Tetris"]) == "Pokemon"); check("two that differ in nothing but an accent, and he said a third way: not guessed", onair.fit("resume", ["R\u00e9sume", "Resum\u00e9"]) is None)
+    check("a mark that makes another letter is not taken off", onair.fit("\u30ab", ["\u30ac"]) is None and onair.fit("\u0438", ["\u0439"]) is None)
     rows = [("ada", "hello there"), ("bob", "long first", "line", "goes on here"), ("cy", "nice", "<Kappa>"), ("ada", "hello there")]; want = [("ada", "hello there"), ("bob", "long first line goes on here"), ("cy", "nice Kappa"), ("ada", "hello there")]
     for site in onair.SITES:
         got = [(who.lstrip("@"), text) for who, text in onair.lines(chat_of(site, rows) + [(50020, "Send a message", "", "", (0, 600, 90, 616))], onair.SITES[site])]; check(f"{site}: who wrote what, with emotes, two lines, and none of the badges, times and buttons", got == want, got)
