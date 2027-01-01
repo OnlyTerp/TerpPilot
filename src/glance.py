@@ -1,0 +1,478 @@
+"""Fast ~130 ms visual-cognitive eye helpers (`things`, `which`, `each`, `tell`, `glance`) and `GlanceGuard`.
+
+Implements Set-of-Marks numbering ("The Line-Up") over local salient foreground segmentation so
+`JevSystemOne` answers calibrated choice/noul questions by tag number (8/8, 12/12) instead of
+imprecise bounding-box coordinates, while keeping `api.spot` for high-Hz continuous steering.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+import threading
+import time
+from typing import Any
+
+import cv2
+import numpy as np
+
+GLANCE_DEFAULT = "the one thing the player has to click now, going by the task and the words on the screen"
+
+_KEY_RE = re.compile(
+    r"\b(arrow|arrows|wasd|space|spacebar|flap|hop|jump|steer|tilt|drive|thrust|hold\s+(left|right|up|down|a|d|w|s)|press\s+(left|right|up|down|space|z|x|[a-z]\s+or\s+[a-z])|maze|labyrinth)\b",
+    re.I,
+)
+_CLICK_RE = re.compile(r"\b(click|serve|choose|select|tile|tiles|button|buttons|cover|covers|disc|discs|jar|jars|lamp|lamps|card|cards)\b", re.I)
+_WATCH_RE = re.compile(r"\b(memorize|remember|echo|repeat\s+the\s+sequence|watch\s+the|glowing|crossing|appear)\b", re.I)
+
+
+def _clean_task(task_prompt: str) -> str:
+    """Strip wrapper prefixes like 'Click Start task, then complete:' before passing task text to the eye."""
+    return re.sub(r"^\s*click\s+start\s+task[^:\n]*:\s*", "", task_prompt or "", flags=re.I).strip()
+
+
+def may_click_canvas(task_prompt: str) -> bool:
+    """True when the task allows clicking targets on the canvas (never fires on key-only steering/mazes)."""
+    txt = task_prompt or ""
+    has_click = bool(_CLICK_RE.search(txt))
+    has_key = bool(_KEY_RE.search(txt))
+    if has_key and not has_click:
+        return False
+    return has_click or not has_key
+
+
+def is_watch_phase_task(task_prompt: str) -> bool:
+    """True when the task explicitly describes a wait/watch/memorize phase before clicking."""
+    return bool(_WATCH_RE.search(task_prompt or ""))
+
+
+def thumb(img: np.ndarray) -> np.ndarray:
+    """Tiny downsampled snapshot for cheap change detection after an action."""
+    return img[::6, ::6, :3].astype(np.int16)
+
+
+def canvas_changed(prev_thumb: np.ndarray | None, img: np.ndarray, *, thresh: int = 36, min_frac: float = 0.004) -> bool:
+    """True when enough canvas pixels moved/changed since `prev_thumb`."""
+    if prev_thumb is None:
+        return True
+    cur = thumb(img)
+    if cur.shape != prev_thumb.shape:
+        return True
+    return float((np.abs(cur - prev_thumb).max(axis=2) > thresh).mean()) >= min_frac
+
+
+# ---- The Line-Up: Local Salient Object Segmentation + Numbered Tag Overlay ---------------------
+
+
+def find_things(img: np.ndarray, most: int = 30) -> list[dict[str, Any]]:
+    """Find everything standing out from its local background (~20 ms), in reading order.
+
+    Splits touching shapes at color edges and narrow waists, drops nested inner parts, and returns
+    `[{'x','y','cx','cy','w','h','area'}, ...]` in canvas pixel coordinates.
+    """
+    H, W = img.shape[:2]
+    s = 2 if max(H, W) > 700 else 1
+    f = img[::s, ::s, :3]
+    k = int(min(f.shape[:2]) * 0.28) | 1
+    q = max(1, f.shape[1] // 160)
+    sm = cv2.resize(f, None, fx=1.0 / q, fy=1.0 / q, interpolation=cv2.INTER_AREA)
+    bg = cv2.medianBlur(sm, max(3, min(99, (k // q) | 1)))
+    bg = cv2.resize(bg, (f.shape[1], f.shape[0]))
+    d = np.abs(f.astype(np.int16) - bg.astype(np.int16)).max(axis=2)
+    m = (d > 38).astype(np.uint8)
+    fill = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+
+    # Split touching objects along strong color jumps and narrow waists.
+    g = f.astype(np.int16)
+    e = np.zeros(m.shape, np.uint8)
+    e[:, 1:-1] |= (np.abs(g[:, 2:] - g[:, :-2]).max(axis=2) > 46).astype(np.uint8)
+    e[1:-1, :] |= (np.abs(g[2:, :] - g[:-2, :]).max(axis=2) > 46).astype(np.uint8)
+    core = ((fill > 0) & (e == 0)).astype(np.uint8)
+    _, C, cs, _ = cv2.connectedComponentsWithStats(core, connectivity=4)
+    big = [i for i in range(1, len(cs)) if cs[i][4] > 90 and min(cs[i][2], cs[i][3]) >= 9]
+    mk = np.zeros(m.shape, np.int32)
+    z = 0
+    for idx in big:
+        x, y, w, h, a = cs[idx]
+        one = (C[y : y + h, x : x + w] == idx).astype(np.uint8)
+        one = cv2.copyMakeBorder(one, 1, 1, 1, 1, cv2.BORDER_CONSTANT)
+        ff = one.copy()
+        cv2.floodFill(ff, None, (0, 0), 1)
+        solid = one | (1 - ff)
+        dt = cv2.distanceTransform(solid, cv2.DIST_L2, 5)
+        _, P, ps, _ = cv2.connectedComponentsWithStats((dt > 0.72 * float(dt.max())).astype(np.uint8), connectivity=8)
+        parts = [p for p in range(1, len(ps)) if ps[p][4] > 6]
+        whole = a > 0.8 * 0.78 * w * h or len(parts) < 2 or len(parts) > 4
+        for p in ([None] if whole else parts):
+            z += 1
+            r = (P == p) if p is not None else (solid > 0)
+            mk[y : y + h, x : x + w][r[1:-1, 1:-1]] = z
+
+    dil = mk.astype(np.float32)
+    kernel = np.ones((3, 3), np.uint8)
+    for _ in range(6):
+        n2 = cv2.dilate(dil, kernel)
+        dil = np.where((dil == 0) & (fill > 0), n2, dil)
+    L = dil.astype(np.int32)
+    n = z + 1
+    st: list[tuple[int, int, int, int, int]] = [(0, 0, 0, 0, 0)]
+    for idx in range(1, n):
+        yy, xx = np.nonzero(L == idx)
+        if len(xx):
+            st.append((int(xx.min()), int(yy.min()), int(np.ptp(xx)) + 1, int(np.ptp(yy)) + 1, int(len(xx))))
+        else:
+            st.append((0, 0, 0, 0, 0))
+
+    inner = {
+        a
+        for a in range(1, n)
+        for b in range(1, n)
+        if a != b
+        and st[a][4]
+        and st[b][4] > 1.5 * st[a][4]
+        and st[a][0] >= st[b][0] - 1
+        and st[a][1] >= st[b][1] - 1
+        and st[a][0] + st[a][2] <= st[b][0] + st[b][2] + 1
+        and st[a][1] + st[a][3] <= st[b][1] + st[b][3] + 1
+    }
+    out: list[dict[str, Any]] = []
+    for idx in range(1, n):
+        x, y, w, h, a = st[idx]
+        if idx in inner or w < 12 or h < 12 or a < 110 or a > 0.2 * m.size or w > 0.7 * f.shape[1] or a < 0.18 * w * h or w > 9 * h:
+            continue
+        cx, cy = float(x + w / 2.0) * s, float(y + h / 2.0) * s
+        out.append({"x": cx, "y": cy, "cx": cx, "cy": cy, "w": float(w * s), "h": float(h * s), "area": int(a * s * s), "a": int(a)})
+    out = sorted(out, key=lambda o: -o["a"])[:most]
+    out.sort(key=lambda o: (round(o["y"] / max(1.0, H / 12.0)), o["x"]))
+    return out
+
+
+def mark(img: np.ndarray, items: list[dict[str, Any]]) -> np.ndarray:
+    """Return a crisp copy of `img` with small numbered white tags (`1, 2, ...`) beside each item."""
+    z = max(1.0, 900.0 / float(max(img.shape[:2])))
+    canvas = cv2.resize(img[:, :, :3], None, fx=z, fy=z, interpolation=cv2.INTER_CUBIC).copy()
+    for i, o in enumerate(items, 1):
+        t = str(i)
+        (tw, th), _ = cv2.getTextSize(t, cv2.FONT_HERSHEY_SIMPLEX, 0.62, 2)
+        cx = float(o.get("x", o.get("cx", 0.0)))
+        cy = float(o.get("y", o.get("cy", 0.0)))
+        w = float(o.get("w", 24.0))
+        h = float(o.get("h", 24.0))
+        x = int(np.clip((cx - w / 2.0) * z - tw / 2.0 - 4, 0, canvas.shape[1] - tw - 6))
+        y = int(np.clip((cy - h / 2.0) * z - th - 6, 0, canvas.shape[0] - th - 8))
+        cv2.rectangle(canvas, (x, y), (x + tw + 6, y + th + 8), (255, 255, 255), -1)
+        cv2.rectangle(canvas, (x, y), (x + tw + 6, y + th + 8), (0, 0, 0), 1)
+        cv2.putText(canvas, t, (x + 3, y + th + 3), cv2.FONT_HERSHEY_SIMPLEX, 0.62, (0, 0, 0), 2, cv2.LINE_AA)
+    return canvas
+
+
+class LineupTracker:
+    """Maintains persistent IDs and velocities across calls to `find_things(img)`."""
+
+    def __init__(self) -> None:
+        self._track: list[dict[str, Any]] = []
+        self._next_id = 0
+
+    def step(self, img: np.ndarray, *, most: int = 30, now: float | None = None) -> list[dict[str, Any]]:
+        items = find_things(img, most=most)
+        t = time.monotonic() if now is None else float(now)
+        old = [o for o in self._track if t - o["_at"] < 1.2]
+        used: set[int] = set()
+        for o in sorted(items, key=lambda q: -q["a"]):
+            best: tuple[float, int] | None = None
+            for idx, prev in enumerate(old):
+                if idx in used:
+                    continue
+                dt = t - prev["_at"]
+                d = math.hypot(o["x"] - prev["x"] - prev["vx"] * dt, o["y"] - prev["y"] - prev["vy"] * dt)
+                if d < 0.8 * max(o["w"], o["h"]) + 60.0 * dt and 0.4 < o["a"] / max(1, prev["a"]) < 2.5:
+                    if best is None or d < best[0]:
+                        best = (d, idx)
+            if best is not None:
+                prev = old[best[1]]
+                used.add(best[1])
+                dt = max(0.02, t - prev["_at"])
+                o["id"] = prev["id"]
+                o["vx"] = 0.5 * prev["vx"] + 0.5 * (o["x"] - prev["x"]) / dt
+                o["vy"] = 0.5 * prev["vy"] + 0.5 * (o["y"] - prev["y"]) / dt
+            else:
+                self._next_id += 1
+                o["id"] = self._next_id
+                o["vx"] = 0.0
+                o["vy"] = 0.0
+            o["_at"] = t
+        self._track = items + [prev for idx, prev in enumerate(old) if idx not in used]
+        return [{k: v for k, v in o.items() if k != "_at"} for o in items]
+
+
+# ---- Fast Visual-Cognitive Queries (`which`, `each`, `tell`, `glance`) -------------------------
+
+
+def which(
+    jev: Any,
+    img: np.ndarray,
+    task_prompt: str,
+    question: str,
+    items: list[dict[str, Any]],
+    *,
+    timeout_s: float = 2.5,
+) -> tuple[dict[str, Any] | None, float]:
+    """The Line-Up: number every item on `img` and ask Jev which tag matches `question` (~130 ms)."""
+    if jev is None or not getattr(jev, "available", True) or not items:
+        return None, 0.0
+    clean = _clean_task(task_prompt)
+    crit = {str(i): f"the thing with tag {i}" for i in range(1, len(items) + 1)}
+    crit["none"] = "none of them"
+    instr = f"{question} Every thing in `screen` has a small white number tag at its upper left corner. Answer with that number."
+    r = jev.ask(
+        {"context": clean} if clean else {},
+        {"q": {"type": "choice", "instructions": instr, "criteria": crit}},
+        images={"screen": mark(img, items)},
+        timeout_s=float(timeout_s),
+    )
+    a = (r.get("answers") or {}).get("q") or {}
+    c = a.get("choice")
+    probs = a.get("probabilities") or {}
+    if not c or str(c) == "none" or not str(c).isdigit():
+        return None, 0.0
+    idx = int(str(c)) - 1
+    if not (0 <= idx < len(items)):
+        return None, 0.0
+    p = float(probs.get(str(c), a.get("confidence", 0.0) or 0.0))
+    return items[idx], round(p, 4)
+
+
+def each(
+    jev: Any,
+    img: np.ndarray,
+    task_prompt: str,
+    question: str,
+    items: list[dict[str, Any]],
+    *,
+    timeout_s: float = 3.0,
+) -> list[tuple[dict[str, Any], float]]:
+    """Ask ONE yes/no question about every tagged item in ONE batched Jev request (~130 ms)."""
+    if jev is None or not getattr(jev, "available", True) or not items:
+        return []
+    clean = _clean_task(task_prompt)
+    qs = {
+        f"n{i}": {"type": "noul", "instructions": f"Look at the thing with the small white number tag {i} in `screen`. {question}"}
+        for i in range(1, len(items) + 1)
+    }
+    r = jev.ask(
+        {"context": clean} if clean else {},
+        qs,
+        images={"screen": mark(img, items)},
+        timeout_s=float(timeout_s),
+    )
+    ans = r.get("answers") or {}
+    return [(o, round(float((ans.get(f"n{i}") or {}).get("noul", 0.0)), 4)) for i, o in enumerate(items, 1)]
+
+
+def glance(
+    jev: Any,
+    img: np.ndarray,
+    task_prompt: str,
+    what: str | None = None,
+    *,
+    min_p: float = 0.5,
+    timeout_s: float = 2.5,
+) -> dict[str, Any] | None:
+    """Locate a zone, text line, or target described in plain words (~120 ms).
+
+    Returns `{"x", "y", "cx", "cy", "w", "h", "p"}` in canvas pixel coordinates, or `None`.
+    """
+    if jev is None or not getattr(jev, "available", True):
+        return None
+    target = (what or "").strip() or GLANCE_DEFAULT
+    res = jev.locate(img, {"t": target}, context=_clean_task(task_prompt), present_thresh=float(min_p), timeout_s=float(timeout_s))
+    hit = res.get("t") if isinstance(res, dict) else None
+    if not isinstance(hit, dict) or not hit.get("present"):
+        return None
+    p = float(hit.get("p_present", 0.0))
+    if p < float(min_p):
+        return None
+    cx, cy = float(hit.get("cx", 0.0)), float(hit.get("cy", 0.0))
+    return {
+        "x": cx,
+        "y": cy,
+        "cx": cx,
+        "cy": cy,
+        "w": float(hit.get("w", 0.0)),
+        "h": float(hit.get("h", 0.0)),
+        "p": round(p, 4),
+    }
+
+
+def _crop_region(img: np.ndarray, at: Any) -> np.ndarray:
+    """Crop an object/region (`(x,y)`, `(x,y,r)`, `(x0,y0,x1,y1)`, or spotted dict) and upscale to 256px."""
+    h, w = img.shape[:2]
+    if isinstance(at, dict):
+        cx, cy = float(at.get("cx", at.get("x", w / 2))), float(at.get("cy", at.get("y", h / 2)))
+        rx = max(14.0, float(at.get("w", 32.0)) * 0.7)
+        ry = max(14.0, float(at.get("h", 32.0)) * 0.7)
+        x0, y0, x1, y1 = cx - rx, cy - ry, cx + rx, cy + ry
+    elif isinstance(at, (list, tuple)) and len(at) == 4:
+        x0, y0, x1, y1 = [float(v) for v in at]
+    elif isinstance(at, (list, tuple)) and len(at) == 3:
+        cx, cy, r = [float(v) for v in at]
+        r = max(10.0, r)
+        x0, y0, x1, y1 = cx - r, cy - r, cx + r, cy + r
+    elif isinstance(at, (list, tuple)) and len(at) == 2:
+        cx, cy = float(at[0]), float(at[1])
+        x0, y0, x1, y1 = cx - 32.0, cy - 32.0, cx + 32.0, cy + 32.0
+    else:
+        return img
+    ix0, iy0 = max(0, int(round(x0))), max(0, int(round(y0)))
+    ix1, iy1 = min(w, int(round(x1))), min(h, int(round(y1)))
+    if ix1 - ix0 < 4 or iy1 - iy0 < 4:
+        return img
+    crop = img[iy0:iy1, ix0:ix1]
+    side = max(crop.shape[:2])
+    if side < 220:
+        scale = 220.0 / float(side)
+        crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+    return np.ascontiguousarray(crop[:, :, :3], dtype=np.uint8)
+
+
+def tell(
+    jev: Any,
+    img: np.ndarray,
+    task_prompt: str,
+    question: str,
+    options: Any = None,
+    *,
+    at: Any = None,
+    timeout_s: float = 2.5,
+) -> dict[str, Any]:
+    """Ask the fast visual eye a yes/no or multiple-choice question on the screen or a zoomed crop `at` (~120 ms).
+
+    - `options is None`: returns `{"answer": bool, "yes": bool, "p": float, "probs": dict, "ok": bool}`.
+    - `options` is a list/tuple or dict: returns `{"answer": str | None, "p": float, "probs": dict, "ok": bool}`.
+    """
+    if jev is None or not getattr(jev, "available", True):
+        return {"answer": None, "p": 0.0, "probs": {}, "ok": False}
+    clean = _clean_task(task_prompt)
+    state = {"context": clean} if clean else {}
+    view = _crop_region(img, at) if at is not None else img
+    images = {"screen": view}
+    if options is None:
+        r = jev.ask(state, {"q": {"type": "noul", "instructions": str(question)}}, images=images, timeout_s=float(timeout_s))
+        a = (r.get("answers") or {}).get("q") or {}
+        if not r.get("ok") or "noul" not in a:
+            return {"answer": None, "yes": False, "p": 0.0, "probs": {}, "ok": False}
+        p = float(a.get("noul", 0.5))
+        return {"answer": p > 0.5, "yes": p > 0.5, "p": round(p, 4), "probs": {"yes": round(p, 4), "no": round(1.0 - p, 4)}, "ok": True}
+
+    if isinstance(options, dict):
+        crit = {str(k): str(v) for k, v in options.items()}
+    else:
+        crit = {str(o): str(o) for o in options}
+    if not crit:
+        return {"answer": None, "p": 0.0, "probs": {}, "ok": False}
+    r = jev.ask(
+        state,
+        {"q": {"type": "choice", "instructions": str(question), "criteria": crit}},
+        images=images,
+        timeout_s=float(timeout_s),
+    )
+    a = (r.get("answers") or {}).get("q") or {}
+    if not r.get("ok") or not a:
+        return {"answer": None, "p": 0.0, "probs": {}, "ok": False}
+    choice = a.get("choice")
+    probs = {str(k): round(float(v), 4) for k, v in (a.get("probabilities") or {}).items()}
+    p = float(probs.get(str(choice), a.get("confidence", 0.0) or 0.0)) if choice is not None else 0.0
+    return {"answer": None if choice is None else str(choice), "p": round(p, 4), "probs": probs, "ok": True}
+
+
+class GlanceGuard:
+    """Never-Silent background clicker using The Line-Up (`which()`) while a slow LLM thinks.
+
+    Uses `find_things` + `which` whenever discrete objects stand on the canvas (clicking dead center
+    on the chosen tag instead of an imprecise bounding box), falling back to `glance` only when no
+    discrete objects are segmented. Stops cleanly on `stop()` so input ownership never overlaps.
+    """
+
+    def __init__(
+        self,
+        browser: Any,
+        jev: Any,
+        task_prompt: str,
+        *,
+        min_p: float = 0.52,
+        wait_change_s: float = 0.6,
+        max_seconds: float = 45.0,
+    ) -> None:
+        self._b = browser
+        self._jev = jev
+        self._task = task_prompt
+        self._min_p = float(min_p)
+        self._wait_change_s = float(wait_change_s)
+        self._max_seconds = float(max_seconds)
+        self._stop = threading.Event()
+        self._click_lock = threading.Lock()
+        self._thread: threading.Thread | None = None
+        self.looks = 0
+        self.clicks = 0
+        self.page_ended = False
+
+    def start(self) -> GlanceGuard:
+        if self._thread is not None:
+            return self
+        self._thread = threading.Thread(target=self._run, name="tp-glance-guard", daemon=True)
+        self._thread.start()
+        return self
+
+    def stop(self) -> dict[str, Any]:
+        self._stop.set()
+        with self._click_lock:
+            pass
+        if self._thread is not None:
+            self._thread.join(timeout=3.0)
+            self._thread = None
+        return {"looks": self.looks, "clicks": self.clicks, "page_ended": self.page_ended}
+
+    def _run(self) -> None:
+        deadline = time.monotonic() + self._max_seconds
+        last_thumb: np.ndarray | None = None
+        last_click_t = 0.0
+        while not self._stop.is_set() and time.monotonic() < deadline:
+            try:
+                dom = self._b.sense_dom()
+                if dom.get("page_ended"):
+                    self.page_ended = True
+                    return
+                img, meta = self._b.sense_frame(canvas_direct=True)
+            except Exception:
+                self._stop.wait(0.08)
+                continue
+            now = time.monotonic()
+            if last_thumb is not None and (now - last_click_t) < self._wait_change_s and not canvas_changed(last_thumb, img):
+                self._stop.wait(0.04)
+                continue
+            self.looks += 1
+            items = find_things(img, most=24)
+            hit: dict[str, Any] | None = None
+            if items:
+                picked, p = which(self._jev, img, self._task, GLANCE_DEFAULT, items, timeout_s=2.0)
+                if picked is not None and p >= self._min_p:
+                    hit = picked
+            else:
+                hit = glance(self._jev, img, self._task, min_p=max(0.65, self._min_p), timeout_s=2.0)
+            if self._stop.is_set():
+                return
+            if hit is None:
+                self._stop.wait(0.05)
+                continue
+            with self._click_lock:
+                if self._stop.is_set():
+                    return
+                px = float(meta.get("origin_x", 0.0)) + float(hit["x"]) * float(meta.get("scale_x", 1.0))
+                py = float(meta.get("origin_y", 0.0)) + float(hit["y"]) * float(meta.get("scale_y", 1.0))
+                try:
+                    self._b.click(px, py)
+                    self.clicks += 1
+                    last_thumb = thumb(img)
+                    last_click_t = time.monotonic()
+                except Exception:
+                    self._stop.wait(0.08)

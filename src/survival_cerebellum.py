@@ -1147,6 +1147,9 @@ class SelfLocator:
             self.hint = (tr.x, tr.y)
 
     def reset(self) -> None:
+        # A sight and its chosen track belong to the same probe.
+        self.hint = None
+        self._hint_id = None
         self._schedule = _PROBE_SCHEDULE
         self._step_idx: int = 0
         self._t0: float | None = None
