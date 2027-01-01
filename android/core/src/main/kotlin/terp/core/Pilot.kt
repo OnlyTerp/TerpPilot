@@ -894,6 +894,19 @@ class Pilot(
             }
             if (step.act == "tell") {
                 val raw = step.need("say")
+                if (TellSolicits.matches(raw)) {
+                    choice = null
+                    which = null
+                    unanswered = null
+                    lastRemembered = null
+                    sawTimer = false
+                    lastWasTimer = false
+                    filledForm = null
+                    held = ""
+                    later.read()
+                    seal()
+                    throw Blocked(Line(Line.Key.REFUSE_SIGN_IN))
+                }
                 if (toldFindings.size >= 8 || !Shade.canNarrate(raw)) return
                 val text = raw.flat.cut(280)
                 if (text.isBlank() || toldFindings.any { it.equals(text, ignoreCase = true) }) return
