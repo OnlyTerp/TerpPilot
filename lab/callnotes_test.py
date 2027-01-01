@@ -122,6 +122,11 @@ def forgetting():
     (root / "settings.json").write_text('{"keep": 0.0001}', "utf-8"); c.save(t); note = c.home / (c.stem(t) + ".json"); text = note.with_suffix(".txt"); c.home.mkdir(parents=True, exist_ok=True); text.write_text("notes", "utf-8")
     old = time.time() - 10; [os.utime(p, (old, old)) for p in (note, text) if p.exists()]; c.tidy(); check("cleanup leaves the notes of the call that is still running", note.exists() and text.exists(), list(c.home.glob("20*")))
     c.take = None; c.tidy(); check("and lets them go when it is over", not note.exists() and not text.exists(), list(c.home.glob("20*")))
+    now = time.time(); late = callnotes.Take("Zoom"); late.raw = [row(now - 900, now - 800, "still on disk"), row(now - 2, now - 1, "forget this")]; c.save(late); note = c.home / (c.stem(late) + ".json")
+    keep, callnotes.pc.keep = callnotes.pc.keep, lambda *a: (_ for _ in ()).throw(OSError("disk full"))
+    try: held = c.lately(time.time() - 600)
+    finally: callnotes.pc.keep = keep
+    check("when forgetting cannot be written, the file is named as still there", held == [note.name] and "still on disk" in note.read_text("utf-8"), (held, note))
 
 
 # ---- the whole program, with stand-ins for the sound, the speech model and the planner --------------------

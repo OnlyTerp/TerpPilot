@@ -1104,12 +1104,14 @@ class Callnotes:
 
     def save(self, t):
         if not t.raw:
-            return
+            return True
         try:
             self.home.mkdir(parents=True, exist_ok=True)
             pc.keep(self.home / (self.stem(t) + ".json"), json.dumps(t.kept(), ensure_ascii=False))
+            return True
         except (OSError, Trouble) as e:
             self.host.push(t="note", text=f"The notes could not be saved: {e}")
+            return False
 
     def saved(self):
         try:
@@ -1154,7 +1156,11 @@ class Callnotes:
             try:
                 if t and any(x["end"] >= since for x in t.raw):
                     t.raw, t.written = [x for x in t.raw if x["end"] < since], None
-                    self.save(t) if t.raw else p.unlink()
+                    if t.raw:
+                        if not self.save(t):
+                            raise OSError("the notes could not be written")
+                    else:
+                        p.unlink()
                     p.with_suffix(".txt").unlink(missing_ok=True)
             except OSError:
                 held.append(p.name)
