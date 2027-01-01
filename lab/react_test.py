@@ -893,7 +893,105 @@ def number_game_manners():
     check("a page that is no 2048 gets no key and no click", "not a 2048" in said and not pressed, (said, pressed))
 
 
+def awake_during_jobs():
+    """Reference-counted per-thread awake holds keep jobs alive without leaking display locks."""
+    from unittest.mock import patch
+    import app
+    import react
+
+    calls = []
+
+    def run_part(page_obj, body):
+        calls.clear()
+        b = Fake(parts=[1, 2], front="", next=None, held=False, busy=False, begins=lambda: None)
+        part = Fake(of=b, text="do thing", done=True, at=clock(), ends=lambda r, t: None)
+        ready = [True, True, False]
+        session = Fake(
+            epoch=1,
+            begun=b,
+            pending=None,
+            lane=threading.Lock(),
+            jobs=Fake(empty=lambda: True),
+            host=Fake(),
+            desktop=Fake(current=lambda: page_obj),
+            terppilot=Fake(run=lambda *a, **k: body(), gone=None),
+            ready_part=lambda epoch, p, start=False: ready.pop(0) if ready else False,
+            planner_talk=lambda talk: [],
+            cancel_part=lambda begun: None,
+            log=lambda *a, **k: None,
+            let_go=lambda *a, **k: None,
+        )
+        with patch.object(react.ctypes.windll.kernel32, "SetThreadExecutionState", side_effect=calls.append):
+            app.Session.first_parts(session, 1, [], part)
+        return list(calls)
+
+    # 1. Run sets and clears the flag.
+    seen_inside = []
+    got = run_part(Fake(app="notepad.exe", title="Notes", url=""), lambda: seen_inside.append(list(calls)) or dict(status="done"))
+    check("awake: job run sets and clears execution state", seen_inside == [[0x80000001]] and got == [0x80000001, 0x80000000], (seen_inside, got))
+
+    # 2. Exception still clears it.
+    def boom():
+        seen_inside.append(list(calls))
+        raise RuntimeError("boom")
+    seen_inside.clear()
+    got = run_part(Fake(app="notepad.exe", title="Notes", url=""), boom)
+    check("awake: exception during job still clears execution state", seen_inside == [[0x80000001]] and got == [0x80000001, 0x80000000], (seen_inside, got))
+
+    # 3. Stop clears it.
+    def stop_it():
+        seen_inside.append(list(calls))
+        raise app.Stop("stopped")
+    seen_inside.clear()
+    got = run_part(Fake(app="notepad.exe", title="Notes", url=""), stop_it)
+    check("awake: stop during job clears execution state", seen_inside == [[0x80000001]] and got == [0x80000001, 0x80000000], (seen_inside, got))
+
+    # 4. Nested awake keeps outer hold and downgrades/preserves display flag appropriately.
+    calls.clear()
+    with patch.object(react.ctypes.windll.kernel32, "SetThreadExecutionState", side_effect=calls.append):
+        with react.awake(display=False):
+            with react.awake(display=True):
+                pass
+            after_inner_upgrade = list(calls)
+        after_outer_upgrade = list(calls)
+        calls.clear()
+        with react.awake(display=True):
+            with react.awake(display=False):
+                pass
+            after_inner_preserve = list(calls)
+        after_outer_preserve = list(calls)
+        calls.clear()
+        with react.awake(display=True):
+            with react.pause_awake():
+                paused = list(calls)
+            resumed = list(calls)
+        after_pause = list(calls)
+    check("awake: nested holds downgrade/preserve display and pause releases/restores",
+          after_inner_upgrade == [0x80000001, 0x80000003, 0x80000001]
+          and after_outer_upgrade == [0x80000001, 0x80000003, 0x80000001, 0x80000000]
+          and after_inner_preserve == [0x80000003]
+          and after_outer_preserve == [0x80000003, 0x80000000]
+          and paused == [0x80000003, 0x80000000]
+          and resumed == [0x80000003, 0x80000000, 0x80000003]
+          and after_pause == [0x80000003, 0x80000000, 0x80000003, 0x80000000],
+          (after_outer_upgrade, after_outer_preserve, after_pause))
+
+    # 5. Non-web jobs never ask for display (0x80000001 only).
+    non_web_results = [
+        run_part(w, lambda: dict(status="done"))
+        for w in (None, Fake(app="notepad.exe", title="Notes", url=""), Fake(app="code.exe", title="VS Code", url=""), Fake(app="explorer.exe", title="Files", url=""))
+    ]
+    check("awake: non-web jobs never request display", all(r == [0x80000001, 0x80000000] for r in non_web_results), non_web_results)
+
+    # 6. Web jobs request display (0x80000003).
+    web_results = [
+        run_part(w, lambda: dict(status="done"))
+        for w in (Fake(app="chrome.exe", title="Docs", url="https://example.com"), Fake(app="msedge.exe", title="New tab", url=""))
+    ]
+    check("awake: web jobs request display", all(r == [0x80000003, 0x80000000] for r in web_results), web_results)
+
+
 if __name__ == "__main__":
     if "page" in sys.argv: whole([x for x in sys.argv[1:] if x != "page"])
-    else: words_alone(); how_long(); long_waits(); again(); coloured(); wrapped_pages(); light_in_button(); standing(); board(); number_game_manners()
+    else: words_alone(); how_long(); long_waits(); again(); coloured(); wrapped_pages(); light_in_button(); standing(); board(); number_game_manners(); awake_during_jobs()
     print("ALL GOOD" if not bad else f"{len(bad)} BAD: {bad}"); sys.stdout.flush(); os._exit(bool(bad))

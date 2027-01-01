@@ -13,6 +13,7 @@ import contextlib
 import ctypes
 import functools
 import re
+import threading
 import time
 from collections import Counter
 from urllib.parse import urlsplit
@@ -126,16 +127,64 @@ def spot_of(url):
     return site(url), p.path or "/", p.query, p.fragment if p.fragment[:1] in ("/", "!") else ""
 
 
+_AWAKE = threading.local()
+ES_CONTINUOUS = 0x80000000
+ES_SYSTEM_REQUIRED = 0x00000001
+ES_DISPLAY_REQUIRED = 0x00000002
+
+
+def _awake_stack():
+    stack = getattr(_AWAKE, "stack", None)
+    if stack is None:
+        stack = _AWAKE.stack = []
+    return stack
+
+
+def _apply_awake(stack):
+    prev = getattr(_AWAKE, "flags", None)
+    if not stack:
+        if prev is not None:
+            ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS)
+            _AWAKE.flags = None
+        return
+    flags = ES_CONTINUOUS | ES_SYSTEM_REQUIRED | (ES_DISPLAY_REQUIRED if any(stack) else 0)
+    if prev != flags:
+        ctypes.windll.kernel32.SetThreadExecutionState(flags)
+        _AWAKE.flags = flags
+
+
 @contextlib.contextmanager
-def awake(long, web):
+def awake(long=True, web=None, *, display=None):
     """Windows does not count waiting as work, and would let the PC sleep in the middle of it. The screen stays on for a page as well: while it is dark, Chrome neither draws nor says that a button changed."""
-    if long:
-        ctypes.windll.kernel32.SetThreadExecutionState(0x80000003 if web else 0x80000001)
+    if not long:
+        yield
+        return
+    need_display = bool(web if display is None else display)
+    stack = _awake_stack()
+    stack.append(need_display)
     try:
+        _apply_awake(stack)
         yield
     finally:
-        if long:
-            ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)
+        stack.pop()
+        _apply_awake(stack)
+
+
+@contextlib.contextmanager
+def pause_awake():
+    """Temporarily release this thread's awake hold while waiting on the person, then restore it."""
+    stack = _awake_stack()
+    if not stack:
+        yield
+        return
+    saved = list(stack)
+    stack.clear()
+    try:
+        _apply_awake(stack)
+        yield
+    finally:
+        stack[:] = saved + stack
+        _apply_awake(stack)
 
 
 def signs(text):
