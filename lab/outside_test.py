@@ -359,8 +359,73 @@ def closeups():
             check("a failed close-up cannot leave a frame ready for pointing", refused([1, 1]) and w.sight.given is None)
 
 
+def keys():
+    """The key other programs use is private from its first byte, is never a link, and two starts end with the same one."""
+    if os.name == "nt":
+        return
+    import stat
+    base = HOME / "keys"
+    shutil.rmtree(base, ignore_errors=True)
+
+    data = base / "made"
+    first = outside.key(data, True)
+    path = data / "agents.key"
+    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0
+    check("a new key is only his from its first byte", len(first) > 20 and mode == 0o600, (first, oct(mode)))
+    os.chmod(path, 0o644)
+    again = outside.key(data, True)
+    mode = stat.S_IMODE(path.stat().st_mode)
+    check("a key that was left too open is tightened, not changed", again == first and mode == 0o600, (again == first, oct(mode)))
+
+    target = data / "elsewhere.txt"
+    target.write_text("secret", "utf-8")
+    path.unlink()
+    path.symlink_to(target)
+    got = outside.key(data)
+    check("a key that is a link is not followed", got == "", (got, target.read_text("utf-8")))
+    path.unlink()
+    path.symlink_to(data / "missing")
+    got = outside.key(data, True)
+    check("a dangling key link is not written through", got == "" and not (data / "missing").exists(), (got, (data / "missing").exists()))
+
+    data = base / "together"
+    path = data / "agents.key"
+    real_write, entered, release, once = Path.write_text, threading.Event(), threading.Event(), []
+
+    def write_text(self, *args, **kwargs):
+        if self == path and not once:              # what write_text can be in the middle of: the file is there, and it is still empty
+            once.append(1)
+            with open(self, "w", encoding="utf-8"):
+                pass
+            entered.set()
+            release.wait(2)
+        return real_write(self, *args, **kwargs)
+
+    out = {}
+
+    def one(which):
+        out[which] = outside.key(data, True)
+
+    Path.write_text = write_text
+    try:
+        a = threading.Thread(target=one, args=(1,))
+        a.start()
+        entered.wait(2)
+        b = threading.Thread(target=one, args=(2,))
+        b.start()
+        b.join(2)
+        release.set()
+        a.join(2)
+    finally:
+        release.set()
+        Path.write_text = real_write
+    check("two starts at once end with the same key", len(out) == 2 and len(set(out.values())) == 1 and bool(next(iter(out.values()), "")), out)
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def rules():
     from unittest.mock import patch
+    keys()
     client_stops()
     with patch.object(outside.native, "locked", return_value=False):
         entry_log()
@@ -650,6 +715,9 @@ async def mcp(s, answers, orders):
         check("MCP: the card carries its name, and no is no", got.content[0].text.startswith("declined") and len(orders()) == n, got.content[0].text[:200])
 
 
-rules(); "rules" in sys.argv or main()
+if "keys" in sys.argv:
+    keys()
+else:
+    rules(); "rules" in sys.argv or main()
 print(f"{good}/{good + bad}", flush=True)
 os._exit(bad > 0)

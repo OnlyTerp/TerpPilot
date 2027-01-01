@@ -247,8 +247,24 @@ def toolbox():
         (half / "node").mkdir()
         shutil.copyfile(node, half / "node/node.exe")
     (half / "ready").write_text("ok")
-    shutil.rmtree(TOOLS, ignore_errors=True)
-    half.rename(TOOLS)
+    for old_copy in TOOLS.parent.glob(".tools-old-*"):
+        shutil.rmtree(old_copy, ignore_errors=True)
+    old = TOOLS.with_name(f".tools-old-{os.getpid()}-{time.time_ns()}")
+    try:
+        TOOLS.rename(old)
+    except FileNotFoundError:
+        old = None
+    try:
+        half.rename(TOOLS)
+    except Exception:
+        if old:
+            try:
+                old.rename(TOOLS)
+            except OSError:
+                pass
+        raise
+    if old:
+        shutil.rmtree(old, ignore_errors=True)
 
 
 # ---- what is his alone --------------------------------------------------------

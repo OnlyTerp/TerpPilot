@@ -10,7 +10,6 @@ import json
 import os
 import re
 import stat
-import tempfile
 import threading
 import time
 from ctypes import wintypes as w
@@ -334,7 +333,7 @@ def discard(paths, since):
 
 def copies(data, since):
     """A failed save or a power cut can leave a second copy. Only our own names, even when the part is switched off."""
-    paths = [data / name for name in ("agents_open.new", "habits.new", "agents.cut", "agents.old.cut", "feedback.cut")]
+    paths = [data / name for name in ("agents_open.new", "habits.new", "agents.cut", "agents.old.cut", "feedback.cut", "agents.jsonl.cut", "agents.old.jsonl.cut", "feedback.md.cut")]
     paths += [data / f"{name}.new" for name, _, goes in FILES if goes and (not since or "." in name)]
     return paths
 
@@ -396,26 +395,28 @@ def journals(logs):
 
 def cut(path, stays):
     """Rewrite a file with only the lines that stay. Gives how many went."""
-    try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            lines = f.readlines()               # not splitlines: that also cuts at U+2028 and U+0085, which stand in JSON as they are, and half a line has no time of its own and would go
-    except FileNotFoundError:
-        return 0
-    left = [x for x in lines if stays(x)]
-    if len(left) == 1 and len(lines) > 1 and left[0] == journal_head(path):
-        left.clear()
-    if left and len(left) < len(lines):
-        out = tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, suffix=".cut", delete=False)
-        new = Path(out.name)
+    with pc.writing(path):
         try:
-            with out:
-                out.writelines(left)
-            pc.patient(lambda: new.replace(path))
-        finally:
-            new.unlink(missing_ok=True)
-    elif lines and not left:
-        path.unlink()
-    return len(lines) - len(left)
+            with open(path, encoding="utf-8", errors="replace") as f:
+                lines = f.readlines()           # not splitlines: that also cuts at U+2028 and U+0085, which stand in JSON as they are, and half a line has no time of its own and would go
+        except FileNotFoundError:
+            return 0
+        left = [x for x in lines if stays(x)]
+        if len(left) == 1 and len(lines) > 1 and left[0] == journal_head(path):
+            left.clear()
+        if left and len(left) < len(lines):
+            new = path.with_name(path.name + ".cut")
+            try:
+                with open(new, "w", encoding="utf-8") as out:
+                    out.writelines(left)
+                    out.flush()
+                    os.fsync(out.fileno())
+                pc.patient(lambda: new.replace(path))
+            finally:
+                new.unlink(missing_ok=True)
+        elif lines and not left:
+            path.unlink()
+        return len(lines) - len(left)
 
 
 HALF = re.compile(r'\{"at": ?(\d+(?:\.\d+)?),')

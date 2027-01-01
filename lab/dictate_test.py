@@ -762,6 +762,31 @@ def halfway():
     try: d.add("Dear Ada. New line. The lamp is here."); half = p.text; d.add("Call me."); check("  also when what was typed before it stopped only shows once it goes on", (half, p.text), ("Mine. ", "Mine. Dear Ada.\nThe lamp is here. Call me."))
     finally: dictate.Box.before = reads; d.drop()
 
+    # Broken typing is measured so as not to write it twice. If measuring itself breaks, what was there before is still what was there before, and the first failure is the one he is told.
+    s, d, p = pad()
+    before, owns = dictate.Box.before, dictate.Box.owns
+    box = None
+
+    class Hands:
+        lack = "The box stopped writing"
+
+        def call(self, what, **kw):
+            p.text += kw["text"][:3]
+            return {"ok": False}
+
+    dictate.Box.before = lambda b, k: p.text[-k:] if k else ""
+    dictate.Box.owns = lambda b, k: (_ for _ in ()).throw(RuntimeError("the box stopped answering"))
+    try:
+        d.add("Hello.")
+        box = d.box
+        box.page, box.el, box.hwnd, box.hands = False, None, None, Hands()
+        d.add("Goodbye.")
+        told = d.wrong
+    finally:
+        dictate.Box.before, dictate.Box.owns = before, owns
+        d.drop()
+    check("a broken measure of broken typing does not say the whole text is there", (box.typed if box else None, told), ("Hello.", "The box stopped writing"))
+
 
 def streams():
     """A long text goes into a usual window while it is still being written, and he may click somewhere else in that window meanwhile."""

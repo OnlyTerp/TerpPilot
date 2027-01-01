@@ -1301,14 +1301,23 @@ class Box:
                 self.put((outline.quiet(text) if self.sort == "forms" else text)[same:])
             except Exception:                   # broken off in the middle: what stands there already must not go in once more
                 if self.page and self.reads:                       # it is tried again with the next words, see landed()
-                    self.typed, self.broke = text[:same + self.partial(text, same)], (text, same)
+                    try:
+                        n = self.partial(text, same)
+                    except Exception:
+                        pass
+                    else:
+                        self.typed, self.broke = text[:same + n], (text, same)
                     raise
                 had, self.typed, self.wrote = self.typed, text, c.windll.kernel32.GetTickCount()
-                n = len(text) if self.reads and self.owns(min(60, len(text))) else self.standing()
-                if n and n >= len(had):
-                    self.keep_to(n, said)
-                else:
+                try:
+                    n = len(text) if self.reads and self.owns(min(60, len(text))) else self.standing()
+                except Exception:
                     self.typed = had
+                else:
+                    if n and n >= len(had):
+                        self.keep_to(n, said)
+                    else:
+                        self.typed = had
                 raise
         self.typed, self.wrote = text, c.windll.kernel32.GetTickCount()
         Box.latest = (self.window.at["window_id"], joins.fold(text[-20:]), time.perf_counter()) if text else ()
