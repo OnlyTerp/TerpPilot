@@ -160,7 +160,7 @@ def goto(book, way, going=False):
         spot = here
     elif way == "next paragraph":
         spot = holds(book, here[1]) if here[1] < len(book.rows) else None
-    elif way == "previous paragraph":
+    elif way in ("previous paragraph", "last paragraph"):         # the one before, as in asks()
         spot = holds(book, here[0] - 1) if here[0] else None
     else:
         n = dict(next=last + 1, previous=last - 1, this=last, last=max(0, last - 1) if going and half else last)[way.split()[0]]
