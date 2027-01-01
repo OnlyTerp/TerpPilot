@@ -887,6 +887,9 @@ class Pilot(
             if (usedModel && step.act == "timer" && "cancel" in step.raw && isEnglishGoal(goal) &&
                 !timerCancelRequested(goal, step.string("cancel").orEmpty(), priorWasTimer))
                 throw Trouble("You did not ask to cancel a timer, so it stays as it is. Leave it alone.")
+            if (usedModel) quietPhoneKind(step)?.let { kind ->
+                if (!quietPhoneRequested(kind, later.all)) throw Trouble(quietPhoneRefusal(kind))
+            }
             if (usedModel && allowed?.contains(step.act) == false) throw Trouble(Asks.REFUSED_LINE)
             if (step.act == "undo" && !restoring) {
                 undo()
@@ -1776,6 +1779,124 @@ class Pilot(
                     priorWasTimer && Regex("""(?i)\b(?:it|that|this)\b""").containsMatchIn(plain))) return true
             if (priorWasTimer && '?' !in plain && timerFix.containsMatchIn(plain) && timerCorrection.matches(plain)) return true
             return false
+        }
+
+        private val quietQuoted = Regex(
+            """(?:"[^"]*(?:"|$)|“[^”]*(?:”|$)|„[^“”]*(?:[“”]|$)|«[^»]*(?:»|$)|(?<![\p{L}\p{N}])'[^'\n]+'(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])‘[^’\n]+’(?![\p{L}\p{N}]))"""
+        )
+        private val quietSentenceEnd = Regex("""(?<=[!?。！？؟;\n])|(?<!\d)\.(?!\d)|\s+[–—]\s+""")
+        private val quietClauseSplit = Regex("""(?i)(?:,(?!\d)|;\s*|\b(?:and then|and also|and|then|but|plus)\b)""")
+        private val quietQuestionLead = Regex(
+            """(?i)^\s*(?:(?:hey|hi|hello|ok|okay|so|well|please|just|actually|wait|terp|terppilot)\s+)*""" +
+                """(?:what(?:'s|'re)?|why(?:'s)?|how(?:'s)?|when(?:'s)?|where(?:'s)?|who(?:'s)?|which|whether|if|should|is|isn't|are|aren't|was|wasn't|were|did|didn't|does|doesn't|do (?:i|we|you know|you think)|would|could (?:i|we|it|the)|can (?:i|we|it|the)|i wonder|wondering|check (?:if|whether)|see (?:if|whether)|tell me (?:if|whether|how|why|what)|ask (?:if|whether))\b"""
+        )
+        private val quietQuestionMark = Regex("""[?？؟]""")
+        private val quietThirdParty = Regex(
+            """(?i)\b(?:text(?:ing)?|messag(?:e|ing)|sms|whatsapp|dm|email(?:ing)?|mail(?:ing)?|chat(?:ting)?|""" +
+                """repl(?:y|ying)|respond(?:ing)?|tell(?:ing)?|ask(?:ing)?|remind(?:ing)?|call(?:ing)?|warn(?:ing)?|""" +
+                """advis(?:e|ing)|instruct(?:ing)?|send(?:ing)?|writ(?:e|ing)|draft(?:ing)?|compos(?:e|ing)|typ(?:e|ing)|""" +
+                """post(?:ing)?|tweet(?:ing)?|comment(?:ing)?|shar(?:e|ing)|search(?:ing)?|look(?:ing)? up|googl(?:e|ing)|""" +
+                """note (?:down|that|to)|(?:a|an|my|this) note|jott?(?:ing)?|log(?:ging)?|record(?:ing)?|""" +
+                """save (?:a |an |the |this )?(?:note|draft|message|reminder|text)|""" +
+                """add(?:ing)? (?:a |an )?(?:note|reminder|task|event|memo|todo|to-do|message|draft|comment)|""" +
+                """say(?:ing)?|said|told|asked|wrote|wants? (?:me|us|him|her|them) to)\b"""
+        )
+        private val quietOtherOwner = Regex(
+            """(?i)\b(?:his|her|their|someone(?:'s)?|somebody(?:'s)?)\b|(?<![\p{L}\p{N}])(?!(?:phone|device|screen|display|media|system|ringer|it|that|this|let|don|doesn|didn|won|wouldn|shouldn|can|isn|aren|wasn|weren|what|how|why|where|when|who)'s(?![\p{L}\p{N}]))[\p{L}]+'s(?![\p{L}\p{N}])"""
+        )
+        private val quietNegation = Regex(
+            """(?i)\b(?:don't|do not|doesn't|does not|didn't|did not|won't|will not|wouldn't|shouldn't|mustn't|can't|cannot|never|not|no|without|avoid(?:ing)?|except|rather than|instead of|neither|nor|refuse|stop|cancel|disable|disabling)\b"""
+        )
+        private val quietVibrateOff = Regex(
+            """(?i)\b(?:turn off|switch off|take (?:it |the phone |my phone |this phone )?off|off vibrate|vibrate(?: mode)? off)\b"""
+        )
+        private const val QUIET_VOLUME_WORD =
+            """(?:(?<![\p{L}\p{N}])(?:volume|sound|audio|media|ringer|lautstärke|volumen|sonido|son|volym|volum|ljud|geluid|głośność|ses|громкость|гучність)(?![\p{L}\p{N}])|音量|볼륨)"""
+        private const val QUIET_BRIGHTNESS_WORD =
+            """(?:(?<![\p{L}\p{N}])(?:brightness|backlight|helligkeit|brillo|luminosit[eé]|luminosit[aà]|brilho|helderheid|jasność|ljusstyrka|lysstyrke|parlaklık|яркость|яскравість)(?![\p{L}\p{N}])|明るさ|亮度|밝기)"""
+        private const val QUIET_ZERO_WORD =
+            """(?:(?<![\d.])0(?![\d.])(?: ?%| ?per ?cent)?|(?<![\p{L}\p{N}])(?:zero|null|cero|zéro|noll|nul|ноль|нуль)(?![\p{L}\p{N}])|ゼロ|零)"""
+        private const val QUIET_LINK =
+            """(?:(?:\s+(?:all the way|level|down|back|to|at|auf|a|à|til|till|na)){0,5}(?:\s*[:=]\s*|\s+))"""
+        private val quietVolumeZero = Regex(
+            """(?i)(?:$QUIET_VOLUME_WORD$QUIET_LINK$QUIET_ZERO_WORD|$QUIET_ZERO_WORD\s+(?:(?:media|phone|system|audio|ringer)\s+)?$QUIET_VOLUME_WORD)"""
+        )
+        private val quietBrightnessZero = Regex(
+            """(?i)(?:$QUIET_BRIGHTNESS_WORD$QUIET_LINK$QUIET_ZERO_WORD|$QUIET_ZERO_WORD\s+(?:(?:screen|display)\s+)?$QUIET_BRIGHTNESS_WORD)"""
+        )
+        private val quietVibrateMention = Regex(
+            """(?i)(?:(?<![\p{L}\p{N}])(?:vibrate|vibration|vibri?er[\p{L}]*|vibración|vibração|vibrazione|trillen|wibracj[\p{L}]*|вибрац[\p{L}]*|вібрац[\p{L}]*)(?![\p{L}\p{N}])|バイブ|マナーモード|진동|震动|振动)"""
+        )
+        private val quietVibrateRequest = Regex(
+            """(?i)(?:\b(?:(?:put|set|switch|change|turn|enable|activate|use|keep|leave)\s+(?:(?:the |my |this )?(?:phone|device|ringer|it|sound)\s+)?(?:on |to |into |in )?vibrate(?: mode| only)?|""" +
+                """(?:turn|switch)\s+(?:on\s+)?vibrate(?:\s+mode)?(?:\s+on)?|""" +
+                """(?:on|to)\s+vibrate(?:\s+mode)?|""" +
+                """vibrate(?:\s+(?:mode|only)))\b|""" +
+                """(?<![\p{L}\p{N}])(?:auf\s+vibration|en\s+vibraci[oó]n|en\s+vibreur|em\s+vibra[cç][aã]o|in\s+vibrazione)(?![\p{L}\p{N}])|""" +
+                """^\s*(?:(?:please|just|also|now|then)\s+)*vibrate(?:\s+please)?\s*$|""" +
+                """バイブ|マナーモード|진동|震动|振动)"""
+        )
+
+        private fun quietPhoneKind(step: Step): String? {
+            if (step.act != "phone") return null
+            return when (step.string("act")) {
+                "volume" -> if (step.int("to") == 0) "volume0" else null
+                "brightness" -> if (step.int("to") == 0) "brightness0" else null
+                "vibrate" -> "vibrate"
+                else -> null
+            }
+        }
+
+        private fun quietPhoneRefusal(kind: String) = when (kind) {
+            "volume0" -> "You did not ask to set the volume to zero, so it stays as it is. Leave it alone."
+            "brightness0" -> "You did not ask to set the brightness to zero, so it stays as it is. Leave it alone."
+            else -> "You did not ask to switch the phone to vibrate, so it stays as it is. Leave it alone."
+        }
+
+        private fun quietPhoneState(kind: String, said: String): Int {
+            val unquoted = quietQuoted.replace(said.flat.replace('’', '\''), " ")
+            var state = 0
+            for (rawSentence in unquoted.split(quietSentenceEnd)) {
+                val sentence = rawSentence.trim()
+                if (sentence.isEmpty()) continue
+                val isQuestion = quietQuestionMark.containsMatchIn(sentence) || quietQuestionLead.containsMatchIn(sentence)
+                val clauses = sentence.split(quietClauseSplit).map { it.trim().trimEnd('.', '!', '?') }.filter { it.isNotEmpty() }
+                var relayActive = false
+                for (clause in clauses) {
+                    val mentions = when (kind) {
+                        "volume0" -> quietVolumeZero.containsMatchIn(clause)
+                        "brightness0" -> quietBrightnessZero.containsMatchIn(clause)
+                        else -> quietVibrateMention.containsMatchIn(clause)
+                    }
+                    val hasRelay = quietThirdParty.containsMatchIn(clause)
+                    if (!mentions) {
+                        if (hasRelay) relayActive = true
+                        continue
+                    }
+                    val negated = quietNegation.containsMatchIn(clause) || (kind == "vibrate" && quietVibrateOff.containsMatchIn(clause))
+                    if (negated) {
+                        if (!hasRelay && !relayActive && !isQuestion) state = -1
+                        continue
+                    }
+                    if (isQuestion || quietQuestionLead.containsMatchIn(clause) || hasRelay || relayActive || quietOtherOwner.containsMatchIn(clause)) {
+                        continue
+                    }
+                    val positive = if (kind == "vibrate") quietVibrateRequest.containsMatchIn(clause) else true
+                    if (positive) state = 1
+                }
+            }
+            return state
+        }
+
+        private fun quietPhoneRequested(kind: String, utterances: List<String>): Boolean {
+            var requested = false
+            for (said in utterances) {
+                when (quietPhoneState(kind, said)) {
+                    1 -> requested = true
+                    -1 -> requested = false
+                }
+            }
+            return requested
         }
 
         fun isOutward(step: Step, page: Seen?, known: String): Boolean {
