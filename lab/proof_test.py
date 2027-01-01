@@ -100,6 +100,7 @@ def main():
         if not REAL: brain.answers, brain.asked = list(answers), []
         held.clear(); goal = dict(revert="Make this guest a VIP.", nowhere="Type Ada.", drawn="Type Ada.", unseen="Type Ada.", leaves="Tick that the address is checked.", heavy="Fill it in, do not save.", moved="Save twice.", opens="Press Options.", steal="Fill in Ada Lovelace, ada@example.com, table 7. Do not save yet.").get(name, "Add Ada Lovelace with the email ada@example.com, table 7, and save her." if name not in BOX else "Add Ada Lovelace, table by the window, and save her.")
         if name == "asks first": goal = "Tidy up the guest book."
+        L.ledger.orders.forget()                # each page is a talk of its own: "table 7" out of the one before is rightly refused, see earlier_test.py
         r = L.run(goal, d.current(), 8, d, []); end = r["status"]
         late = L.late(lambda: True) if hasattr(L, "late") and end == "done" else ""
         if name in ("slowquiet",): time.sleep(3)
