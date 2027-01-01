@@ -30,7 +30,7 @@ STEP = [(re.compile(f"(?:{p}){AGAIN}"), way) for p, way in (
     (rf"make {MINE} {MOST}", "most"),
     (rf"(?:make|put|set|turn|bring) {MINE} (?:back )?(?:to )?{USUAL}|(?:back to )?{USUAL} (?:for|on|of) {MINE}|(?:reset|restore) (?:the size of )?{MINE}(?: size)?|{MINE} back to {USUAL}", "normal"))]
 EXACT = re.compile(rf"(?:make|put|set|turn|zoom|scale) (?:the size of )?{MINE}(?: size)? (?:to |at )?(\d{{2,3}}) ?(?:%|percent)(?: (?:big|size))?{AGAIN}")
-HUNDRED = re.compile(r"\b([12]) hundred(?:(?: and)? (\d\d))?\b")
+HUNDRED = re.compile(r"\b(?:([12])|a) hundred(?:(?: and)? (\d\d))?\b|\b(1) (\d\d)(?= ?(?:%|percent))")           # "one fifty percent" as well
 TWICE = re.compile(rf"(?:make {MINE} (?:twice as (?:big|large)|double(?: the)? size)|double (?:the size of )?{MINE}(?: size)?)")
 BARE = re.compile(rf"(?:(?:go |put it )?back to )?(?:the )?(?:normal|usual) size{AGAIN}")
 SHOWS = r"(?:on|for|in|of|to)"
@@ -53,7 +53,7 @@ class Barsize:
         t = reflex.plain(text)
         if len(t) > 150 or not NAMES.search(t):
             return None
-        if m := EXACT.fullmatch(HUNDRED.sub(lambda m: str(100 * int(m[1]) + int(m[2] or 0)), " ".join(words.numbers(t)))):
+        if m := EXACT.fullmatch(HUNDRED.sub(lambda m: str(100 * int(m[1] or m[3] or 1) + int(m[2] or m[4] or 0)), " ".join(words.numbers(t)))):
             return dict(do="barsize", size=int(m[1])) if SIZES[0] <= int(m[1]) <= SIZES[-1] else None
         if TWICE.fullmatch(t):
             return dict(do="barsize", size=200)
