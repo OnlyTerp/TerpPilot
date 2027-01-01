@@ -192,6 +192,10 @@ class Session(
                         else state = state.copy(level = 0f, answer = why.shown)
                     }
                 }
+            } finally {
+                synchronized(this@Session) {
+                    if (ended === me) ended = null
+                }
             }
         }
         hearing = listen
@@ -224,8 +228,10 @@ class Session(
             fresh -> if (words.isBlank()) state = View() else begin(words)
             asked != null && pending === asked -> {
                 val verdict = Trust.confirmation(words, preferences.language.ifBlank(phoneLanguage), asked.hold)
-                // The pilot tells "no" from "no, the other one". It never takes a yes.
+                // A bare no answers the card. Leave pauses and corrections like "no, the other one" to the pilot.
                 if (ready && verdict == true && asked.seen && settings.all == preferences) answer(asked.shown, true)
+                else if (verdict == false && Words.clean(words).size == 1 && Later.kind(words) == Later.Kind.MORE)
+                    answer(asked.shown, false)
                 else if (verdict != true && add(words)) return
                 else if (verdict == false) answer(asked.shown, false)
                 else {
@@ -553,6 +559,7 @@ class Session(
     private fun cancelHearing() {
         val old = hearing
         hearing = null
+        ended = null
         old?.cancel()
     }
 
