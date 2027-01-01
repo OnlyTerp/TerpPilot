@@ -120,6 +120,8 @@ assert real.plan is None
 host.brain = ask
 host.answer = "NO: That could hurt somebody, so I will not make steps for it."
 assert do("start", what="x") == "That could hurt somebody, so I will not make steps for it." and real.plan is None
+host.answer = "NO:\nThat cannot be done in steps."
+assert do("start", what="x") == "That cannot be done in steps." and real.plan is None
 host.answer = "\n"
 fails("no steps", "start", what="x")
 host.answer = "\n".join(f"Pick up thing {i}" for i in range(30))

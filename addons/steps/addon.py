@@ -106,7 +106,7 @@ class Addon:
             raise RuntimeError("I do not know yet what you want to start with")
         old = self.open()
         answer, todo = self.ask(FIRST + what, MOST)
-        if no := re.match(r"\W*NO: *(.+)", answer):
+        if no := re.match(r"\W*NO:\s*(.+)", answer):
             return no[1].strip()[:200]
         if not todo:
             raise RuntimeError("I got no steps for that. Say it once more in other words")
