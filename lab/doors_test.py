@@ -83,6 +83,9 @@ def commas():
           and not shows("123,456,789,012,345,678", "123456789012345680"))
     check("signed decimals still have their comma", shows("+3,5", "3.50") and not shows("+3,5", "35") and not shows("+0,500", "500"))
     check("decimal prices keep their currency", shows("3,5 €", "€3.50") and not shows("3,5 €", "$3.50"))
+    for text, comma, want in (("-$500.00", False, -500.0), ("$-500.00", False, -500.0), ("-€1.200,50", True, -1200.5), ("-1.200,50 €", True, -1200.5), ("($500.00)", False, -500.0), ("$ (1,500.00)", False, -1500.0), ("(12.50)", False, -12.5),
+                              ("$500.00", False, 500.0), ("-500", False, -500.0), ("5 €", False, 5.0), ("(unpaid)", False, "(unpaid)"), ("(-5)", False, "(-5)"), ("-", False, "-"), ("--5", False, "--5"), ("", False, "")):
+        check(f"an amount as Google Sheets shows it: {text!r}", (got := gdocs.Gdocs.amount(text, comma)) == want, got)
 
 
 def googled(f):
