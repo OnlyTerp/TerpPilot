@@ -224,6 +224,12 @@ def plain():
     s, bar, log = object.__new__(type("Bar", (Session,), dict(narrate=None, memory=types.SimpleNamespace(told=str)))), [], []; s.push, s.log, s.covered_up = lambda **m: bar.append(m["text"]), lambda kind, **f: log.append(f.get("text")), lambda step, name: step
     s.on_step("saving"); s.on_step("step", step=dict(do="click", id=1), ok=True, ms=40, name="Save", saving=True); s.on_step("step", step=dict(do="click", id=1), ok=False, ms=40, name="Save", saving=True)
     check("the bar says Saving while it is looked, and the log what was pressed", bar == ["Saving...", "Saving...", "Clicked Save"] and log[0] == "Clicked Save", (bar, log))
+    check("apply_lines: CRLF file with CRLF new keeps single CRLF", (got := saves.apply_lines(b"a\r\nb\r\n", "a\r\n", "x\r\ny\r\n")) == b"x\r\ny\r\nb\r\n" and b"\r\r\n" not in got, got)
+    check("apply_lines: LF file with CRLF old matches and keeps LF", (got := saves.apply_lines(b"a\nb\n", "a\r\nb\r\n", "x\r\ny\r\n")) == b"x\ny\n", got)
+    check("apply_lines: mid-line prefix returns None", (got := saves.apply_lines(b"port = 8080\r\n", "port = 80", "port = 90")) is None, got)
+    check("apply_lines: mid-line suffix returns None", (got := saves.apply_lines(b"port = 8080\r\n", "8080", "9090")) is None, got)
+    check("apply_lines: first line after UTF-8 BOM preserves BOM", (got := saves.apply_lines(b"\xef\xbb\xbfalpha = 1\r\n", "alpha = 1", "alpha = 2")) == b"\xef\xbb\xbfalpha = 2\r\n", got)
+    check("apply_lines: EOF line without trailing newline with CRLF new", (got := saves.apply_lines(b"a\r\nb", "b", "b\r\nc")) == b"a\r\nb\r\nc" and b"\r\r\n" not in got, got)
     stand_in()
     print(f"{good}/{good + bad}", flush=True)
 
