@@ -94,7 +94,12 @@ class Language(Mapping):
             return self.ready[key]
         if key not in self.keys_:
             raise KeyError(key)
-        return unpack(self.packed)[key]
+        # Once that language is used it stays expanded: unpacking the whole of it again for every key,
+        # as a cache of two does when more than two languages are asked in turn, costs seconds a minute.
+        rest = self.__dict__.get("rest")
+        if rest is None:
+            rest = self.__dict__["rest"] = unpack(self.packed)
+        return rest[key]
 
     def __iter__(self):
         return iter(self.keys_)
