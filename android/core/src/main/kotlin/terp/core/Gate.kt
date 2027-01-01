@@ -469,6 +469,11 @@ object Gate {
     internal fun phones(pack: String) = dialer.containsMatchIn(pack)
     internal fun permits(pack: String) = "permission" in pack
     internal fun shares(pack: String, title: String) = receivers.containsMatchIn(pack) || quickShare.containsMatchIn(plain(title))
+    /** Google Maps is asking who gets the live location or the trip. Only there: elsewhere in Maps a row is a place. */
+    internal fun sharesLocation(page: Seen): Boolean = sharesLocation(page.pack, page.title, page.dialog)
+    private fun sharesLocation(pack: String, title: String, dialog: List<String>?) = pack == "com.google.android.apps.maps" &&
+        (listOf(title) + dialog.orEmpty()).any { locationShare.containsMatchIn(plain(it)) }
+    private val locationShare = Regex("""\bshare (?:your |my )?(?:real[- ]time )?(?:location|trip|trip progress|eta|arrival)\b|\blocation sharing\b""")
     internal fun denied(name: String) = denies.matches(name)
     internal fun priced(name: String) = price.matches(name)
     internal fun message(r: Row, pack: String): Boolean {
@@ -933,6 +938,8 @@ object Gate {
 
     /** Why a press needs a yes although its name says nothing: one tap in such a place can call, send or share. */
     private fun unclear(step: Step, r: Row, s: Screen, n: String, name: String, pack: String, typed: Typed?, spoken: String): Line? {
+        // One tap on somebody there starts the sharing. What a list shows can be long, and a search result is a person as well.
+        if (sharesLocation(s.pack, s.title, s.dialog) && !Verbs.page(name, s.tongue)) return Line(Line.Key.WHY_RECEIVER)
         val phones = dialer.containsMatchIn(pack)
         val shares = receivers.containsMatchIn(pack) || "quick share" !in name && quickShare.containsMatchIn(plain(seen(s, r)))
         val strict = phones || shares || pack.endsWith(".systemui") || chats(s)
