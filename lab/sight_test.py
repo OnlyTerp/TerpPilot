@@ -514,6 +514,16 @@ def places(w):
         s.shot = moving_shot
         r = ready(s, n)
         check("a row read while the window was elsewhere cannot inherit a press", r == stale, r)
+        def stand_in(label="Open", **places):       # no Sight: it has only what it is given, and no corner
+            page, row = np.full((60, 90, 3), 255, np.uint8), dict(id=1, role="Button", label="Open", box=(10, 10, 50, 30), read=1)
+            shown = page.copy()
+            if label != "Open": shown[10:30, 10:50] = 0
+            it = Fake(read=page, reads=1, image=None, late=None, shot=lambda window: shown, part=sight.Sight.part, about=lambda row: [], spread=lambda mask: mask, **places)
+            try: return sight.Sight.ready(it, Fake(look=lambda: None, painted={1: dict(row, label=label)}), row)[0] is row
+            except ValueError as e: return str(e)
+        r = stand_in(); check("a stand-in that knows no places is not taken for a window that moved", r is True, r)
+        r = stand_in("Delete"); check("  and what has another name there now is still refused", r == stale, r)
+        r = stand_in(place=((50, 90), 1.0, 1.3)); check("a known place without a corner to compare it with cannot inherit a press", r == stale, r)
         lines = lambda *names: [z for i, n in enumerate(names) for z in ((n, 60, 60 + 40 * i), ("", 300, 60 + 40 * i))]
         s = begin(*lines("Ada", "Theo", "Maya")); theo = s.number(300, 100); s.drawn = lines("Priya", "Ada", "Theo", "Maya"); r = ready(s, theo)
         check("the bin of a line is pressed where that line is now, when another one came above it", isinstance(r, dict) and r["id"] == theo and abs(r["box"][1] - 140) < 5, r)
