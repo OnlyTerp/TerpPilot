@@ -115,7 +115,10 @@ def read(h):
     b = listen.Book("Shop", Page.url, [(False, "One thing. Two things. Three things."), (False, "More of it. And the end.")]); b.when, b.hwnd = time.monotonic(), HWND
     h.addons["listen"].book = b; did(h, "listen", "listen")
 def walking(h): h.addons["formfill"].walk.on = True; did(h, "formfill", "field")
-def choices(h): f = h.addons["formfill"]; f.mine, f.offered = True, (time.time(), HWND, "x", ["Small", "Medium", "Large"]); did(h, "formfill", "field")
+def choices(h):
+    f = h.addons["formfill"]
+    f.mine, f.offered = True, Fake(when=time.monotonic(), hwnd=HWND, serial=1, names=("Small", "Medium", "Large"))
+    did(h, "formfill", "field")
 def scrolled(h): h.addons["scrolls"].last = scrolls.Last(HWND, dict(way="down"), time.time()); did(h, "scrolls", "scrolls")
 def captioned(h): x = h.addons["captions"]; x.on, x.asked = True, time.monotonic(); did(h, "captions", "captions")
 def tested(h):
