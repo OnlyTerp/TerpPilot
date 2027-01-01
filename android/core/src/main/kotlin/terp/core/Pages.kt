@@ -55,13 +55,19 @@ object Pages {
         while (i < text.length) {
             val here = text.codePointAt(i)
             val before = if (i == 0) 0 else text.codePointBefore(i)
-            joined[i] = before == 0x200D || here == 0x200D || here == 0x200C || here in 0xFE00..0xFE0F || here in 0x1F3FB..0x1F3FF || here in 0xE0020..0xE007F ||
-                Character.getType(here).toByte() in marks || before == '\r'.code && here == '\n'.code || here in FLAGS && flags % 2 == 1
+            joined[i] = when {
+                before == '\r'.code && here == '\n'.code -> true
+                before in lineBreaks || here in lineBreaks -> false
+                else -> before == 0x200D || here == 0x200D || here == 0x200C || here in 0xFE00..0xFE0F ||
+                    here in 0x1F3FB..0x1F3FF || here in 0xE0020..0xE007F ||
+                    Character.getType(here).toByte() in marks || here in FLAGS && flags % 2 == 1
+            }
             flags = if (here in FLAGS) flags + 1 else 0
             i += Character.charCount(here)
         }
         return borders(BreakIterator.getCharacterInstance(), text).filter { it == text.length || !joined[it] }
     }
+    private val lineBreaks = setOf('\r'.code, '\n'.code, 0x85, 0x2028, 0x2029)
     private val marks = setOf(Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.COMBINING_SPACING_MARK)
     private val FLAGS = 0x1F1E6..0x1F1FF
 }
