@@ -1,6 +1,7 @@
 """Execute a termflow plan for the foreground terminal alone, without evaluating shell text."""
 import hashlib
 import json
+import os
 import subprocess
 import stat
 from pathlib import Path
@@ -21,6 +22,9 @@ from termflow import DANGER, addressed, contents, lent, local, plan, private, pr
 
 SHELLS = {'pwsh', 'powershell', 'cmd', 'bash'}
 CHANGED = 'The foreground terminal or its input changed, so I stopped.'
+SHOWN = 100                                     # names read out of one folder
+COUNTED = 10000                                 # names counted in it, before it is only "more than"
+MORE = re.compile(r'(?:, |\n)and (?:more than )?\d+ more\Z')
 
 
 def addressed_here(goal, origin, desktop):
@@ -182,19 +186,26 @@ def inspect(folder, args):
         path, *flags = rest
         hidden = any('a' in x or x == '-Force' for x in flags if x.startswith(('-', '/')))
         long = any('l' in x for x in flags if x.startswith('-'))
-        names = []
-        for p in path.iterdir():
-            if not hidden and (p.name.startswith('.') or p.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN):
-                continue
-            if long:
-                info = p.lstat()
-                size = 'dir' if stat.S_ISDIR(info.st_mode) else f'{info.st_size} B'
-                names.append(f'{p.name}  {size}  {time.strftime("%Y-%m-%d %H:%M", time.localtime(info.st_mtime))}')
-            else:
+        names, over = [], ''
+        with os.scandir(path) as entries:
+            for p in entries:
+                # Windows hands over the attributes with the name, so this opens no file.
+                if not hidden and (p.name.startswith('.') or p.stat(follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN):
+                    continue
+                if len(names) == COUNTED:
+                    over = 'more than '
+                    break
                 names.append(p.name)
-            if len(names) == 100:
-                break
-        return ('\n' if long else ', ').join(sorted(names, key=str.casefold)) or 'No files here.'
+        names.sort(key=str.casefold)
+        lines = names[:SHOWN]
+        if long:
+            for i, name in enumerate(lines):
+                info = (path / name).lstat()
+                size = 'dir' if stat.S_ISDIR(info.st_mode) else f'{info.st_size} B'
+                lines[i] = f'{name}  {size}  {time.strftime("%Y-%m-%d %H:%M", time.localtime(info.st_mtime))}'
+        if len(names) > SHOWN:
+            lines.append(f'and {over}{len(names) - SHOWN} more')
+        return ('\n' if long else ', ').join(lines) or 'No files here.'
     if verb == 'where':
         return lent('build', 'project').which(rest[0], str(folder)) or f'I could not find {rest[0]} on the path.'
     if verb == 'git':
@@ -216,7 +227,13 @@ def inspect(folder, args):
 def report(text):
     if not text or private(text):
         raise RuntimeError('That output was empty or may include private information, so I did not read it out.')
-    return text.strip()[:1600] + (' …' if len(text) > 1600 else '')
+    text = text.strip()
+    if len(text) <= 1600:
+        return text
+    # How many files a list left out is said even where the list itself is cut.
+    more = MORE.search(text)
+    more = more[0] if more else ''
+    return text[:1600 - len(more)] + ' …' + more
 
 
 DAY = 24 * 60 * 60
