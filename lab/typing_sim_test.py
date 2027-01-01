@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import time
-import dictate, joins, lastsaid, lazy, outline, signs, styles
+import dictate, joins, lastsaid, lazy, outline, reflex, signs, styles
 bad, n, unmade = [], 0, len(lazy.todo)
 
 
@@ -217,6 +217,16 @@ def look(t, full, way):
     if t.copied(): return f"copied for nothing: {t.copied()} {t.over}"
 
 
+def asks():
+    """A short way to say it is the same question."""
+    lastsaid.said.clear(); lastsaid.keep("The lamp is here.", True)
+    for x in ("Where's my text?", "Where\u2019s my text?", "Where's my text gone?", "Where'd my text go?", "Where're my words?", "Where've my words gone?", "Where's the last thing I said?", "What's happened to my text?", "Where is my text?", "What happened to my text?"):
+        said = reflex.plain(x); step = lastsaid.quick(Fake(), said)
+        check(f"{x} finds what was dictated", (step or {}).get("act"), "where"); check("  also while he is dictating and it is missing", bool(lastsaid.asked(said, True)), True)
+    for x in ("Where's my text book?", "Where's my money?", "What's my text?", "Where's the text from?"): check(f"{x} is something else", lastsaid.quick(Fake(), reflex.plain(x)), None)
+    lastsaid.said.clear()
+
+
 def fixed():
     """What went wrong in here once."""
     def into(box, *said, style=None, **how): kind(style); e = Editor(box, **how); t = Talk(e); t.say(*said); t.done(); kind(None); return e.shown(), t.over, t.copied()
@@ -306,7 +316,7 @@ def cost(lines, r=None):
 
 if __name__ == "__main__":
     many, first = (int(x) for x in (sys.argv[1:] + ["400", "1"][len(sys.argv) - 1:])[:2])
-    fixed(); speed(); chance(many, first)
+    asks(); fixed(); speed(); chance(many, first)
     c, worst = cost(LINES[::5]); print(f"{c:.4f} backspaces for each letter; most: {worst[:3]}"); check("a listener that is sure of its words: hardly any", c < .01)
     c, worst = cost(LINES[::5], random.Random(5)); print(f"{c:.4f} when it changes its mind about marks and capitals; most: {worst[:3]}"); check("  one that is not: still few", c < .5)
     print(f"{n - len(bad)} of {n}   {'FAILED' if bad else 'all right'}"); sys.exit(bool(bad))
