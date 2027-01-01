@@ -167,6 +167,12 @@ s = session(); t, out = asks(s, "Send the report"); first = s.pending; first["pu
 def turns(*a): first["done"].set(); s.pending = second; return ""       # its time is up in the very moment in which he is listened to
 s.whose.doubt = turns; s.settled("yes", now() - .5); check("nor is a spoken yes one to the question that comes up while it is weighed", not second["yes"] and not second["done"].is_set(), second["yes"])
 
+from whose import Whose
+for noise in ("...", "On."):
+    w = Whose(); w.loud.extend([.08] * 4)            # the click teaches the voice that asked, and not whoever made a sound after it
+    for text, level in (("Open the phone mirror.", .05), (noise, .01)): w.phrases.append(Fake(text=text, level=level, other=True, sound=None, ended=now(), voiced=0, pitch=0, shape=None))
+    w.clicked("Open the phone mirror."); check(f"a click on yes belongs to the voice that asked, not to {noise!r} behind it", set(w.loud) == {.05}, list(w.loud))
+
 def interrupted_answer(how):
     s = session()
     s.voice.hang_up = lambda: None

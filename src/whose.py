@@ -148,8 +148,8 @@ class Whose:
 
     def clicked(self, goal):
         """He pressed Yes for something that a voice had asked for which did not sound like his: then it was his, and that is how he sounds now. A new microphone, another chair."""
-        said = " ".join(words.clean(goal))
-        p = next((p for p in reversed(list(self.phrases)) if p.other and p.sound is None and time.perf_counter() - p.ended < 120 and " ".join(words.clean(p.text)) in said), None)
+        said, spoken = f" {' '.join(words.clean(goal))} ", lambda p: " ".join(words.clean(p.text))       # whole words, and some: the "on" in "phone" and a mere "..." asked for nothing
+        p = next((p for p in reversed(list(self.phrases)) if p.other and p.sound is None and time.perf_counter() - p.ended < 120 and spoken(p) and f" {spoken(p)} " in said), None)
         if p and p.text:
             with self.lock:
                 self.forget()
