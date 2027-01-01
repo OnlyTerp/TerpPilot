@@ -268,6 +268,7 @@ object Reflexes {
         ReflexDates.read(s)?.let { return Move.Tell(it) }
         ReflexTimes.guidance(s)?.let { return it }
         ReflexMeasures.read(text)?.let { return it }
+        ReflexEvPorts.read(text)?.let { return it }
         level.matchEntire(s)?.let {
             val target = it.groupValues[1]
             val name = if (target.endsWith("brightness")) "brightness" else "volume"
