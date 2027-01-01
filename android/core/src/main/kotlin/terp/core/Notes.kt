@@ -13,7 +13,16 @@ private val secret = Regex(
         """[?&#](?:key|token|api_key|password|secret|access_token)="""
 )
 
-fun containsSecret(text: String) = secret.containsMatchIn(text)
+// Notification previews distinguish a secret cue from a recognised numeric code.
+internal fun hasSecretCue(text: String) = secret.containsMatchIn(text)
+
+private fun sensitive(text: String) = hasSecretCue(text) || Describe.hideCodes(text) != text
+
+fun containsSecret(text: String): Boolean {
+    if (sensitive(text)) return true
+    val flat = text.flat
+    return flat != text && sensitive(flat)
+}
 
 private fun checkForSecrets(text: String) {
     if (containsSecret(text)) throw Trouble(Line(Line.Key.NO_KEEP_SECRETS))
@@ -32,7 +41,7 @@ class Notes(private val store: Store) {
     fun add(note: String) = synchronized(store) {
         val text = note.flat
         if (text.isEmpty()) throw Trouble(Line(Line.Key.NOTHING_TO_REMEMBER))
-        checkForSecrets(text)
+        checkForSecrets(note)
         val before = load() ?: throw Trouble(Line(Line.Key.NOTES_UNREADABLE))
         if (before.none { it.equals(text, true) }) {
             if (before.size >= 200) throw Trouble(Line(Line.Key.NOTES_LIMIT, 200))
@@ -63,13 +72,14 @@ class Routines(private val store: Store) {
 
     private fun checked(routine: Routine): Routine {
         val name = routine.name.flat
-        val goals = routine.goals.map { it.flat }
+        val originalGoals = routine.goals.toList()
+        val goals = originalGoals.map { it.flat }
         val words = Words.joined(name)
         if (words.isEmpty() || goals.isEmpty() || goals.any { it.isEmpty() }) {
             throw Trouble(Line(Line.Key.ROUTINE_NEEDS_BOTH))
         }
-        checkForSecrets(name)
-        goals.forEach(::checkForSecrets)
+        checkForSecrets(routine.name)
+        originalGoals.forEach(::checkForSecrets)
         return Routine(name, goals)
     }
 
@@ -254,5 +264,5 @@ class History(private val store: Store, private val now: () -> Long = System::cu
     internal fun canKeep(entry: Entry) = entry.safe()
 
     private fun Entry.safe() =
-        listOf(said, told, brain).none(secret::containsMatchIn) && steps.none(secret::containsMatchIn)
+        listOf(said, told, brain).none(::containsSecret) && steps.none(::containsSecret)
 }
