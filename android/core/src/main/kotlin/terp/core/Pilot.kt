@@ -158,6 +158,7 @@ class Pilot(
         var ids = emptySet<Int>()
         var picture: ByteArray? = null
         var before: Seen? = null
+        var beforeFromScroll = false
         var complaint: String? = null
         var lastPress: Pair<Step, Seen>? = null
         /** All a brain may do if the user only asks. Null for any other request. */
@@ -1153,7 +1154,9 @@ class Pilot(
             if (screenAction && page != null) {
                 if (page.pack in files) usedFiles = true
                 val earlier = before
+                val earlierFromScroll = beforeFromScroll
                 before = page
+                beforeFromScroll = step.act == "scroll"
                 // A tab only shows another page.
                 if (step.act != "scroll" && (step.act != "key" || atCursor) && !(step.act == "click" && row?.kind == Kind.TAB)) touched = true
                 if (step.act in presses || step.act == "dismiss" || gesture || atCursor && step.act == "key") {
@@ -1166,11 +1169,14 @@ class Pilot(
                     else if (step.act == "set" && row!!.kind.holdsText) written(step, row, first)
                     else if (write && row!!.kind == Kind.CHECKBOX && flipped(step, row, page, first)) look().seen else first
                 // It was at the end already. So what the scroll before it brought up is still new.
-                if (step.act == "scroll" && earlier != null && after == page) before = earlier
+                if (step.act == "scroll" && earlier != null && after == page) {
+                    before = earlier
+                    beforeFromScroll = earlierFromScroll
+                }
                 if (write && !restoring) recordEdit(step, row, page, after)
                 else if (step.act != "scroll") typed = null
-                // Someone who only asks may scroll an article about something that failed.
-                complaint = after?.takeIf { !usedModel || allowed == null }?.let { Describe.complaint(page, it) }
+                // Someone who only asks, or anyone scrolling a list, may bring up rows whose own words mention a failure.
+                complaint = after?.takeIf { !usedModel || allowed == null }?.let { screenComplaint(page, it, step.act == "scroll") }
                 complaint?.let {
                     // A named press can end at a picker. Never infer a selection, or continue a plan.
                     if (directPress && after != null && openedDialog(page, after)) {
@@ -1203,6 +1209,10 @@ class Pilot(
                 ids = emptySet()
             }
         }
+
+        fun screenComplaint(old: Seen, page: Seen, scroll: Boolean): String? =
+            if (scroll) page.takeIf { it.dialog != null && it.dialog != old.dialog }?.let { Describe.complaint(old, it) }
+            else Describe.complaint(old, page)
 
         fun complaintArg(text: String, limit: Int): Any =
             if (text == "A dialog opened.") Line(Line.Key.DIALOG_OPENED) else text.flat.cut(limit)
@@ -1493,7 +1503,10 @@ class Pilot(
                                 return finish(Status.DONE, shownLines.last(), shownLines.last(), englishLines.last())
                             }
                             // A later done must prove a change from before navigation.
-                            if (before == null) before = origin
+                            if (before == null) {
+                                before = origin
+                                beforeFromScroll = false
+                            }
                             delay(120)
                         }
                     }
@@ -1598,7 +1611,7 @@ class Pilot(
             repeat(12) { attempt ->
                 if (attempt > 0) delay(100)
                 val page = look().seen ?: return false
-                val new = Describe.complaint(old, page)
+                val new = screenComplaint(old, page, beforeFromScroll)
                 if (new != null) {
                     complaint = new
                     throw Trouble(Line(Line.Key.SCREEN_SAYS_CHECK, complaintArg(new, 300)))
