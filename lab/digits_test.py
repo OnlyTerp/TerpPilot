@@ -257,7 +257,7 @@ def by_hand():
         def owner(self, do): return d if do == "numbers" else S if do == "drag" else None
     host = Stub(terppilot=L, approve=approve, said="", goal="", screens=lambda: [dict(id=0, x=0, y=0, w=800, h=600, scale=1.0, main=True)], shell=lambda *a, **k: None, log=lambda *a, **k: notes.append(k), hands=None)
     host.desktop = types.SimpleNamespace(front=7, private=lambda h: False, current=lambda: types.SimpleNamespace(at=dict(window_id=host.desktop.front, pid=0), app="chrome.exe")); d = digits.Digits(host); S.host, S.halt, S.pages, S.mine = host, False, [], []
-    host.push = lambda **m: d.acks[m["seq"]].set() if m.get("seq") in d.acks else None
+    host.push = lambda **m: d.clicked(dict(t="digits done", seq=m["seq"], screen=m["screen"])) if m.get("op") == "digits" else None
     L.host = host
     class Pen:
         queued, hwnd = False, 7
@@ -351,6 +351,305 @@ def made_up():
     take(s, *line(1, 90, ("Tax papers", 4), ("In use", 4)), *line(2, 120, ("Tax papers", 4), ("Open", 4))); check("the list gave this Delete to another line: not what he read the number on", late(s, 1) and not late(s, 2))
     s = shown(); take(s, row(1, "Button", "Keep", (10, 100, 90, 130)), row(2, "Button", "Help", (200, 100, 280, 130))); take(s, row(2, "Button", "Help", (200, 100, 280, 130))); take(s, row(1, "Button", "Remove", (10, 100, 90, 130)), row(2, "Button", "Help", (200, 100, 280, 130)))
     check("away for a moment and back as something else: not what he read the number on", late(s, 1) and not late(s, 2))
+
+
+def ack_binding():
+    """Acknowledgements bind to integer (seq, screen), retire cleanly, and never revive a stopped or replaced display."""
+    import threading
+    from unittest.mock import patch
+    from letgo import Halt
+
+    screens = [dict(id=0, x=0, y=0, w=800, h=600, scale=1.0, main=True),
+               dict(id=1, x=800, y=0, w=800, h=600, scale=1.0, main=False)]
+    one_mark = {0: [(1, 100, 100)]}
+    two_marks = {0: [(1, 100, 100)], 1: [(2, 900, 100)]}
+
+    class FakeEvent:
+        def __init__(self, on_wait):
+            self._set, self._on_wait = False, on_wait
+        def set(self):
+            self._set = True
+        def is_set(self):
+            return self._set
+        def wait(self, timeout=None):
+            if not self._set and self._on_wait:
+                self._on_wait(self, timeout)
+            return self._set
+
+    def fresh(on_push=None):
+        sent, shells = [], []
+        def push(**m):
+            sent.append(m)
+            if on_push:
+                on_push(m)
+        host = types.SimpleNamespace(screens=lambda: screens, shell=lambda *a, **k: shells.append((a, k)), push=push)
+        return digits.Digits(host), sent, shells
+
+    # Registration happens before host.push sends, and wait=False leaves no pending waits.
+    seen_before_send = []
+    d, sent, _ = fresh()
+    def record_before_send(m):
+        seen_before_send.append(((m["seq"], m["screen"]), dict(d.acks)))
+        d.clicked(dict(t="digits done", seq=m["seq"], screen=m["screen"]))
+    d.host.push = lambda **m: (sent.append(m), record_before_send(m))
+    check("wait=False registers no pending acks", d.push(one_mark, [], screens[:1], wait=False) is True and not d.acks and not seen_before_send[-1][1], seen_before_send)
+    seen_before_send.clear()
+    check("wait=True registers (seq, screen) before sending and retires on completion",
+          d.push(one_mark, [], screens[:1], wait=True) is True and seen_before_send[-1][0] in seen_before_send[-1][1] and not d.acks,
+          (seen_before_send, d.acks))
+
+    # Wrong, missing, boolean, non-int, stale, and valid single-screen replies using fake waits.
+    for label, reply_for, want, use_screens, use_marks in (
+        ("wrong monitor", lambda seq: [dict(t="digits done", seq=seq, screen=9)], False, screens[:1], one_mark),
+        ("missing screen", lambda seq: [dict(t="digits done", seq=seq)], False, screens[:1], one_mark),
+        ("missing seq", lambda seq: [dict(t="digits done", screen=0)], False, screens[:1], one_mark),
+        ("boolean seq True", lambda seq: [dict(t="digits done", seq=True, screen=0)], False, screens[:1], one_mark),
+        ("boolean screen False", lambda seq: [dict(t="digits done", seq=seq, screen=False)], False, screens[:1], one_mark),
+        ("boolean screen True", lambda seq: [dict(t="digits done", seq=seq, screen=True)], False, screens[1:], {1: [(2, 900, 100)]}),
+        ("string identifiers", lambda seq: [dict(t="digits done", seq=str(seq), screen="0")], False, screens[:1], one_mark),
+        ("float identifiers", lambda seq: [dict(t="digits done", seq=float(seq), screen=0.0)], False, screens[:1], one_mark),
+        ("stale seq", lambda seq: [dict(t="digits done", seq=seq - 1, screen=0)], False, screens[:1], one_mark),
+        ("valid control", lambda seq: [dict(t="digits done", seq=seq, screen=0)], True, screens[:1], one_mark),
+    ):
+        d, sent, _ = fresh()
+        d.seq = 0 if label == "boolean seq True" else 1
+        fired = [False]
+        def on_wait(_ev, _timeout, d=d, sent=sent, reply_for=reply_for, fired=fired):
+            if not fired[0]:
+                fired[0] = True
+                for r in reply_for(sent[-1]["seq"]):
+                    d.clicked(r)
+        with patch.object(digits.threading, "Event", side_effect=lambda: FakeEvent(on_wait)):
+            got = d.push(use_marks, [], use_screens, wait=True)
+        check(f"ack {label}", got is want and not d.acks, (got, d.acks))
+
+    # Duplicate replies: repeating screen 0 never satisfies screen 1; duplicate + valid screen 1 succeeds.
+    for label, make_replies, want in (
+        ("duplicate screen 0 does not satisfy screen 1",
+         lambda m0, m1: [dict(t="digits done", seq=m0["seq"], screen=m0["screen"])] * 2, False),
+        ("duplicate screen 0 then valid screen 1 succeeds",
+         lambda m0, m1: [dict(t="digits done", seq=m0["seq"], screen=m0["screen"])] * 2 + [dict(t="digits done", seq=m1["seq"], screen=m1["screen"])], True),
+        ("two-screen replies in reverse order succeed",
+         lambda m0, m1: [dict(t="digits done", seq=m1["seq"], screen=m1["screen"]), dict(t="digits done", seq=m0["seq"], screen=m0["screen"])], True),
+        ("swapped screens on two monitors fail",
+         lambda m0, m1: [dict(t="digits done", seq=m0["seq"], screen=m1["screen"]), dict(t="digits done", seq=m1["seq"], screen=m0["screen"])], False),
+    ):
+        d, sent, _ = fresh()
+        fired = [False]
+        def on_pair_wait(_ev, _timeout, d=d, sent=sent, make_replies=make_replies, fired=fired):
+            if not fired[0]:
+                fired[0] = True
+                for r in make_replies(sent[0], sent[1]):
+                    d.clicked(r)
+        with patch.object(digits.threading, "Event", side_effect=lambda: FakeEvent(on_pair_wait)):
+            got = d.push(two_marks, [], screens, wait=True)
+        check(f"ack {label}", got is want and not d.acks, (got, d.acks))
+
+    # Timeout retires pending wait; a late reply afterwards is ignored and cannot satisfy a newer wait.
+    d, sent, _ = fresh()
+    timed_out = []
+    with patch.object(digits.threading, "Event", side_effect=lambda: (ev := FakeEvent(None), timed_out.append(ev))[0]):
+        first = d.push(one_mark, [], screens[:1], wait=True)
+    first_msg = sent[-1]
+    d.clicked(dict(t="digits done", seq=first_msg["seq"], screen=first_msg["screen"]))
+    late_stale_ok = [False]
+    def send_stale(_ev, _timeout):
+        if not late_stale_ok[0]:
+            late_stale_ok[0] = True
+            d.clicked(dict(t="digits done", seq=first_msg["seq"], screen=first_msg["screen"]))
+    with patch.object(digits.threading, "Event", side_effect=lambda: FakeEvent(send_stale)):
+        second = d.push(one_mark, [], screens[:1], wait=True)
+    check("timeout retires wait and ignores late reply on current and next push",
+          first is False and not timed_out[0].is_set() and second is False and not d.acks, (first, second, d.acks))
+
+    # Exception during host.push retires all pending waits registered so far and preserves sent tracking for clear.
+    d, sent, _ = fresh()
+    def boom(m):
+        if len(sent) == 2:
+            raise RuntimeError("socket gone")
+    d.host.push = lambda **m: (sent.append(m), boom(m))
+    raised = False
+    try:
+        d.push(two_marks, [], screens, wait=True)
+    except RuntimeError:
+        raised = True
+    check("exception during push retires all pending waits", raised and not d.acks and len(d.sent) == 1, (raised, d.acks, d.sent))
+    d.host.push = lambda **m: sent.append(m)
+    d.push({}, [])
+    check("clear after partial push exception clears the screen that was sent", not d.sent and sent[-1]["marks"] == [] and not d.acks, (d.sent, sent[-1]))
+
+    # draw ready rejects boolean screen and resends for integer screen.
+    d, sent, _ = fresh()
+    d.push(one_mark, [], screens[:1], wait=False)
+    sent.clear()
+    d.clicked(dict(t="draw ready", screen=False))
+    bool_ready = list(sent)
+    d.clicked(dict(t="draw ready", screen=0))
+    check("draw ready ignores boolean screen and resends integer screen",
+          not bool_ready and len(sent) == 1 and sent[0]["screen"] == 0 and sent[0]["seq"] == 0, (bool_ready, sent))
+
+    # Helper for Digits.show() scenarios with fake waits, fake sight, and tracked watcher/wipe threads.
+    def make_show_host(grid_only=True):
+        sent, watched, watch_threads, wipes = [], [], [], []
+        L = pilot.TerpPilot(None, None, lambda *a: True)
+        L.halted = False
+        window = types.SimpleNamespace(at=dict(window_id=7, pid=0), app="chrome.exe")
+        row = dict(id=1, role="Button", label="Save", value="", selected=None, enabled=True, web=True, focused=False,
+                   hint="", at=(20, 40, 120, 70), el=types.SimpleNamespace(CurrentBoundingRectangle=types.SimpleNamespace(left=20, top=40, right=120, bottom=70)))
+        sight = types.SimpleNamespace(rows={} if grid_only else {1: row}, body=[] if grid_only else [row],
+                                      canvas=(0, 0, 800, 600) if grid_only else None, doc=1, tabs=[], url="", at_=1.0, since=1, his=lambda r: False)
+        host = types.SimpleNamespace(terppilot=L, live=True, screens=lambda: screens[:1], shell=lambda *a, **k: None,
+                                     push=lambda **m: sent.append(m), log=lambda *a, **k: None, hands=None,
+                                     desktop=types.SimpleNamespace(front=7, private=lambda h: False, current=lambda: window))
+        d = digits.Digits(host)
+        d.sight = lambda s, first=False: (setattr(s, "sight", sight), setattr(s, "frame", (0, 0, 800, 600)), sight)[2]
+        d.watch = lambda s: watched.append(s)
+        real_thread, real_event = threading.Thread, threading.Event
+        def track_thread(*a, **k):
+            saved = threading.Event
+            threading.Event = real_event
+            try:
+                t = real_thread(*a, **k)
+            finally:
+                threading.Event = saved
+            if k.get("target") == d.wipe:
+                wipes.append(t)
+            elif k.get("target") == d.watch:
+                watch_threads.append(t)
+            return t
+        return d, L, window, sent, watched, watch_threads, wipes, track_thread
+
+    # Stop() followed by a valid reply during show(grid=True): no stale success, no watcher, no pending waits.
+    d, L, window, sent, watched, watch_threads, wipes, track_thread = make_show_host(grid_only=True)
+    fired = [False]
+    def stop_then_reply(_ev, _timeout):
+        if not fired[0]:
+            fired[0] = True
+            d.stop()
+            d.clicked(dict(t="digits done", seq=sent[-1]["seq"], screen=sent[-1]["screen"]))
+    err = None
+    with patch.object(digits, "frame", return_value=(0, 0, 800, 600)), \
+         patch.object(digits.native, "inside", return_value=(0, 0, 800, 600)), \
+         patch.object(digits.threading, "Event", side_effect=lambda: FakeEvent(stop_then_reply)), \
+         patch.object(digits.threading, "Thread", side_effect=track_thread):
+        try:
+            d.serve(dict(do="numbers", act="grid"), window)
+        except Exception as e:
+            err = e
+    for t in wipes:
+        t.join(2)
+    check("stop() before valid reply gives no stale grid success, watcher, or pending waits",
+          isinstance(err, Trouble) and d.shown is None and d.outcome == "" and not watched and not watch_threads and not d.acks and not d.sent,
+          (err, d.shown, d.outcome, watched, watch_threads, d.acks, d.sent))
+
+    # Manual Stop (L.halted = True, with and without d.stop()) followed by valid reply raises Halt and leaves no watcher/outcome/acks.
+    for call_stop in (True, False):
+        d, L, window, sent, watched, watch_threads, wipes, track_thread = make_show_host(grid_only=True)
+        fired = [False]
+        def halt_then_reply(_ev, _timeout, L=L, d=d, sent=sent, call_stop=call_stop, fired=fired):
+            if not fired[0]:
+                fired[0] = True
+                L.halted = True
+                if call_stop:
+                    d.stop()
+                d.clicked(dict(t="digits done", seq=sent[-1]["seq"], screen=sent[-1]["screen"]))
+        err = None
+        with patch.object(digits, "frame", return_value=(0, 0, 800, 600)), \
+             patch.object(digits.native, "inside", return_value=(0, 0, 800, 600)), \
+             patch.object(digits.threading, "Event", side_effect=lambda: FakeEvent(halt_then_reply)), \
+             patch.object(digits.threading, "Thread", side_effect=track_thread):
+            try:
+                d.serve(dict(do="numbers", act="grid"), window)
+            except BaseException as e:
+                err = e
+        for t in wipes:
+            t.join(2)
+        check(f"manual Stop (stop={call_stop}) before valid reply raises Halt with no watcher or outcome",
+              isinstance(err, Halt) and d.shown is None and d.outcome == "" and not watched and not watch_threads and not d.acks and not d.sent,
+              (err, d.shown, d.outcome, watched, watch_threads, d.acks, d.sent))
+
+    # Replaced shown object during wait: old show does not report success, start watcher, or wipe the replacement.
+    d, L, window, sent, watched, watch_threads, wipes, track_thread = make_show_host(grid_only=True)
+    replacement = types.SimpleNamespace(grid=None, marks={})
+    fired = [False]
+    def replace_then_reply(_ev, _timeout):
+        if not fired[0]:
+            fired[0] = True
+            d.shown = replacement
+            d.clicked(dict(t="digits done", seq=sent[-1]["seq"], screen=sent[-1]["screen"]))
+    err = None
+    with patch.object(digits, "frame", return_value=(0, 0, 800, 600)), \
+         patch.object(digits.native, "inside", return_value=(0, 0, 800, 600)), \
+         patch.object(digits.threading, "Event", side_effect=lambda: FakeEvent(replace_then_reply)), \
+         patch.object(digits.threading, "Thread", side_effect=track_thread):
+        try:
+            d.serve(dict(do="numbers", act="grid"), window)
+        except Exception as e:
+            err = e
+    check("replaced shown during wait yields no stale success and keeps replacement",
+          isinstance(err, Trouble) and d.shown is replacement and d.outcome == "" and not watched and not watch_threads and not d.acks,
+          (err, d.shown is replacement, d.outcome, watched, watch_threads, d.acks))
+
+    # clicked() from another thread while show() holds d.lock completes without deadlock.
+    d, L, window, sent, watched, watch_threads, wipes, track_thread = make_show_host(grid_only=True)
+    real_thread = threading.Thread
+    def async_reply(**m):
+        sent.append(m)
+        if m.get("op") == "digits" and m.get("marks"):
+            def deliver():
+                d.clicked(dict(t="digits done", seq=m["seq"], screen=m["screen"]))
+            real_thread(target=deliver, daemon=True).start()
+    d.host.push = async_reply
+    watch_started = threading.Event()
+    d.watch = lambda s: (watched.append(s), watch_started.set())
+    with patch.object(digits, "frame", return_value=(0, 0, 800, 600)), \
+         patch.object(digits.native, "inside", return_value=(0, 0, 800, 600)):
+        d.serve(dict(do="numbers", act="grid"), window)
+    watch_started.wait(1)
+    check("clicked() from another thread succeeds while show() holds self.lock",
+          d.shown is not None and d.outcome == "Grid is on." and len(watched) == 1 and not d.acks,
+          (d.shown, d.outcome, watched, d.acks))
+
+    # Keep-mode preserved: stop() leaves auto numbers intact; clearing keep during auto wait cancels cleanly.
+    d, L, window, sent, watched, watch_threads, wipes, track_thread = make_show_host(grid_only=False)
+    d.keep = dict(only=None, live=True)
+    fired = [False]
+    def keep_stop_reply(_ev, _timeout):
+        if not fired[0]:
+            fired[0] = True
+            d.stop()
+            d.clicked(dict(t="digits done", seq=sent[-1]["seq"], screen=sent[-1]["screen"]))
+    watch_started = threading.Event()
+    d.watch = lambda s: (watched.append(s), watch_started.set())
+    with patch.object(digits, "frame", return_value=(0, 0, 800, 600)), \
+         patch.object(digits, "u", types.SimpleNamespace(WindowFromPoint=lambda p: 0)), \
+         patch.object(digits.Shown, "spots", lambda self: []), \
+         patch.object(digits.threading, "Event", side_effect=lambda: FakeEvent(keep_stop_reply)), \
+         patch.object(digits.threading, "Thread", side_effect=track_thread):
+        res = d.show(window, auto=d.keep)
+    watch_started.wait(1)
+    for t in watch_threads:
+        t.join(2)
+    check("keep-mode auto numbers survive stop() during wait",
+          res is None and d.shown is not None and len(watched) == 1 and not d.acks, (res, d.shown, watched, d.acks))
+
+    d, L, window, sent, watched, watch_threads, wipes, track_thread = make_show_host(grid_only=False)
+    mine = d.keep = dict(only=None, live=True)
+    fired = [False]
+    def keep_cleared_reply(_ev, _timeout):
+        if not fired[0]:
+            fired[0] = True
+            d.keep = None
+            d.clicked(dict(t="digits done", seq=sent[-1]["seq"], screen=sent[-1]["screen"]))
+    with patch.object(digits, "frame", return_value=(0, 0, 800, 600)), \
+         patch.object(digits, "u", types.SimpleNamespace(WindowFromPoint=lambda p: 0)), \
+         patch.object(digits.Shown, "spots", lambda self: []), \
+         patch.object(digits.threading, "Event", side_effect=lambda: FakeEvent(keep_cleared_reply)), \
+         patch.object(digits.threading, "Thread", side_effect=track_thread):
+        res = d.show(window, auto=mine)
+    check("clearing keep during auto wait cancels without watcher or pending waits",
+          res is False and d.shown is None and not watched and not watch_threads and not d.acks and not d.sent,
+          (res, d.shown, watched, watch_threads, d.acks, d.sent))
 
 
 def windows_too(only):
@@ -512,5 +811,5 @@ def windows_too(only):
 
 
 if __name__ == "__main__":
-    windows_too(set(sys.argv[2:])) if sys.argv[1:2] == ["window"] else (words_alone(), by_hand(), which_ones())
+    windows_too(set(sys.argv[2:])) if sys.argv[1:2] == ["window"] else (words_alone(), by_hand(), which_ones(), ack_binding())
     print("all good" if not bad else f"{len(bad)} failed: {bad}"); os._exit(bool(bad))

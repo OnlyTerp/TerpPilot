@@ -352,6 +352,7 @@ class Digits:
     def __init__(self, host):
         self.host, self.lock, self.shown, self.gone = host, threading.RLock(), None, 0.0
         self.sent, self.seq, self.acks, self.outcome = {}, 0, {}, ""        # sent: what is on each monitor
+        self.ack_lock = threading.Lock()
         self.old = ()                           # what the numbers that have just gone were on
         self.big, self.keep, self.mark, self.acting = 1, None, None, False        # which of SIZES; {only, live} while they come back by themselves; where a drag begins; one of his orders is being carried out
 
@@ -519,16 +520,25 @@ class Digits:
                 if not auto:
                     self.host.terppilot.check()        # "stop" while the window was being read: then nothing comes up any more
                 there = self.paint(s, sight, wait=True)
+                if not auto:
+                    self.host.terppilot.check()        # "stop" while waiting for the drawing window
             except BaseException:
-                self.hide()
+                if self.shown is None or self.shown is s:
+                    self.hide()
                 raise
+            if self.shown is not s or auto and self.keep is not auto:
+                if self.shown is None or self.shown is s:
+                    self.hide()
+                if auto:
+                    return False
+                raise Trouble("the numbers were cleared")
             if not there:
                 self.hide()
                 raise Trouble("the drawing window did not answer")
             s.born = time.time()
-        threading.Thread(target=self.watch, args=(s,), daemon=True).start()
-        if not auto:                            # else it would be said about something he asked for meanwhile
-            self.outcome = "Grid is on." if s.grid else f"{len(s.marks)} numbers are on{f' the {s.only}' if s.only else ''}."
+            threading.Thread(target=self.watch, args=(s,), daemon=True).start()
+            if not auto:                            # else it would be said about something he asked for meanwhile
+                self.outcome = "Grid is on." if s.grid else f"{len(s.marks)} numbers are on{f' the {s.only}' if s.only else ''}."
         return None
 
     def hide(self, late=False):
@@ -933,26 +943,55 @@ class Digits:
             if mine := marks.get(z["id"]):
                 now[z["id"]] = dict(size=round(size, 1), marks=[[n, round(x - z["x"], 1), round(y - z["y"], 1)] for n, x, y in mine],
                                     lines=[[round(v - z["xy"[i % 2]], 1) for i, v in enumerate(q)] for q in lines])
-        self.acks, waits = {}, []
-        for id in {*now, *self.sent}:
-            m = now.get(id)
-            if m == self.sent.get(id) and not wait:
-                continue
-            self.seq += 1
-            if m:
-                self.host.shell("show-overlay", screen=id)
-                waits.append(self.acks.setdefault(self.seq, threading.Event()))
-            self.host.push(t="draw", op="digits", screen=id, seq=self.seq, **(m or dict(marks=[], lines=[])))
-        self.sent = now
-        return not wait or bool(waits) and all(x.wait(2) for x in waits)
+        waits, sent, ok = [], dict(self.sent), True
+        try:
+            for id in {*now, *self.sent}:
+                m = now.get(id)
+                if m == self.sent.get(id) and not wait:
+                    continue
+                self.seq += 1
+                if m:
+                    self.host.shell("show-overlay", screen=id)
+                    if wait:
+                        if type(id) is int:
+                            key = (self.seq, id)
+                            done = threading.Event()
+                            with self.ack_lock:
+                                self.acks[key] = done
+                            waits.append((key, done))
+                        else:
+                            ok = False
+                self.host.push(t="draw", op="digits", screen=id, seq=self.seq, **(m or dict(marks=[], lines=[])))
+                if m:
+                    sent[id] = m
+                else:
+                    sent.pop(id, None)
+            self.sent = sent
+            if not wait:
+                return True
+            if not ok or not waits:
+                return False
+            end = time.monotonic() + 2
+            return all(done.wait(max(0.0, end - time.monotonic())) for _, done in waits)
+        finally:
+            self.sent = sent
+            if waits:
+                with self.ack_lock:
+                    for key, _ in waits:
+                        self.acks.pop(key, None)
 
     def clicked(self, d):
         """Word from a drawing page."""
-        if d["t"] == "digits done":
-            if d.get("seq") in self.acks:
-                self.acks[d["seq"]].set()
-        elif self.sent.get(d.get("screen")):    # it was opened again
-            self.host.push(t="draw", op="digits", screen=d["screen"], seq=0, **self.sent[d["screen"]])
+        screen = d.get("screen")
+        if d.get("t") == "digits done":
+            seq = d.get("seq")
+            if type(seq) is int and type(screen) is int:
+                with self.ack_lock:
+                    done = self.acks.pop((seq, screen), None)
+                if done is not None:
+                    done.set()
+        elif d.get("t") == "draw ready" and type(screen) is int and (sent := self.sent.get(screen)):    # it was opened again
+            self.host.push(t="draw", op="digits", screen=screen, seq=0, **sent)
 
     # ---- as long as they are up -------------------------------------------
     def watch(self, s):
@@ -992,7 +1031,7 @@ class Digits:
     def stop(self):
         """At once: somebody may be reading a slow window under the lock, and everything else that has to stop comes after this. Numbers that he keeps on stay."""
         self.mark = None
-        if self.shown and not (self.keep and not self.shown.grid):
+        if (s := self.shown) and not (self.keep and not s.grid):
             self.shown, self.gone = None, 0.0
             threading.Thread(target=self.wipe, daemon=True).start()
 
