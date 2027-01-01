@@ -128,7 +128,7 @@ def split(n, key, small):
     every = UNITS[key].factor / UNITS[small].factor
     big, rest = divmod(rounded(abs(n) * every, 1), every)
     out = [f"{told(x)} {name(k, told(x))}" for x, k in ((big, key), (rest, small)) if x] or [f"0 {name(key, '0')}"]
-    return "minus " * (n < 0) + " ".join(out), bool(big and rest)
+    return "minus " * (n < 0 and bool(big or rest)) + " ".join(out), bool(big and rest)
 
 
 def convert(what, to):
@@ -137,7 +137,10 @@ def convert(what, to):
     if not given_ or not want:
         lost = " ".join(what if not given_ else to)
         raise Unsure(f"I do not understand \"{lost[:60]}\" as {'an amount with a unit' if not given_ else 'a unit'}")
-    if to in (["degrees"], ["degree"]) and what[-1] == to[0] or "K" in [k for m in want[0] for k in m.values()] and {"degrees", "degree"} & {what[-1]}:
+    deg_in, deg_out = what[-1] in ("degrees", "degree"), to in (["degrees"], ["degree"])
+    k_in = any("K" in m.values() for _, ms in given_ for m in ms)
+    k_out = any("K" in m.values() for m in want[0])
+    if deg_in and deg_out or deg_in and k_out or k_in and deg_out:
         raise Unsure("Are those degrees Fahrenheit or Celsius?")
     rows = fits([m for _, m in given_] + [want[0]])
     if not rows:

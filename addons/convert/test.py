@@ -130,7 +130,7 @@ for text in ("how many hours is 200 miles", "how many calories in 100 grams", "h
              "five pounds in dollars", "£20 in euros", "convert this to a pdf", "convert 5 files to jpg", "move it 5 cm to the left", "put 5 miles in km into the cell", "type 5 miles in km", "set a timer for ten minutes",
              "skip 10 seconds", "go back 30 seconds in the video", "5 miles in", "how many ounces is 250", "inches to cm", "5 miles in a car", "ten to one", "two in one", "a second to go", "in a minute",
              "5-10 miles in km", "5, 6 miles in km", "2,5 miles in km", "1/0 miles in km", "1e9 miles in km", "5 miles 3 miles in km", "2 point 5 4 cm in inches", "one oh ten feet in cm", "1.2 point 3 miles in km", "minus minus 5 f in c", "1.2.3 miles in km", "3 inches 5 feet in cm",
-             "1 Gb in megabytes", "20 degrees to kelvin", "convert 100 degrees to degrees", "remind me in 5 minutes to call mom", "zoom in to 5 feet", "9" * 40 + " miles in km", "٥ miles in km", "", "in", "how many", "to to to"):
+             "1 Gb in megabytes", "20 degrees to kelvin", "300 kelvin to degrees", "convert 100 degrees to degrees", "convert 100 degrees to degree", "remind me in 5 minutes to call mom", "zoom in to 5 feet", "9" * 40 + " miles in km", "٥ miles in km", "", "in", "how many", "to to to"):
     assert ask(text) is None, f"it took {text!r}: {ask(text)}"
 for text in ("how many cm is 5 foot", "how many feet is a mile", "180 cm in feet"):
     assert a.quick(text, None).get("more"), f"{text!r} may go on, and nobody waits for it"
@@ -144,7 +144,7 @@ for text, right in {"seven": 7, "twenty five": 25, "one hundred and twelve": 112
 for text in ("", "and", "five six", "twenty twelve", "hundred", "ten hundred hundred", "two thousand three thousand", "five thousand million", "half half", "one and", "one and one", "point", "point ten", "minus", "3/0", "1 3/2", "5 and 5", "a a", "2 a", "nineteen five"):
     assert figures.number(text.split()) is None, f"{text!r} is no number, and came out as {figures.number(text.split())}"
 for n, right in (("0.125", "0.125"), ("9.996", "10"), ("99.96", "100"), ("999.96", "1,000"), ("1234.5", "1,235"), ("0.00423", "0.00423"), ("0", "0"), ("2.5", "2.5"), ("86400", "86,400"), ("999999.9", "1,000,000"),
-                 ("1234567.8", "1.23 million"), ("999999999.5", "1 billion"), ("0.000001", "1 times 10 to the minus 6"), ("1e20", "1 times 10 to the 20"), ("-3.456", "minus 3.46")):
+                 ("1234567.8", "1.23 million"), ("999999999.5", "1 billion"), ("0.000001", "1 times 10 to the minus 6"), ("0.00009996", "1 times 10 to the minus 4"), ("9.996e20", "1 times 10 to the 21"), ("1e20", "1 times 10 to the 20"), ("-3.456", "minus 3.46")):
     assert figures.told(F(n)) == right, f"{n} is told as {figures.told(F(n))}"
 
 # ---- what the planner may hand in
@@ -154,6 +154,7 @@ assert do("2 1/2 US cups", "ml") == "2.5 US cups is 591.5 milliliters."
 assert do("90 minutes", "hours and minutes") == "90 minutes is 1 hour 30 minutes."
 assert do("gallon", "litres").startswith("1 US gallon is 3.79 liters")
 assert do("38 mpg", "l/100km") == "38 miles per US gallon is 6.19 liters per 100 kilometers. 38 miles per imperial gallon is 7.43."
+assert do("-0.001 ft", "feet and inches") == "minus 0.001 feet is 0 feet."
 
 
 def fails(part, **step):
@@ -172,6 +173,8 @@ fails("not money", what="£5", to="pounds")
 fails("\"5 smoots\" as an amount", what="5 smoots", to="m")
 fails("\"parsnips\" as a unit", what="5 m", to="parsnips")
 fails("Fahrenheit or Celsius", what="20 degrees", to="K")
+fails("Fahrenheit or Celsius", what="300 kelvin", to="degrees")
+fails("Fahrenheit or Celsius", what="100 degrees", to="degree")
 fails("less than nothing", what="-5 kg", to="lb")
 fails("too long", what="5 m " * 1000, to="cm")
 fails("as an amount", what=["5 m", {}], to="cm")
