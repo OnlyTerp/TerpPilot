@@ -69,6 +69,13 @@ def scene(window):
             frozenset((r.get("role"), r.get("label"), str(r.get("value")), r.get("enabled"), r.get("selected")) for r in getattr(window, "rows", {}).values()))
 
 
+def _host(url):
+    try:
+        return urlsplit(str(url or "")).hostname or ""
+    except ValueError:
+        return ""
+
+
 class Ladder:
     def __init__(self):
         self.failed, self.spent = {}, set()             # steps that did not go, each with what the window showed then; those of them that may have sent something all the same
@@ -159,12 +166,12 @@ class Ladder:
             if route == "help" and not searches and not HELP.search(box) and len(pilot.steps) > self.began and self.helped(pilot):
                 return "help was opened just now and this box is not its search, so nothing was typed. Look first"
             if searches and not HELP.search(box):
-                if SEARCHES.search(urlsplit(getattr(window, "url", "") or "").hostname or ""):
+                if SEARCHES.search(_host(getattr(window, "url", ""))):
                     return "a web search needs his yes to the exact address. Use go for it"
                 if lent := private(text.whole(pilot.check) if isinstance(text, Flow) else str(text), pilot):
                     return f"he did not say {json.dumps(lent[:3], ensure_ascii=False)}, and it stands in his window. Search without that"
         if do == "click" and row and row.get("role") == "Hyperlink" and self.looked:
-            to, here = (urlsplit(str(x or "")).hostname for x in (row.get("value"), getattr(window, "url", "")))
+            to, here = _host(row.get("value")), _host(getattr(window, "url", ""))
             if to and to != here and here == self.looked:
                 return "he agreed to that one address only, so no link leads out of it. Read what is there"
         if do in ("click", "menu", "key") and tongue.code == "en" and not asks(pilot) and self.risky(step, pilot):
@@ -282,7 +289,7 @@ def private(text, pilot):
     cut = lambda x: set(re.findall(r"[^\W_]+", words.plain(str(x or "")).casefold()))
     title, rows = str(getattr(window, "title", "") or ""), getattr(window, "rows", {}).values()
     app = re.split(r" [-–—|] ", title)
-    own = cut(getattr(window, "app", "").rpartition(".")[0]) | cut(urlsplit(getattr(window, "url", "") or "").hostname) | (cut(app[-1]) if len(app) > 1 else set())
+    own = cut(getattr(window, "app", "").rpartition(".")[0]) | cut(_host(getattr(window, "url", ""))) | (cut(app[-1]) if len(app) > 1 else set())
     names = set().union(*(cut(r.get("label")) for r in rows if r.get("role") in ("Button", "MenuItem", "TabItem", "SplitButton", "CheckBox", "RadioButton")))
     seen = cut(title) | cut(getattr(window, "text", "")) | set().union(*(cut(t) for *_, t in getattr(pilot, "lately", ())))
     held = set().union(*(cut(r.get("value")) for r in rows))

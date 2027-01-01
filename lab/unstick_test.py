@@ -125,6 +125,42 @@ def exercise(case):
                 calls=len(b.prompts), actions=w.did, approvals=approvals, navigation=navigation)
 
 
+class RecoveryUrls(unittest.TestCase):
+    def setUp(self):
+        self.lad = unstick.Ladder()
+        self.lad.note, self.lad.at = "Web lookup", unstick.ROUTES.index("web")
+        rows = {1: dict(role="Edit", label="Search"), 2: dict(role="Hyperlink", value="https://[::1")}
+        self.window = Fake(url="https://[::1", rows=rows, text="secretword")
+        self.p = Fake(window=self.window, spoken="", goal="", risk=lambda step, window: False)
+
+    def test_search_with_malformed_window_url(self):
+        self.assertEqual(self.lad.held(dict(do="set", id=1, value="abc"), self.p), "")
+
+    def test_click_with_malformed_hyperlink_url(self):
+        self.window.url = "https://practice.invalid/app"
+        self.lad.looked = "practice.invalid"
+        self.assertEqual(self.lad.held(dict(do="click", id=2), self.p), "")
+
+    def test_private_words_with_malformed_window_url(self):
+        self.assertEqual(unstick.private("secretword", self.p), ["secretword"])
+
+    def test_webmail_keeps_private_words_but_excludes_the_host(self):
+        self.window.url = "https://mail.google.com/mail/"
+        self.window.text = "Google secretword"
+        self.assertEqual(unstick.private("Google secretword", self.p), ["secretword"])
+
+    def test_links_must_stay_on_the_approved_host(self):
+        self.window.url = "https://Practice.invalid/app"
+        self.p.check, self.p.approve = lambda: None, lambda *args: True
+        self.assertEqual(self.lad.held(dict(do="go", url=self.window.url), self.p), "")
+        self.assertEqual(self.lad.looked, "practice.invalid")
+        click = dict(do="click", id=2)
+        self.window.rows[2]["value"] = "https://practice.invalid/help"
+        self.assertEqual(self.lad.held(click, self.p), "")
+        self.window.rows[2]["value"] = "https://other.invalid/help"
+        self.assertIn("one address only", self.lad.held(click, self.p))
+
+
 class Recovery(unittest.TestCase):
     def test_practice_failures(self):
         records = [exercise(c) for c in cases()]
