@@ -101,6 +101,8 @@ def words_alone():
     with patch.object(surf, "time", Clock()):
         loading_tab()
         new_tab()
+        show_stops()
+        restore_failure()
     # The next rows may be there already when the page first answers after a scroll.
     scroll = types.SimpleNamespace(CurrentVerticalScrollPercent=0, CurrentVerticalViewSize=50)
     scroll.SetScrollPercent = lambda x, y: setattr(scroll, "CurrentVerticalViewSize", 25)
@@ -364,6 +366,40 @@ def new_tab():
         check("reading a new tab: " + change, searched == ([8] if change == "loaded" else []) and
               outcome == ("found" if change == "loaded" else "stopped" if change == "stop" else "left") and
               (len(reads) == 1 if change == "stop" else len(reads) == 2 if change == "switched" else True), (searched, outcome, len(reads)))
+
+
+def show_stops():
+    """A tab that never comes up is waited for, up to 3 s. He says stop meanwhile: it ends at once, not after the full wait."""
+    tabs = [dict(id=0, selected=True, label="Mail"), dict(id=1, selected=False, label="Papers")]
+    glances = []
+    p = types.SimpleNamespace(tabs=tabs, at=dict(window_id=1), click=lambda tab: None, select=lambda tab: 0)
+    p.glance = lambda: glances.append(1) or p
+    def stop(): raise pilot.Halt()
+    host = types.SimpleNamespace(terppilot=types.SimpleNamespace(check=stop))
+    outcome = ""
+    try: surf.Surf(host).show(p, tabs[1])
+    except pilot.Halt: outcome = "stopped"
+    except Exception as e: outcome = f"{type(e).__name__}: {e}"
+    check("stop while a tab is waited for: it ends at once", outcome == "stopped" and len(glances) < 6, (outcome, len(glances)))
+
+
+def restore_failure():
+    """The words are on none of the tabs, and bringing his own tab back fails just then: he still hears the answer, not the hiccup."""
+    real = surf.places, surf.seen
+    tabs = [dict(label=x, id=n, selected=not n, el=None) for n, x in enumerate(("Mail", "Notes", "Papers"))]
+    page = types.SimpleNamespace(tabs=tabs, at=dict(window_id=1), url="", doc=1, body=[dict(role="Text", label="nothing of it")], fox=False)
+    def click(t):
+        if t["label"] == "Mail" and not tabs[0]["selected"]: return       # the strip hiccups exactly when his own tab is brought back
+        for x in tabs: x["selected"] = x is t
+    page.click = click
+    page.glance = page.steady = lambda: page
+    page.select = lambda tab: 0
+    host = types.SimpleNamespace(terppilot=types.SimpleNamespace(check=lambda: None, touch=lambda at: None), desktop=types.SimpleNamespace(seen={}, elsewhere=lambda pick, here: None))
+    surf.places, surf.seen, said = lambda p, text: [], lambda p, row: row["at"], ""
+    try: surf.Surf(host).tab("lighthouse", page)
+    except Exception as e: said = f"{type(e).__name__}: {e}"
+    finally: surf.places, surf.seen = real
+    check("his tab cannot be brought back: he still hears the words are nowhere", said.startswith("Trouble") and "is on none of the" in said, said)
 
 
 def pages_too(only):

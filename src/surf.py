@@ -375,7 +375,10 @@ class Surf:
                 self.host.terppilot.touch(dict(at=seen(page, hits[0])))
                 return None
         if here:
-            self.show(page, here)
+            try:
+                self.show(page, here)
+            except (pages.Stop, comtypes.COMError):         # a hiccup in the tab strip must not hide the answer
+                pass
         raise Trouble(f"{text!r} is on none of the {looked} tabs" + (f" I looked into, of {len(known)}" if looked < len(known) else ""))
 
     def there(self, page, tab=None):
@@ -407,6 +410,7 @@ class Surf:
         end = time.perf_counter() + 3
         slid = end - 2
         while time.perf_counter() < end:
+            self.check()
             if any(t["selected"] and t["id"] == tab["id"] for t in page.glance().tabs):
                 return
             if slid and time.perf_counter() > slid:         # the row moved under the press, see tab() in desktop.py
