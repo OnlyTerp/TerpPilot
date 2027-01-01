@@ -153,12 +153,16 @@ def left(had, text):
         return text[len(had):].lstrip(" ")
     spans = [(m.start(), key(m[0])) for m in re.finditer(r"\S+", text)]
     a, b = [key(w) for w in had.split()], [w for _, w in spans]
+    if a and b and not set(a) & set(b):        # not one word of it is the same: what stood there was taken back, and this was said after it
+        return text
     i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
     at = i if i == len(a) else len(b)
     if i < min(len(a), len(b)):
         tag, i1, i2, j1, j2 = difflib.SequenceMatcher(None, a[i:], b[i:], False).get_opcodes()[-1]
         if tag == "insert" or tag == "replace" and j2 - j1 > i2 - i1:
             at = i + j1
+        elif tag == "replace" and a[-1] and b[i + j2 - 1] != a[-1] and b[i + j2 - 1].startswith(a[-1]):         # only the beginning of its last word is there: he went away before it was heard to its end
+            at = i + j2 - 1
     return text[spans[at][0]:] if at < len(spans) else ""
 
 

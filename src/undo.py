@@ -1045,6 +1045,11 @@ def wrote(me, window, row, id, was, ours, way="set"):
         mine = list(re.finditer(r"\s+".join(map(re.escape, ours.split())), have)) if ours.strip() else []
         if how != "set":                # the same words may have been there before: mine are those without which it is as it was
             mine = [m for m in mine if flat(have[:m.start()] + have[m.end():]) == flat(was)][-1:] or mine
+        if how == "type" and mine:          # it was typed among words like it: mine is the one with all of the old text around it. Two of them can share letters
+            as_far = next((i for i, (x, y) in enumerate(zip(have, was)) if x != y), min(len(have), len(was)))
+            piece = re.compile(r"\s+".join(map(re.escape, ours.split())))
+            every = [m for i in range(as_far + 1) if (m := piece.match(have, i))]
+            mine = [m for m in every if was.endswith(have[m.end():]) and len(have) - len(m[0]) <= len(was)][-1:] or mine
         if flat(have) == flat(was):
             raise Gone(f"{big(name)} is as it was already.")
         if flat(have) == flat(ours):
@@ -1053,10 +1058,12 @@ def wrote(me, window, row, id, was, ours, way="set"):
             raise Left(f"You changed {name} since, so I left it.")
         elif len(mine) == 1:            # he wrote on, or it stands beside his own words: only my part goes
             part, left, right = mine[0][0], have[:mine[0].start()], have[mine[0].end():]
-            if (how == "set" or left + right != was) and (joined(left, part) or joined(part, right)):
-                raise Left(f"You changed {name} since, so I left it.")
             marked = was.startswith(left) and was.endswith(right) and was[len(left):len(was) - len(right)]
-            if how == "type" and not marked and flat(was) not in flat(left + right):
+            same = how == "type" and marked is not False and len(left + right) <= len(was) or how == "add" and flat(left + right) == flat(was)       # all around it is as it was, so nobody made one word or number of mine and his
+            if not same and (joined(left, part) or joined(part, right)):
+                raise Left(f"You changed {name} since, so I left it.")
+            old = how == "add" and re.search(r"\s+".join(map(re.escape, ours.split())), was)         # the same words stood there before. The ones that are left are his then
+            if (how == "type" and not marked or old) and flat(was) not in flat(left + right):
                 raise Left(f"You changed {name} since, so I left it.")
             instead = was if how == "set" else how == "type" and marked or ""
             want = left + instead + (right[1:] if not instead and left[-1:] == right[:1] == " " else right)
