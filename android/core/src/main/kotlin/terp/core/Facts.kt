@@ -94,7 +94,7 @@ internal object Facts {
             val what = written.isNotEmpty() || things.isNotEmpty() || told(Deed.SEND) != null
             val unknown = buildSet {
                 val people = deed == Deed.SEND || deed == Deed.SHARE || deed == Deed.CALL || given
-                if (people && to.isEmpty()) add(Part.WHO)
+                if (people && to.isEmpty() || deed == Deed.SEND && moreReceivers()) add(Part.WHO)
                 if (people && to.any(::ambiguous)) add(Part.WHICH)
                 when (deed) {
                     Deed.SEND, Deed.POST -> if (!what) add(Part.WHAT)
@@ -150,18 +150,36 @@ internal object Facts {
         }
 
         /** Everybody the page names as a receiver: a box called "To", a line "To: Priya", the app's own mark for it. */
-        private fun receivers(): List<Who> {
-            // Under the box for the message can be an older one with a line like that.
+        private fun receivers(): List<Who> = aboveMessage().mapNotNull(::receiver).map(::who)
+
+        /** Under the box for the message can be an older one with a line like "To: Priya". */
+        private fun aboveMessage(): List<Row> {
             val end = messages.filter { it.box.area > 0 }.minOfOrNull { it.box.bottom } ?: Int.MAX_VALUE
-            return rows.filter { it.box.top < end }.mapNotNull { r ->
-                val label = Gate.title(r)
-                when {
-                    r.kind.holdsText -> r.value.takeIf { it.isNotBlank() && receives(r) }
-                    alone.matches(Gate.plain(label)) -> beside(r).ifBlank { null }?.takeIf { r.kind == Kind.TEXT }
-                    else -> named.matchEntire(label)?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() }
-                        ?: label.takeIf { receiverCode.containsMatchIn(Gate.code(r)) && person(r) }
-                }
-            }.map(::who)
+            return rows.filter { it.box.top < end }
+        }
+
+        /** The receivers this row names, as the app writes them. */
+        private fun receiver(r: Row): String? {
+            val label = Gate.title(r)
+            return when {
+                r.kind.holdsText -> r.value.takeIf { it.isNotBlank() && receives(r) }
+                alone.matches(Gate.plain(label)) -> beside(r).ifBlank { null }?.takeIf { r.kind == Kind.TEXT }
+                else -> named.matchEntire(label)?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() }
+                    ?: label.takeIf { receiverCode.containsMatchIn(Gate.code(r)) && person(r) }
+            }
+        }
+
+        /** It also goes to people the page only counts: "Tom, Ann +2", in any of its boxes and lines for receivers. */
+        private fun moreReceivers(): Boolean {
+            val fields = rows.filter(::receives)
+            if (fields.any { HiddenRecipients.among(it.value.ifBlank { beside(it).takeIf(mail::containsMatchIn).orEmpty() }) }) return true
+            // The number can be a chip of its own beside the box. Beside a telephone number "+61" is the country.
+            if (fields.any { f -> !phoneBox.containsMatchIn(Gate.plain(f.label.ifBlank { f.hint })) && near(f).any { !it.kind.holdsText && HiddenRecipients.count(Gate.title(it)) } }) return true
+            if (Gate.chats(pack) && !HiddenRecipients.mail(pack)) return false
+            return aboveMessage().any { r ->
+                receiver(r)?.let(HiddenRecipients::among) == true ||
+                    !r.kind.holdsText && receiverCode.containsMatchIn(Gate.code(r)) && HiddenRecipients.among(Gate.title(r))
+            }
         }
 
         /** Whose chat this is, from its heading. */
@@ -237,11 +255,13 @@ internal object Facts {
         }
 
         /** What stands on the same line. */
-        private fun beside(r: Row): String {
-            val near = if (r.box.area == 0L) listOfNotNull(page.rows.getOrNull(page.rows.indexOfFirst { it.id == r.id } + 1))
+        private fun beside(r: Row) = near(r).filter { !Gate.label(Gate.title(it)) && !receives(it) }
+            .map { if (it.kind.holdsText) it.value else it.label }.filter { it.isNotBlank() }.joinToString(", ")
+
+        private fun near(r: Row): List<Row> {
+            val line = if (r.box.area == 0L) listOfNotNull(page.rows.getOrNull(page.rows.indexOfFirst { it.id == r.id } + 1))
                 else page.rows.filter { it.id != r.id && it.box.area > 0 && it.box.height < page.height / 3 && r.box.y in it.box.top until it.box.bottom }.sortedBy { it.box.left }
-            return near.filter { !it.secret && it.id != target.id && !Gate.label(Gate.title(it)) && !receives(it) }
-                .map { if (it.kind.holdsText) it.value else it.label }.filter { it.isNotBlank() }.joinToString(", ")
+            return line.filter { !it.secret && it.id != target.id }
         }
 
         // What it is about
@@ -328,6 +348,7 @@ internal object Facts {
 
     private const val TO = "to|cc|bcc|an|para|a|à|pour|aan|till|til|do|kime|кому|宛先|받는 ?사람|收件人|收款人|إلى|الى|प्रति|kepada|đến"
     private val receiverBox = Regex("""^(?:$TO)(?:$|[^\p{L}\p{N}]*[:：,;(<])|^(?:recipients?|to recipients?|phone number|guests|attendees|beneficiary|payee|empfanger|destinataires?|destinatarios?|destinatari[oa]?|ontvanger|odbiorca|mottagare|modtager|mottaker|alici|получатель|отримувач|penerima)(?![\p{L}\p{N}])""")
+    private val phoneBox = Regex("""^phone number(?![\p{L}\p{N}])""")
     private val copies = setOf("to", "cc", "bcc")
     private val receiverCode = Regex("""\b(?:recipients?|to field|to chip|contact chip|payee|beneficiary)\b""")
     private val alone = Regex("""(?:$TO|recipients?)[^\p{L}\p{N}]*""")
