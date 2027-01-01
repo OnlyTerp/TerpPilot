@@ -151,11 +151,12 @@ flat = lambda text: " ".join(re.sub(r"[^\w]+", " ", words.pluses(re.sub(r"(?i)\.
 def stores(url):
     """The names that mean this password store itself, flattened and without blanks: the whole host, and the site's own word where the site is the store's own.
     On a site that many share only the way up to it names it: "passwords.google.com" is freed by "not passwords.google.com", never by "not google"."""
-    if "//" not in str(url):                                                 # about:logins is one whole address: no part of it is a name by itself, "about" least of all
+    if re.match(r"(?i)^about:", str(url)):                                   # about:logins is one whole address: no part of it is a name by itself, "about" least of all
         return {"passwordmanager", flat(url).replace(" ", "")} - {""}
-    parts = urlsplit(url)
+    bare = "//" not in str(url)                                              # a browser often shows the address without its scheme: "passwords.google.com/options" is the same site
+    parts = urlsplit("//" + str(url) if bare else str(url))
     host = (parts.hostname or "").casefold().rstrip(".")                     # a final dot is the same site: "passwords.google.com." is passwords.google.com
-    if parts.scheme not in ("http", "https"):
+    if parts.scheme and parts.scheme not in ("http", "https"):               # a scheme of its own is a store inside the browser; none at all is a web address: what counts is the host, never a bit of its way
         text = f"{host} {parts.path}" if host else parts.path                # a store inside the browser: "password manager", "chrome passwords" or its address lift it — the browser's own name never does
         bits = flat(text).split()
         names = {"passwordmanager", flat(text).replace(" ", ""), flat(url).replace(" ", "")} - {""}        # whatever its address calls it: this is the browser's password manager
@@ -250,7 +251,9 @@ class Names:
     def _match(app, title, url, free, tests):
         if (m := MANAGERS.search(str(app or ""))) and flat(m[0]) not in free:
             return m[0]
-        if VAULTS.search(url or "") and not {f.replace(" ", "") for f in free} & stores(url or ""):
+        vault = str(url or "")
+        vault = "//" + vault if vault and not re.match(r"(?i)^[a-z][\w+.-]*:", vault) else vault          # what the address bar shows has no scheme: it is the same site
+        if VAULTS.search(vault) and not {f.replace(" ", "") for f in free} & stores(vault):
             return "a password manager"
         if not tests:
             return None

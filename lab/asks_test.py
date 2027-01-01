@@ -97,6 +97,16 @@ for label in ("Change password", "Passwort ändern", "Cambiar contraseña"):
     check("his turn", label, blocked)
 check("public signal", "an unsolicited like waits", risk(Web(B("Like Priya's post")), press()))
 
+# ---- a name written with signs that turn text round or shut it in, and one with an accent ------------------------------------------
+for where, w in (("page", Web(B("‮xanA"))), ("window", Native(B("Cancel"), B("‮xanA")))):
+    what = risk(w, press(2 if where == "window" else 1)); check("signs that turn text round: always asked, harmless as it looks", f"in a {where}", what and "turn text round" in what, what)
+what = risk(Web(B("‮tnuocca eteleD")), press()); check("and even one that reads like a delete", "\u202etnuocca eteleD", what and "turn text round" in what, what)
+what = risk(Native(B("‮xanA"), focus=1), key("space")); check("the same name on what has the key's focus", "space", what and "turn text round" in what, what)
+what = risk(Native(("Text", "x"), blind=True), dict(do="point", target="the ‮xanA button")); check("the same name as a target in a picture", "point", what and "turn text round" in what, what)
+what = risk(Web(B("Páy $49.00")), press()); check("an accent is no part of what a name says", "Pa\u0301y $49.00 is Pay $49.00", what and "turn text round" not in what, what)
+check("a plain Hebrew or Arabic name stays quiet", "no sign that turns", not risk(Web(B("שלום")), press()) and not risk(Web(B("مرحبا")), press()))
+check("and an honest accent keeps its rest", "Résumé", not risk(Web(B("Résumé")), press()))
+
 # ---- 2. "OK" and the like: only the words around it say what it does ---------------------------------------------------------------
 ASKED = [("delete", "Delete 3 files for good?", "OK"), ("delete", "Permanently delete this album?", "Continue"), ("delete", "このファイルを削除しますか？", "はい"), ("delete", "Möchten Sie den Ordner wirklich löschen?", "Ja"), ("delete", "Вы действительно хотите удалить эту папку?", "Да"), ("delete", "Do you want to save changes to Untitled?", "No"),
          ("delete", "You have unsaved changes. Leave this page?", "Leave"), ("send", "Send this mail without a subject?", "Yes"), ("send", "Your report will be sent to 240 people.", "OK"), ("post", "Publish this to everyone?", "Continue"), ("post", "Your video will be public.", "OK"),

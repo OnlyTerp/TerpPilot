@@ -2469,14 +2469,29 @@ class TerpPilot:
         do, page = step["do"], hasattr(window, "tap")
         # A generic guest/native-dialog question must not turn a person-only
         # control into something the assistant can press after a yes.
+        import unicodedata
+        turned = lambda x: bool(re.search(r"[\u202a-\u202e\u2066-\u2069]", x))            # signs that turn text round or shut it in: "\u202etnuocca eteleD" shows as "Delete account"
+        plainly = lambda x: "".join(c for c in unicodedata.normalize("NFKD", x) if unicodedata.category(c) != "Mn")       # an accent is no part of what a name says: "Pa\u0301y $49" is "Pay $49"
+
+        def named(r):
+            if not r or not r.get("label"):
+                return r
+            label = str(r["label"])
+            return dict(r, label=plainly(label)) if plainly(label) != label else r
         row = window.rows.get(step.get("id"))
+        for label in (str((row or {}).get("label") or ""), str(step.get("target") or ""), str(step["path"][-1] if do == "menu" and step.get("path") and not isinstance(step.get("path"), str) else "")):
+            if turned(label):
+                return f'"{whole(label, 100)}": a name written with signs that turn text round or shut it in is never pressed without asking'
+        row = named(row)
         if do == "click" or do == "set" and row and row["role"] in ("CheckBox", "RadioButton", "Slider"):
             if row and (what := self.sensitive(row, window, click=do == "click")):
                 return what
         if do == "key" and key_name(step["keys"], page) in ("enter", "space"):
             focused = window.read().cursor() if page else None
+            if turned(str((focused or {}).get("label") or "")):
+                return f'"{whole(str(focused.get("label") or ""), 100)}": a name written with signs that turn text round or shut it in is never pressed without asking'
             if focused and focused["role"] not in ("Edit", "ComboBox"):
-                if what := self.sensitive(focused, window):
+                if what := self.sensitive(named(focused), window):
                     return what
             elif effects.UNSAFE_PAGE.search(getattr(window, "text", "")):
                 raise His("other", effects.SENSITIVE_WHY["unsafe"])
@@ -2488,14 +2503,19 @@ class TerpPilot:
             raise His("other", effects.SENSITIVE_WHY["shield"])
         if do == "point":
             seen = (getattr(window, "painted", None) or {}).get(step.get("id")) or {}
-            if what := self.sensitive(dict(role="Button", label=read_as(seen) or str(step["target"]), id=step.get("id")), window):
+            label = read_as(seen) or str(step["target"])
+            if turned(str(label)):
+                return f'"{whole(str(label), 100)}": a name written with signs that turn text round or shut it in is never pressed without asking'
+            if what := self.sensitive(named(dict(role="Button", label=label, id=step.get("id"))), window):
                 return what
         if do == "menu" and step["path"] and not isinstance(step["path"], str) and step.get("id") is None and knobs.flat(step["path"][0]) == "format" and native.kind(window.at["window_id"]) == "SALFRAME":
             return self.risk(dict(step, path=step["path"][1:]), window) if step["path"][1:] else None        # the menu for bold and italic, not a disk
         if do == "menu" and step["path"]:
             path = step["path"]
             label = path if isinstance(path, str) else str(path[-1])
-            if what := self.sensitive(dict(role="MenuItem", label=label, id=step.get("id")), window):
+            if turned(str(label)):
+                return f'"{whole(str(label), 100)}": a name written with signs that turn text round or shut it in is never pressed without asking'
+            if what := self.sensitive(named(dict(role="MenuItem", label=label, id=step.get("id"))), window):
                 return what
         if not page and (what := self.gives_away(step, window)):
             return what

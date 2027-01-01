@@ -606,7 +606,7 @@ def trapdoor(folder, names=(), homes=()):
     below = real[len(max(tops, key=len)):] if tops else real
     paths = {os.path.normcase(os.path.realpath(p)) for p in os.environ.get("PATH", "").split(os.pathsep) if p.strip()}
     return bool(STARTS.search(below) or not tops and STARTS.search(str(folder)) or real in paths or tidy.windows_own(folder)
-                or any(STEERS.fullmatch(str(n)) or os.path.splitext(str(n).rstrip(". "))[1].casefold() in RUNS or not os.path.splitext(str(n).rstrip(". "))[1] for n in names))
+                or any(STEERS.fullmatch(str(n).rstrip(". ")) or os.path.splitext(str(n).rstrip(". "))[1].casefold() in RUNS or not os.path.splitext(str(n).rstrip(". "))[1] for n in names))       # Windows drops final dots and blanks: "CLAUDE.md." is written as CLAUDE.md
 
 
 def place(host, to, names):
