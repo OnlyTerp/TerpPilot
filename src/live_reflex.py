@@ -2407,6 +2407,16 @@ _PLAN_IN_WORDS = (
     "In every loop take a full frame (`img, meta = api.frame()`) and call `api.spot(img, name)`: it returns every thing of that kind in this frame as "
     "`[{'cx','cy','w','h','area'}, ...]` in canvas pixels, biggest first, and `[]` while none has turned up; kinds that appear later start to work by themselves. "
     "`cfg['seen'][name]` holds the first sighting `{'x','y','w','h','rgb'}` or None. Follow things from frame to frame yourself; two that touch come back as one.\n"
+    "- `solve` must act from its first frame on with whatever is there and treat the rest as not there yet: NEVER escalate because a kind is still missing. "
+    "Assume arrow keys unless the task says otherwise, and check in the first half second that they move the thing you steer. "
+    "Do not write a `calibrate` function.\n"
+    "- Build `solve` on general primitives (`api.world.step`, `api.shadow`, `api.dream`, `api.dream_surprise`, `api.world.probe_action`, `api.world.servo_to`, "
+    "`api.world.detect_grid`, `api.world.distance_transform`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
+)
+
+
+# Opt-in: on the open games this text won nothing overall and talked the model into blind plans for a maze (5/6 -> 2/6).
+_PLAN_WITH_COUNTS = (
     "- One word can have several looks: `api.spot` follows only the look it found first. `api.others(img)` returns everything of a similar size that none of your names covers, "
     "`[{'cx','cy','vx','vy','w','h','area','kind','still'}, ...]`: `kind` is a number per look and stays the same from frame to frame, `still` things never moved (mostly labels and scenery). "
     "Use it whenever the task says that things differ or something unexpected may be about.\n"
@@ -2415,11 +2425,6 @@ _PLAN_IN_WORDS = (
     "`api.counts[name]` is then the painted number, or None until it has been read, and `api.count_changes()` returns what changed since you last asked as "
     "`[{'name','from','to','at_s'}, ...]`. It follows the screen by about 0.3 s, so put a change down to what you touched 0.1 to 0.6 s before. "
     "That is how to find out what is good and what is bad when the task does not say, and to notice when a rule flips; a counter that is None is never a reason to stop.\n"
-    "- `solve` must act from its first frame on with whatever is there and treat the rest as not there yet: NEVER escalate because a kind is still missing. "
-    "Assume arrow keys unless the task says otherwise, and check in the first half second that they move the thing you steer. "
-    "Do not write a `calibrate` function.\n"
-    "- Build `solve` on general primitives (`api.world.step`, `api.shadow`, `api.dream`, `api.dream_surprise`, `api.world.probe_action`, `api.world.servo_to`, "
-    "`api.world.detect_grid`, `api.world.distance_transform`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
 )
 
 
@@ -2465,6 +2470,7 @@ class LiveAgent:
         log_web_calibration: bool = False,
         survival_cerebellum: bool = False,
         word_sight: bool = True,
+        painted_counts: bool = False,
     ) -> None:
         self.browser = browser
         self.client = client
@@ -2486,6 +2492,7 @@ class LiveAgent:
         self.log_web_calibration = bool(log_web_calibration)
         self.survival_cerebellum = bool(survival_cerebellum)
         self.word_sight = bool(word_sight)
+        self.painted_counts = bool(painted_counts)
         self._sight: _word_sight.WordSight | None = None
         self._painted: _painted_counts.PaintedCounts | None = None
         self._learned_block = (
@@ -2959,7 +2966,7 @@ class LiveAgent:
                     )
                 )
                 if self.word_sight and not self.rehearse:
-                    cal_hint = _PLAN_IN_WORDS
+                    cal_hint = _PLAN_IN_WORDS + (_PLAN_WITH_COUNTS if self.painted_counts else "")
                 pf_raw = pf_session.ask(
                     "PRE-FLIGHT (clock has not started yet). Read the task carefully and return ONE JSON object:\n"
                     '{"plan": "3-6 concise bullets covering requirements and constraints", '
@@ -2979,7 +2986,7 @@ class LiveAgent:
                     prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(cand, heal_sess=pf_session)
                     if look_for and "solve" in prelude_fns:
                         self._sight = _word_sight.WordSight(self.jev, look_for, task_prompt)
-                        counters = _painted_counts.clean_counters((pf or {}).get("counters"))
+                        counters = _painted_counts.clean_counters((pf or {}).get("counters")) if self.painted_counts else {}
                         if counters:
                             self._painted = _painted_counts.PaintedCounts(self.jev, counters, task_prompt)
                         self._trace("plan_in_words", {"look_for": look_for, "counters": counters})
