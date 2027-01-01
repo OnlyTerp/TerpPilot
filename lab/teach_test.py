@@ -378,6 +378,297 @@ def test_later():
     ok("no Save after a tab switch, a late read or Stop during a good read", got == ([1, "trouble"], [1, "trouble"], [1, "stop"]), got)
     got = replay(want=None), replay(start=dict(on, selected=None)), replay(again=dict(on, role="RadioButton")), replay(native=on), replay(native=dict(off, label="Copy 2"))
     ok("no press when the request, role, label or state is uncertain", got == (["trouble"],) * 5, got)
+
+    # Late Stop / idle callbacks and start generations (ordinary and row watches).
+    import rest
+    def fake_set(label, text):
+        return dict(seen(b(label, "Edit"), []), of=1, nth=0, do="set", text=text, add=False, empty=True, **{"as": label.lower()})
+
+    class FakeWatch:
+        def __init__(self, h, name="", rows=False, steps=(), entered=None, release=None, late_step=""):
+            self.host, self.name, self.rows, self.steps, self.left_out = h, name, rows, list(steps), []
+            self.on, self.start, self.last, self.box = True, time.time(), time.time(), None
+            self.stopped, self.ended, self.entered, self.release, self.late_step = 0, 0, entered, release, late_step
+        def stop(self):
+            self.on = False
+            self.stopped += 1
+        def leave(self):
+            pass
+        def settle(self, last=False):
+            pass
+        def show(self, text):
+            real_watch.show(self, text)
+        def end(self):
+            self.ended += 1
+            if self.entered:
+                self.entered.set()
+            if self.release:
+                assert self.release.wait(5)
+            if self.late_step:
+                self.show(self.late_step)
+            return list(self.steps)
+
+    def teach_events(h, since=0):
+        return [(m["do"], m.get("text")) for m in h.pushed[since:] if m.get("t") == "teach"]
+
+    # 1. Hold A's join, begin B, release A: B stays visible with no A step, Off, draft or speech.
+    H = Host("stopgen")
+    H.rest = H.addons["rest"] = rest.Rest(H)
+    T, R = H.teach, H.rest
+    real_watch, real_look, real_thread, real_sleep = teach.Watch, rest.Look, teach.threading.Thread, teach.time.sleep
+    try:
+        a_step, b_step = [fake_set("To", "Alpha")], [fake_set("To", "Beta")]
+        entered, release = threading.Event(), threading.Event()
+        made = iter([
+            FakeWatch(H, "first routine", steps=a_step, entered=entered, release=release, late_step="Late A"),
+            FakeWatch(H, "second routine", steps=b_step),
+        ])
+        teach.Watch = lambda h, k, name="": next(made)
+        H.terppilot.spoken = "watch me do this"
+        T.serve(dict(do="teach", act="watch", name=""))
+        A = T.watch
+        stops = []
+        def track_thread(target=None, args=(), kwargs=None, daemon=None, **kw):
+            th = real_thread(target=target, args=args, kwargs=kwargs or {}, daemon=daemon, **kw)
+            if target == T.finish:
+                stops.append(th)
+            return th
+        teach.threading.Thread = track_thread
+        T.stop()
+        ok("stop signals capture immediately and detaches before join finishes", entered.wait(5) and A.stopped == 1 and not A.on and T.watch is None, (A.stopped, A.on, T.watch))
+        mark_p, mark_s = len(H.pushed), len(H.spoken)
+        T.serve(dict(do="teach", act="watch", name=""))
+        B = T.watch
+        B.show("Live B")
+        release.set()
+        for th in stops:
+            th.join(5)
+        evs = teach_events(H, mark_p)
+        ok("late A join cannot hide B or publish A step, draft or speech",
+           T.watch is B and B.on and B.ended == 0 and A.ended == 1 and T.draft is None
+           and evs == [("on", "Watching you"), ("step", "Live B")]
+           and H.spoken[mark_s:] == ["Okay, I'm watching. Do it once, then say done."],
+           (T.watch is B, B.ended, A.ended, T.draft, evs, H.spoken[mark_s:]))
+        teach.threading.Thread = real_thread
+
+        # 2. Duplicate Stop and stale idle callbacks: B never ends.
+        queued = []
+        class QueuedThread:
+            def __init__(self, target=None, args=(), kwargs=None, daemon=None, **kw):
+                self.target, self.args, self.kwargs = target, args, kwargs or {}
+            def start(self):
+                queued.append((self.target, self.args, self.kwargs))
+        T.drop()
+        H.pushed.clear(); H.spoken.clear()
+        teach.threading.Thread = QueuedThread
+        teach.time.sleep = lambda s: None
+        made = iter([
+            FakeWatch(H, "dup A", steps=a_step),
+            FakeWatch(H, "dup B", steps=b_step),
+        ])
+        teach.Watch = lambda h, k, name="": next(made)
+        T.serve(dict(do="teach", act="watch", name=""))
+        A2 = T.watch
+        mind_a = queued.pop(0)
+        T.stop(); T.stop()
+        stop1, stop2 = queued.pop(0), queued.pop(0)
+        stop1[0](*stop1[1], **stop1[2])
+        T.serve(dict(do="teach", act="watch", name=""))
+        B2 = T.watch
+        queued.pop(0)  # mind(B2)
+        mark_p, mark_s = len(H.pushed), len(H.spoken)
+        stop2[0](*stop2[1], **stop2[2])
+        A2.on, A2.last = True, 0
+        mind_a[0](*mind_a[1], **mind_a[2])
+        ok("duplicate Stop and stale idle callback never end B",
+           T.watch is B2 and B2.on and B2.ended == 0 and A2.ended == 1 and T.draft is None
+           and not teach_events(H, mark_p) and not H.spoken[mark_s:],
+           (T.watch is B2, B2.ended, A2.ended, T.draft, teach_events(H, mark_p), H.spoken[mark_s:]))
+        teach.threading.Thread, teach.time.sleep = real_thread, real_sleep
+        T.drop()
+
+        # 3. B already ended (ordinary mode): late A release preserves B's draft with no extra Off/speech.
+        H.pushed.clear(); H.spoken.clear()
+        entered, release = threading.Event(), threading.Event()
+        made = iter([
+            FakeWatch(H, "old A", steps=a_step, entered=entered, release=release, late_step="Late A2"),
+            FakeWatch(H, "done B", steps=b_step),
+        ])
+        teach.Watch = lambda h, k, name="": next(made)
+        stops = []
+        teach.threading.Thread = track_thread
+        T.serve(dict(do="teach", act="watch", name=""))
+        A3 = T.watch
+        T.stop()
+        assert entered.wait(5)
+        T.serve(dict(do="teach", act="watch", name=""))
+        B3 = T.watch
+        T.stop()
+        stops[-1].join(5)
+        mark_p, mark_s = len(H.pushed), len(H.spoken)
+        release.set()
+        stops[0].join(5)
+        A3.show("After A3")
+        ok("late A release after B ended preserves B draft with no extra Off or speech",
+           T.watch is None and B3.ended == 1 and A3.ended == 1 and T.draft and T.draft["steps"] == b_step
+           and not teach_events(H, mark_p) and not H.spoken[mark_s:],
+           (T.watch, T.draft and T.draft["steps"], teach_events(H, mark_p), H.spoken[mark_s:]))
+        teach.threading.Thread = real_thread
+        T.drop()
+
+        # 4. Row mode: hold A join -> start row B (stays visible); and row B already ended (keeps B rows).
+        H.pushed.clear(); H.spoken.clear(); R.kept = None
+        entered, release = threading.Event(), threading.Event()
+        made_rows = iter([
+            FakeWatch(H, rows=True, steps=a_step, entered=entered, release=release, late_step="Late row A"),
+            FakeWatch(H, rows=True, steps=b_step),
+        ])
+        rest.Look = lambda h, k: next(made_rows)
+        stops = []
+        teach.threading.Thread = track_thread
+        R.show(rest.Sure())
+        RA = T.watch
+        T.stop()
+        assert entered.wait(5)
+        mark_p, mark_s = len(H.pushed), len(H.spoken)
+        R.show(rest.Sure())
+        RB = T.watch
+        release.set()
+        stops[0].join(5)
+        ok("row mode: late A join leaves active row B visible with no A kept rows or speech",
+           T.watch is RB and RB.on and RB.ended == 0 and RA.ended == 1 and R.kept is None
+           and teach_events(H, mark_p) == [("on", "Watching you")] and not H.spoken[mark_s:],
+           (T.watch is RB, RB.ended, RA.ended, R.kept, teach_events(H, mark_p), H.spoken[mark_s:]))
+        T.drop()
+
+        H.pushed.clear(); H.spoken.clear(); R.kept = None
+        entered, release = threading.Event(), threading.Event()
+        made_rows = iter([
+            FakeWatch(H, rows=True, steps=a_step, entered=entered, release=release, late_step="Late row A2"),
+            FakeWatch(H, rows=True, steps=b_step),
+        ])
+        rest.Look = lambda h, k: next(made_rows)
+        stops = []
+        R.show(rest.Sure())
+        RA2 = T.watch
+        T.stop()
+        assert entered.wait(5)
+        R.show(rest.Sure())
+        RB2 = T.watch
+        T.stop()
+        stops[-1].join(5)
+        mark_p, mark_s = len(H.pushed), len(H.spoken)
+        release.set()
+        stops[0].join(5)
+        ok("row mode: late A join after row B ended preserves B kept rows",
+           T.watch is None and RA2.ended == 1 and RB2.ended == 1
+           and R.kept is not None and R.kept.watch is RB2 and R.kept.steps == b_step
+           and not teach_events(H, mark_p) and not H.spoken[mark_s:],
+           (T.watch, R.kept and (R.kept.watch is RB2, R.kept.steps), teach_events(H, mark_p), H.spoken[mark_s:]))
+
+        # 5. Cross-mode shared generation (ordinary A -> row B ended; row A -> ordinary B ended) & row duplicate Stop / idle.
+        H.pushed.clear(); H.spoken.clear(); R.kept = None; T.draft = None
+        entered, release = threading.Event(), threading.Event()
+        teach.Watch = lambda h, k, name="": FakeWatch(H, "ord A", steps=a_step, entered=entered, release=release)
+        rest.Look = lambda h, k: FakeWatch(H, rows=True, steps=b_step)
+        stops = []
+        T.serve(dict(do="teach", act="watch", name=""))
+        T.stop()
+        assert entered.wait(5)
+        R.show(rest.Sure())
+        RB3 = T.watch
+        T.stop()
+        stops[-1].join(5)
+        mark_p, mark_s = len(H.pushed), len(H.spoken)
+        release.set()
+        stops[0].join(5)
+        ok("ordinary A superseded by row B preserves row B kept rows and leaves draft empty",
+           T.draft is None and R.kept is not None and R.kept.watch is RB3 and R.kept.steps == b_step
+           and not teach_events(H, mark_p) and not H.spoken[mark_s:],
+           (T.draft, R.kept and R.kept.steps, teach_events(H, mark_p), H.spoken[mark_s:]))
+
+        H.pushed.clear(); H.spoken.clear(); R.kept = None; T.draft = None
+        entered, release = threading.Event(), threading.Event()
+        rest.Look = lambda h, k: FakeWatch(H, rows=True, steps=a_step, entered=entered, release=release)
+        teach.Watch = lambda h, k, name="": FakeWatch(H, "ord B", steps=b_step)
+        stops = []
+        R.show(rest.Sure())
+        T.stop()
+        assert entered.wait(5)
+        T.serve(dict(do="teach", act="watch", name=""))
+        T.stop()
+        stops[-1].join(5)
+        mark_p, mark_s = len(H.pushed), len(H.spoken)
+        release.set()
+        stops[0].join(5)
+        ok("row A superseded by ordinary B preserves B draft and leaves kept rows empty",
+           R.kept is None and T.draft is not None and T.draft["steps"] == b_step
+           and not teach_events(H, mark_p) and not H.spoken[mark_s:],
+           (R.kept, T.draft and T.draft["steps"], teach_events(H, mark_p), H.spoken[mark_s:]))
+
+        # Row duplicate Stop + stale idle callback and Rest.ready bound end().
+        queued.clear()
+        teach.threading.Thread = QueuedThread
+        teach.time.sleep = lambda s: None
+        made_rows = iter([FakeWatch(H, rows=True, steps=a_step), FakeWatch(H, rows=True, steps=b_step)])
+        rest.Look = lambda h, k: next(made_rows)
+        R.show(rest.Sure()); RA3 = T.watch; mind_ra = queued.pop(0)
+        T.stop(); T.stop()
+        rs1, rs2 = queued.pop(0), queued.pop(0)
+        rs1[0](*rs1[1], **rs1[2])
+        R.show(rest.Sure()); RB4 = T.watch; queued.pop(0)
+        mark_p, mark_s = len(H.pushed), len(H.spoken)
+        rs2[0](*rs2[1], **rs2[2])
+        RA3.on, RA3.last = True, 0
+        mind_ra[0](*mind_ra[1], **mind_ra[2])
+        ok("row mode duplicate Stop and stale idle callback never end row B",
+           T.watch is RB4 and RB4.on and RB4.ended == 0 and RA3.ended == 1 and R.kept is None
+           and not teach_events(H, mark_p) and not H.spoken[mark_s:],
+           (T.watch is RB4, RB4.ended, RA3.ended, R.kept))
+        teach.threading.Thread, teach.time.sleep = real_thread, real_sleep
+        T.drop()
+
+        # Rest.ready() must end only the watch it captured, never a newer watch B started during learn().
+        made_rows = iter([FakeWatch(H, rows=True, steps=a_step), FakeWatch(H, rows=True, steps=b_step)])
+        rest.Look = lambda h, k: next(made_rows)
+        R.show(rest.Sure()); RA4 = T.watch
+        old_learn = R.learn
+        def learn_swaps(steps, w):
+            T.end(RA4)
+            R.show(rest.Sure())
+            return rest.Plan(items=[dict(cells=["x"])], above=[], notes=[], over="", beyond="", at=time.time())
+        R.learn = learn_swaps
+        try:
+            plan, msg = R.ready()
+            ok("Rest.ready ends only its captured watch and never ends a newer watch",
+               plan is not None and msg is None and T.watch is not None and T.watch is not RA4 and T.watch.ended == 0 and RA4.ended == 1,
+               (T.watch is not RA4, T.watch and T.watch.ended, RA4.ended))
+        finally:
+            R.learn = old_learn
+            T.drop()
+
+        # 6. A lone Stop on a named ordinary watch must end A once, keep the unsaved draft, and never auto-save.
+        H.pushed.clear(); H.spoken.clear(); H.habits.state["routines"].clear(); T.draft = None
+        lone = FakeWatch(H, "send report", steps=a_step)
+        teach.Watch = lambda h, k, name="": lone
+        stops = []
+        teach.threading.Thread = track_thread
+        H.terppilot.spoken = "watch me do this: send report"
+        T.serve(dict(do="teach", act="watch", name="send report"))
+        T.stop()
+        stops[0].join(5)
+        T.stop()
+        T.finish(False, lone)
+        ok("a lone Stop ends A once, keeps unsaved draft, and never auto-saves",
+           lone.ended == 1 and T.watch is None and T.draft is not None and T.draft["steps"] == a_step
+           and not H.habits.state["routines"]
+           and teach_events(H) == [("on", "Watching you"), ("off", "Stopped watching")]
+           and len(H.spoken) == 2 and "I stopped watching." in H.spoken[-1] and "What should I call it?" in H.spoken[-1],
+           (lone.ended, T.watch, T.draft and T.draft["steps"], dict(H.habits.state["routines"]), teach_events(H), H.spoken))
+    finally:
+        teach.Watch, rest.Look, teach.threading.Thread, teach.time.sleep = real_watch, real_look, real_thread, real_sleep
+        H.close()
+
     page.client = client; host.close()
 
 
