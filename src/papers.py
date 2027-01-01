@@ -21,6 +21,7 @@ import threading
 import time
 import zipfile
 
+import openfile
 import privacy
 import tidy
 import words
@@ -67,6 +68,16 @@ CLOUD, BUSY = "it is only in the cloud", "another program is using it"
 stem = lambda path: os.path.splitext(os.path.basename(path))[0]
 tokens = lambda text: re.findall(r"[^\W_]+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text).casefold())
 root = lambda word: word[:-1] if len(word) > 4 and word.endswith("s") else word         # "invoices" is also in a file called invoice
+cleaned = lambda name: re.sub(r"[_.-]", " ", name)                                      # chase_statement is Chase, for a box and for the private list alike
+_SECRETLY = r"(?:secrets?|credentials?|passw(?:or)?ds?|passphrases?|tokens?|(?:api|private|access|secret)[-_ ]?(?:keys?|tokens?))"
+_SECRET_PLACE = r"(?:\.env(?:[._-][\w-]+)*|\.ssh|\.aws|\.git|\.netrc|\.npmrc|\.pypirc|id_(?:rsa|dsa|ed25519|ecdsa)(?:[._-][\w-]+)*)"
+PRIVATE_PART = re.compile(rf"(?i)^(?:{_SECRETLY}|{_SECRET_PLACE})(?:\.\w+)?$")
+PRIVATE_NAMES = re.compile(rf"(?im)^(?:{_SECRETLY}|{_SECRET_PLACE})(?:\.\w+)?$")
+
+
+def private_part(name):
+    """Is this whole part of a path itself a secret by openfile's rule? "Token economy" and "Secretary" are document titles, not secrets."""
+    return bool(PRIVATE_PART.fullmatch(name) and openfile.private(name))
 
 
 def flat(text):
@@ -507,6 +518,8 @@ def safe(text):
     if "://" in text or re.search(r"\S{8}", text):
         text, _ = headers(text)
         text = privacy.KEYS.sub(privacy.GONE, text)
+    if privacy.HINT.search(text):
+        text = privacy.SETS.sub(lambda m: (m[1] or m[2]) + privacy.GONE, text)
     return privacy.SOCIAL.sub(privacy.GONE, privacy.CARD.sub(lambda m: privacy.GONE if privacy.luhn(m[0]) else m[0], text))
 
 
@@ -728,8 +741,9 @@ class Papers(Reader):
                 continue
             kinds = KINDS - LOOSE if work(d) else KINDS
             rows = [r for r in rows if r[1] in kinds and r[2] and not r[0].startswith("~$")]
-            every = "\n".join(r[0] for r in rows)
-            odd, low = privacy.BOX.search(re.sub(r"[_.-]", " ", every)), privacy.flat(every)
+            raw = "\n".join(r[0] for r in rows)
+            every = cleaned(raw)
+            odd, low = privacy.BOX.search(every) or PRIVATE_NAMES.search(raw), privacy.flat(every)
             odd = odd or any(plain in low for _, plain, *_ in privacy.names.tests)      # one look at all of a folder's names, because one by one takes seconds with 30,000 files
             for name, _, size, _, changed in rows:
                 if not (odd and self.secret(name)):
@@ -737,9 +751,10 @@ class Papers(Reader):
         return out
 
     def secret(self, path):
-        """Is it called after passwords, or on his private list? The folders it lies in count too, but not what is above his usual ones."""
+        """Is it called after passwords or keys, or on his private list? The folders it lies in count too, but not what is above his usual ones."""
         top = next((r for r in self.host.system.files.roots if (path + "\\").startswith(r.rstrip("\\") + "\\")), os.path.dirname(os.path.dirname(path)))
-        return any(privacy.BOX.search(re.sub(r"[_.-]", " ", x)) or privacy.names.all() and privacy.names.hides(title=re.sub(r"\.\w+$", "", x)) for x in path[len(top):].split("\\") if x)
+        hidden = privacy.names.all() and privacy.names.hides
+        return any(private_part(x) or privacy.BOX.search(plain := cleaned(x)) or hidden and hidden(title=plain) for x in path[len(top):].split("\\") if x)
 
     def look_round(self, want, turn, wait=WAIT):
         """Brings the shelf up to date, first what sounds like the question, then the newest. Gives what is there now: {path: File}."""
