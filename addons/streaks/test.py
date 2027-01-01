@@ -361,6 +361,7 @@ how is my snapchat streak|how is Sam's running streak|how is the running market|
 track running and tell me when it stops|track it as a habit|when I say running open spotify|undo|undo that|take back what you wrote|how many times did I open youtube this week|how much is water|remember that I went running today|what habits do I have
 list my habits|remind me to drink water|add running shoes to my list|did I win today|read this out loud|I read, and close this tab|I read a|I read the|I run today|I go running today|i went running today and yesterday|show me my streaming|water|running|run""".replace("\n", "|").split("|")
 CLOSE.remove("I ran")                           # that one is a run
+assert say("I ran 0 times today") is None, "zero runs counted as one"
 assert say("I ran")["name"] == "running"
 for text in CLOSE:
     assert say(text) is None, (text, say(text))

@@ -87,7 +87,7 @@ def step(text, known):
         first, name = m["what"].split()[0], None if m["what"].split()[-1] in FILLER else which(m["what"], known)       # "I read the" goes on
         if name and (first in PAST or first.endswith("ed") and first not in NOT_PAST):
             glasses, times = content(m["what"])[1], 2 if m["twice"] else m["n"] and number(m["n"])
-            if glasses == 0 or glasses and times or m["a"] and m["when"]:
+            if times == 0 or glasses == 0 or glasses and times or m["a"] and m["when"]:
                 return None             # "some glasses of water", "two glasses of water three times": let the planner think about it
             return dict(act="done", name=name, n=times or glasses or 1, day=m["a"] or m["b"] or "today", **({} if m["when"] else {"more": True}))
     if m := YET.fullmatch(text):
