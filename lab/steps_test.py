@@ -1,9 +1,10 @@
 """Small steps inside TerpPilot: the real session, host and every ability that loads here, with a pretend model. No voice, no window.
     python lab/steps_test.py"""
-import os, shutil, subprocess, sys, threading, time
+import json, os, shutil, subprocess, sys, threading, time
 from types import SimpleNamespace as Fake
 import soak_test as S                       # first: its stand-ins for the driver, the brain and the internet
 import app, extras, parts, reflex, system
+from steps import mend
 check, how, until, ask = S.check, S.how, S.until, S.ask
 SHORT = ["Done.", "smaller", "Skip the step.", "skip this step", "What was I doing?", "stop the steps"]
 STEPS = "Put one cup in the sink\nFill the sink with warm water\nWash that cup"
@@ -58,5 +59,22 @@ check("afterwards they are ours again", until(lambda: not s.pending) and r == [F
 said("skip the step", "Wash that cup"); logs = "".join(p.read_text("utf-8", "replace") for p in (S.OUT / "data").rglob("*") if p.is_file()); check("no step stands in a file of ours", "tidy the kitchen" in logs and "Wash that cup" not in logs and "Fill the sink" not in logs)
 shutil.rmtree(s.host.data / "addons-data"); check("everything deleted, which takes that folder away: the list goes as well", who("Done.") is None and steps.real.plan is None, steps.real.plan)
 said("Break this down, I can't start: tidy the kitchen", "Put one cup"); said("stop the steps", "put away"); check("and then the words are free again", {x: who(x) for x in SHORT} == FREE)
+# ---- mend() with repeated keys inside implicit objects
+for label, raw, want in [
+    ("two spaces after comma", '{"do":"done","expect":["shows":"a",  "shows":"b"]}', dict(do="done", expect=[dict(shows="a"), dict(shows="b")])),
+    ("newline and indentation after comma", '{"do":"done","expect":["shows":"a",\n  "shows":"b"]}', dict(do="done", expect=[dict(shows="a"), dict(shows="b")])),
+    ("single space with no comma", '{"do":"done","expect":["shows":"a" "shows":"b"]}', dict(do="done", expect=[dict(shows="a"), dict(shows="b")])),
+    ("adjacent strings with no comma or space", '{"do":"done","expect":["shows":"a""shows":"b"]}', dict(do="done", expect=[dict(shows="a"), dict(shows="b")])),
+    ("three repeated entries with mixed spacing", '{"do":"done","expect":["shows":"a",  "shows":"b" "shows":"c"]}', dict(do="done", expect=[dict(shows="a"), dict(shows="b"), dict(shows="c")])),
+]:
+    repaired = mend(raw)
+    try:
+        got = json.loads(repaired)
+    except ValueError as e:
+        got = f"{e}: {repaired}"
+    check(f"mend repeated keys: {label}", got == want, got)
+valid = '{"do":"done","expect":[{"shows":"a"},{"shows":"b"}]}'
+check("mend leaves valid JSON unchanged", mend(valid) == valid, mend(valid))
+
 check("no thread died", not S.died, S.died); s.close(); S.clear_up()
 print("FAILED: " + ", ".join(S.failed) if S.failed else "steps: all good", flush=True); os._exit(bool(S.failed))
