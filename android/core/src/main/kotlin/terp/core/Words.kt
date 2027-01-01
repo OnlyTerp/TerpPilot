@@ -34,9 +34,9 @@ object Words {
     }
 
     private val signs = Regex("[\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069]")
-    private val telephone = Regex("[+]?[(]?[0-9][0-9 ()\u00A0\u202F\u2011-]*")
+    private val telephone = Regex("[+]?[(]?[0-9][0-9 ().\u00A0\u2009\u202F\u2011\u2013-]*")
 
-    /** Does the field hold what was to be written? A field for a phone number sets blanks and dashes of its own. */
+    /** Does the field hold what was to be written? A phone field may add its own separators. */
     fun stands(shown: String, wanted: String): Boolean {
         if (shown == wanted) return true
         val a = signs.replace(shown, "").trim()
