@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, ROOT)
 sys.coinit_flags = 0        # like the app's own threads: otherwise the Recycle Bin's part, loaded first here, sets it up another way and page.py cannot be loaded after it
@@ -162,6 +163,35 @@ def gate():
             ("deny", "Bash", dict(command="dir")), ("deny", "PowerShell", dict(command="dir"))):
         got = say(tool, **a)
         check(f"{want:5} {tool} {next(iter(a.values()))[:70]}", got == want, "" if got == want else "got " + got)
+
+    from unittest.mock import patch
+    with TemporaryDirectory(dir=named) as tmp:
+        proj = Path(tmp) / "proj"
+        src = proj / "src"
+        (src / "secretsanta").mkdir(parents=True)
+        (src / "node_modules").mkdir()
+        (src / "node_modules/.env").touch()
+        for example in (".env.example", ".env.sample", ".env.template"):
+            (src / example).touch()
+        check("Grep allows secretsanta and example files and skips node_modules", say("Grep", path=str(proj), pattern="x") == "allow")
+        for file in (proj / "secrets/prod.txt", proj / "a/b/credentials/x.txt"):
+            file.parent.mkdir(parents=True)
+            file.touch()
+            verdict, why, *_ = w.judge("Grep", dict(path=str(proj), pattern="x"))
+            check(f"Grep refuses the project and names {file.parent.name}", verdict == "deny" and file.parent.name in why, why)
+            check("Grep still allows the clean subfolder", say("Grep", path=str(src), pattern="x") == "allow")
+            file.unlink()
+            file.parent.rmdir()
+
+        clean = [(str(src / str(i)), [], []) for i in range(5000)]
+        with patch.object(os, "walk", return_value=clean):
+            check("Grep allows a complete check of 5000 folders", say("Grep", path=str(src), pattern="x") == "allow")
+        for count, files in ((5003, [".env"]), (5001, [])):
+            walk = clean + [(str(i), [], []) for i in range(5001, count)] + [("last", [], files)]
+            with patch.object(os, "walk", return_value=walk):
+                verdict, why, *_ = w.judge("Grep", dict(path=str(src), pattern="x"))
+            check(f"Grep refuses {count} folders with {files} in the last one", verdict == "deny" and "too big" in why and "subfolder" in why, why)
+
     try:
         w.judge("Read", dict(file_path="\\\\server\\share\\x"))
         check("no network drives", False)
@@ -273,7 +303,6 @@ def gate():
             check(f"not a folder to hand over: {folder}", False)
         except pc.Trouble:
             check(f"not a folder to hand over: {folder}", True)
-    from unittest.mock import patch
     from pywintypes import com_error
     from win32com.shell import shell, shellcon
     redirected = SCRATCH / "Moved downloads"
