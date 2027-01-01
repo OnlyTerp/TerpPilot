@@ -272,7 +272,7 @@ def betrays(url, said):
     parts = split(url, True)
     if parts is UNREAD:
         return "do"
-    if not (parts.query or re.search(r"/\d+(?:/|$)", parts.path)):
+    if not (parts.query or "=" in parts.fragment.partition("?")[2] or re.search(r"/\d+(?:/|$)", parts.path + "/" + parts.fragment.partition("?")[0])):
         return ""
     return next((x for x in deeds(url) if SURE.fullmatch(x) and words.strange(x, said)[0]), "")
 
