@@ -200,6 +200,128 @@ def words_of(step, row):
     return " ".join(x for x in (do, str(step.get("act") or "")) if x)
 
 
+# ---- a name he corrects while the job runs --------------------------------------
+# Only whole words or names, never inside a longer one ("Ann" in "Joanne", "draft.txt" in "olddraft.txt"), never inside quotes,
+# and counted on the original letters, so that nothing shifts behind a ß. Not one clear place: the correction is left open, and no save may go out before he is asked.
+DOUBT = "?"                         # a correction is meant, but it cannot be placed for certain
+_SIDES = r"[^\s,;!?\"'‘’“”„«»()\[\]{}]+"
+_FNAME = rf"{_SIDES}(?: {_SIDES}){{0,2}}"
+_TURN = r"(?:hang on|um|uh|oh|okay|ok|hey|yes|no|nope|nah|wait|sorry|well|actually|please|just|and|but|so|nein|nee|nö|doch|warte|halt|eigentlich|quatsch|korrektur|ups|lieber|und|aber|bitte|also)"
+_CUEX = rf"(?:{_TURN}[,\s]+)"
+_ENDX = r"(?:\s+(?:please|thanks|thank you|bitte|danke))*\s*[.!?…]*\s*"
+_FILESWAP = [re.compile(rf"(?i){x}{_ENDX}") for x in (
+    rf"{_CUEX}*(?:save (?:it|that|this) as |use |take |pick |speicher\w* (?:es|sie|das)(?: (?:lieber|doch|mal|bitte))? (?:als|unter) |nimm )?(?P<new>{_FNAME}) (?:instead of|statt|anstatt|anstelle von) (?:the |der |die |das )?(?P<old>{_FNAME})",
+    rf"{_CUEX}*(?:use |take |nimm )?(?P<new>{_FNAME}),\s*(?:and |und )?not (?:the )?(?P<old>{_FNAME})",
+    rf"{_CUEX}*nicht (?:der |die |das )?(?P<old>{_FNAME}),\s*sondern (?P<new>{_FNAME})",
+    rf"{_CUEX}*(?:replace|swap|exchange) (?:the )?(?P<old>{_FNAME}) (?:with|for|by) (?:the )?(?P<new>{_FNAME})",
+    rf"{_CUEX}*ersetze (?:die |das |den )?(?P<old>{_FNAME}) durch (?P<new>{_FNAME})")]
+_NAMED_NEW = [re.compile(rf"(?i){x}{_ENDX}") for x in (
+    rf"{_CUEX}*(?:call|name|make) (?:it|that) (?P<new>{_FNAME})",
+    rf"{_CUEX}*i mean(?:t)? (?P<new>{_FNAME})",
+    rf"{_CUEX}*ich mein(?:e|te) (?P<new>{_FNAME})",
+    rf"{_CUEX}*nenn\w* es (?P<new>{_FNAME})",
+    rf"{_CUEX}*(?P<new>[\w@+-](?:[^\s,;!?\"'‘’“”„«»()\[\]{{}}]*[.])\w{{1,12}})")]          # a bare dotted name after the small words: "final.txt", "doch lieber final.txt"
+_DOTTED = re.compile(r"(?i)\.\w{1,12}$")
+# He takes the save itself back: "no file", "keine Datei", "nicht speichern". The deed words are read by takeback; these are its tails and the German of it.
+_NOSAVE = re.compile(r"(?:^|[,;.!]\s+)(?:just\s+|bitte\s+)?(?:no|not|never mind(?: the)?|keine?\w*|ohne|nicht)\s+(?:the\s+|a\s+|die\s+|eine?\w*\s+|das\s+)?(?:file|document|datei)\s*[.!?]?\s*$"
+                     r"|(?:^|[,;.!]\s+)(?:don['’]?t|do not|bitte nicht|nicht|nie)\s+(?:es\s+|sie\s+|das\s+)?(?:save|speicher\w*|sicher\w*)(?:\s+(?:it|that|this|es|sie|das))?\s*[.!?]?\s*$", re.I)
+
+
+def _lax(word):
+    """The word as a pattern, with ss and ß read as the same letter: how it was heard or written down can differ."""
+    out, at = [], 0
+    while at < len(word):
+        if word[at:at + 2].casefold() == "ss":
+            out.append("(?:ss|ß)")
+            at += 2
+        elif word[at] == "ß":
+            out.append("(?:ß|ss)")
+            at += 1
+        else:
+            out.append(re.escape(word[at]))
+            at += 1
+    return "".join(out)
+
+
+def _places(text, old):
+    """The spans of the original string where the corrected words stand alone: not inside a longer word, a mail address, a dotted name or quotes."""
+    import reflex                           # here, because it needs others that need this
+    pattern = rf"(?<![\w@-])(?<!\w[.]){_lax(old)}(?![\w@-]|[.]\w)"
+    quoted = [m.span() for m in reflex.LITERAL.finditer(text)]
+    return [m.span() for m in re.finditer(pattern, text, re.I) if not any(a < m.end() and b > m.start() for a, b in quoted)]
+
+
+def _fileswap(said):
+    """(old, new) of a file correction in his words, old empty where he does not name it ("no, call it final.txt"). None where he does not correct a file name."""
+    flat = " ".join(str(said or "").split())
+    if not flat or len(flat) > 160 or re.search(r"[\"'‘’“”„«»]", flat):
+        return None
+    for rules, both in ((_FILESWAP, True), (_NAMED_NEW, False)):
+        for rule in rules:
+            if m := rule.fullmatch(flat + " "):
+                new = (m["new"] or "").strip(" .,!")
+                old = (m.groupdict().get("old") or "").strip(" .,!") if both else ""
+                if not new or both and not old or new.casefold() == old.casefold():
+                    continue
+                if _DOTTED.search(new) or both and _DOTTED.search(old):
+                    return old, new
+                if not both and " " not in new:     # a bare word he names inherits the ending of the one it replaces; "make it shorter" names none
+                    import mends
+                    if not mends.plain(new):
+                        return old, new
+    return None
+
+
+def _save_name(text):
+    """The name the save gate would read out of the order as it stands: parsed first, or the one dotted name in it."""
+    import fileproof                       # as above
+    import reflex
+    from types import SimpleNamespace
+    try:
+        order = fileproof.ordered(SimpleNamespace(order=text, goal="", said=""), "save")
+    except Exception:                       # never let a name guess break the job
+        order = None
+    if order and (name := order.filename()) and _places(text, name):
+        return name
+    quoted = [x.span() for x in reflex.LITERAL.finditer(text)]
+    found = [m[0] for m in re.finditer(r"(?i)(?<![\w@-])(?<!\w[.])[\w-]+(?:[.][\w-]+)+(?![\w@-]|[.]\w)", text)
+             if not any(a < m.end() and b > m.start() for a, b in quoted)]
+    return found[0] if len({x.casefold() for x in found}) == 1 else ""
+
+
+def _exchange(text, said):
+    """((start, end), new) of what these words exchange in the order as it stands, DOUBT where a correction is meant but cannot be placed, or None."""
+    import mends                            # here, because it needs others that need this
+    hit = mends.replaced(text, said)
+    if hit and all(hit):
+        old, new = hit
+    elif pair := _fileswap(said):
+        old, new = pair
+        if not old:
+            old = _save_name(text)
+            if not old:
+                if not _DOTTED.search(new) or not re.search(r"(?i)(?<![\w@-])[\w-]+(?:[.][\w-]+)+(?![\w@-])", text):
+                    return None            # no file anywhere in the order: these words are about something else
+                return DOUBT               # files are there, and it cannot be said which one he means
+        if not _DOTTED.search(new) and _DOTTED.search(old):
+            new += _DOTTED.search(old)[0]   # "call it final" of draft.txt keeps its ending
+    else:
+        return None
+    if old.casefold() == new.casefold():
+        return None                         # what he wants stands there already
+    places = _places(text, old)
+    return (places[0], new) if len(places) == 1 else DOUBT
+
+
+def _takes_save_back(said):
+    """He takes the save itself back, not only the name: "don't save it", "no file", "speicher es nicht"."""
+    flat = " ".join(str(said or "").split())
+    if _NOSAVE.search(flat):
+        return True
+    (kinds, _, _), back = words.forbids(flat), takeback.read(flat)
+    return "save" in kinds or bool(back and back.group == "save")
+
+
 class Job:
     def __init__(self, goal):
         self.goal, self.salt = goal, secrets.token_hex(8)
@@ -211,6 +333,7 @@ class Job:
         self.turns, self.seen, self.coming = 0, 0, {}
         self.private, self.kept, self.why = privacy.secret(goal), False, ""
         self.order, self.changes = "", []       # what he had asked for when he first changed it, and each change: [his words, the part that was being done]
+        self.savehold = ""                      # "ask": he corrected the file name and it is not clear which one, so nothing may be written before he is asked; "gone": he took the save back
 
     def mark(self, *what):
         """A fingerprint, so that what he wrote does not stand in the file."""
@@ -331,15 +454,24 @@ class Job:
 
     def asked(self):
         """What he asked for as it stands after his changes: (the words, those that are new in them, what he took back)."""
-        import mends                            # here, because it needs others that need this
         text, new, off = self.order or self.goal, set(), []
+        self.savehold = ""
         for said, part in self.changes:
             (kinds, wants, _), back = words.forbids(said), takeback.read(said)
             off = [x for x in off if not x[0] & wants]
-            if got := mends.replaced(text, said):
-                at = text.casefold().rfind(got[0].casefold())
-                text = text[:at] + got[1] + text[at + len(got[0]):]
-                new |= set(truth.core(got[1]))
+            if _takes_save_back(said):
+                self.savehold = "gone"
+            got = _exchange(text, said)
+            if got is DOUBT:
+                if self.savehold != "gone" and (_fileswap(said) or re.search(r"(?i)(?<![\w@-])[\w-]+\.\w{1,4}(?![\w@-])", said)):
+                    self.savehold = "ask"   # a file name he corrects, and it cannot be placed: nothing may be written before he is asked
+            elif isinstance(got, tuple):
+                (start, end), plus = got
+                was = text[start:end]
+                text = text[:start] + plus + text[end:]
+                new |= set(truth.core(plus))
+                if ("." in was or "." in plus) and self.savehold == "ask":
+                    self.savehold = ""      # a later correction of a file name placed cleanly: what was open is answered
             elif kinds or back:
                 off.append((kinds, back, set(truth.core(part))))
             else:
@@ -544,6 +676,14 @@ class Ledger:
         """His order with what he exchanged in it: "copy a.txt to Backup" after "to Backup, not Archive". Nothing if he only added or took something out."""
         text, new, _ = self.job.asked() if self.job and self.job.changes else ("", (), ())
         return text if new else ""
+
+    def savehold(self):
+        """What holds the save in the job that runs: "gone" — he took it back, so no file at all; "ask" — he corrected the name and it is not clear which file he means, so nothing before one short question."""
+        job = self.job
+        if not job or not job.changes:
+            return ""
+        job.asked()
+        return getattr(job, "savehold", "")
 
     def unasks(self):
         """No yes that he gave before counts any more."""

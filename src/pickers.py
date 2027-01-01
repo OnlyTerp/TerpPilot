@@ -688,6 +688,12 @@ More: a folder, several or found files, move a download.'''
         raise Trouble("I could not verify the file to replace, so I left it alone")
 
     def save(self, step, window):
+        ledger_ = getattr(getattr(self.host, "terppilot", None), "ledger", None)
+        hold = ledger_.savehold() if ledger_ and hasattr(ledger_, "savehold") else ""
+        if hold == "gone":
+            raise Trouble("He took the save back while the job ran: no file is to be written at all. Go on with the rest of his request.")
+        if hold == "ask":
+            raise Trouble("He corrected the file name while the job ran, and it is not clear which file he means. Nothing may be written before he answers one short question: ask him which name it should be.")
         order = fileproof.ordered(self.host, "save")
         folder = step.get("in") or (order.to if order else "")
         to = self.where(folder) if folder else None

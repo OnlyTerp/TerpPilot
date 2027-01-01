@@ -39,8 +39,17 @@ class Order(NamedTuple):
         """An explicit file name, not just the last word of 'April report.txt'."""
         what = re.split(r'(?i)(?:^| )as ', self.what, maxsplit=1)[-1] if self.how in ('save', 'download') else self.what
         what = re.split(r'(?i) from ', what, maxsplit=1)[0]
+        what = re.split(r'(?i)\s+(?:instead of|statt|anstatt|anstelle von)\s+', what, maxsplit=1)[0]      # "agenda.pdf instead of brief.pdf" is agenda.pdf
         what = re.sub(r'(?i)^(?:the |my )?(?:file )?', '', what).strip('"')
-        return what if NAME.fullmatch(what) else ''
+        if NAME.fullmatch(what):
+            return what
+        # "VendorTerms.docx and mark the renewal clause": the name ends at its ending, and what follows is another deed.
+        # "fish and chips.txt" itself has no ending before the last word, so a name of several words still comes out whole.
+        for m in re.finditer(r'(?i)\.\w{1,12}(?!\w)', what):
+            head, rest = what[:m.end()], what[m.end():]
+            if (clause := re.match(r'(?i)\s+(?:and then|and|then|und dann|und|dann|danach)\s+(\S+)', rest)) and '.' not in clause[1] and NAME.fullmatch(head):
+                return head
+        return ''
 
 
 def request(raw):

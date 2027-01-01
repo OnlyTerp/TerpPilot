@@ -35,12 +35,14 @@ def load(path: str) -> Optional[dict]:
         return None
 
 
-def write(path: str, text: str) -> None:
-    """All of it or nothing."""
+def write(path: str, text: str, cancelled=None) -> None:
+    """All of it or nothing. cancelled: asked once more after the temporary file is closed, before it becomes the letter: a Stop in between keeps it from going out."""
     tmp = f"{path}.{secrets.token_hex(4)}.tmp"
     try:
         with open(tmp, "w", encoding="utf-8", newline="") as f:
             f.write(text)
+        if cancelled is not None and leaving.last_look(cancelled):
+            raise ConnectError(STOPPED)
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):
@@ -92,7 +94,7 @@ def hand_over(folder: str, name: str, message: dict, app: str, wait: float = 5.0
     end = time.monotonic() + wait
     now = int(time.time() * 1000)
     try:
-        write(letter, json.dumps(dict(message, v=2 if app == "tern" else 1, at=now, until=now + int(wait * 1000)), ensure_ascii=False))
+        write(letter, json.dumps(dict(message, v=2 if app == "tern" else 1, at=now, until=now + int(wait * 1000)), ensure_ascii=False), cancelled=cancelled)
     except OSError as e:
         raise ConnectError(f"{app}: I could not hand the message over ({e.__class__.__name__})") from e
     while os.path.exists(letter):

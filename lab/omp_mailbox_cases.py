@@ -77,3 +77,41 @@ def run(check):
     for receipt in ({"status": "queued"}, {"pane": 5}, {"shown": True}, {"said": "ready"}):
         result, _, files = send(receipt, reply=True)
         check("Tern keeps its own receipt", result == receipt and not files)
+
+    # ---- a Stop behind the closing of the temporary file, before it becomes the letter ------------------------------
+    import tempfile
+    folder = tempfile.mkdtemp()
+    letter = mailbox.os.path.join(folder, "l.msg")
+    seen = []
+
+    def write_and_flip():
+        mailbox.write(letter, "hello", cancelled=lambda: seen.append(mailbox.os.path.exists(letter)) or True)
+
+    try:
+        write_and_flip()
+        outcome = "it went out"
+    except ConnectError as e:
+        outcome = str(e)
+    check("a Stop in the gap keeps the letter from going out", outcome == mailbox.STOPPED and not mailbox.os.path.exists(letter), outcome)
+    check("and no temporary file is left behind", not [x for x in __import__("os").listdir(folder) if x.endswith(".tmp")])
+    check("the question is asked before the rename, never after", seen == [False], seen)
+    mailbox.write(letter, "hello", cancelled=lambda: False)
+    check("without it the same write goes out", mailbox.os.path.exists(letter) and open(letter, encoding="utf-8").read() == "hello")
+    mailbox.write(letter + "2", "hi")
+    check("and a write without the question is as before", mailbox.os.path.exists(letter + "2"))
+
+    # through hand_over: he is quiet at the first look and says stop while the letter is written
+    calls = []
+
+    def flip():
+        calls.append(1)
+        return len(calls) > 1          # the first look he is quiet; by the rename he has said stop
+
+    before = set(__import__("os").listdir(folder))
+    try:
+        mailbox.hand_over(folder, "chat", {"text": "hello"}, "tern", wait=1, cancelled=flip)
+        handed = "it went out"
+    except ConnectError as e:
+        handed = str(e)
+    landed = [x for x in __import__("os").listdir(folder) if x not in before and x.endswith(".msg")]
+    check("through hand_over the stopped letter never reaches the box", handed == mailbox.STOPPED and not landed, (handed, landed))

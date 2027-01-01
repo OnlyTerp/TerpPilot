@@ -324,6 +324,116 @@ class Wired(ledger_test.Lab):
         self.assertIn("open the calendar", self.goals[1])
 
 
+class FileNames(unittest.TestCase):
+    """He corrects the name of the file while the job runs: the new one counts from then on, the old one may never be written.
+    Only whole names are exchanged, never inside a longer one, never inside quotes, and nothing shifts behind a ß.
+    Where it is not clear which file he means, the save holds for one short question; where he takes the save back, no file at all."""
+
+    @staticmethod
+    def stands(goal, *corrections):
+        job = ledger.Job(goal)
+        for said in corrections:
+            job.changed(said, goal)
+        text, new, off = job.asked()
+        return text, job.savehold
+
+    # (what he asked first, what he says while it runs, what the order must become)
+    EXCHANGES = (
+        ("Save it as draft.txt and then open it", "Actually, save it as final.txt instead of draft.txt", "Save it as final.txt and then open it"),
+        ("Save it as draft.txt and then open it", "Use final.txt, not draft.txt", "Save it as final.txt and then open it"),
+        ("Save it as draft.txt and then open it", "no, call it final.txt", "Save it as final.txt and then open it"),
+        ("Save it as draft.txt and then open it", "I meant final.txt", "Save it as final.txt and then open it"),
+        ("Save it as draft.txt and then open it", "final.txt", "Save it as final.txt and then open it"),
+        ("Save it as report.xlsx in Documents", "sorry, use report-final.xlsx, not report.xlsx", "Save it as report-final.xlsx in Documents"),
+        ("Save it as notes.txt", "wait, take summary.txt instead of notes.txt", "Save it as summary.txt"),
+        ("Save it as draft.txt", "replace draft.txt with final.txt", "Save it as final.txt"),
+        ("Save it as draft.txt", "hang on, make that report-final.xlsx", "Save it as report-final.xlsx"),
+        ("Save it as invoice for Meyer.txt", "I meant invoice for Mueller.txt", "Save it as invoice for Mueller.txt"),
+        ("Speicher es als entwurf.xlsx", "Speicher es lieber als abrechnung.xlsx statt entwurf.xlsx", "Speicher es als abrechnung.xlsx"),
+        ("Speicher es als entwurf.txt", "nein, nimm endversion.txt, nicht entwurf.txt", "Speicher es als endversion.txt"),
+        ("Speicher es als entwurf.txt", "nicht entwurf.txt, sondern final.txt", "Speicher es als final.txt"),
+        ("Speicher es als entwurf.txt", "ersetze entwurf.txt durch final.txt", "Speicher es als final.txt"),
+        ("Speicher es als entwurf.txt", "doch lieber endfassung.txt", "Speicher es als endfassung.txt"),
+    )
+
+    def test_a_name_he_corrects_is_exchanged_and_the_old_one_is_gone(self):
+        for goal, said, want in self.EXCHANGES:
+            with self.subTest(said=said):
+                text, hold = self.stands(goal, said)
+                self.assertEqual((text, hold), (want, ""), said)                     # letter for letter, so no rest of the old name stays behind
+
+    def test_never_inside_a_longer_name(self):
+        text, _ = self.stands("Save it as draft.txt and then open olddraft.txt", "Use final.txt, not draft.txt")
+        self.assertEqual(text, "Save it as final.txt and then open olddraft.txt")
+
+    def test_never_inside_quotes(self):
+        text, _ = self.stands('Save it as draft.txt and write "draft.txt is the name" in it', "use final.txt, not draft.txt")
+        self.assertEqual(text, 'Save it as final.txt and write "draft.txt is the name" in it')
+
+    def test_nothing_shifts_behind_an_sz(self):
+        text, _ = self.stands("Save it as straße.txt and then open draft.txt", "use final.txt, not draft.txt")
+        self.assertEqual(text, "Save it as straße.txt and then open final.txt")
+        text, _ = self.stands("Save it as straße.txt", "use strasse2.txt, not straße.txt")
+        self.assertEqual(text, "Save it as strasse2.txt")
+        text, _ = self.stands("Save it as strasse.txt", "use final.txt, not straße.txt")
+        self.assertEqual(text, "Save it as final.txt")
+
+    def test_a_person_is_exchanged_as_a_whole_word_only(self):
+        text, _ = self.stands("Write to Ann and save it as letter.txt", "I meant Joanne")
+        self.assertEqual(text, "Write to Joanne and save it as letter.txt")
+        text, _ = self.stands("Write to Ann about the invoice and save it as letter-ann.txt", "I meant Joanne")
+        self.assertEqual(text, "Write to Joanne about the invoice and save it as letter-ann.txt")
+
+    def test_a_number_is_exchanged_where_it_stands_alone_only(self):
+        text, _ = self.stands("Save it as report2024.txt and write 2024 in the box", "actually make it 2025")
+        self.assertEqual(text, "Save it as report2024.txt and write 2025 in the box")
+
+    def test_what_is_not_clear_holds_the_save_for_one_question(self):
+        for goal, said in (("Speicher es als entwurf.txt und öffne dann notizen.txt", "nenne es final.txt"),          # two files, and it cannot be said which one
+                           ("Save it as draft.txt", "use final.txt, not report.txt")):                                # report.txt stands nowhere in it
+            with self.subTest(said=said):
+                text, hold = self.stands(goal, said)
+                self.assertEqual(hold, "ask", (goal, said))
+                self.assertEqual(text, goal)                                                                         # the rest of the job stays as it was
+
+    def test_a_later_clear_correction_answers_the_question(self):
+        text, hold = self.stands("Speicher es als entwurf.txt und öffne dann notizen.txt", "nenne es final.txt", "use final.txt, not entwurf.txt")
+        self.assertEqual((text, hold), ("Speicher es als final.txt und öffne dann notizen.txt", ""))
+
+    def test_he_can_take_the_save_back_altogether(self):
+        for said in ("Just show me the preview this time, no file.", "don't save it"):
+            with self.subTest(said=said):
+                text, hold = self.stands("Save it as draft.txt and then show it to me", said)
+                self.assertEqual(hold, "gone", said)
+        text, hold = self.stands("Save it as draft.txt", "use final.txt, not report.txt", "don't save it")
+        self.assertEqual(hold, "gone")                              # the taken-back save counts more than the open question
+
+    # ordinary things he says while a job runs: no name in the order may move, and nobody may be asked
+    ORDINARY = (
+        ("Save it as report.txt and keep it under 1024 lines", "No more than 1024 lines, please"),
+        ("Save it as report.txt before Friday", "no later than Friday"),
+        ("Speicher es als bericht.txt", "keine mehr als 5 Zeilen"),
+        ("Save it as draft.txt", "make it quick"),
+        ("Save it as draft.txt", "make it shorter"),
+        ("Save it as draft.txt", "thanks, take your time"),
+        ("Speicher es als notizen.txt", "nimm dir Zeit"),
+        ("Save it as draft.txt and then open notes.txt", "and then open the calendar"),
+        ("Save it as cats and dogs.txt", "take your time, no rush"),
+        ("Save it as draft.txt", "um, the bus stop"),
+        ("Speicher es als bericht.txt", "bitte nicht so laut"),
+        ("Save it as notes.txt", "not the end of the world"),
+    )
+
+    def test_ordinary_words_move_no_name_and_ask_nothing(self):
+        for goal, said in self.ORDINARY:
+            with self.subTest(said=said):
+                text, hold = self.stands(goal, said)
+                self.assertEqual(hold, "", (goal, said))
+                for name in ("report.txt", "bericht.txt", "draft.txt", "notizen.txt", "notes.txt", "cats and dogs.txt"):
+                    if name in goal:
+                        self.assertIn(name, text, (goal, said, text))            # the file he named is still there, letter for letter
+
+
 class Typed(dont_test.Job):
     """The request itself was typed as well."""
     @staticmethod
