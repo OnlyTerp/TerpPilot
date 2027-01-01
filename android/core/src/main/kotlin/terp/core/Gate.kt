@@ -200,10 +200,15 @@ object Gate {
     private const val SIGNS = '\u0370'
     private fun abroad(name: String) = abroad.containsMatchIn(name) || name.any { it >= SIGNS } && abroadJoined.containsMatchIn(name)
 
+    // Only a complete policy title is informational. Check the folded title before either spelling.
+    private val refundPolicies = setOf("politica de reembolso", "politica de estorno", "politique de remboursement", "politica di rimborso")
+
     fun label(name: String): Boolean {
         val n = plain(name)
         return strong.containsMatchIn(n) || first.containsMatchIn(n) || longer.containsMatchIn(n) ||
-            outside.containsMatchIn(n) || alone.matches(n) || abroad(n) || name.lowercase().let { it != n && abroad(it) }
+            outside.containsMatchIn(n) || alone.matches(n) ||
+            n !in refundPolicies && (abroad(n) || name.lowercase().let { it != n && abroad(it) }) ||
+            n.length <= 80 && Settlements.matches(if (n.any(Char::isDigit)) money.replace(n, " ") else n)
     }
 
     private val guards = Regex(
