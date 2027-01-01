@@ -66,6 +66,46 @@ class Answers(unittest.TestCase):
                 self.assertTrue(got.endswith(f"\n{c}\n"))
                 self.assertNotRegex(got[len(a) + 2:-len(c) - 2], r"\bn\b")
 
+    def test_a_comment_further_left_does_not_end_a_function(self):
+        text = "def f(x):\n    a = x\n# note\n    return x\n\nprint(1)\n"
+        start, end = codepatch.function(text, "def f(x):")
+        self.assertEqual(text[start:end], "def f(x):\n    a = x\n# note\n    return x")
+        got = codepatch.proposal(text, json.dumps(dict(old="x", new="value", say="Renamed x.", every=True)), "rename x to value in f", 2)
+        self.assertEqual(applied(got, text), "def f(value):\n    a = value\n# note\n    return value\n\nprint(1)\n")
+
+    def test_a_long_string_further_left_does_not_end_a_function(self):
+        for quote, other in (('"""', "'''"), ("'''", '"""')):
+            one = f"def f(x):\n    a = {quote}\nhello x\n\n# {other} x\n{quote}\n    return a + x"
+            text = one + "\n\n\ndef g(x):\n    return x\n"
+            with self.subTest(quote):
+                self.assertEqual(codepatch.function(text, "def f(x):", "    return a + x"), (0, len(one)))
+        for line in (f"a = {other[0]}{quote}{other[0]}", f"a = x  # {quote}", f"# don't {quote}", f"a = {quote}x{quote}", f"a = {quote}\\{quote} x{quote}"):         # none of these leaves a string open
+            one = f"def f(x):\n    {line}\n    return x"
+            with self.subTest(line):
+                self.assertEqual(codepatch.function(one + "\n\ny = 1\n", "def f(x):"), (0, len(one)))
+        self.assertIsNone(codepatch.function('def f(x):\n    a = """\nhello x\n\ndef g(x):\n    return x\n', "def f(x):"))
+
+    def test_ifdef_does_not_end_a_function(self):
+        one = "int f(int x)\n{\n#ifdef A\n    x++;\n#endif\n    return x;\n#ifdef B\n    x--;\n#endif\n}"
+        text = one + "\n\n#ifdef A\nint g(int x)\n{\n    return x;\n}\n#endif\n"
+        self.assertEqual(codepatch.function(text, "int f(int x)", "}"), (0, len(one)))
+
+    def test_what_stands_above_the_next_function_belongs_to_that_one(self):
+        one = "def f(x):\n    return x"
+        self.assertEqual(codepatch.function(one + "\n\n# about g\ndef g(x):\n    return x\n", "def f(x):"), (0, len(one)))
+        self.assertEqual(codepatch.function(one + "\n\n# the end\n", "def f(x):"), (0, len(one)))
+        rust = "fn f(x: i32) -> i32 {\n    x\n}"
+        self.assertEqual(codepatch.function(rust + "\n#[test]\nfn g() {\n    f(1);\n}\n", "fn f(x: i32) -> i32 {"), (0, len(rust)))
+        method = "    def f(self, x):\n        return x"
+        text = f"class Shop:\n{method}\n\n    # about g\n    def g(self, x):\n        return x\n"
+        self.assertEqual(codepatch.function(text, "    def f(self, x):"), (12, 12 + len(method)))
+
+    def test_a_wrong_last_line_is_still_no_function(self):
+        text = "def f(x):\n    a = x\n# note\n    return x\n\n# about g\ndef g(x):\n    return 1\n"
+        for last in ("    a = x", "# note", "# about g", "    return 1"):
+            self.assertIsNone(codepatch.function(text, "def f(x):", last), last)
+        self.assertIsNotNone(codepatch.function(text, "def f(x):", "    return x"))
+
     def test_a_new_name_for_one_function_never_goes_to_all_of_the_file(self):
         reply = json.dumps(dict(old="amount", new="summe", say="Renamed it.", every=True))
         for said, line, start, end in (("Rename amount to summe in total", None, 24, 97), ("Rename amount to summe in this function", 12, 97, 999), ("In the function subtotal call amount summe", 1, 97, 999)):

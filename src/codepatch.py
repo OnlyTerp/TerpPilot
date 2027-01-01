@@ -267,6 +267,18 @@ def whole_lines(text, what):
     return only('\n' + text + '\n', '\n' + what.strip('\n') + '\n')
 
 
+REMARK = re.compile(r'#(?!\[)|//|/\*|\*(?:/| |$)')           # a comment or #ifdef can stand further left than the code around it. #[test] belongs to what comes next
+QUOTES = re.compile(r'''"""|\'{3}|"(?:\\.|[^"\\])*+"?|'(?:\\.|[^'\\])*+'?|#.*''')
+
+
+def quoted(row, quote):
+    """The triple quotes that are still open behind this line, or ''. quote: those that were open in front of it."""
+    at = 0
+    while hit := re.compile(r'(?:\\.|[^\\])*?' + quote).match(row, at) if quote else QUOTES.search(row, at):
+        quote, at = '' if quote or hit[0] not in ('"""', "'''") else hit[0], hit.end()
+    return quote
+
+
 def function(text, first, last=None):
     """(start, end) of the function whose first and last line these are, or nothing. The first one has to stand there once. Where it ends is found by its indentation, and the last line has to be that very one:
     two ways to the same place, because a model counts badly and "return result" is the end of many functions. Without a last line only the indentation says it."""
@@ -276,12 +288,14 @@ def function(text, first, last=None):
     head = first.strip('\n').split('\n')[-1]
     start = at + len(first.strip('\n')) - len(head)
     rows, deep = text[start:].split('\n'), lambda x: len(x) - len(x.lstrip())
-    base, end = deep(head), 0
+    base, end, quote = deep(head), 0, quoted(head, '')
     for n, row in enumerate(rows[1:], 1):
-        bare = row.strip()
-        if not bare:
+        bare, within = row.strip(), quote
+        remark = not within and REMARK.match(bare)
+        quote = quote if remark else quoted(row, quote)
+        if not within and (not bare or remark and deep(row) <= base):       # it is in the function only if more of that follows
             continue
-        if deep(row) > base:
+        if within or deep(row) > base:          # the lines of a long string stand where they like
             end = n
         elif deep(row) == base and (bare == '{' or bare[0] in ')]}' and bare[-1] in ':{'):      # its head goes over several lines, or the brace has one of its own
             end = n
@@ -289,6 +303,9 @@ def function(text, first, last=None):
             if deep(row) == base and re.match(r'[)\]}]|end\b', bare):
                 end = n
             break
+    else:
+        if quote:                               # a string without an end: nobody knows what is in it
+            return None
     before = next((x for x in rows[end - 1:0:-1] if x.strip()), '') if re.match(r'[)\]}]|end\b', rows[end].strip()) else ''        # a model can take the last line in front of the closing brace for the last one
     if not end and head.rstrip()[-1:] in ':{(':
         return None
