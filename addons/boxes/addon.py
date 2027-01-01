@@ -11,7 +11,8 @@ SPOKEN = re.compile(r"(?:(?P<on>tick|check)|(?P<off>untick|uncheck|clear)) (?:al
 # Its state is not the point of such a box: with it the user agrees to something, and that is theirs to do
 AGREES = re.compile(r"(?i)\b(?:i|we) (?:have read|understand|certify|declare|authori[sz]e|confirm|am (?:over|at least))\b|\b(?:agree|accept|consent)|\bterms\b|\bconditions\b|einverstanden|akzeptier|zustimm|\bAGB\b|j'accepte|\bacepto\b|\baccetto\b")
 # This one turns all the others. Pressed again to take it back, it would also clear those that were ticked before
-EVERY = re.compile(r"(?i)\W*(?:(?:(?:de|un)?select|(?:un)?check|(?:un)?tick|mark|toggle) (?:all|everything|none)\b.*|all|everything|alle(?:s)? (?:aus|ab)wählen)\W*")
+# "Check all doors are locked" is a thing to do, so behind check and tick only words for the boxes themselves may follow
+EVERY = re.compile(r"(?i)\W*(?:(?:(?:de|un)?select|mark|toggle) (?:all|everything|none)\b.*|(?:un)?(?:check|tick) (?:all|everything|none)(?: (?:of )?(?:the |these |those )?(?:above|below|visible|(?:\d+ )?(?:visible )?(?:check ?|tick ?)?(?:box(?:es)?|items|rows|options|entries|results|files|messages|e-?mails|records)))?(?: (?:on|in|from) .*)?(?: ?\([^)]*\)|\W*\d+)?|all|everything|alle(?:s)? (?:aus|ab)wählen)\W*")
 
 
 def short(text):

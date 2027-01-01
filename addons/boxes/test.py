@@ -49,6 +49,11 @@ assert n == 1 and state(w) == {"Select all": False, "News": True, "I agree to th
 assert said == "Ticked 1 box. I left I agree to the terms to you, because that agrees to something. 1 box cannot be changed here. 1 box did not say whether it is ticked. 1 box without a name I left alone.", said
 assert do(Window(box("All day")), to="on")[1] == 1, "that is no box for all the others"
 
+# a checklist whose points begin with "check all" is no box for all the others
+w = Window(box("Check all doors are locked"), box("Check everything twice"), box("Tick all windows off the list"), box("Check all (12 left)"), box("Check all items on this page"), box("Uncheck all"), box("Select all messages"), box("Check all boxes"))
+assert do(w, to="on") == ("Ticked 3 boxes.", 3) and [k for k, v in state(w).items() if v] == ["Check all doors are locked", "Check everything twice", "Tick all windows off the list"], state(w)
+assert do(w, to="off", **{"with": "doors"}) == ("Cleared 1 box.", 1)
+
 # a box that does not take it, a no, one that turns others, a stop in the middle
 w, host.trouble = Window(box("A"), box("B")), True
 assert do(w, to="on") == ("went wrong: I pressed A, but it did not change.", 1)
