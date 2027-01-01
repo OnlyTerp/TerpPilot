@@ -59,7 +59,10 @@ object ReflexApps {
     private val email = pattern(
         "(?:(?:draft|compose|write) (?:an? )?)?e-?mail (?:to )?($ADDRESS),? (?:with )?(?:the )?subject ($QUOTE|.+?)(,? (?:and )?)$BODY ($QUOTE|.+)"
     )
-    private val contact = pattern("(?:(?:add|create) (?:a )?(?:new )?|new )contact(?: (?:called |named )?([\\p{L}'-]+(?: [\\p{L}'-]+){0,2}?)(?: (?:with (?:phone )?number )?(\\+?[0-9]{7,15}))?)?")
+    private val contact = pattern(
+        "(?:(?:add|create) (?:a )?(?:new )?|new )contact(?: (?:called |named )?([\\p{L}'-]+(?: [\\p{L}'-]+){0,2}?)" +
+            "(?: (?:with (?:phone )?number )?${ReflexForms.NUMBER})?)?"
+    )
     private val quoted = pattern(QUOTE)
     private val share = pattern("share(?: text)? ($QUOTE)")
     private val forget = pattern("forget (?:the )?note ($QUOTE)")
@@ -169,9 +172,10 @@ object ReflexApps {
             return app("email", "to" to address, "subject" to (words(subject) ?: return null), "text" to (words(body) ?: return null))
         }
         contact.matchEntire(text)?.let {
-            val (name, number) = it.destructured
+            val (name, raw) = it.destructured
             if (name.isEmpty()) return app("contact")
             if (qualifier.containsMatchIn(name)) return null
+            val number = if (raw.isEmpty()) "" else ReflexForms.number(raw) ?: return null
             return app("contact", "name" to (words(name) ?: return null), "number" to number)
         }
         return null

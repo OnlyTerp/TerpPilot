@@ -2,9 +2,10 @@ package terp.core
 
 /** Fill a draft or a box only when both the destination and the literal text are explicit. */
 internal object ReflexForms {
-    private const val PREFIX = """(?:\+?[1-9][0-9]{0,2}[ -])?"""
-    private const val AREA = """(?:[0-9]{2,4}[ -]|\([0-9]{2,4}\) ?)"""
-    private const val NUMBER = """(\+?[0-9]{7,15}|$PREFIX$AREA[0-9]{3,4}[ -][0-9]{3,4})"""
+    private const val SEP = """[ \u00A0\u2009\u202F.–-]"""
+    private const val AREA = """(?:\+?[1-9][0-9]{0,2}$SEP?)?\([0-9]{2,4}\)$SEP?"""
+    const val NUMBER = """((?:$AREA|\+?)[0-9]{1,15}(?:$SEP[0-9]{1,15}){0,14})"""
+    private val formattedNumber = Regex(NUMBER)
     private const val PAD = "(?:the |my )?(?:dialler|dialer|dial ?pad)"
     private const val QUOTED = """("[^"“”]+"|“[^"“”]+”)"""
     private val enter = Regex("(?:put|enter|type) $NUMBER (?:in|into) $PAD", RegexOption.IGNORE_CASE)
@@ -31,7 +32,12 @@ internal object ReflexForms {
     private val unclear = Regex("""\b(?:and|or|then|but|unless|if|not|never|when|after|before|until|later|tomorrow|instead|without)\b""", RegexOption.IGNORE_CASE)
     private val hidden = Regex("""[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]""")
 
-    private fun number(raw: String) = raw.filter { it == '+' || it.isDigit() }.takeUnless { it.startsWith("+0") }
+    fun number(raw: String): String? {
+        if (!formattedNumber.matches(raw) || raw.startsWith("+0")) return null
+        val digits = raw.filter(Char::isDigit)
+        if (digits.length !in 7..15) return null
+        return if (raw.startsWith('+')) "+$digits" else digits
+    }
 
     private fun literal(raw: String) = raw.drop(1).dropLast(1).takeUnless { it.isBlank() || hidden.containsMatchIn(it) }
 
