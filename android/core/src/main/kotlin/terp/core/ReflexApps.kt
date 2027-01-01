@@ -36,7 +36,7 @@ object ReflexApps {
     }
 
     private val route = pattern("$MAP_PREFIX(?:(?:get(?: me)? |give me |show me )?(?:(walking|driving|cycling|transit) )?directions|navigate(?: me)?|drive|(walk|bike|cycle)) to (.+?)(?:$MAP_SUFFIX)?")
-    // "Cycle to" can mean switching controls. Keep quoted names and explicit Maps requests literal.
+    // "Cycle to" and "navigate to" can refer to phone controls. Keep quoted names and explicit Maps requests literal.
     private val cycleControl = pattern(
         """(?:.+ )?(?:settings?|timers?|alarms?|alarm ?clocks?|stop ?watch|modes?|themes?|tabs?|apps?|brightness|volume|""" +
             """flash ?light|torch|ringers?|hotspot|wallpaper|notifications?|keyboard|auto[- ]?rotate|(?:home|back|power) button)|""" +
@@ -121,6 +121,7 @@ object ReflexApps {
             val name = destination(raw) ?: return null
             if (name == raw) {
                 if ((mapText.equals("cycle to $raw", ignoreCase = true) ||
+                        mapText.equals("navigate to $raw", ignoreCase = true) ||
                         mapText.equals("navigate me to $raw", ignoreCase = true)) &&
                     (cycleControl.matches(raw) || ReflexTimes.timeOrDuration(raw.lowercase()))) return null
                 if (routeLimit.containsMatchIn(raw) || travelOption.containsMatchIn(raw)) return null
