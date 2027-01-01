@@ -191,6 +191,62 @@ def revisions(folder):
     assert 'first revision' in answer and 'second revision' not in answer, answer
 
 
+def listing(folder):
+    """A long folder says how many files it left out, and which ones it shows does not depend on the disk."""
+    import contextlib
+    import ctypes
+    import os
+    import frontterm
+
+    def files(name, count):
+        at = folder / name
+        at.mkdir()
+        for i in range(count):
+            (at / f'{"fF"[i % 2]}{i:03}.txt').touch()
+        return at, [f'{"fF"[i % 2]}{i:03}.txt' for i in range(count)]
+
+    def ask(at, line='ls'):
+        return frontterm.inspect(at, frontterm.plan(line, at).args)
+
+    many, names = files('many', 131)
+    assert ask(many).split(', ') == names[:100] + ['and 31 more'], ask(many)
+
+    # NTFS happens to list by name. Other disks do not.
+    with os.scandir(many) as found:
+        backwards = sorted(found, key=lambda p: p.name.casefold(), reverse=True)
+    with patch.object(frontterm.os, 'scandir', return_value=contextlib.nullcontext(backwards)):
+        assert ask(many).split(', ') == names[:100] + ['and 31 more'], 'not the first 100 by name'
+    with patch.object(frontterm, 'COUNTED', 120):
+        assert ask(many).endswith(', and more than 20 more'), 'a folder too big to count'
+
+    full, names = files('full', 100)
+    assert ask(full).split(', ') == names, 'nothing was left out'
+    with patch.object(frontterm, 'COUNTED', 100):
+        assert ask(full).split(', ') == names, 'counted to the end'
+
+    unseen = full / '.hidden'
+    unseen.touch()
+    for _ in range(2):                              # hidden by its name, then by its attribute
+        assert ask(full).split(', ') == names, 'a hidden file is not mentioned'
+        for line in ('ls -a', 'Get-ChildItem -Force'):
+            assert ask(full, line).endswith(', and 1 more'), line
+        unseen = unseen.rename(full / 'hidden.txt')
+        assert ctypes.windll.kernel32.SetFileAttributesW(str(unseen), 2)
+
+    args = frontterm.plan('ls -l', many).args
+    with patch.object(Path, 'lstat', autospec=True, side_effect=Path.lstat) as looked:
+        long = frontterm.inspect(many, args)
+    lines = long.split('\n')
+    assert len(lines) == 101 and lines[0].startswith('f000.txt  0 B  ') and lines[-1] == 'and 31 more', long
+    assert looked.call_count == 100, 'only the files shown are looked at'
+    said = frontterm.report(long)
+    assert len(long) > 1600 and len(said) <= 1602 and said.endswith(' …\nand 31 more'), said
+    assert frontterm.report('x' * 1700) == 'x' * 1600 + ' …'
+
+    empty, _ = files('empty', 0)
+    assert ask(empty) == ask(empty, 'ls -l') == 'No files here.'
+
+
 def first_run(folder):
     """Only the first accepted run can remember this folder, never a changed definition."""
     import frontterm
@@ -481,7 +537,7 @@ def window(folder):
 
 
 if __name__ == '__main__':
-    checks = (window,) if 'window' in sys.argv else (rules, dictated, revisions, first_run, guarded_tasks)
+    checks = (window,) if 'window' in sys.argv else (rules, dictated, revisions, listing, first_run, guarded_tasks)
     for check in checks:
         if len(sys.argv) == 1 or check.__name__ in sys.argv:
             with tempfile.TemporaryDirectory() as case:
