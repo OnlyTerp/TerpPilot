@@ -78,7 +78,7 @@ internal suspend fun <T> call(
                         continue
                     }
                     if (!plan && (code == 401 || code == 402 || code == 403)) throw problem(code, "")
-                    if (connection.contentType?.startsWith("text/html", true) == true) throw Down(webPage)
+                    if (!failing(code) && connection.contentType?.startsWith("text/html", true) == true) throw Down(webPage)
                     if (code != 200) {
                         val part = ByteArray(4096)
                         var size = 0
@@ -142,8 +142,15 @@ private class Limited(input: InputStream) : FilterInputStream(input) {
     }
 }
 
+// A server or a proxy in trouble often answers with a web page. That says nothing about the address.
+private fun failing(code: Int) = code == 429 || code >= 500
+
+// The name of a model can hold "route", and its service can speak of endpoints.
+private fun missingModel(text: String) = "no endpoints found" in text || "not a chat model" in text ||
+    "model" in text && ("not found" in text || "does not exist" in text)
+
 internal fun problem(code: Int, detail: String, models: Boolean = false): Down {
-    val text = detail.lowercase()
+    val text = detail.lowercase().let { if (failing(code) && it.trimStart().startsWith('<')) "" else it }
     return Down(when {
         code == 401 || code == 403 || "authentication_error" in text || "invalid_api_key" in text ||
             "api_key_invalid" in text || "api key not valid" in text -> Line(Line.Key.BRAIN_CHECK_KEY)
@@ -159,7 +166,7 @@ internal fun problem(code: Int, detail: String, models: Boolean = false): Down {
             "model is still loading" in text || "being loaded" in text ->
             Line(Line.Key.BRAIN_STILL_LOADING)
         code == 413 || "context" in text -> Line(Line.Key.BRAIN_OUT_OF_ROOM)
-        code == 404 && (models || "endpoint" in text || "route" in text || "<html" in text) ->
+        code == 404 && (models || !missingModel(text) && ("endpoint" in text || "route" in text || "<html" in text)) ->
             Line(Line.Key.BRAIN_CHECK_ADDRESS)
         code == 404 || "model_not_found" in text || "invalid_model" in text || "unknown model" in text ||
             "not a valid model" in text || "model" in text && "does not exist" in text ->
