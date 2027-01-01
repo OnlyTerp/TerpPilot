@@ -131,6 +131,8 @@ interface Screen {
     /** A finger on a place, for what no control stands for. */
     fun tap(x: Int, y: Int, long: Boolean = false)
     fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int, ms: Long = 300)
+    /** Draws 1 to 16 continuous strokes on the screen in display pixels. */
+    fun draw(strokes: List<List<Pair<Int, Int>>>) { throw Trouble(Line(Line.Key.COULD_NOT_DO)) }
     fun focused(): Row? = null
     /** All of the text in it. A row holds only the beginning of a long one. */
     fun whole(row: Row): String = row.value
@@ -138,6 +140,15 @@ interface Screen {
     /** A picture of it as PNG or JPEG, or nothing: the user has not allowed it, or the app does not let anybody take one.
      *  [keep]: a screenshot for their own gallery. No model gets it, so it needs no leave to send pictures. */
     suspend fun picture(keep: Boolean = false): ByteArray? = null
+    /** The pixels of one crop, in row order from the top left. */
+    data class PixelPatch(val width: Int, val height: Int, val argb: IntArray) {
+        override fun equals(other: Any?) = other is PixelPatch &&
+            width == other.width && height == other.height && argb.contentEquals(other.argb)
+        override fun hashCode() = 31 * (31 * width + height) + argb.contentHashCode()
+    }
+    /** Decodes and crops ARGB pixels inside [box] (in display pixels) from [image], or returns null if unavailable.
+     *  Each returned [PixelPatch.argb] should be unshared (callers may still copy the first crop before decoding a second). */
+    fun pixels(image: ByteArray, box: Box): PixelPatch? = null
     val text: String get() = rows.joinToString("\n") { it.label + "\n" + it.value }
 }
 

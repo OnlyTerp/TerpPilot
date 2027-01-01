@@ -37,6 +37,8 @@ open class FakePhone(
     }
     var onKey: FakePhone.(PhoneKey) -> Unit = {}
     var onDismiss: FakePhone.(Row) -> Unit = { r -> rows = rows.filterNot { it.id == r.id } }
+    var onDraw: FakePhone.(List<List<Pair<Int, Int>>>) -> Unit = { photo = photo?.let { it + 1.toByte() } }
+    var onPixels: FakePhone.(ByteArray, Box) -> Screen.PixelPatch? = { _, _ -> null }
     var onServe: FakePhone.(Step) -> String = { "" }
 
     fun replace(r: Row) { rows = rows.map { if (it.id == r.id) r else it } }
@@ -87,7 +89,12 @@ open class FakePhone(
     override fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int, ms: Long) {
         did += "swipe $fromX $fromY $toX $toY"
     }
+    override fun draw(strokes: List<List<Pair<Int, Int>>>) {
+        did += "draw ${strokes.size}"
+        onDraw(strokes)
+    }
     override suspend fun picture(keep: Boolean): ByteArray? { pictures++; return if (keep) kept ?: photo else photo }
+    override fun pixels(image: ByteArray, box: Box) = onPixels(image, box)
     override fun facts() = details
     override suspend fun serve(step: Step, screen: Screen?): String {
         served += step

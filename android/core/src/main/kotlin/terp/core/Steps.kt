@@ -258,7 +258,7 @@ fun Step.toldLine(name: String? = null): Line {
                 if (spot.isEmpty()) Line(Line.Key.STEP_TAPPED_SPOT) else Line(Line.Key.STEP_TAPPED, spot)
             }
         }
-        "swipe" -> field("on").let { if (it.isEmpty()) Line(Line.Key.STEP_SWIPED_SCREEN) else Line(Line.Key.STEP_SWIPED, it) }
+        "swipe", "draw" -> field("on").let { if (it.isEmpty()) Line(Line.Key.STEP_SWIPED_SCREEN) else Line(Line.Key.STEP_SWIPED, it) }
         "phone" -> when (field("act")) {
             "volume" -> int("to")?.let { Line(Line.Key.STEP_VOLUME_SET, it) } ?: Line(Line.Key.STEP_VOLUME_CHANGED)
             "brightness" -> int("to")?.let { Line(Line.Key.STEP_BRIGHTNESS_SET, it) } ?: Line(Line.Key.STEP_BRIGHTNESS_CHANGED)
