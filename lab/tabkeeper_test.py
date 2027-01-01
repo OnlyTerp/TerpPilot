@@ -69,6 +69,14 @@ why = lambda p: {t["id"]: w for t, w in p.stay}
 
 
 def which_ones():
+    which = tk.Tabkeeper.which
+    check("a superscript stays text", which({"which": "\u00b2"}) == ["\u00b2"])
+    check("zero is a tab number in either field", which({"which": 0}) == [0] and which({"id": 0}) == [0])
+    check("a boolean stays text", which({"which": True}) == ["True"])
+    one = [tab(1, "First")]
+    pair = one + [tab(2, "Second", True)]
+    check("True never selects tab 1", tk.plan(one, [True]).close == [] and tk.plan(pair, [True]).close == [])
+    check("decimal strings and integer tab numbers", which({"which": ["1", "2"]}) == [1, 2] and 1 in why(tk.plan(one, [1])) and ids(tk.plan(pair, [1]).close) == [1])
     p = tk.plan(ROW, ["youtube"]); check("a site's tabs, not one that is about it", ids(p.close) == [1, 4] and why(p) == {5: "only mentions it"} and p.sure, p)
     p = tk.plan(ROW, "others"); check("the others: pinned, sound, a call and a private one stay", ids(p.close) == [3, 5, 6, 9, 10, 11] and why(p) == {1: "it plays sound", 2: "pinned", 7: "a call or a recording is going on"} and p.private == 1, p)
     p = tk.plan(ROW, "right"); check("to the right", ids(p.close) == [5, 6, 9, 10, 11] and p.private == 1, p)
