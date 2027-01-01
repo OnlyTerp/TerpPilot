@@ -50,7 +50,7 @@ class Lab:
         s.d = Desktop(s.h, only={s.p.pid}); s.d.front = s.hwnd; s.d.front_of = lambda x: s.d.at(x)
         s.brain, s.mind, s.asked, s.bar, s.yes = Planner(), Mind(), [], [], True
         s.L = TerpPilot(s.h, s.brain, lambda what, chosen: s.approve(what, chosen), lambda k, **f: k == "repair" and (setattr(s, "why", f["why"]), print("    ", f["why"][:300])))
-        s.host = Fake(terppilot=s.L, hands=s.h, push=lambda **m: s.bar.append(m), approve=s.approve, brain=lambda kind="fast": s.mind, private=lambda: None, quick=lambda *a: None, stop=lambda extra: extra.stop(), shown=0,
+        s.host = Fake(addons={}, terppilot=s.L, hands=s.h, push=lambda **m: s.bar.append(m), approve=s.approve, brain=lambda kind="fast": s.mind, private=lambda: None, quick=lambda *a: None, stop=lambda extra: extra.stop(), shown=0,
                       draw=Fake(touch=lambda *a, **k: None), system=Fake(clip=Fake(look=lambda: ("text", s.copied)), selected=lambda w: s.copied))
         s.add = bulk.Bulk(s.host); s.host.owner = lambda do: s.add if do in s.add.DO else None; s.L.host = s.host; s.copied = ""
     def approve(s, what, item="", who="", many=()):
@@ -143,9 +143,9 @@ def alone(T):
                 s.snapshot += 1
                 s.rows[7] = s.rows.pop(1)
                 s.rows[7].update(automation_id="name", runtime_id=[1])
-                # Initial look, column matching, row check, then one look before and one after each write.
+                # Initial look, column matching, row check, then two looks before and one after each write.
                 if partial:
-                    if s.snapshot == 6:
+                    if s.snapshot >= at:
                         s.rows[2]["label"] = "Town"
                 elif s.snapshot >= at:
                     for i, label in enumerate(labels, 7):
@@ -160,12 +160,14 @@ def alone(T):
         return writes, saved, said
     r = redraw("Town"); check("Town took the number of Name: nothing written or saved", not r[0] and not r[1] and bulk.GONE in r[2], r)
     r = redraw("Name", "Name"); check("two fields now say Name: nothing written or saved", not r[0] and not r[1] and bulk.GONE in r[2], r)
-    r = redraw("Town", "Name"); check("Name moved: only its new number in the new snapshot is written", r[0] == [("4:8", ada[0])] and r[1] == [(ada[0], "", "No preference")], r)
+    r = redraw("Town", "Name"); check("Name moved: only its new number in the new snapshot is written", r[0] == [("5:8", ada[0])] and r[1] == [(ada[0], "", "No preference")], r)
     for state in (dict(enabled=False), dict(is_password=True), dict(automation_id="other"), dict(runtime_id=[2])):
-        r = redraw("Name", **state); check(f"Name became unavailable ({state}): nothing written or saved", not r[0] and not r[1] and bulk.GONE in r[2], r)
+        for at in (4, 5):                       # between the looks of a round, and right before the write
+            r = redraw("Name", at=at, **state); check(f"Name became unavailable ({state}, look {at}): nothing written or saved", not r[0] and not r[1] and bulk.GONE in r[2], r)
     r = redraw("Name", at=3, automation_id="other"); check("a different Name appeared after approval: nothing written or saved", not r[0] and not r[1] and bulk.GONE in r[2], r)
-    r = redraw("Name", at=5, runtime_id=[2]); check("a replacement showing the same value cannot confirm the write", r[0] == [("4:7", ada[0])] and not r[1] and bulk.GONE in r[2], r)
-    r = redraw(partial=True); check("Email disappeared after Name was written: the next row cannot save a partial form", r[0] == [("4:7", ada[0])] and not r[1] and bulk.GONE in r[2], r)
+    r = redraw("Name", at=6, runtime_id=[2]); check("a replacement showing the same value cannot confirm the write", r[0] == [("5:7", ada[0])] and not r[1] and bulk.GONE in r[2], r)
+    for at in (6, 7, 8):
+        r = redraw(at=at, partial=True); check(f"Email disappeared after Name was written (look {at}): the next row cannot save a partial form", r[0] == [("5:7", ada[0])] and not r[1] and bulk.GONE in r[2], r)
     r = fill(typed(), [ada, ben, cy]); check("what he chose for the first one is not given to the next: that one gets what the form has by itself", r[0] == [ada, bens, cy], r); check("and the card says so", "2. Ben Nair, ben@x.example, Diet: as the form has it" in r[1][-1][1], r[1])
     r = fill(typed(), [ada, ben, cy], clears=False); check("a form that keeps the choice: the row without one is not saved, and named", r[0] == [ada, cy] and "Ben Nair: Diet is empty in this row, and the form still says Vegan" in r[2], r)
     r = fill(typed(), [ada[:2] + ("",), ben, cy], clears=False); check("nor when the sheet is empty for the first one as well: he chose it by hand", r[0] == [ada, cy] and "Ben Nair: Diet is empty in this row, and the form still says Vegan" in r[2], r)
