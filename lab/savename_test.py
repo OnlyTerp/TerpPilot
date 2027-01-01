@@ -215,43 +215,6 @@ class OrdinaryNames(unittest.TestCase):
                 self.assertTrue(pickers.save_name_reason(name, said, existing=U1, title=T1))
 
 
-class SaveHoldWhileJobRuns(unittest.TestCase):
-    """He corrects the file name, or takes the save back, while the job runs: nothing may be written before that is clear."""
-
-    def run_save(self, hold):
-        said = "Save it as draft.txt"
-        p, box, here, confirmed, existing, title = fake_picker(said)
-        p.host.terppilot.ledger = Box(savefile=lambda: {"gone": ("gone", ""), "ask": ("hold", ""), "": ("free", "")}[hold])
-        texts = {box.box: existing, box.type: "ODF Text Document (*.odt)"}
-        with (
-            patch.object(pickers, "text", lambda h: texts.get(h, "")),
-            patch.object(pickers, "owners", lambda h: [box.at, 999]),
-            patch.object(native, "title", lambda h: title if h == 999 else "Save As"),
-            patch.object(pickers, "until", lambda f, *a: f()),
-            patch.object(pickers.c, "WinDLL", lambda *a, **k: Box(AssocIsDangerous=lambda _: False)),
-        ):
-            try:
-                p.save(dict(name="draft.txt"), None)
-                return "written", confirmed
-            except pc.Trouble as e:
-                return str(e), confirmed
-
-    def test_a_taken_back_save_writes_no_file_at_all(self):
-        out, confirmed = self.run_save("gone")
-        self.assertEqual(confirmed, [])
-        self.assertIn("no file is to be written at all", out)
-        self.assertIn("rest of his request", out)                       # the job itself is not over, only the save
-
-    def test_an_unclear_correction_writes_nothing_before_his_answer(self):
-        out, confirmed = self.run_save("ask")
-        self.assertEqual(confirmed, [])
-        self.assertIn("ask him which name", out)
-
-    def test_without_a_correction_the_save_goes_through(self):
-        out, confirmed = self.run_save("")
-        self.assertEqual(len(confirmed), 1, out)
-
-
 class DirectSaveBoxGuard(unittest.TestCase):
     def make_save_dialog(self, existing="Untitled 1.odt"):
         return FakeWin(

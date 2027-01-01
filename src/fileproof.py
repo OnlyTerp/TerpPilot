@@ -39,17 +39,8 @@ class Order(NamedTuple):
         """An explicit file name, not just the last word of 'April report.txt'."""
         what = re.split(r'(?i)(?:^| )as ', self.what, maxsplit=1)[-1] if self.how in ('save', 'download') else self.what
         what = re.split(r'(?i) from ', what, maxsplit=1)[0]
-        what = re.split(r'(?i)\s+(?:instead of|statt|anstatt|anstelle von)\s+', what, maxsplit=1)[0]      # "agenda.pdf instead of brief.pdf" is agenda.pdf
         what = re.sub(r'(?i)^(?:the |my )?(?:file )?', '', what).strip('"')
-        if NAME.fullmatch(what):
-            return what
-        # "VendorTerms.docx and mark the renewal clause": the name ends at its ending, and what follows is another deed.
-        # "fish and chips.txt" itself has no ending before the last word, so a name of several words still comes out whole.
-        for m in re.finditer(r'(?i)\.\w{1,12}(?!\w)', what):
-            head, rest = what[:m.end()], what[m.end():]
-            if (clause := re.match(r'(?i)\s+(?:and then|and|then|und dann|und|dann|danach)\s+(\S+)', rest)) and '.' not in clause[1] and NAME.fullmatch(head):
-                return head
-        return ''
+        return what if NAME.fullmatch(what) else ''
 
 
 def request(raw):
@@ -115,8 +106,6 @@ def literal(raw):
                     or re.search(rf'(?i)\b(?:my |the |{USUAL}\b|folder$)', what[len(where[1] or ''):])
                     or Path(where[2].strip('"')).is_absolute() or NAME.search(where[1] or '')):
                 what, to = where[1] or '', where[2]
-                if re.fullmatch(r'(?i)(?:the |my )?(?:\w+ )?(?:file ?)?namen?', to.strip().strip('"').strip()):      # "go back to the original name" speaks of the name, never of a place
-                    to = ''  
     else:
         return None
     how = how.casefold()

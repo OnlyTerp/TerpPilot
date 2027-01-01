@@ -330,20 +330,6 @@ class Arrival(unittest.TestCase):
         for more in ('Actually, make the City Paris', 'No, move other.pdf to my pictures'):         # nothing about that file
             self.assertEqual(fileproof.request(fileproof.said(Fake(order=f'{job} {more}'))[0]).to, 'desktop', more)
 
-    def test_the_save_name_is_read_before_a_clause_that_follows_it(self):
-        """The order clearly names a file: then a wrong name may never pass, even where the naming is not the last thing he says."""
-        for order, want in (
-            ('Save it as VendorTerms.docx and mark the renewal clause for legal review', 'VendorTerms.docx'),
-            ('save it as quarterly report.docx and then print it', 'quarterly report.docx'),
-            ('save it as fish and chips.txt and print it', 'fish and chips.txt'),                     # and is part of the name here
-            ('save it as cats.txt and dogs.txt', 'cats.txt and dogs.txt'),                            # two names he runs together stay whole
-            ('Save it as agenda.pdf instead of brief.pdf', 'agenda.pdf'),                             # he corrects himself in the same breath
-            ('Save it as draft.txt and then open olddraft.txt', 'draft.txt'),
-        ):
-            with self.subTest(order=order):
-                got = fileproof.ordered(Fake(order=order, goal='', said=''), 'save')
-                self.assertEqual((got or Fake(filename=lambda: None)).filename(), want, order)
-
     def test_changed_name_is_checked_before_rename(self):
         self.r.L.order = self.r.L.spoken = 'Rename pines.txt to green.txt... no, make that cedars.txt.'
         with self.assertRaisesRegex(system.Trouble, 'not the name'):
