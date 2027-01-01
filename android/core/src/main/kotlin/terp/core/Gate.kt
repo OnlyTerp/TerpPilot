@@ -574,6 +574,8 @@ object Gate {
     internal fun effect(asked: Asked, page: Seen, target: Row, act: String): Asked {
         if (asked.deed != Asked.Deed.PRESS || !asked.yes) return asked
         if (!unknown(target) && knownPress(asked) && (target.kind != Kind.CHECKBOX || target.selected != null || act == "set")) return asked
+        if (act == "click" && asked.how == Asked.How.TAP && target.kind == Kind.ROW && !actionCode(code(target)))
+            MailFolders.review(asked, page, target)?.let { return it }
         if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && asked.says.isEmpty() && !asked.forever &&
             navigationMenu(page, target)) return asked.copy(navigationMenu = true)
@@ -667,6 +669,7 @@ object Gate {
         if (r.url.isNotBlank() && asks(r.url, spoken, known + "\n" + seen(s, r), link = true)) return ask()
         val secondary = secondaryActions(r, s)
         if (secondary.isNotEmpty()) return ask(Line(Line.Key.WHY_ALSO_SAYS, secondary.map { Line(Line.Key.QUOTED, it) }.reduce { a, b -> Line(Line.Key.AND_PAIR, a, b) }))
+        if (step.act == "click" && MailFolders.destination(s.pack, s.title, s.dialog, r) != null) return ask()
         // “No” under a message is an answer. In a question of the app it is a refusal.
         if (Verbs.reply(name) && (chats(s) || s.dialog == null && pack.endsWith(".systemui"))) return ask(Line(Line.Key.WHY_REPLY))
         // A device or contact can be named “Cancel”. A Cancel button still declines.
@@ -1568,7 +1571,15 @@ object Gate {
                 if (!denies.matches(plain(title(row)))) s.dialog?.forEach { append(" ").append(it) }
             }
         }
-        val all = words(names(row?.let(::title).orEmpty()))
+        // Opening Trash is not deleting. Keep checking the control's code, hints and any other actions.
+        val shown = when {
+            row == null -> ""
+            step.act == "click" && !s.partial && !s.isBrowser && s.url.isBlank() &&
+                MailFolders.opens(s.pack, s.title, s.dialog, s.rows, row) -> "open"
+            step.act == "click" && row.label == "Bin" && MailFolders.destination(s.pack, s.title, s.dialog, row) != null -> "delete"
+            else -> title(row)
+        }
+        val all = words(names(shown))
         val chat = row?.let { chatWith(step, it, s, said) }?.let { words(names(it)) }
         val leads = row != null && refusals.any { it.deed } && leadsTo(step, row, s)
         val begins = refusals.any { it.verb == "send" } && beginsDraft(step, row, s, said, spoken.isEmpty())
