@@ -122,6 +122,10 @@ def rules():
     odd = [["Item", "Sum"], ["a", "12.50"], ["b", "1O.20"], ["c", "1720"], ["d", "8.75"], ["e", "3.40"], ["f", "9.10"], ["g", "4 .10"], ["h", "6.15"], ["i", "7.25"], ["j", "5.35"], ["k", "2.05"], ["l", "1.95"]]
     t = first(put(odd, [40, 240], {1}))
     check("a letter in a number, a lost point and a gap are named, and none of them is changed", {r for r, c, _ in t.doubts} == {2, 3, 7} and t.rows == odd, (t.doubts, t.rows))
+    column = lambda *cells: [(r, why) for r, _, why in tablepic.doubtful([["Sum"], *([x] for x in cells)], {})]
+    mixed = "a comma and a point may be mixed up"
+    check("as many commas as points: both are named, and not one of them by chance", column("1,5", "2.5") == [(1, mixed), (2, mixed)] and column("1,5", "2,5", "2.5", "3.5") == [(r, mixed) for r in (1, 2, 3, 4)], (column("1,5", "2.5"), column("1,5", "2,5", "2.5", "3.5")))
+    check("where most agree it is the odd one, and a column that agrees has none", column("1,5", "2,5", "2.5") == [(3, mixed)] and not column("1,5", "2,5") and not column("1", "2", "3.5"))
     said = tablepic.report(t)
     check("he hears which cells, without what stands in them: a model may read this answer later", "row 3, column 2 (" in said and not any(x in said for x in ("1O.20", "1720", "4 .10", "Sum")) and "12 rows" not in said and "13 rows and 2 columns" in said, said)
     image = np.full((200, 420, 3), 255, np.uint8)
