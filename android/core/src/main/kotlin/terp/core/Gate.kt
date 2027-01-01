@@ -505,9 +505,10 @@ object Gate {
             it.id != target.id && it.label.trim().lowercase() in menuLabels }
     }
 
-    private val shareLabels = setOf("share", "share video")
+    private val shareSheetApps = setOf("com.google.android.youtube", "com.facebook.katana", "com.facebook.lite", "com.instagram.android")
+    private val shareLabels = setOf("share", "share video", "share post", "share reel")
     private fun shareSheet(page: Seen, target: Row): Boolean {
-        if (page.pack != "com.google.android.youtube" || page.partial || page.hidden != 0 || page.url.isNotBlank() ||
+        if (page.pack !in shareSheetApps || page.partial || page.hidden != 0 || page.url.isNotBlank() ||
             page.app.isBlank() || target.kind !in setOf(Kind.BUTTON, Kind.ROW, Kind.MENU) || !target.enabled ||
             target.selected != null || target.holds || target.value.isNotBlank() ||
             target.hint.isNotBlank() && !target.hint.equals(target.label, true) ||
@@ -528,12 +529,16 @@ object Gate {
     }
 
     private val copyLink = setOf("copy link", "copy url")
-    /** Copying a YouTube link inside YouTube's own share sheet sends nothing outside the phone, but it replaces the clipboard. */
+    /** Copying a link inside a supported app's own share sheet sends nothing outside the phone, but it replaces the clipboard. */
     private fun copyShareLink(page: Seen, target: Row): Boolean {
-        if (page.pack != "com.google.android.youtube" || page.partial || page.hidden != 0 || page.url.isNotBlank() ||
-            target.kind !in setOf(Kind.BUTTON, Kind.ROW, Kind.MENU) || !target.enabled || target.selected != null || target.holds ||
+        if (page.pack !in shareSheetApps || page.partial || page.hidden != 0 || page.url.isNotBlank() ||
+            page.app.isBlank() || target.kind !in setOf(Kind.BUTTON, Kind.ROW, Kind.MENU) || !target.enabled || target.selected != null || target.holds ||
             target.web || target.secret || target.url.isNotBlank() || plain(title(target)) !in copyLink ||
-            page.rows.any { it.secret || it.web || it.url.isNotBlank() }) return false
+            page.rows.any { row ->
+                row.secret || row.web || row.url.isNotBlank() ||
+                    row.kind.holdsText && !searches(row.label, row.hint) && row.value.isNotBlank() ||
+                    plain(row.label + " " + row.value).let { p -> money.containsMatchIn(p) || payment.containsMatchIn(p) }
+            }) return false
         val dialog = page.dialog ?: return false
         if (dialog.none { it.isNotBlank() }) return false
         if (dialog.any { line -> val p = plain(line); money.containsMatchIn(p) || payment.containsMatchIn(p) || Facts.cannotUndo(p) }) return false
@@ -692,7 +697,7 @@ object Gate {
         if (onward && (pack.endsWith(".emergency") || pack.endsWith(".safetyassurance"))) return ask()
         if (pack.endsWith(".routines") && (name == "play" || onward || unknown(r))) return ask()
         if (leads(step, r, s, name)) return null
-        if (s.pack == "com.google.android.youtube" && s.dialog != null && name in copyLink) return ask()
+        if (s.pack in shareSheetApps && s.dialog != null && name in copyLink) return ask()
         if (settings(s) && (r.selected != null || onward || guards.containsMatchIn(name))) return ask()
         if (pack.endsWith(".systemui") && (choice || quick.containsMatchIn("$name $id ${plain(s.title)}") || unknown(r))) return ask()
         if (choice || r.kind == Kind.SLIDER || "switch" in id || r.kind == Kind.MENU ||
