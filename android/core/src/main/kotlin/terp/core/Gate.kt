@@ -1312,18 +1312,28 @@ object Gate {
                     else -> s.row(step.id)
                 }
                 if (r?.secret == true) return Prompt(Line(Line.Key.GATE_USE_PASSWORD, appPlace(s)))
+                fun fieldPlace(): Any {
+                    if (r?.web != true || !r.kind.holdsText) return place(s)
+                    return Vaults.host(s.url).takeIf { it.isNotBlank() } ?: place(s)
+                }
                 if (step.act == "paste") {
-                    return question(s, Line(Line.Key.GATE_PASTE, place(s)), Event.Hold.Action.TYPE, typed)
+                    // The clipboard contents are unknown until paste, so always ask.
+                    return question(s, Line(Line.Key.GATE_PASTE, fieldPlace()), Event.Hold.Action.TYPE, typed)
                 }
                 if (step.act == "dismiss") {
                     if (r == null) return question(s, Line(Line.Key.GATE_USE_UNIDENTIFIED, place(s)), Event.Hold.Action.NONE, typed)
                     return question(s, Line(Line.Key.GATE_SWIPE, "[${r.box.x},${r.box.y}]", "[${r.box.x},0]", title(r).ifBlank { "card" }, place(s)), Event.Hold.Action.SWIPE, typed)
                 }
+                fun askEdit(target: Row, why: Line? = null): Prompt {
+                    if (step.act == "type")
+                        return question(s, Line(Line.Key.GATE_TYPE, field("text"), fieldPlace()), Event.Hold.Action.TYPE, typed, why)
+                    val name = title(target)
+                    val called = if (name.isBlank()) Line(Line.Key.CONTROL_UNNAMED) else Line(Line.Key.QUOTED, name)
+                    return question(s, Line(Line.Key.GATE_SET, called, field("value"), fieldPlace()), Event.Hold.Action.SET, typed, why)
+                }
                 // Without a control both ask below.
                 if (r != null && (step.act == "set" || step.act == "type") && numberConflict(s, r, step.string(if (step.act == "type") "text" else "value"), spoken)) {
-                    val first = if (step.act == "type") Line(Line.Key.GATE_TYPE, field("text"), place(s))
-                        else Line(Line.Key.GATE_SET, title(r).let { if (it.isBlank()) Line(Line.Key.CONTROL_UNNAMED) else Line(Line.Key.QUOTED, it) }, field("value"), place(s))
-                    return question(s, first, if (step.act == "type") Event.Hold.Action.TYPE else Event.Hold.Action.SET, typed, Line(Line.Key.NEED_FIELD))
+                    return askEdit(r, Line(Line.Key.NEED_FIELD))
                 }
                 if (step.act == "type" || step.act == "set" && r?.kind?.holdsText == true) {
                     val text = field(if (step.act == "type") "text" else "value")
@@ -1332,8 +1342,10 @@ object Gate {
                     if (step.act == "set" && !step.bool("add")) {
                         val old = s.whole(r)
                         if (old != text && (old.length > 1500 || old.isNotBlank() && text.isBlank()) && old != typed?.text)
-                            return question(s, Line(Line.Key.GATE_REPLACE_CHARS, old.length, title(r), text, place(s)), Event.Hold.Action.REPLACE, typed)
+                            return question(s, Line(Line.Key.GATE_REPLACE_CHARS, old.length, title(r), text, fieldPlace()), Event.Hold.Action.REPLACE, typed)
                     }
+                    // A page can read a field as soon as it changes, before any submit button is pressed.
+                    if (r.web && carries(text, spoken, known + "\n" + seen(s, r))) return askEdit(r)
                     if (maySearch(r.label, r.hint)) return search(s, r, text, spoken, known)
                     return null
                 }
