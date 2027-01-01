@@ -171,14 +171,23 @@ object Shade {
 
     private data class Notice(val app: String, val age: Int, val title: String, val text: String)
 
-    private val elapsed = Regex("""(\d{1,3}) *(s|sec|second|m|min|minute|h|hr|hour|d|day)s?(?: ago)?""")
-    private fun age(text: String): Int? {
+    private val elapsed = Regex("""(\d{1,3}) *((?:[smhd]|sec|min|hr|wk)[s.]?|w\.?|seconds?|minutes?|hours?|days?|weeks?)""")
+    internal fun age(text: String): Int? {
         if (text.equals("now", true) || text.equals("just now", true)) return 0
-        val (n, unit) = elapsed.matchEntire(text)?.destructured ?: return null
+        val numeric = when (val label = text.removeSuffix(" ago")) {
+            "a second" -> "1s"
+            "a minute" -> "1m"
+            "an hour" -> "1h"
+            "a day" -> "1d"
+            "a week" -> "1w"
+            else -> label
+        }
+        val (n, unit) = elapsed.matchEntire(numeric)?.destructured ?: return null
         return n.toInt() * when (unit.first()) {
             's' -> 1
             'm' -> 60
             'h' -> 3600
+            'w' -> 604800
             else -> 86400
         }
     }
