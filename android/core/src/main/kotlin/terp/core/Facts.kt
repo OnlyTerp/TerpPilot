@@ -361,6 +361,152 @@ internal object Facts {
     private val periods = ("mo month months monthly yr year years yearly annum wk week weeks weekly day days daily monat jahr woche tag mois an semaine jour mes ano año semana dia día mese anno settimana giorno maand jaar dag " +
         "månad vecka år måned uke uge miesiąc rok tydzień ay yıl hafta месяц год неделю місяць рік тиждень bulan tahun minggu tháng năm 月 年 週 周 日 월 년 주 माह वर्ष شهر شهريا سنة سنويا").split(" ").toSet()
     private val untaxed = Regex("""before|excl|without|vor steuer|ohne|hors|sin iva|小計|소계""", RegexOption.IGNORE_CASE)
+    /**
+     * Final single-order cancellation confirmation: exact "Cancel order" button, one current noneditable
+     * "Order: <id>" row matched literally to a structured confirmation naming the same short alphanumeric ID,
+     * one item, an explicit no-fee statement, no amounts or conditions, and no partial-selection controls.
+     */
+    internal fun orderCancellation(asked: Asked, page: Seen, target: Row, act: String): Asked? {
+        if (act != "click" || asked.deed != Deed.PRESS || asked.how != How.TAP || !asked.yes || asked.forever) return null
+        if (asked.total != null || asked.to.isNotEmpty() || asked.boxes.isNotEmpty() || asked.body.isNotBlank() || asked.things.isNotEmpty()) return null
+        if (page.partial || page.hidden != 0 || page.app.isBlank() || (target.web || page.url.isNotBlank()) && asked.app.site.isBlank()) return null
+        if (target.kind != Kind.BUTTON || !target.enabled || target.secret || target.holds || target.selected != null ||
+            target.url.isNotBlank() || target.value.isNotBlank() ||
+            target.hint.isNotBlank() && !target.hint.equals(target.label, ignoreCase = true) ||
+            !target.label.trim().equals("cancel order", ignoreCase = true)) return null
+        if (page.rows.count { it.kind == Kind.BUTTON && it.label.trim().equals("cancel order", ignoreCase = true) } != 1) return null
+        val dialog = page.dialog?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() } ?: return null
+        val says = asked.says.map(String::trim).filter(String::isNotEmpty)
+        if (says.isEmpty()) return null
+
+        // Reject secrets, editable fields (except empty search bars), and any selection/partial-choice controls.
+        if (page.rows.any { row ->
+                row.secret ||
+                    row.kind.holdsText && (!Gate.searches(row.label, row.hint) || row.value.isNotBlank()) ||
+                    row.kind in setOf(Kind.CHECKBOX, Kind.RADIO, Kind.POPUP, Kind.SLIDER) ||
+                    row.selected != null && row.kind != Kind.TAB
+            }) return null
+
+        fun rowText(row: Row): String =
+            if (row.value.isBlank()) row.label.trim() else "${row.label.trim()} ${row.value.trim()}"
+
+        // Match exactly one current noneditable "Order: <id>" row with a short alphanumeric ID.
+        val staticRows = page.rows.filter {
+            it.id != target.id && (it.kind == Kind.TEXT || it.kind == Kind.ROW && it.selected == null && it.url.isBlank())
+        }
+        val orderRows = staticRows.mapNotNull { row ->
+            val line = rowText(row)
+            val id = orderRow.matchEntire(line)?.groupValues?.get(1)?.takeIf(::shortOrderId) ?: return@mapNotNull null
+            Triple(row, line, id)
+        }
+        val (orderRowNode, orderLine, orderId) = orderRows.singleOrNull() ?: return null
+
+        // Require a structured confirmation naming the same ID literally, one item, and an explicit no-fee statement.
+        var confirmLine: String? = null
+        var itemLine: String? = null
+        var noFeeStatement: String? = null
+        for (line in says) {
+            val confirmId = cancelOrderPrompt.matchEntire(line)?.groupValues?.get(1)?.takeIf(::shortOrderId)
+            val item = cancelItemLine.matchEntire(line)?.groupValues?.get(1)?.trim()
+            val repeatedOrderId = orderRow.matchEntire(line)?.groupValues?.get(1)?.takeIf(::shortOrderId)
+            when {
+                confirmId != null -> {
+                    if (confirmLine != null || confirmId != orderId) return null
+                    confirmLine = line
+                }
+                item != null -> {
+                    if (itemLine != null || item.isBlank() || item.none(Char::isLetterOrDigit) || multiItem.containsMatchIn(item)) return null
+                    itemLine = line
+                }
+                noFeeLine.matches(line) -> {
+                    if (noFeeStatement != null) return null
+                    noFeeStatement = line
+                }
+                repeatedOrderId != null -> {
+                    if (repeatedOrderId != orderId) return null
+                }
+                else -> return null
+            }
+        }
+        if (confirmLine == null || itemLine == null || noFeeStatement == null) return null
+
+        // Reject any conflicting identifier, amount, fee, condition, or partial cancellation phrasing anywhere visible.
+        val allTexts = buildList {
+            if (page.title.isNotBlank()) add(page.title.trim())
+            addAll(dialog.map(String::trim))
+            for (row in page.rows) {
+                if (row.id == target.id) continue
+                val text = rowText(row)
+                if (text.isNotBlank()) add(text)
+                if (row.hint.isNotBlank() && !row.hint.equals(row.label, ignoreCase = true)) add(row.hint.trim())
+            }
+        }
+        for (text in allTexts) {
+            if (Money.all(text).isNotEmpty() || cancellationAmount.containsMatchIn(text)) return null
+            if (cancellationCondition.containsMatchIn(text) || partialCancellation.containsMatchIn(text)) return null
+            if (!noFeeLine.matches(text) && cancellationFeeWord.containsMatchIn(text)) return null
+            if (anyOrderMention.findAll(text).any { match ->
+                    val token = match.groupValues.drop(1).firstOrNull { it.isNotEmpty() }.orEmpty()
+                    token.any(Char::isDigit) && token != orderId
+                }) return null
+            if (orderWord.containsMatchIn(text) && alnumWithDigit.findAll(text).any { it.value != orderId }) return null
+            if (text != orderLine && orderLabelPrefix.containsMatchIn(text)) {
+                val repeated = orderRow.matchEntire(text)?.groupValues?.get(1)?.takeIf(::shortOrderId)
+                if (repeated != orderId) return null
+            }
+            if (cancelItemLine.matches(text) && text != itemLine) return null
+        }
+
+        if (page.rows.any { it.id != target.id && it.id != orderRowNode.id && orderLabelPrefix.containsMatchIn(rowText(it)) }) return null
+
+        return asked.copy(
+            deed = Deed.PRESS,
+            things = listOf(orderLine, itemLine),
+            says = asked.says,
+            orderCancellation = true,
+        )
+    }
+
+    private fun shortOrderId(id: String) =
+        id.length in 1..16 && id.all { it in '0'..'9' || it in 'A'..'Z' || it in 'a'..'z' } && id.any { it in '0'..'9' }
+
+    private val orderRow = Regex("""^order\s*:\s*([A-Za-z0-9]{1,16})$""", RegexOption.IGNORE_CASE)
+    private val orderLabelPrefix = Regex("""\borders?\s*:""", RegexOption.IGNORE_CASE)
+    private val orderWord = Regex("""\borders?\b""", RegexOption.IGNORE_CASE)
+    private val alnumWithDigit = Regex("""\b(?=[A-Za-z0-9]*\d)[A-Za-z0-9]+\b""")
+    private val anyOrderMention = Regex(
+        """(?i)(?:\border(?:\s*(?:id|number|no\.?))?(?:\s*[:#]\s*|\s+)|(?:\bid|\bref|\breference)\s*[:#]\s*|#)([A-Za-z0-9]+)\b"""
+    )
+    private val cancelOrderPrompt = Regex(
+        """^(?:(?:are you sure you want to|do you want to|confirm(?: you want to)?)\s+)?cancel order\s+([A-Za-z0-9]{1,16})\s*\??$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val cancelItemLine = Regex("""^item\s*:\s*(.+)$""", RegexOption.IGNORE_CASE)
+    private val multiItem = Regex(
+        """[,;+&]|\band\b|\bitems\b|\b(?:[2-9]|\d{2,})\s*(?:x|×|units?|pcs?)\b|\b(?:x|×)\s*(?:[2-9]|\d{2,})\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val noFeeLine = Regex(
+        """^(?:no (?:cancellation )?(?:fee|fees|charge|charges)|free cancellation|cancellation is free)\.?$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val cancellationAmount = Regex(
+        """\b\d+(?:[.,]\d+)?\s*(?:%|(?:percent|dollars?|euros?|pounds?|cents?)\b)|\p{Sc}\s*\d|\d\s*\p{Sc}""",
+        RegexOption.IGNORE_CASE
+    )
+    private val cancellationFeeWord = Regex(
+        """\b(?:fee|fees|charge|charges|charged|penalty|penalties|restocking|deduct(?:ed|ion)?|forfeit(?:ed)?|non-?refundable)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val cancellationCondition = Regex(
+        """\b(?:if|unless|subject to|may apply|might apply|could apply|depending|provided|conditions?|until|within|before (?:shipping|dispatch|shipment|preparation)|after (?:shipping|dispatch|shipment|preparation)|except|pending approval)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val partialCancellation = Regex(
+        """\b(?:partial|select items?|choose items?|selected items?|cancel selected|items? to cancel|some items?|which items?)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
     /** The words that say so by themselves, and those that also stand beside “free”: “permanently”, “forever”. */
     internal fun cannotUndo(line: String) = gone.any { it !in lasting && it in line }
     internal fun lasts(line: String) = lasting.any { it in line }

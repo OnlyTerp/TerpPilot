@@ -566,7 +566,10 @@ object Gate {
         word.isNotBlank() && when (how) {
             Asked.How.ON, Asked.How.OFF -> true
             Asked.How.SET -> body.isNotBlank()
-            Asked.How.TAP -> navigationMenu || shareSheet || forceStopConfirm || copyLink || direct.matches(word.trim().lowercase())
+            Asked.How.TAP -> navigationMenu || shareSheet || forceStopConfirm || copyLink ||
+                (orderCancellation && deed == Asked.Deed.PRESS && yes && total == null &&
+                    says.isNotEmpty() && things.isNotEmpty() && word.trim().equals("cancel order", ignoreCase = true)) ||
+                direct.matches(word.trim().lowercase())
             else -> false
         }
     }
@@ -586,6 +589,7 @@ object Gate {
         if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
             copyShareLink(page, target)) return asked.copy(copyLink = true)
+        Facts.orderCancellation(asked, page, target, act)?.let { return it }
         saving(asked, page, target, act)?.let { return it }
         val missing = asked.copy(unknown = setOf(Asked.Part.WHAT))
         // Only an explicit submit on a simple, complete form. No guesses from a resource id, a gesture or an earlier screen.
