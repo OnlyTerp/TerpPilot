@@ -269,6 +269,8 @@ def launch_isolated_chrome(
             args.append(f"--window-position={window_pos[0]},{window_pos[1]}")
     else:
         args.append("--headless=new")
+        if sys.platform != "win32":
+            args.extend(["--disable-gpu", "--disable-dev-shm-usage"])
     args.append(url)
 
     proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
