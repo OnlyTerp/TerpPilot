@@ -76,9 +76,14 @@ internal object Answers {
         "kapalı|kapat|выключить|выключи|выключите|вимкнути|вимкни|вимкніть|オフ|オフにして|消して|꺼|꺼줘|꺼 줘|꺼 주세요|关闭|關閉|关|關|إطفاء|إطفاءه|إطفاؤه|أطفئه|" +
         "बंद|बंद करो|बंद करें|बंद करनी है|dimatikan|matikan|tắt|tắt đi").toSet()
     private val courtesy = Regex("[ ,،、.!。！।]+$")
+    private const val PLEASE = "please|bitte|por favor|s'il (?:te|vous) pla[iî]t|per favore|alsjeblieft|alstublieft|proszę|tack|tak|takk|" +
+        "lütfen|пожалуйста|будь ласка|お願いします|من فضلك|कृपया|tolong|làm ơn"
+    private val polite = Regex("^(?:$PLEASE)[ ,،、]+|[ ,،、]+(?:$PLEASE)$")
+    /** A short answer without its "please". */
+    private fun bare(said: String) = plain(said).replace(courtesy, "").replace(polite, "").replace(courtesy, "")
 
     /** "Do you want the torch on or off?" */
-    fun switched(said: String): Boolean? = plain(said).replace(courtesy, "").let { if (it in on) true else if (it in off) false else null }
+    fun switched(said: String): Boolean? = bare(said).let { if (it in on) true else if (it in off) false else null }
 
     private const val NUMBER = "nummer|número|numéro|numero|numer|номер|nomor|số|رقم|الرقم|नंबर|numara|번호|番号|编号|編號"
     private val around = Regex("^(?:$ARTICLE(?:$NUMBER) ?|第)|(?: ?(?:번|番|号|號|个|個)| (?:$NUMBER))$")
@@ -86,7 +91,7 @@ internal object Answers {
 
     /** "Nummer drei", from 1 to [of]. Nothing if two of them fit: "tres" is 3 in Spanish and 60 in Danish. */
     fun number(said: String, of: Int): Int? {
-        val s = plain(said).replace(courtesy, "").replace(around, "")
+        val s = bare(said).replace(around, "")
         return (counts.mapNotNull { it[s] } + phoneWords.mapNotNull { it.number(s) }).filter { it in 1..of }.distinct().singleOrNull()
     }
 }
