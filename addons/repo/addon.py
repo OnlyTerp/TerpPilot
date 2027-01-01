@@ -181,14 +181,15 @@ class Addon:
         if not found:
             raise RuntimeError(" ".join(["I found no git repository in your project folders.", *notes]))
         last = [bare(os.path.basename(x)) for x in found]
-        called = {x: clean(os.path.basename(x) if last.count(b) == 1 else "/".join(Path(x).parts[-2:]), 60) for x, b in zip(found, last)}
+        ways = {x: [bare("".join(Path(x).parts[-n:])) for n in range(1, len(Path(x).parts) + 1)] for x in found}       # "api", "backend/api", "acme/backend/api" ...
+        alone = lambda x: next((n for n in range(1, len(ways[x]) + 1) if sum(w[n - 1:n] == ways[x][n - 1:n] for w in ways.values()) == 1), 2)        # as many folders as tell it from the others
+        called = {x: clean("/".join(Path(x).parts[-alone(x):]), 60) for x in found}
         self.names = {b for b in last if b}
         want = bare(name or "")
         if name and not want:
             raise RuntimeError("Say the name of the project")
         if want:
-            longer = {x: bare("".join(Path(x).parts[-2:])) for x in found}
-            fits = next((f for f in ([x for x, b in zip(found, last) if b == want or longer[x] == want], [x for x, b in zip(found, last) if want in b]) if f), [])
+            fits = next((f for f in ([x for x in found if want in ways[x]], [x for x, b in zip(found, last) if want in b]) if f), [])
             if not fits:
                 raise RuntimeError(f"I found no repository called {clean(str(name), 60)} in your project folders. " + " ".join(notes + [f"There is {', '.join(called[x] for x in found[:6])}."]))
             if len(fits) > 1:

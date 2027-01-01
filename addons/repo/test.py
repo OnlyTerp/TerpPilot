@@ -182,6 +182,11 @@ fails("More than one fits: ", "changes", name="e")
 other = make("work/other/site")
 assert "client" not in fails("More than one fits: ", "changes", name="site")
 assert do("branch", name="other site") == f"{Path('other/site').as_posix()}: on main."
+for who in ("acme", "globex"):                  # the folder above has the same name as well
+    make(f"{who}/backend/api")
+said = fails("More than one fits: ", "changes", name="api")
+assert "acme/backend/api" in said and "globex/backend/api" in said, said
+assert do("branch", name="acme backend api") == "acme/backend/api: on main." and do("branch", name="globex/backend/api") == "globex/backend/api: on main."
 tree = code / "tree"                            # a second working folder of the same repository
 git(pilot, "worktree", "add", "-q", str(tree), "-b", "side")
 assert do("branch", name="tree") == "tree: on side."
