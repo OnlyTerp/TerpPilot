@@ -142,6 +142,30 @@ class Typed(unittest.TestCase):
                                      ('Ln 3, Col 5', 'Ln 3, Col 9', '(ab)', True), ('Ln 3, Col 5', 'Ln 3, Col 8', '(ab)', False), ('Ln 1, Col 1', 'Ln 14, Col 5', '(ab)', False), ('Ln 3, Col 5', '3 selections', '(ab)', False)):
             self.assertEqual(codeput.moved(was, now, text), want, (was, now, text))
 
+    # as VS Code's own language packs have them: one place, and one with something marked
+    TOLD = {'ja': ('\u884c {0}\u3001\u5217 {1}', ' ({2} \u500b\u9078\u629e)'), 'zh-hans': ('\u884c {0}\uff0c\u5217 {1}', ' (\u5df2\u9009\u62e9{2})'), 'zh-hant': ('\u7b2c {0} \u884c\uff0c\u7b2c {1} \u6b04', ' (\u5df2\u9078\u53d6 {2})'),
+            'ko': ('\uc904 {0}, \uc5f4 {1}', '({2} \uc120\ud0dd\ub428)'), 'de': ('Zeile {0}, Spalte {1}', ' ({2} ausgew\xe4hlt)')}
+
+    def test_a_late_paste_in_other_languages(self):
+        """An editor whose place is not understood counts as one that tells none, and then the text in front of the cursor is marked while the paste is still on its way."""
+        at = SCRIPT.index('print')
+        for name, (place, marked) in self.TOLD.items():
+            class Translated(Editor):
+                def place(self):
+                    line, col = self.text.count('\n', 0, self.at) + 1, self.at - self.text.rfind('\n', 0, self.at)
+                    return (place + marked * (self.at != self.mark)).format(line, col, abs(self.at - self.mark))
+            for slow in (1, 5, 90):             # at 5 it comes just when the text in front of the cursor is marked
+                with self.subTest(language=name, slow=slow):
+                    e = Translated(SCRIPT, at, slow=slow)
+                    answer = e.put(self.NEW)
+                    self.assertEqual(e.text, SCRIPT[:at] + self.NEW + SCRIPT[at:])
+                    self.assertTrue(answer['ok'], answer)
+
+    def test_a_place_with_its_numbers_first(self):
+        self.assertTrue(codeput.moved('3. Sat\u0131r, 1. S\xfctun (9 se\xe7ildi)', 'Sat\u0131r 4, S\xfctun 2', 'a\nb'))
+        for other in ('3 selections', 'Spaces: 4', 'UTF-8', 'Python 3.13, 64 bit', '12, 14', '\u7b2c 3 \u884c'):
+            self.assertIsNone(codeput.PLACE.fullmatch(other), other)
+
     def test_a_paste_that_never_comes(self):
         e = Editor(SCRIPT, 13, never=True)
         r = e.put(self.NEW)

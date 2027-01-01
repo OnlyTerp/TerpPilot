@@ -14,7 +14,8 @@ import openfile
 import pc
 import small
 
-PLACE = re.compile(r"[^\W\d]+\.? (\d[\d.,\u202f\xa0' ]*), [^\W\d]+\.? (\d[\d.,\u202f\xa0']*)(?: \([^()]*\))?")         # "Ln 14, Col 7 (3 selected)", in his language
+NUMBER = r"(\d(?:[\d.,\u202f\xa0' ]*\d)?)"
+PLACE = re.compile(rf"(?:[^\W\d]+\.? {NUMBER}(?:, |[\uff0c\u3001] ?)[^\W\d]+\.? {NUMBER}|{NUMBER}\. [^\W\d]+, {NUMBER}\. [^\W\d]+|\u7b2c {NUMBER} \u884c\uff0c ?\u7b2c {NUMBER} \u6b04)(?: ?\([^()]*\))?")         # "Ln 14, Col 7 (3 selected)", in his language. Turkish and Chinese put the number first or in the middle
 UNDONE = "the editor did not take the text exactly, so I took it out again. The file is as it was"
 LEFT = "the editor did not take the text exactly, and I could not make sure that it is out again. Look at the script before anything else"
 SLOW = 8                                # seconds that a busy VS Code may need to paste
@@ -39,7 +40,7 @@ def moved(was, now, text, closely=True):
     """Is the cursor behind this text, by what the editor says of its place before and after? closely: to the letter, and not only in the right line."""
     if not (was_at := PLACE.fullmatch(was)) or not (now_at := PLACE.fullmatch(now)):
         return False
-    (a, b), (c, d) = ([int(re.sub(r"\D", "", x)) for x in m.groups()] for m in (was_at, now_at))
+    (a, b), (c, d) = ([int(re.sub(r"\D", "", x)) for x in m.groups() if x] for m in (was_at, now_at))
     rows, exact = text.split("\n"), closely and text.isascii() and "\t" not in text
     if "(" in now:
         return False
