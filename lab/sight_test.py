@@ -492,6 +492,38 @@ def places(w):
     try:
         bar = [("", 100 + 28 * i, 40) for i in range(5)]; s = begin(*bar); had = [s.number(x, y) for _, x, y in bar]; s.move(28, 0); s.drawn.append(("Saved", 300, 300)); s.look(w)
         check("a window that he moved by one button keeps the numbers of its buttons", None not in had and [s.number(x, y) for _, x, y in bar] == had, (had, [s.number(x, y) for _, x, y in bar]))
+        stale = "what was there has changed since; look again"
+        s = begin(*bar); n = s.number(100, 40)
+        check("an unchanged window keeps the same target", ready(s, n) is w.painted[n])
+        for dx, dy, where in ((200, 80, "across the screen"), (-1920, -300, "onto a monitor left of the main one")):
+            s = begin(*bar); n = s.number(100, 40)
+            s.move(dx, dy)
+            r = ready(s, n)
+            check(f"identical pixels after moving {where} cannot inherit a press", r == stale, r)
+        s = begin(*bar); n = s.number(100, 40)
+        moves = iter(((0, 0), (28, 0)))
+        def moving_shot(window):
+            s.move(*next(moves))
+            return Page.shot(s, window)
+        s.shot = moving_shot
+        r = ready(s, n)
+        check("the window moved between the last two pictures before a press", r == stale, r)
+        s = begin(*bar); n = s.number(100, 40)
+        s.reads += 1  # force a fresh look, with the window back in place by the next shot
+        moves = iter(((0, 0), (28, 0), (-28, 0), (0, 0)))
+        s.shot = moving_shot
+        r = ready(s, n)
+        check("a row read while the window was elsewhere cannot inherit a press", r == stale, r)
+        def stand_in(label="Open", **places):       # no Sight: it has only what it is given, and no corner
+            page, row = np.full((60, 90, 3), 255, np.uint8), dict(id=1, role="Button", label="Open", box=(10, 10, 50, 30), read=1)
+            shown = page.copy()
+            if label != "Open": shown[10:30, 10:50] = 0
+            it = Fake(read=page, reads=1, image=None, late=None, shot=lambda window: shown, part=sight.Sight.part, about=lambda row: [], spread=lambda mask: mask, **places)
+            try: return sight.Sight.ready(it, Fake(look=lambda: None, painted={1: dict(row, label=label)}), row)[0] is row
+            except ValueError as e: return str(e)
+        r = stand_in(); check("a stand-in that knows no places is not taken for a window that moved", r is True, r)
+        r = stand_in("Delete"); check("  and what has another name there now is still refused", r == stale, r)
+        r = stand_in(place=((50, 90), 1.0, 1.3)); check("a known place without a corner to compare it with cannot inherit a press", r == stale, r)
         lines = lambda *names: [z for i, n in enumerate(names) for z in ((n, 60, 60 + 40 * i), ("", 300, 60 + 40 * i))]
         s = begin(*lines("Ada", "Theo", "Maya")); theo = s.number(300, 100); s.drawn = lines("Priya", "Ada", "Theo", "Maya"); r = ready(s, theo)
         check("the bin of a line is pressed where that line is now, when another one came above it", isinstance(r, dict) and r["id"] == theo and abs(r["box"][1] - 140) < 5, r)
@@ -838,6 +870,7 @@ def lines():
         if repeated:
             s.rows[2] = dict(row, id=2, box=(100, 140, 160, 170))
         s.read = np.full((300, 400, 3), 255, np.uint8)
+        s.place = s.corner, s.k, s.size
         final = s.read.copy()
         final[y:y + 9, x:x + 9] = 0
         frames = iter((s.read, final))
@@ -859,6 +892,7 @@ def lines():
             cv2.putText(page, said, (108, 102), 0, .6, (255, 255, 255), 2)
             return page
         s.read, frames = frame("Pause"), iter([frame("Pause"), frame("Pause"), frame(last)])
+        s.place = s.corner, s.k, s.size
         s.shot = lambda window: next(frames)
         try:
             return bool(s.ready(Fake(painted=s.rows, look=lambda: None, eyes=Reader()), s.rows[1]))
