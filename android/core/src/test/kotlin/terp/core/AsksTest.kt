@@ -483,7 +483,7 @@ class AsksTest {
         """.trimIndent().lines()) assertTrue(s, "scroll" in steps(s))
         for (s in listOf("Summarise this page", "Was steht hier?", "¿Qué pone aquí?", "Resume essa página", "Что здесь написано?", "What does this say?"))
             assertFalse(s, "scroll" in steps(s))
-        val harmless = setOf("look", "see", "wait", "mark", "answer", "think", "ask", "fail")
+        val harmless = setOf("look", "see", "wait", "mark", "check form", "answer", "think", "ask", "fail")
         assertEquals(harmless, steps("What does this say?"))
         assertEquals(harmless + "scroll", steps("Read the whole page"))
     }

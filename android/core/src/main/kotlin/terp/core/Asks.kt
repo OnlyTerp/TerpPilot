@@ -5,7 +5,7 @@ package terp.core
  * Only the user's own words decide, never the screen and never a brain. In doubt it is an order, as ever.
  */
 internal object Asks {
-    private val quiet = setOf("look", "see", "wait", "mark", "answer", "think", "ask", "fail")
+    private val quiet = setOf("look", "see", "wait", "mark", "check form", "answer", "think", "ask", "fail")
 
     /** All a brain may write if everything the user [said] only asks. Null for any other request: there the usual rules hold. */
     fun steps(said: List<String>): Set<String>? =

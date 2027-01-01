@@ -130,6 +130,29 @@ class Pilot(
         Window(s, Seen.read(s, phone.width, phone.height).let { if (closed == null) it else Shade.veiled(it, closed, phone::apps) })
     }
 
+    /** Inspect a form without leaking field values, hints, codes, or read-error arguments. */
+    private suspend fun checkForm(): Pair<Seen?, String> {
+        val page = try {
+            val seen = look().seen ?: return null to Line.Key.CANNOT_READ_SCREEN.english
+            if (phone.locked) throw Trouble(Line(Line.Key.UNLOCK_FIRST))
+            seen
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Halt) {
+            throw e
+        } catch (e: Blocked) {
+            throw e
+        } catch (e: Trouble) {
+            if (e.line?.key == Line.Key.UNLOCK_FIRST) throw e
+            return null to Line.Key.CANNOT_READ_SCREEN.english
+        } catch (_: Exception) {
+            return null to Line.Key.CANNOT_READ_SCREEN.english
+        }
+        val report = if (page.partial) Line.Key.GATE_PARTIAL_WINDOW.english else FormCheck.report(page)
+        if (phone.locked) throw Trouble(Line(Line.Key.UNLOCK_FIRST))
+        return page to report
+    }
+
     private inner class Request(val goal: String, talk: List<String>) {
         val recent = talk.takeLast(8).filterNot(::containsSecret).map { it.cut(400) }
         val later = Later(goal)
@@ -1406,6 +1429,8 @@ class Pilot(
             var resolvingRecipient = false
             var gone: Pair<Map<String, JsonElement>, Int>? = null
             var lastLook: Seen? = null
+            var formReport = ""
+            var lastFormCheck: Seen? = null
             var repeatedLook = false
             fun progressBonus() = if (progressSteps == 0 && appSwitches == 0) 0 else minOf(12, appSwitches * 4 + progressSteps / 2)
             var turn = 0
@@ -1425,13 +1450,17 @@ class Pilot(
                 val update = if (planner.near && currentTurn > 0 && problem.isEmpty()) Describe.changes(previous, text) ?: text else text
                 previous = text
                 later.read()
-                val question = runInterruptible { prompt() } + allowed?.let(Asks::rule).orEmpty() + problem + "\n" + update
+                val form = if (formReport.isEmpty()) "" else "\nForm check " + formReport.json
+                val question = runInterruptible { prompt() } + allowed?.let(Asks::rule).orEmpty() + problem + form + "\n" + update
                 val previousLook = lastLook
+                val previousFormCheck = lastFormCheck
                 lastLook = null
+                lastFormCheck = null
                 val page = shown?.takeIf { !it.partial && !see && problem.isEmpty() }
                 val actions = performed.size
                 val priorProgress = progressSteps
                 problem = ""
+                formReport = ""
                 see = false
                 try {
                     approved = false
@@ -1448,6 +1477,18 @@ class Pilot(
                             delay(120)
                         }
                         "see" -> see = true
+                        "check form" -> {
+                            if (allowed?.contains("check form") == false) throw Trouble(Asks.REFUSED_LINE)
+                            heed()
+                            val (checked, report) = checkForm()
+                            if (checked != null && checked == previousFormCheck && actions == performed.size &&
+                                later.all.size == 1 && !later.paused && !later.fresh) {
+                                throw Trouble(Line(Line.Key.FINISH_ONE_ENDING))
+                            }
+                            lastFormCheck = checked
+                            formReport = report
+                            delay(120)
+                        }
                         "ask" -> return finish(Status.ASK, end.need("say"))
                         "fail" -> return if (end.say.isBlank()) finish(Status.FAIL, Line(Line.Key.COULD_NOT_DO)) else finish(Status.FAIL, end.say)
                         "answer", "think" -> {
@@ -1877,11 +1918,68 @@ class Pilot(
         }
         /** Services that read back what came of it. */
         val own = setOf("timer", "alarm", "remember", "phone")
-        val endings = setOf("look", "see", "done", "answer", "think", "ask", "fail")
+        val endings = setOf("look", "see", "check form", "done", "answer", "think", "ask", "fail")
         val adjustable = setOf("volume", "louder", "quieter", "mute", "unmute", "flashlight on", "flashlight off",
             "brightness", "brighter", "darker", "do not disturb on", "do not disturb off", "vibrate", "ring", "silent")
         /** Their reply is what was read back. */
         val checked = adjustable + setOf("play", "pause")
         val phoneActions = checked + setOf("next", "previous", "screenshot", "lock", "battery")
+    }
+}
+
+/** The snapshot has no form ids. Only associate controls with a single button below them. */
+private object FormCheck {
+    private val required = Regex("""(?i)^\*|^(?:required|mandatory): |(?:\*|\((?:required|mandatory)\)|\[(?:required|mandatory)]|(?:^|, )(?:required|mandatory))$""")
+    private val optional = Regex("""(?i)\b(?:optional|not required|not mandatory|if applicable)\b""")
+    private val consent = Regex("""(?i)\b(?:agree|accept|consent|acknowledge|terms|conditions|privacy policy)\b""")
+    private val shortLabel = Regex("""\p{L}[\p{L}\p{M} &'’/-]{0,47}(?: [0-9])?""")
+    private val navigation = setOf("back", "cancel", "close")
+
+    fun report(page: Seen): String {
+        val unclear = "I can't tell which form to check."
+        if (page.dialog != null || page.hidden > 0) return unclear
+        val button = page.rows.singleOrNull { it.kind == Kind.BUTTON && it.label.flat.lowercase() !in navigation }
+            ?: return unclear
+        val last = page.rows.indexOfLast { it.kind.holdsText || it.kind == Kind.CHECKBOX }
+        if (button.secret || last !in 0 until page.rows.indexOf(button)) return unclear
+
+        // A label can repeat the contents of another box. Never use Row.name (it can be a value),
+        // hints, or numbers that could be a code identified elsewhere on the page.
+        val values = page.rows.map { it.value.flat }.filter { it.isNotEmpty() }
+        fun safe(raw: String): String? {
+            val name = Describe.hideCodes(raw.trim())
+            return name.takeIf {
+                shortLabel.matches(it) && !containsSecret(it) && values.none { v -> it.contains(v, ignoreCase = true) }
+            }
+        }
+        var hidden = false
+        val buttonName = safe(button.label.flat) ?: run { hidden = true; "The form button" }
+        val missing = mutableListOf<String>()
+        for (row in page.rows) {
+            if (!row.enabled || row.secret) continue
+            val checkbox = row.kind == Kind.CHECKBOX
+            if (checkbox) {
+                if (row.selected != false || !consent.containsMatchIn(row.label)) continue
+            } else if (!row.kind.holdsText || row.value.isNotBlank()) continue
+            val label = row.label.flat.removeSuffix(":").trimEnd()
+            val hint = row.hint.flat
+            if (optional.containsMatchIn("$label $hint") ||
+                !required.containsMatchIn(label) && !required.containsMatchIn(hint)) continue
+            val name = safe(required.replace(label, ""))
+            if (name == null) {
+                hidden = true
+                continue
+            }
+            missing += if (checkbox) "$name (unchecked)" else "$name (empty)"
+        }
+        val note = if (hidden) "\nI couldn't safely show every label." else ""
+        if (missing.isEmpty()) {
+            val summary = if (button.enabled) "$buttonName is enabled. No empty fields or unchecked boxes are marked as required."
+                else "$buttonName is disabled. I can't tell why it is disabled; no empty fields or unchecked boxes are marked as required."
+            return summary + note
+        }
+        val lead = if (button.enabled) "$buttonName is enabled. These required items are incomplete."
+            else "$buttonName is disabled. These required items may be keeping it disabled."
+        return lead + "\n" + missing.joinToString("\n") + note
     }
 }

@@ -65,6 +65,7 @@ object Prompts {
         Otherwise finish every reply with exactly one ending.
         {"do":"look"} read the updated screen.
         {"do":"see"} request a picture only if needed.
+        {"do":"check form"} inspect the form for empty required fields and why its button is disabled.
         {"do":"done","expect":[{"shows":"Saved"}],"say":"Saved."} after screen actions. Give 1 to 3 checks proving the goal.
         At least one must be new since the last action. Check the resulting selection, field value or new text.
         Checks are {"shows":"text"}, {"gone":"text"}, {"id":13,"selected":true}, {"id":8,"value":"text"}, {"changed":5} or {"address":"/watch"}.

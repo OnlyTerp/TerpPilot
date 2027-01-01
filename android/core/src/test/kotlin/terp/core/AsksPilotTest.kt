@@ -48,7 +48,7 @@ class AsksPilotTest {
         assertEquals(Status.ANSWER, result.status)
         assertEquals("It costs 12 euros.", result.say)
         assertEquals(1, brain.asked.size)
-        assertTrue("This goal only asks. Use nothing but look, see, wait, mark, answer, think, ask, fail." in brain.asked[0])
+        assertTrue("This goal only asks. Use nothing but look, see, wait, mark, check form, answer, think, ask, fail." in brain.asked[0])
         untouched()
     }
 
