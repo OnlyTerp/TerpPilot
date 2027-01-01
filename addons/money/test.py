@@ -162,4 +162,9 @@ for text in ("how much is " + "a " * 50 + "in to in", "one " * 22 + "dollars in 
     assert min(took) < .002, f"{1000 * min(took):.1f} ms for {text!r}"
 says = tomllib.loads((Path(__file__).parent / "addon.toml").read_text(encoding="utf-8"))["options"]
 assert set(says["home"]["one_of"]) == {"", *coins.COINS} and set(says["dollars"]["one_of"]) <= set(coins.COINS), "a currency that can be set and is not known, or the other way round"
+
+# a rate without anything behind the point has no point either, and one of it is one
+for rate, want in ((1, "1 US dollar."), (1.00001, "1 US dollar."), (2, "2 US dollars."), (1.5, "1.5 US dollars."), (1.0001, "1.0001 US dollars.")):
+    a, host = fresh({**GOOD, "rates": {**GOOD["rates"], "USD": rate}})
+    assert do(a, 1, "USD", "EUR").startswith(f"1 euro is about {want} That is"), do(a, 1, "USD", "EUR")
 print("ok")

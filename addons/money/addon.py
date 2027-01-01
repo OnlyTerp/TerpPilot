@@ -35,7 +35,7 @@ def told(n, code, rate=False):
     if n < 1:
         places = max(places, 1 - n.adjusted())          # two figures: 0.0058
     figure = f"{n.quantize(Decimal(1).scaleb(-places), context=EXACT):,f}"
-    return figure.removesuffix(".00") if places == 2 else figure.rstrip("0") if "." in figure else figure
+    return figure.removesuffix(".00") if places == 2 else figure.rstrip("0").rstrip(".") if "." in figure else figure
 
 
 def given(n):
