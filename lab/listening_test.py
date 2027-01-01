@@ -22,6 +22,35 @@ class Listening(unittest.TestCase):
             s.sound(raw)
         self.assertEqual(seen, [raw])
 
+    def test_one_player_that_ended_does_not_leave_the_others_loud(self):
+        from listening import Duck
+        class Volume:
+            def __init__(self, value, get=False, put=False): self.value, self.get, self.put = value, get, put
+            def GetMasterVolume(self):
+                if self.get: raise OSError("the session is gone")
+                return self.value
+            def SetMasterVolume(self, value, _):
+                if self.put: raise OSError("the session is gone")
+                self.value = value
+        for bad in (dict(get=True), dict(put=True)):
+            first, gone, last, quiet = Volume(.8), Volume(.5, **bad), Volume(.6), Volume(.01)
+            d = Duck(lambda: [(1, first), (2, gone), (3, last), (4, quiet)], lambda pid: True)
+            with self.assertRaises(OSError): d.set(True)          # still told, for the log
+            self.assertAlmostEqual(first.value, .2)
+            self.assertAlmostEqual(last.value, .15, msg="the one behind it is lowered too")
+            self.assertEqual(quiet.value, .01)
+            d.set(True)
+            self.assertAlmostEqual(last.value, .15, msg="never twice")
+            d.set(False)
+            self.assertEqual((first.value, gone.value, last.value), (.8, .5, .6))
+        def media(pid):
+            if pid == 1: raise OSError("no such process")
+            return True
+        one, two = Volume(.8), Volume(.6); d = Duck(lambda: [(1, one), (2, two)], media)
+        with self.assertRaises(OSError): d.set(True)
+        self.assertEqual(one.value, .8)
+        self.assertAlmostEqual(two.value, .15)
+
     def test_music_returns_without_overriding_user_volume(self):
         from listening import Duck
         class Volume:

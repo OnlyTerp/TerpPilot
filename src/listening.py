@@ -50,15 +50,21 @@ class Duck:
             return
         self.on = on
         if on:
+            errors = []
             for pid, volume in self.apps():
-                if not self.media(pid):
-                    continue
-                was = volume.GetMasterVolume()
-                if was <= .02:
-                    continue
-                lowered = was * self.LOW
-                self.saved.append((volume, was, lowered))
-                volume.SetMasterVolume(lowered, None)
+                try:
+                    if not self.media(pid):
+                        continue
+                    was = volume.GetMasterVolume()
+                    if was <= .02:
+                        continue
+                    lowered = was * self.LOW
+                    self.saved.append((volume, was, lowered))
+                    volume.SetMasterVolume(lowered, None)
+                except Exception as e:       # one player that just ended must not leave the others loud
+                    errors.append(e)
+            if errors:
+                raise errors[0]
         else:
             saved, self.saved = self.saved, []
             errors = []
