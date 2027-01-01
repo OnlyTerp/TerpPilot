@@ -121,6 +121,23 @@ def quota():
     r = ask(local(key="TERP_PRACTICE"), *[dict(status=429, said=dict(error=dict(message=minute)))] * 2); check("  but Gemini's limit for a minute is, though it begins with the same words", "says that is too much right now" in r.say, r)
     r = ask(local(), after(10 ** 300)); check("a wait without end is not read out digit by digit", r.n == 1 and r.say.endswith("Ask me again in more than two days."), r)
     zone = busy.hint(Fake(response=Fake(headers={"retry-after": email.utils.format_datetime(datetime.now(timezone(timedelta(hours=9))).astimezone(timezone.utc).replace(tzinfo=None) + timedelta(seconds=600))}))); check("a time without a zone is UTC, wherever this PC is", 590 < zone <= 600, zone)
+    check("hint ignores None retry-after header without TypeError", busy.hint(Fake(response=Fake(headers={"retry-after": None}))) is None)
+    check("hint reads mixed-case Retry-After and Retry-After-Ms dict headers",
+          busy.hint(Fake(response=Fake(headers={"Retry-After": "5"}))) == 5.0
+          and busy.hint(Fake(response=Fake(headers={"Retry-After-Ms": "2500"}))) == 2.5)
+    future_http = email.utils.format_datetime(datetime.now(timezone.utc) + timedelta(seconds=120), usegmt=True)
+    future_wait = busy.hint(Fake(response=Fake(headers={"Retry-After": future_http})))
+    check("hint parses future RFC2822 HTTP-date in mixed-case Retry-After", isinstance(future_wait, float) and future_wait > 0, future_wait)
+    e1, e2 = RuntimeError("a"), RuntimeError("b")
+    e1.__cause__, e2.__cause__ = e2, e1
+    check("cuts terminates and returns 0 on cyclic __cause__", busy.cuts(e1) == 0)
+    c1, c2 = RuntimeError("outer"), RuntimeError("inner")
+    c2.cuts = 2
+    c1.__cause__ = c2
+    check("cuts returns inner cuts on non-cyclic chain", busy.cuts(c1) == 2)
+    check("span handles nan, inf, and normal durations",
+          busy.span(float("nan")) == "a moment" and busy.span(float("inf")) == "more than two days"
+          and busy.span(40) == "40 seconds" and busy.span(300) == "about 5 minutes")
 
 
 def drop():

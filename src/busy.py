@@ -57,9 +57,11 @@ def unmet(e):
 
 def cuts(e):
     """How often the question that ended with this may have arrived all the same."""
-    while e is not None and not hasattr(e, "cuts"):
+    seen = set()
+    while e is not None and id(e) not in seen and not hasattr(e, "cuts"):
+        seen.add(id(e))
         e = e.__cause__
-    return e.cuts if e is not None else 0
+    return e.cuts if e is not None and hasattr(e, "cuts") else 0
 
 
 def full(e):
@@ -70,14 +72,15 @@ def full(e):
 def hint(e):
     """After how many seconds the server wants to be asked again, or nothing if it does not say."""
     head = getattr(getattr(e, "response", None), "headers", None) or {}
+    headers = {str(k).lower(): v for k, v in head.items()} if isinstance(head, dict) else head
     for name, part in (("retry-after-ms", 1000), ("retry-after", 1)):
         try:
-            if math.isfinite(n := float(head.get(name, "")) / part) and n >= 0:
+            if math.isfinite(n := float(headers.get(name, "")) / part) and n >= 0:
                 return n
-        except ValueError:
+        except (TypeError, ValueError):
             pass
     try:
-        when = email.utils.parsedate_to_datetime(head.get("retry-after", ""))
+        when = email.utils.parsedate_to_datetime(headers.get("retry-after") or "")
         return max(0.0, (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).timestamp() - time.time())      # one without a zone means UTC, not the time here
     except (TypeError, ValueError, OverflowError):
         return None
@@ -85,7 +88,9 @@ def hint(e):
 
 def span(s):
     """40 seconds, about 5 minutes, about 3 hours."""
-    if s > 172_800:
+    if isinstance(s, bool) or not isinstance(s, (int, float)) or isinstance(s, float) and math.isnan(s):
+        return "a moment"
+    if isinstance(s, float) and not math.isfinite(s) or s > 172_800:
         return "more than two days"
     n, what = (max(1, math.ceil(s)), "second") if s < 90 else (math.ceil(s / 60), "minute") if s < 5400 else (math.ceil(s / 3600), "hour")
     return f"{'about ' * (what != 'second')}{n} {what}{'s' * (n != 1)}"
