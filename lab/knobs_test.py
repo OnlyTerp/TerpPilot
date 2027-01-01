@@ -325,6 +325,14 @@ asia = ["\u958b\u304f(O)", "\u524a\u9664(D)", "\u540d\u524d\u306e\u5909\u66f4(M)
 def where(want):
     try: return knobs.one(want, asia)
     except ValueError as e: return str(e)
+def among(want, names, **k):
+    try: return names[knobs.one(want, names, **k)]
+    except ValueError as e: return str(e)
+lands, menu_ = ["Trinidad and Tobago Dollar", "Trinidad & Tobago", "Tunisia", "Bosnia & Herzegovina"], ["Undo", "Find && Replace...\tCtrl+H", "Save && Exit (Ctrl+Q)", "&Sort", "R&D", "Cut && Paste", "Cut and Paste"]
+for want, name in {"Trinidad and Tobago": lands[1], "trinidad & tobago": lands[1], "Bosnia and Herzegovina": lands[3]}.items(): check(f"a country with &, said or written: {want}", among(want, lands, loose=True) == name, among(want, lands, loose=True))
+check("the other way round too", among("Trinidad & Tobago", ["Trinidad and Tobago", "Tunisia"]) == "Trinidad and Tobago")
+for want, name in {"find and replace": menu_[1], "save and exit": menu_[2], "sort": "&Sort", "R&D": "R&D", "cut and paste": "Cut and Paste"}.items(): check(f"in a menu: {want}", among(want, menu_) == name, among(want, menu_))
+check("half of such a name is not it", all("is not here" in among(x, ["Health & Safety", "Sales"]) for x in ("health and", "and", "health", "r and d"))); check("two that are said alike: he is asked", "2 entries fit" in among("fish and chips", ["Fish & Chips", "Fish && Chips"]), among("fish and chips", ["Fish & Chips", "Fish && Chips"]))
 r = [where(x) for x in ("\u524a\u9664", "\u540d\u524d\u306e\u5909\u66f4", "\u540d\u524d", "\u958b\u304f(O)")]; check("an entry in Japanese is found without the letter behind it", r == [1, 2, 3, 0], r); check("in English what is in brackets belongs to it", why(lambda: knobs.one("Copy", ["Copy (A)", "Cut"])))
 
 

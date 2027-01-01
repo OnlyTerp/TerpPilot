@@ -73,10 +73,11 @@ bare = lambda name: name if re.search(r"(?:ctrl|control|strg)\s?\+\s?alt\s?\+\s?
 def one(want, names, what="here", loose=False):
     """Which of these names is meant. Loose also takes the only one that begins with the words, holds them or is one of what they are many of: right for a list of countries, never for a menu,
     where he is asked about the words that were given and not about the entry they happen to fit."""
-    want, have = flat(want), [flat(n) for n in names]
+    said = lambda n: bare(flat(re.sub(r"(?<=\S) &&? (?=\S)", " and ", str(n or ""))))         # "Trinidad & Tobago", "Find && Replace": nobody says the sign. Without spaces it marks a letter, or is part of a name like "R&D"
+    want, have, spoken, aloud = flat(want), [flat(n) for n in names], said(want), [said(n) for n in names]
     letter = lambda n: re.sub(r"(?<=[^\x00-\u052f])\s?\([a-z\d]\)$", "", n)       # in Japan, China and Korea the underlined letter stands behind the name: "\u524a\u9664(D)"
-    for fits in (lambda n: n == want, lambda n: letter(bare(n)) == want, lambda n: n.startswith(want), lambda n: want in n, lambda n: words.stem(n) == words.stem(want) != [])[:5 if loose else 2]:
-        hits = [i for i, n in enumerate(have) if want and n and fits(n)]
+    for fits in (lambda n: n == want, lambda n: letter(bare(n)) == want, None, lambda n: n.startswith(want), lambda n: want in n, lambda n: words.stem(n) == words.stem(want) != [])[:6 if loose else 3]:
+        hits = [i for i, n in enumerate(have) if want and n and (fits(n) if fits else aloud[i] == spoken)]
         if len(hits) == 1:
             return hits[0]
         if hits:
