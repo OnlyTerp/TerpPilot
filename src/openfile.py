@@ -56,12 +56,16 @@ class File:
         return "\n".join(f"{n}: {x}" for n, x in enumerate(rows[first - 1:last], first))
 
 
+# termflow.PRIVATE, but .env as a whole word (and .envrc with it): "settings.environment.ts" is no secret file.
+PRIVATE_FILE = re.compile(r'(?i)secret|passw(?:or)?d|passphrase|credential|token|api[-_ ]?key|private[-_ ]?key|access[-_ ]?key|'
+                          r'\.env(?:rc)?(?!\w)|\.ssh|\.aws|id_(?:rsa|dsa|ed25519|ecdsa)|\.netrc|\.npmrc|\.pypirc|\.git(?:/|\\|$)|\.(?:pem|key|pfx|p12|kdbx|jks|crt|cer|ovpn|der|keystore|gpg|ppk)\b')
+
+
 def private(name):
     from playtest import SECRET
-    from termflow import PRIVATE
     # Example files are deliberately readable; a private directory anywhere above one is not.
     public = re.sub(r'(?i)(^|[/\\])\.env\.(?:example|sample|template)$', r'\1', name or '')
-    return bool(SECRET.search(name or '') or PRIVATE.search(public))
+    return bool(SECRET.search(name or '') or PRIVATE_FILE.search(public))
 
 
 def fits(window):
@@ -75,7 +79,7 @@ def its_name(row):
 
 # A part that is this by itself is a private file, wherever it stands in the title: nobody calls a project folder ".env" or "id_rsa".
 # A folder can well be called like a word, "secrets" or "passwords", so those count only where the file name starts.
-NAMED = re.compile(r"(?i)\.env(?!\.(?:example|sample|template))|\.ssh|\.aws|id_(?:rsa|dsa|ed25519|ecdsa)|\.netrc|\.npmrc|\.pypirc|\.git(?:/|\\|$)|\.(?:pem|key|pfx|p12|kdbx|jks|crt|cer|ovpn|der|keystore|gpg|ppk)\b")
+NAMED = re.compile(r"(?i)\.env(?:rc)?(?!\w)(?!\.(?:example|sample|template))|\.ssh|\.aws|id_(?:rsa|dsa|ed25519|ecdsa)|\.netrc|\.npmrc|\.pypirc|\.git(?:/|\\|$)|\.(?:pem|key|pfx|p12|kdbx|jks|crt|cer|ovpn|der|keystore|gpg|ppk)\b")
 
 
 def parts_of(text):

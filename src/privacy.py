@@ -151,7 +151,9 @@ flat = lambda text: " ".join(re.sub(r"[^\w]+", " ", words.pluses(re.sub(r"(?i)\.
 def stores(url):
     """The names that mean this password store itself, flattened and without blanks: the whole host, and the site's own word where the site is the store's own.
     On a site that many share only the way up to it names it: "passwords.google.com" is freed by "not passwords.google.com", never by "not google"."""
-    parts = urlsplit(url if "//" in url else "//" + url)
+    if "//" not in str(url):                                                 # about:logins is one whole address: no part of it is a name by itself, "about" least of all
+        return {"passwordmanager", flat(url).replace(" ", "")} - {""}
+    parts = urlsplit(url)
     host = (parts.hostname or "").casefold().rstrip(".")                     # a final dot is the same site: "passwords.google.com." is passwords.google.com
     if parts.scheme not in ("http", "https"):
         text = f"{host} {parts.path}" if host else parts.path                # a store inside the browser: "password manager", "chrome passwords" or its address lift it — the browser's own name never does

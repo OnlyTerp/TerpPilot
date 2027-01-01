@@ -84,7 +84,8 @@ class Known(unittest.TestCase):
                             ('notes - copy.env - myproj - Visual Studio Code', True), ('app - .env - Visual Studio Code', True), ('prices.py - .env - Visual Studio Code', True), ('x - id_rsa - Visual Studio Code', True),
                             ('x - server.pem - myproj - Visual Studio Code', True), ('*C:\\work\\.env - Notepad++', True), ('credentials.json* - Microsoft Visual Studio', True),
                             ('prices.py - secrets - Visual Studio Code', False), ('x - passwords - Visual Studio Code', False), ('x - credentials - Visual Studio Code', False), ('x - .env.example - Visual Studio Code', False),
-                            ('orders.py - shop - Visual Studio Code', False), ('cart.py - Project - Visual Studio Code', False), ('.env - Google Chrome', False), ('', False)):
+                            ('x - prod.env - Visual Studio Code', True), ('app - .envrc - Visual Studio Code', True), ('.env.local - shop - Visual Studio Code', True),
+                            ('settings.environment.ts - shop - Visual Studio Code', False), ('orders.py - shop - Visual Studio Code', False), ('cart.py - Project - Visual Studio Code', False), ('.env - Google Chrome', False), ('', False)):
             self.assertEqual(openfile.shows_private(title), shut, title)
         row, words = dict(role='Edit', label='.env', el=None), dict(role='Text', label='MODE=on\nDB_PASSWORD=plum-Kettle')
         near = dict(role='Text', label='Terminal: it broke')
