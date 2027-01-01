@@ -39,8 +39,10 @@ def where(window, web, fields, button, numbers=True):
             u = urlsplit(window.url)
         except ValueError:                      # an address that is none
             return json.dumps([window.url, sorted(map(flat, fields)), flat(button)])
-        path = u.path.rstrip("/")
-        site = [u.netloc.casefold(), path if numbers else re.sub(r"\d+", "0", path), sorted(x for x in parse_qsl(u.query, True) if not PASSING.fullmatch(x[0])), u.fragment if "/" in u.fragment else ""]       # "#/orders/new" is a page of its own, "#top" is not
+        path, inside = u.path.rstrip("/"), u.fragment if "/" in u.fragment else ""       # "#/orders/new" is a page of its own, "#top" is not
+        if not numbers:
+            path, inside = (re.sub(r"\d+", "0", x) for x in (path, inside))
+        site = [u.netloc.casefold(), path, sorted(x for x in parse_qsl(u.query, True) if not PASSING.fullmatch(x[0])), inside]
     else:
         site = [flat(getattr(window, "app", ""))]
     return json.dumps([site, sorted(map(flat, fields)), flat(button)])
