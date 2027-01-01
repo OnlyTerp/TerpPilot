@@ -9,7 +9,7 @@ from typing import Any, Callable
 
 LOCKS = ("org.freedesktop.ScreenSaver", "org.gnome.ScreenSaver", "org.cinnamon.ScreenSaver", "org.mate.ScreenSaver", "org.xfce.ScreenSaver", "org.kde.screensaver")
 LOCKERS = {"swaylock", "hyprlock", "gtklock", "waylock", "i3lock", "slock", "xsecurelock", "xtrlock", "physlock", "xlock", "kscreenlocker_greet", "xscreensaver-auth", "xscreensaver-gfx"}
-SHORT = {n[:15] for n in LOCKERS}               # the kernel keeps no more of a name
+SHORT = {n[:15] for locker_ in LOCKERS for n in (locker_, f".{locker_}-wrapped")}      # the kernel keeps no more of a name. NixOS starts many of them as ".swaylock-wrapped"
 LOGIN = "org.freedesktop.login1"
 WORD = 6                                        # seconds in which something has to lock the screen after logind asked for it
 
