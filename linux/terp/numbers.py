@@ -25,8 +25,8 @@ def choose(rows: Iterable[Row], window: Rect | None = None, most: int = MOST) ->
     out: list[Row] = []
     seen: dict[int, list[Row]] = {}
     for r in sorted(fit, key=lambda r: r.frame.w * r.frame.h):          # the small one stays: it is what is meant when both are there
-        x, y = r.frame.middle
-        near = [o for i in range(-1, 2) for o in seen.get(y // 40 + i, ())]
+        y = r.frame.middle[1]
+        near = [o for i in range((r.frame.y - 2) // 40, (r.frame.y + r.frame.h + 2) // 40 + 1) for o in seen.get(i, ())]        # all that may lie inside it
         if any(_same(o, r) for o in near):
             continue
         seen.setdefault(y // 40, []).append(r)
