@@ -16,6 +16,7 @@ object Gate {
     data class Prompt(val parts: List<Part>, val action: Event.Hold.Action = Event.Hold.Action.NONE) {
         sealed interface Part {
             data class Raw(val text: String) : Part
+            data class SplitTotal(val text: String) : Part
             data class Text(val line: Line) : Part
             data class Joined(val lines: List<Line>) : Part
         }
@@ -24,17 +25,25 @@ object Gate {
 
         internal fun checked(asked: Asked?): Prompt {
             if (asked == null) return this
-            if (!asked.yes) return Prompt(listOf(Part.Joined(asked.byHandLines())) + parts.drop(1))
-            if (!asked.form) return this
+            // Only the checked deed tells us this is a checkout, even when conflicting totals require a handoff.
+            val shown = if (parts.none { it is Part.SplitTotal }) this else {
+                val checkout = asked.deed in setOf(Asked.Deed.BUY, Asked.Deed.PAY, Asked.Deed.BOOK)
+                copy(parts = parts.mapNotNull { part ->
+                    if (part !is Part.SplitTotal) part else if (checkout) Part.Raw(part.text) else null
+                })
+            }
+            if (!asked.yes) return Prompt(listOf(Part.Joined(asked.byHandLines())) + shown.parts.drop(1))
+            if (!asked.form) return shown
             val where = asked.app.site.ifBlank { asked.app.name }
             val place = if (asked.page.isBlank()) where else Line(Line.Key.PLACE_WITH_TITLE, where, asked.page)
-            return Prompt(listOf(Part.Text(Line(Line.Key.GATE_SEND_FORM, place))) + parts.drop(1), Event.Hold.Action.SEND)
+            return Prompt(listOf(Part.Text(Line(Line.Key.GATE_SEND_FORM, place))) + shown.parts.drop(1), Event.Hold.Action.SEND)
         }
 
         fun render(says: (Line) -> String, again: Boolean = false): String {
             val rendered = parts.flatMap { part ->
                 when (part) {
                     is Part.Raw -> part.text.lines()
+                    is Part.SplitTotal -> emptyList()
                     is Part.Text -> says(part.line).lines()
                     is Part.Joined -> listOf(part.lines.joinToString(" ", transform = says))
                 }
@@ -410,13 +419,22 @@ object Gate {
             (s.pack == "com.android.vending" || "google play" in text) && money.containsMatchIn(text)
     }
 
+    private fun canShowTotals(s: Screen): Boolean {
+        if (s.closed != null || Vaults.app(s.pack, s.app) || Vaults.holds(s.url, s.title) || Vaults.credentials(s.url)) return false
+        val page = Seen.read(s, 0, 0)
+        return Shade.canNarrate(page) && !containsSecret(page.known()) && !Describe.list(page, "", 20000).masked
+    }
+
     // Preserve the whole draft, even when accessibility provided only a preview.
     private fun question(s: Screen, first: Line, action: Event.Hold.Action, typed: Typed?, why: Line? = null): Prompt {
         val parts = mutableListOf<Prompt.Part>(Prompt.Part.Text(first))
         val seenText = linkedSetOf<String>()
-        fun addRaw(text: String) { if (text.isNotBlank() && seenText.add(text)) parts += Prompt.Part.Raw(text) }
+        fun addRaw(text: String, split: Boolean = false) {
+            if (text.isNotBlank() && seenText.add(text)) parts += if (split) Prompt.Part.SplitTotal(text) else Prompt.Part.Raw(text)
+        }
         fun addLine(line: Line) { if (seenText.add(line.toString())) parts += Prompt.Part.Text(line) }
-        s.dialog.orEmpty().forEach(::addRaw)
+        s.dialog.orEmpty().forEach { addRaw(it) }
+        val splitTotals = mutableListOf<String>()
         var written = false
         for (r in s.rows) {
             // The "98.0" of a bar without a name is no number to ring.
@@ -431,11 +449,14 @@ object Gate {
             } else if (r.selected == true || plain(name).let { (coined(it) && money.containsMatchIn(it)) || receiver.containsMatchIn(it) } ||
                 number.matches(name) || header.containsMatchIn(code(r))) {
                 addRaw(listOf(name, r.value).distinct().filter { it.isNotBlank() }.joinToString(" "))
+            } else if (r.value.isNotBlank() && Facts.totalLabel(r.label) != null && Money.all(r.value).isNotEmpty()) {
+                splitTotals += "${r.label} ${r.value}"
             }
         }
         if (!written && typed != null && typed.text.isNotEmpty() && s.rows.none { it.secret }) {
             addLine(if (typed.box.isBlank()) Line(Line.Key.GATE_TEXT_FIELD, typed.text) else Line(Line.Key.GATE_NAMED_FIELD, typed.box, typed.text))
         }
+        if (splitTotals.isNotEmpty() && canShowTotals(s)) splitTotals.forEach { addRaw(it, split = true) }
         if (s.partial) parts += Prompt.Part.Text(Line(Line.Key.GATE_PARTIAL_WINDOW))
         if (why != null) parts += Prompt.Part.Text(why)
         return Prompt(parts, action)
