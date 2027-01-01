@@ -599,6 +599,33 @@ object Gate {
         return asked.copy(deed = Asked.Deed.SEND, form = true)
     }
 
+    private val phoneWords = setOf("phone", "telephone", "mobile", "cell")
+    private fun phoneBox(r: Row, inBook: Boolean = false): Boolean {
+        if (!r.kind.holdsText || r.secret || searches(r.label, r.hint)) return false
+        val w = words(r.label.ifBlank { r.hint })
+        return w.any { it in phoneWords || inBook && it == "number" }
+    }
+
+    /**
+     * In Google or Samsung Contacts, a single literal "Phone number" field on a native edit form for one named contact
+     * is saved data rather than a message or transfer recipient, provided nothing else on the page names a recipient.
+     */
+    internal fun contactPhoneField(page: Seen, target: Row, act: String, otherRecipient: (Row) -> Boolean): (Row) -> Boolean {
+        if (act != "click" || target.kind != Kind.BUTTON || target.web || target.secret || target.url.isNotBlank() ||
+            !book.matches(page.pack.lowercase()) || plain(title(target)) !in saves ||
+            page.partial || page.hidden != 0 || page.dialog != null || page.url.isNotBlank() || page.app.isBlank()) return { false }
+        val others = page.rows.filter { it.id != target.id }
+        if (others.any { it.secret || it.web || it.url.isNotBlank() || it.kind == target.kind && plain(title(it)) == plain(title(target)) }) return { false }
+        val nameBoxes = others.filter { names(it) && !searches(it.label, it.hint) }
+        val named = nameBoxes.filter { it.value.isNotBlank() && it.value.any(Char::isLetterOrDigit) }
+        if (named.isEmpty() || nameBoxes.distinctBy { plain(title(it)) }.size != nameBoxes.size) return { false }
+        val phones = others.filter { phoneBox(it, inBook = true) }
+        val phone = phones.singleOrNull() ?: return { false }
+        if (plain(phone.label.ifBlank { phone.hint }) != "phone number") return { false }
+        if (others.any { it.id != phone.id && otherRecipient(it) }) return { false }
+        return { it.id == phone.id }
+    }
+
     /**
      * “Save” under a form says what it does. The card then shows every box with something in it and everything that is chosen.
      * Not where it could cost something, where the page names somebody it would go to, or where a box cannot be shown.
@@ -608,6 +635,7 @@ object Gate {
             (target.web || page.url.isNotBlank()) && asked.app.site.isBlank() || asked.total != null || asked.to.isNotEmpty()) return null
         val others = page.rows.filter { it != target }
         if (others.any { it.secret || money.containsMatchIn(plain(it.label + " " + it.value)) || payment.containsMatchIn(plain(it.label)) }) return null
+        if (others.count { phoneBox(it, book.matches(page.pack.lowercase())) } > 1) return null
         val boxes = others.filter { it.kind.holdsText && it.value.isNotBlank() }.map { Typed(title(it), it.value) }
         if (boxes.isEmpty() || others.any { it.kind == Kind.CHECKBOX && it.selected == null }) return null
         // A list and a slider show what is chosen as their value.

@@ -24,7 +24,7 @@ internal object Facts {
         // A bare place on a map or a drawing. The user sees it marked.
         if (target == null) return if (gesture) Asked(Deed.PRESS, "", app, how) else null
         if (target.secret || step.act == "set" && target.kind.holdsText) return null
-        val facts = Reading(page, target, how, app, known).asked(step.string("value").orEmpty())
+        val facts = Reading(page, target, step.act, how, app, known).asked(step.string("value").orEmpty())
         val checked = Gate.effect(facts, page, target, step.act)
         if (checked.total != null && checked.deed in setOf(Deed.BUY, Deed.PAY, Deed.BOOK) && separateCharges(page, checked.total))
             return checked.copy(total = null, unknown = checked.unknown + Part.TOTAL)
@@ -55,13 +55,14 @@ internal object Facts {
         return price.takeIf { !cue.value.equals("then", ignoreCase = true) || billing.containsMatchIn(after) }
     }
 
-    private class Reading(val page: Seen, val target: Row, val how: How, val app: App, val known: String) {
+    private class Reading(val page: Seen, val target: Row, val act: String, val how: How, val app: App, val known: String) {
         val pack = page.pack.lowercase()
         val name = Gate.title(target)
         val word = Gate.plain(name)
         val code = Gate.code(target)
         val rows = page.rows.filter { !it.secret && it.id != target.id }
         val boxes = page.rows.filter { it.kind.holdsText && !it.secret && !Gate.searches(it.label, it.hint) }
+        val contactPhone = Gate.contactPhoneField(page, target, act, ::recipientLine)
         val messages = boxes.filter { !receives(it) && Gate.message(it, pack) }
         /** The same button once more, so a name at the top of the page cannot tell which one this is. */
         val twins = word.isNotEmpty() && rows.any { it.kind == target.kind && Gate.plain(Gate.title(it)) == word }
@@ -134,7 +135,22 @@ internal object Facts {
 
         // Who it goes to
 
-        private fun receives(r: Row) = r.kind.holdsText && (receiverBox.containsMatchIn(Gate.plain(r.label.ifBlank { r.hint })) || Gate.code(r).let { receiverCode.containsMatchIn(it) || it in copies })
+        private fun receiverField(r: Row) = r.kind.holdsText &&
+            (receiverBox.containsMatchIn(Gate.plain(r.label.ifBlank { r.hint })) || Gate.code(r).let { receiverCode.containsMatchIn(it) || it in copies })
+
+        private fun recipientLine(r: Row): Boolean {
+            if (receiverField(r)) return true
+            if (r.kind.holdsText) return false
+            val label = Gate.title(r)
+            return r.kind == Kind.TEXT && alone.matches(Gate.plain(label)) ||
+                named.matchEntire(label)?.groupValues?.drop(1)?.any { it.isNotBlank() } == true ||
+                receiverCode.containsMatchIn(Gate.code(r)) && person(r)
+        }
+
+        private fun receives(r: Row) = r.kind.holdsText && (
+            !contactPhone(r) && receiverBox.containsMatchIn(Gate.plain(r.label.ifBlank { r.hint })) ||
+                Gate.code(r).let { receiverCode.containsMatchIn(it) || it in copies }
+        )
 
         /** The name on the button or in the app's own question: "Send photo to Priya?" */
         private fun told(deed: Deed) = (listOf(name) + says).map { Deeds.rest(deed, it) }.firstOrNull { it.isNotEmpty() }?.let(::who)
