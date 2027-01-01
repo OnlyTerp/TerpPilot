@@ -149,6 +149,9 @@ says("When it is 9 at night here, it is 5 in the morning the next day in Tokyo."
 says("When it is 8 in the morning in Sydney, it is 10 at night the day before here.", act="when", at="08:00", there="Sydney")
 says("When it is 6 in the evening in New York, it is midnight, when the next day begins here.", act="when", at="18:00", there="New York")
 says("When it is 3 in the afternoon on Tuesday, March 16, 2027 in New York, it is 8 in the evening here.", act="when", at="15:00", there="New York", on="2027-03-16")       # the two weeks in which only America has changed
+noon("2027-01-10 12:00")                        # year follows the clock it is given, not the PC's
+says("When it is 3 in the afternoon on Tuesday, March 16 in New York, it is 8 in the evening here.", act="when", at="15:00", there="New York", on="2027-03-16")
+says("When it is 3 in the afternoon on Thursday, March 16, 2028 in New York, it is 8 in the evening here.", act="when", at="15:00", there="New York", on="2028-03-16")
 noon("2027-03-14 02:00")                        # that night the clocks go forward in New York
 fails("does not happen there that day", act="when", at="02:30", there="New York", on="2027-03-14")
 noon("2027-03-27 20:00")                        # and in Berlin: at two it is three

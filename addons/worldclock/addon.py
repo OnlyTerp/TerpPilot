@@ -61,14 +61,14 @@ def on_day(text, t, day):
     return text if not day else f"midnight, when {day.removeprefix('on ')} begins" if t.hour == t.minute == 0 else f"{text} {day}"
 
 
-def date(day):
-    return f"{day:%A}, {day:%B} {day.day}" + (f", {day.year}" if day.year != dt.date.fromtimestamp(time.time()).year else "")
+def date(day, year=None):
+    return f"{day:%A}, {day:%B} {day.day}" + (f", {day.year}" if day.year != (dt.date.fromtimestamp(time.time()).year if year is None else year) else "")
 
 
 def dated(day, today):
     """The day as somebody says it whose own day is today."""
     n = (day - today).days
-    return {-1: "yesterday", 0: "today", 1: "tomorrow"}.get(n) or (f"on {day:%A}" if 1 < n < 7 else f"on {date(day)}")
+    return {-1: "yesterday", 0: "today", 1: "tomorrow"}.get(n) or (f"on {day:%A}" if 1 < n < 7 else f"on {date(day, today.year)}")
 
 
 def named(who):
@@ -78,7 +78,7 @@ def named(who):
 
 def beside(day, other):
     """The same day, or the one after or before?"""
-    return {0: "", 1: "the next day", -1: "the day before"}.get((day - other).days, f"on {date(day)}")
+    return {0: "", 1: "the next day", -1: "the day before"}.get((day - other).days, f"on {date(day, other.year)}")
 
 
 class Place:
