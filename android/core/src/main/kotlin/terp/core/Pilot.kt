@@ -1170,7 +1170,7 @@ class Pilot(
                 if (write && !restoring) recordEdit(step, row, page, after)
                 else if (step.act != "scroll") typed = null
                 // Someone who only asks may scroll an article about something that failed.
-                complaint = after?.takeIf { !usedModel || allowed == null }?.let { Describe.complaint(page, it) }
+                complaint = after?.takeIf { !usedModel || allowed == null }?.let { Describe.complaint(page, it, scrolled = step.act == "scroll") }
                 complaint?.let {
                     // A named press can end at a picker. Never infer a selection, or continue a plan.
                     if (directPress && after != null && openedDialog(page, after)) {
