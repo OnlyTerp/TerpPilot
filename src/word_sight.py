@@ -300,14 +300,14 @@ class WordSight:
             free = self._further_ones(img, name, free, mine)
         free = _whole_things(free)
         right = [{**p, "sure": True} for p in free if _right_size(p)]
-        if right and len(right) + len(out) >= sum(n == name for n, _, _ in self._homes):
+        many = sum(n == name for n, _, _ in self._homes)
+        if right and many > 0 and len(right) + len(out) >= many:
             free = right  # the rest is something small in the same colour, a shot of its own for instance
         else:
             free = right + [p for p in free if not _right_size(p)]
         # A lamp that lights up no longer looks as it did, yet it is the same lamp in the same place. A moving thing
         # that already rolled away into `free` (e.g. a bead rolling along a beam) has NOT lit up in its old box, even
         # when the beam behind its start box still stands out against the background.
-        many = sum(n == name for n, _, _ in self._homes)
         for n, box, then in self._homes:
             x0, y0, x1, y1 = box
             if n == name and name in self.at_start and (n, box) not in here and then.shape[0] > 4 and then.shape[1] > 4:

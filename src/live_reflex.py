@@ -65,6 +65,7 @@ import shadow_mpc as _shadow_mpc
 import canvas_hud_ocr as _canvas_hud_ocr
 import frame0_grounder as _frame0_grounder
 import camera as _camera
+import glance as _glance
 import survival_cerebellum as _survival_cerebellum
 import watch_metrics as _watch_metrics
 import web_ghost as _web_ghost
@@ -1251,8 +1252,16 @@ class ReflexAPI:
         sight: _word_sight.WordSight | None = None,
         painted: _painted_counts.PaintedCounts | None = None,
         camera: _camera.Camera | None = None,
+        task_prompt: str = "",
+        glance_rescue: bool = False,
     ) -> None:
         self._camera = camera
+        self._task_prompt = task_prompt
+        self._glance_rescue = bool(glance_rescue)
+        self._lineup = _glance.LineupTracker()
+        self._last_plan_action_t = time.monotonic()
+        self._last_rescue_t = 0.0
+        self._rescue_thumb: np.ndarray | None = None
         self.frames_taken = 0
         self._sight = sight
         self._unnamed: _word_sight.Unnamed | None = None
@@ -1586,7 +1595,86 @@ class ReflexAPI:
                 self._painted.offer(arr)
             if self._camera is not None:
                 self._camera.offer(arr)
+            # Never-silent rescue: if a Tier-0 click plan has taken no action of its own for 1.4s on a
+            # clickable non-watch task, fire high-certainty glance clicks until the plan itself acts.
+            now_r = time.monotonic()
+            if (
+                self._glance_rescue
+                and (now_r - self._last_plan_action_t) >= 1.4
+                and (now_r - self._last_rescue_t) >= 0.35
+                and _glance.canvas_changed(self._rescue_thumb, arr)
+            ):
+                self._last_rescue_t = now_r
+                items = _glance.find_things(arr, most=24)
+                hit: dict[str, Any] | None = None
+                if items:
+                    picked, p = _glance.which(self.jev, arr, self._task_prompt, _glance.GLANCE_DEFAULT, items, timeout_s=1.8)
+                    if picked is not None and p >= 0.72:
+                        hit = picked
+                else:
+                    hit = _glance.glance(self.jev, arr, self._task_prompt, min_p=0.85, timeout_s=1.8)
+                if hit is not None:
+                    self._rescue_thumb = _glance.thumb(arr)
+                    px, py = self._map_canvas_pt(hit["x"], hit["y"], meta)
+                    self._b.click(px, py)
+                    self.actions_taken += 1
         return arr, meta
+
+    def things(self, img: np.ndarray | None = None, *, most: int = 30) -> list[dict[str, Any]]:
+        """Local foreground finder (~20 ms, no LLM): `[{'id','x','y','cx','cy','w','h','vx','vy','area'}, ...]`."""
+        self._check()
+        arr = self.frame(canvas_direct=True)[0] if img is None else img
+        return self._lineup.step(arr, most=most)
+
+    def which(
+        self,
+        question: str,
+        things: list[dict[str, Any]] | None = None,
+        *,
+        img: np.ndarray | None = None,
+        timeout_s: float = 2.5,
+    ) -> tuple[dict[str, Any] | None, float]:
+        """The Line-Up (~130 ms): puts small number tags on every thing and asks the eye which tag matches `question`."""
+        self._check()
+        arr = self.frame(canvas_direct=True)[0] if img is None else img
+        items = self._lineup.step(arr) if things is None else things
+        return _glance.which(self.jev, arr, self._task_prompt, question, items, timeout_s=timeout_s)
+
+    def each(
+        self,
+        question: str,
+        things: list[dict[str, Any]] | None = None,
+        *,
+        img: np.ndarray | None = None,
+        timeout_s: float = 3.0,
+    ) -> list[tuple[dict[str, Any], float]]:
+        """One batched yes/no question about every tagged thing at once (~130 ms): `[(thing, p), ...]`."""
+        self._check()
+        arr = self.frame(canvas_direct=True)[0] if img is None else img
+        items = self._lineup.step(arr) if things is None else things
+        return _glance.each(self.jev, arr, self._task_prompt, question, items, timeout_s=timeout_s)
+
+    def glance(self, what: str | None = None, *, img: np.ndarray | None = None, min_p: float = 0.5, timeout_s: float = 2.5) -> dict[str, Any] | None:
+        """Ask the fast (~120 ms) visual eye to locate a zone/text/target in plain words: `{'x','y','cx','cy','w','h','p'}` or None."""
+        self._check()
+        arr = self.frame(canvas_direct=True)[0] if img is None else img
+        return _glance.glance(self.jev, arr, self._task_prompt, what, min_p=min_p, timeout_s=timeout_s)
+
+    def tell(self, question: str, options: Any = None, *, at: Any = None, img: np.ndarray | None = None, timeout_s: float = 2.5) -> dict[str, Any]:
+        """Ask the fast (~120 ms) visual eye a yes/no or multiple-choice question on the screen or a zoomed crop `at`."""
+        self._check()
+        arr = self.frame(canvas_direct=True)[0] if img is None else img
+        return _glance.tell(self.jev, arr, self._task_prompt, question, options, at=at, timeout_s=timeout_s)
+
+    def wait_change(self, prev_img: np.ndarray, timeout_s: float = 0.6) -> tuple[np.ndarray, dict[str, Any]]:
+        """Wait up to `timeout_s` for the canvas to change after an action, returning the fresh `(img, meta)`."""
+        base = _glance.thumb(prev_img)
+        until = time.monotonic() + max(0.05, float(timeout_s))
+        img, meta = self.frame(canvas_direct=True)
+        while time.monotonic() < until and not _glance.canvas_changed(base, img):
+            self.sleep(35)
+            img, meta = self.frame(canvas_direct=True)
+        return img, meta
 
     def past(self, last_s: float | None = None) -> Iterator[dict[str, Any]]:
         """What happened while the model was thinking: `{"img", "ago"}` for every picture that differed, oldest first."""
@@ -1640,6 +1728,7 @@ class ReflexAPI:
         self._check()
         px, py = self._map_canvas_pt(cx, cy, meta)
         self.actions_taken += 1
+        self._last_plan_action_t = time.monotonic()
         return self._b.click(px, py, button=button, count=count)
 
     def hover_canvas(self, cx: float, cy: float, meta: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -2059,6 +2148,8 @@ def run_reflex_sandbox(
     sight: _word_sight.WordSight | None = None,
     painted: _painted_counts.PaintedCounts | None = None,
     camera: _camera.Camera | None = None,
+    task_prompt: str = "",
+    glance_rescue: bool = False,
 ) -> dict[str, Any]:
     """Compile and execute an AST-validated reflex script (plus optional validated prelude) with key cleanup.
 
@@ -2083,6 +2174,8 @@ def run_reflex_sandbox(
         sight=sight,
         painted=painted,
         camera=camera,
+        task_prompt=task_prompt,
+        glance_rescue=glance_rescue,
     )
     ns: dict[str, Any] = {
         "__builtins__": _make_safe_builtins(api.log),
@@ -2200,7 +2293,12 @@ Sandbox constraints: no filesystem/os/sys/network/dunder access; never call `glo
   - `api.debug_frame(img, points=..., boxes=..., lines=..., caption=...)` -> annotate your script's detected geometry onto `img` so you can visually verify it on escalation.
   - Frame-0 canvas screenshots include a coordinate ruler and tracked motion/salient annotations paired with the `HYPERWORLD X-RAY` text digest.
 
-- **Fast Typed Visual & Semantic Classifier (`api.jev`, ~65 ms batched):**
+- **Fast Visual Eye & The Line-Up (`api.things`, `api.which`, `api.each`, `api.tell`, `api.glance`, ~130 ms):**
+  - `ts = api.things(img=None)` -> `[{'id','x','y','cx','cy','w','h','vx','vy','area'}, ...]` (~20 ms local foreground finder with stable IDs).
+  - `hit, p = api.which(question, things=None, img=None)` -> `(thing | None, confidence)`: numbers every thing on screen and asks the eye which tag matches. **Use `which()` to click/pick objects** (far more exact than raw boxes).
+  - `pairs = api.each(question, things=None, img=None)` -> `[(thing, p), ...]`: asks one yes/no question about every tagged thing at once (~130 ms) for counting, sorting, or good vs bad; cache under `thing['id']`.
+  - `ans = api.tell(question, options=None, at=None, img=None)` -> `{'answer','p','probs','ok'}`: yes/no (`options=None`) or multiple choice (`options=['left','right']` or `[str(n) for n in range(21)]`) on the whole screen or zoomed crop `at=(cx, cy, r)` / thing dict.
+  - `hit = api.glance(what=None, img=None, min_p=0.5)` -> `{'x','y','cx','cy','w','h','p'}` or `None`: locates a zone or text line that is not a discrete thing; follow clicks with `api.wait_change(img, 0.6)`.
   - `locs = api.jev.locate(img, {"target": "visual description of element"})` -> `{present, p_present, cx, cy, x0, y0, x1, y1, w, h}` in pixel coords.
   - `api.jev.noul(state, "Does the update satisfy the condition?", img=None)` or single-key dict `{"is_match": "..."}` -> `{ok, p, yes, no, uncertain, results}` (multi-key dict returns `results[k] -> {p, yes, no, uncertain}`).
   - `api.jev.choice(state, instructions, {"opt_a": "meaning A", "opt_b": "meaning B"}, img=None, null_question=...)`
@@ -2438,10 +2536,21 @@ Respond with ONLY a single valid JSON object (no markdown outside the JSON objec
 
 
 _PLAN_IN_WORDS = (
-    "- First decide whether this can be planned before anything is visible. If winning depends on a fixed layout that must be read before moving (a static maze, labyrinth, "
-    "or puzzle board), return `prelude_code` as `\"\"`: you get the first picture right after the start and plan on that; a blind plan runs into walls. "
-    "Steering, dodging, catching, aiming, sorting, timing, or reacting to things that move, fall, appear or light up needs no such look: write `solve` now.\n"
-    "- If the task is a continuous visual/canvas control problem: you cannot see the screen yet, but your code will not run blind. "
+    "- First decide whether this can be planned before anything is visible. Return `prelude_code` as `\"\"` ONLY for multi-screen web/DOM workflows or static wall-navigation mazes/labyrinths "
+    "whose fixed corridors must be read before moving. For ANY timed visual task — steering, dodging, catching, aiming, sorting, timing, odd-one-out, counting, reading painted rules/numbers/words/ink, "
+    "or clicking targets — write `def solve(api, cfg):` now.\n"
+    "- Choose the right eye for the task (or mix both):\n"
+    "  A) DECISIONS NEEDING UNDERSTANDING (painted rules/numbers/words/ink, matching, odd-one-out, counting, sorting, memory): do NOT write hand-rolled pixel OCR — ask the ~130 ms visual eye directly:\n"
+    "     * `ts = api.things(img)` -> `[{'id','x','y','cx','cy','w','h','vx','vy','area'}, ...]` (~20 ms local finder, persistent `id` across frames).\n"
+    "     * `hit, p = api.which(question, things=None, img=img)` -> `(thing | None, p)`: puts small number tags on every thing and asks which tag matches. **Use `which()` to click/pick a thing** (far more accurate than raw boxes).\n"
+    "     * `pairs = api.each(question, things=None, img=img)` -> `[(thing, p), ...]`: asks one yes/no question about every tagged thing at once (~130 ms) for counting, sorting, or good vs bad; remember answers under `thing['id']`.\n"
+    "     * `ans = api.tell(question, options=None, at=None, img=img)` -> `{'answer','p','probs','ok'}`: yes/no (`options=None`) or multiple choice on the screen or a crisp zoom `at=(x, y, r)` / thing dict.\n"
+    "     * `hit = api.glance(what=None, img=img)` -> `{'x','y','p'}` or None for zones/text that are not a discrete thing; `img, meta = api.wait_change(img, 0.6)` waits up to 0.6 s for the screen to change after clicking.\n"
+    "     What experience says on decision tasks: (1) Rules, targets, numbers and progress are usually PAINTED at the top of the canvas — read them with `tell`/`which`, and re-read them because rules can change. "
+    "(2) Silence loses (rounds can be <3 s): act on the best answer rather than stalling for certainty; wait at most 0.6 s for a change after clicking (for moving targets, find and click immediately). "
+    "(3) Split a hard question into two easy ones (e.g. `tell` the ink color/rule, then `which` button matches it); use `at=(x, y, r)` to read one small number/symbol cleanly. "
+    "(4) If items are shown briefly and then hidden/covered, record WHERE each kind/shape sits (`(x, y)`) via `things` + `tell`/`each` while visible, then click the remembered position when asked.\n"
+    "  B) CONTINUOUS STEERING / DODGING / CATCHING / AIMING: you cannot see the screen yet, but your code will not run blind. "
     "Also return `\"look_for\": {\"name\": \"description\", ...}` with one entry per KIND of thing your code must recognise "
     "(2-6 entries; describe what it is in the task's own words; a kind, never 'left', 'right' or 'nearest'), the thing the player controls first. "
     "The moment the task starts the host finds each one in the first frame and calls your `def solve(api, cfg):` at once. "
@@ -3094,7 +3203,7 @@ class LiveAgent:
             finally:
                 if self.rehearse and pf_session is not None and pf_session is not self._claude_main:
                     pf_session.close()
-            if self._sight is not None:
+            if self._sight is not None or self.word_sight:
                 self.jev.open_connections(4)
             self._go_back = getattr(self.browser, "go_first", lambda: lambda: None)()
             sb = initial_dom["start_button"]
@@ -3156,7 +3265,7 @@ class LiveAgent:
                 if sight.things is not None:
                     sight.begin(first_canvas_frame[0], found)
                 self._trace("first_look", {"ms": round((time.monotonic() - t_look) * 1000), "found": found, "missing": sight.missing(), "seen": sight.seen})
-            if found:
+            if found or ("solve" in prelude_fns and self.word_sight and not rehearsal_crashed):
                 tier0_mode = "sight_solve"
         if tier0_mode:
             pass
@@ -3207,6 +3316,12 @@ class LiveAgent:
                 sight=self._sight,
                 painted=self._painted,
                 camera=self._camera,
+                task_prompt=task_prompt,
+                glance_rescue=(
+                    self.word_sight
+                    and _glance.may_click_canvas(task_prompt)
+                    and not _glance.is_watch_phase_task(task_prompt)
+                ),
             )
             tier0_debug_b64 = r0.pop("debug_image_b64", None)
             self._trace(
@@ -3445,6 +3560,14 @@ class LiveAgent:
                 turn1_spine_handoff = ""
             if self._camera is not None and is_visual_canvas:
                 prompt_payload += _WHILE_YOU_THINK
+            glance_guard: _glance.GlanceGuard | None = None
+            if (
+                is_visual_canvas
+                and self.word_sight
+                and self._cortex is None
+                and _glance.may_click_canvas(task_prompt)
+            ):
+                glance_guard = _glance.GlanceGuard(self.browser, self.jev, task_prompt).start()
             try:
                 assert ask_session is not None
                 ask_to = min(26.0 if use_fast_spine else 55.0, max(10.0, rem))
@@ -3524,10 +3647,19 @@ class LiveAgent:
                 next_img = img_b64
                 continue
             finally:
+                if glance_guard is not None:
+                    g_stats = glance_guard.stop()
+                    if g_stats["looks"] > 0:
+                        self._trace("glance_guard", {"turn": turn, **g_stats})
                 if stream_q is not None:
                     stream_q.put(None)
                 if stream_worker is not None:
                     stream_worker.join(timeout=4.0)
+
+            if glance_guard is not None and glance_guard.page_ended:
+                ended_reason = "page_ended"
+                summary = f"page_ended_during_glance ({glance_guard.clicks} clicks)"
+                break
 
             parsed = _extract_json_object(raw)
             if not parsed or "tool" not in parsed:
@@ -3645,6 +3777,7 @@ class LiveAgent:
                     sight=self._sight,
                     painted=self._painted,
                     camera=self._camera,
+                    task_prompt=task_prompt,
                 )
                 debug_b64 = r.pop("debug_image_b64", None)
                 self._trace("reflex_end", {"turn": turn, "label": label, **{k: v for k, v in r.items() if k != "logs"}, "log_tail": r["logs"][-8:]})
@@ -3713,6 +3846,7 @@ class LiveAgent:
                                 sight=self._sight,
                                 painted=self._painted,
                                 camera=self._camera,
+                                task_prompt=task_prompt,
                             ),
                             validate_fn=validate_reflex_ast,
                             builtins_fn=_make_safe_builtins,

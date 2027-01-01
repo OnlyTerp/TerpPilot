@@ -346,7 +346,7 @@ class Things:
                 sizes = [(k.w, k.h) for k in self._kinds if k.name == name]
                 patches = [
                     b for b in patches
-                    if self._is_news(b["cx"], b["cy"]) and any(max(b["w"] / w, w / b["w"], b["h"] / h, h / b["h"]) < 1.9 for w, h in sizes)
+                    if self._is_news(b["cx"], b["cy"]) and any(_fits_extent(b["w"], b["h"], w, h) for w, h in sizes)
                 ]  # fmt: skip
                 # Two that touch are one thing, but still two patches.
                 named = [t for t in named if t.is_whole() or not any(t.covers(b["cx"], b["cy"]) for b in patches)]
@@ -381,6 +381,15 @@ def stands_out(img: np.ndarray, x0: int, y0: int, x1: int, y1: int) -> float:
     around = img[max(0, y0 - 3) : y1 + 3, max(0, x0 - 3) : x1 + 3].astype(np.int16)
     edge = np.concatenate([around[:2].reshape(-1, 3), around[-2:].reshape(-1, 3), around[:, :2].reshape(-1, 3), around[:, -2:].reshape(-1, 3)])
     return 0.0 if edge.size == 0 else float(np.abs(inner - np.median(edge, axis=0)).mean())
+
+
+def _fits_extent(bw: float, bh: float, kw: float, kh: float) -> bool:
+    """Matches a known kind's size, allowing variable-length bars/pillars/walls along one axis."""
+    if min(bw, bh) < 6:
+        return False
+    rw = max(bw / max(1.0, kw), kw / max(1.0, bw))
+    rh = max(bh / max(1.0, kh), kh / max(1.0, bh))
+    return (rw < 1.9 and rh < 6.0) or (rh < 1.9 and rw < 6.0)
 
 
 def _same_place(x: float, y: float, w: float, h: float, o: dict[str, Any]) -> bool:

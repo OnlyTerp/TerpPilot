@@ -171,6 +171,16 @@ def test_what_is_taken_is_not_given_out_twice() -> None:
     assert len(w.spot("shot", [small], there_at_start=False, taken=[me])) == 1, "a shot in front of who fired it was swallowed"
 
 
+def test_variable_length_obstacles_of_same_kind_are_both_kept() -> None:
+    """A short top pillar (h=90) and tall bottom pillar (h=268) sharing width must both be kept once either is named."""
+    from things import _fits_extent
+
+    assert _fits_extent(68, 91, 75, 268), "3x shorter top pillar was wrongly filtered out"
+    assert _fits_extent(68, 265, 70, 90), "3x taller bottom pillar was wrongly filtered out"
+    assert not _fits_extent(8, 10, 75, 268), "tiny HUD speck wrongly matched a pillar"
+    assert not _fits_extent(5, 12, 28, 28), "narrow shot wrongly matched a 28x28 enemy"
+
+
 def test_plans_get_it_through_spot() -> None:
     eye = _Eye()
     sight = ws.WordSight(None, NAMES, "", Things(eye, NAMES, ""))
