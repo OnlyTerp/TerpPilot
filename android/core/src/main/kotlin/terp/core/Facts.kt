@@ -86,13 +86,15 @@ internal object Facts {
                 deed == Deed.SEND || deed == Deed.POST -> written.firstOrNull { it in messages } ?: written.lastOrNull { it.kind == Kind.AREA } ?: written.singleOrNull()
                 else -> written.firstOrNull { it in messages }
             }
-            val things = things(deed, body == null)
-            val here = heading(deed)
+            val mailCard = MailCard(pack, rows)
+            val things = things(deed, body == null).map(mailCard::label).filter { it.isNotBlank() }
+            val here = mailCard.label(heading(deed))
             val refundOrPayout = deed == Deed.PAY && Deeds.isRefundOrPayout(word)
             val money = if (!refundOrPayout && (deed == Deed.BUY || deed == Deed.PAY || deed == Deed.BOOK || deed == Deed.PRESS)) amounts() else emptyList()
             val total = Money.one(money)
             val what = written.isNotEmpty() || things.isNotEmpty() || told(Deed.SEND) != null
             val unknown = buildSet {
+                if (mailCard.missing) add(Part.WHAT)
                 val people = deed == Deed.SEND || deed == Deed.SHARE || deed == Deed.CALL || given
                 if (people && to.isEmpty()) add(Part.WHO)
                 if (people && to.any(::ambiguous)) add(Part.WHICH)
@@ -109,7 +111,7 @@ internal object Facts {
                 }
             }
             return Asked(deed, name.ifBlank { code }, app, how, to, if (how == How.SET) value else body?.value.orEmpty(),
-                written.filter { it.id != body?.id }.map { Gate.Typed(Gate.title(it), it.value) }, things, says,
+                written.filter { it.id != body?.id }.map { Gate.Typed(Gate.title(it), it.value) }, things, says.map(mailCard::label),
                 here.takeUnless { h -> to.any { it.name == h } }.orEmpty(), total, forever(), unknown)
         }
 
