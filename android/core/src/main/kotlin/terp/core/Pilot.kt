@@ -881,7 +881,7 @@ class Pilot(
             if (usedModel || step.act != "app") validate(step)
             activeStepAct = step.act
             if (!restoring) {
-                if (step.act != "tell") held = step.told(shown?.row(step.id)?.label)
+                if (step.act != "tell") held = step.told(shown?.row(step.id)?.label?.let(Describe::hideCards))
                 heed()
             }
             if (usedModel && step.act == "timer" && "cancel" in step.raw && isEnglishGoal(goal) &&
@@ -1039,7 +1039,8 @@ class Pilot(
                 "app" -> Line(Line.Key.STEP_ASKED_APP_OPEN)
                 // A choice is bound to its package. Nobody should have to read that.
                 "open" -> step.toldLine(runInterruptible { phone.apps() }.firstOrNull { it.pack == step.need("app") }?.name)
-                else -> step.toldLine(row?.label)
+                // The model reads this again as something already performed.
+                else -> step.toldLine(row?.label?.let(Describe::hideCards))
             }
             val shownStep = says(stepLine)
             var came = Services.Reply(stepLine)
@@ -1365,8 +1366,8 @@ class Pilot(
             val page = w.seen ?: return "No readable screen. Do not try to see a private screen."
             if (startPack.isEmpty() && page.pack.isNotBlank() && page.rows.none { it.secret } && !Gate.own(page.pack)) {
                 startPack = page.pack
-                startApp = Describe.hideCodes(page.app)
-                startTitle = Describe.hideCodes(page.title)
+                startApp = Describe.hideCodes(Describe.hideCards(page.app))
+                startTitle = Describe.hideCodes(Describe.hideCards(page.title))
             }
             known.add(page.known())
             val listing = Describe.list(page, later.request, model.room)
