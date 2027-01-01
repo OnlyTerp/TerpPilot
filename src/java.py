@@ -324,7 +324,7 @@ BRIDGE = LINE.partition("=")[2]
 
 
 def listed():
-    return any(ours(x) and BRIDGE in x for x in lines())
+    return any(n.strip() == BRIDGE for x in lines() if ours(x) for n in re.split(r"[=:]", x, maxsplit=1)[1].split(","))
 
 
 def switch(on):

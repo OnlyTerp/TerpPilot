@@ -38,6 +38,14 @@ def plain(folder):
     java.switch(True); check("twice is once", f.read_text("latin-1") == text); java.switch(False)
     check("off again leaves the others", not java.listed() and "=org.example.Reader\n" in f.read_text("latin-1") and "# mine" in f.read_text("latin-1"), f.read_text("latin-1"))
     f.write_text(f"#assistive_technologies={java.BRIDGE}\n", "latin-1"); check("a line that is only a remark does not count", not java.listed()); f.unlink()
+    other = java.BRIDGE + "Helper"
+    f.write_text("assistive_technologies=" + other + "\n", "latin-1")
+    check("another helper whose name starts like the bridge is not the bridge", not java.listed())
+    java.switch(True)
+    check("both helpers are listed", java.listed() and other in f.read_text("latin-1"))
+    java.switch(False)
+    check("the other helper remains on its own", not java.listed() and f.read_text("latin-1") == "assistive_technologies=" + other + "\n")
+    f.unlink()
     for text, on in {"Switch Java's bridge off": False, "turn on the java bridge, please": None, "turn the Java access bridge on": True, "Please switch Java\u2019s bridge off again.": False, "switch the bridge off": None, "is java's bridge on": None}.items():
         for host in (Host(True),):
             step = java.Java(host).quick(text, None); check(f"understands {text!r}", (step or {}).get("on") is on or on is None and (step is None or step["on"] is True), step)
