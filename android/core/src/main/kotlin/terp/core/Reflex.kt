@@ -61,7 +61,7 @@ object Reflexes {
     private const val RINGER_TARGET = "(?:(?:the |my |this )?(?:phone|device|ringer|ringtone|sound)|it)"
 
     private val fixed = listOf(
-        "stop|cancel|never ?mind|stop (?:that|now|listening)|that's enough|stop(?: doing)? that(?: shit| crap)?|cut (?:that|it) out|knock (?:that|it) off|quit (?:that|it|that shit)|stop (?:fucking )?everything|hands off(?: my (?:phone|screen))?" to Move.Stop,
+        "stop|cancel|never ?mind|stop (?:that|now|listening)|that's enough|stop(?: doing)? that(?: shit| crap)?|cut (?:that|it) out|knock (?:that|it) off|quit (?:that|it|that shit)|stop (?:fucking )?everything|stop terp ?pilot|stop[,.!;]? (?:do not|don't) do anything|hands off(?: my (?:phone|screen))?" to Move.Stop,
         "undo(?: (?:it|that|this|the last (?:action|step)))?|take (?:it|that) back" to Move.Undo,
         "(?:show|give|put)(?: me)?(?: the)? (?:numbers|hints|labels)(?: (?:on|for|over) (?:everything|the screen|the buttons))?|number (?:everything|the buttons)|what can i (?:tap|press|click)|numbers" to Move.Numbers,
         "(?:(?:go|take me|navigate) )?back(?: (?:once|one|(?:a|one) (?:page|step|screen)))?|(?:go )?one (?:screen|step|page) back" to key("back"),
