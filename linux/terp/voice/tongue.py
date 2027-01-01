@@ -365,7 +365,7 @@ class Tongue:
         self.speaker = Speaker()
         self.speaker.level = level
         self.lock, self.lines = threading.RLock(), queue.Queue()
-        self.waiting: list[list] = []                   # [number, text, share of it that was heard]
+        self.waiting: list[list] = []                   # [number, text, share of it that was heard, whole]
         self.told: list[str] = []                       # the sentences before those, since it began to talk
         self.spoken: list[tuple[float, str]] = []       # what was said, and when it ended or 0 while it is said: for telling the own voice from the user's
         self.n, self.cuts, self.on, self.held, self.closed, self.first = 0, 0, False, False, False, 0.0
@@ -391,7 +391,7 @@ class Tongue:
             for line in aloud.pieces(text, whole=whole):
                 if aloud.tidy(line):
                     self.n += 1
-                    self.waiting.append([self.n, line, 0.0])
+                    self.waiting.append([self.n, line, 0.0, whole])
                     self.lines.put((self.n, line, whole))
 
     def flow(self) -> "Flow":
@@ -406,7 +406,7 @@ class Tongue:
             self.speaker.quiet()
             said, self.told = self.told, []
         rest = []
-        for _, text, share in had:
+        for _, text, share, _ in had:
             ws = text.split()
             n = round(share * len(ws))
             said += ws[:n]
@@ -469,7 +469,7 @@ class Tongue:
                 else:
                     raw, rate = ahead.pop(n, None) or mine.sound(self._as_said(line, whole), speed)
                     with self.lock:
-                        after = [(w[0], w[1]) for w in self.waiting[1:2]]
+                        after = [(w[0], w[1], w[3]) for w in self.waiting[1:2]]
                     if after and not ahead and mine is self.engine:
                         self._prepare(ahead, mine, *after[0], speed)
                     if self._state(n) != "over":
@@ -521,14 +521,14 @@ class Tongue:
             self.lines.queue.appendleft(job)
             self.lines.not_empty.notify()
 
-    def _prepare(self, ahead: dict, engine, n: int, line: str, speed: float) -> None:
+    def _prepare(self, ahead: dict, engine, n: int, line: str, whole: bool, speed: float) -> None:
         """While this sentence is said the next one is made, on the same thread's time: the player only needs a moment now and then, so it gets a helper."""
         ready = threading.Event()
         box = [None]
 
         def make():
             try:
-                box[0] = engine.sound(self._as_said(line, False), speed)
+                box[0] = engine.sound(self._as_said(line, whole), speed)
             except Exception:                           # then it is tried once more when its turn comes
                 pass
             ready.set()
