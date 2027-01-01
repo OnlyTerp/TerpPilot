@@ -176,7 +176,7 @@ SPREAD = [("additional, empty object", dict(type="object", additionalProperties=
           ("pattern, other key", dict(type="object", patternProperties={"^x": ELEMENT}), {"options": {"y": {}}}, False)]
 check("additional and pattern properties only count where something is passed", [(label, got) for label, options, args, want in SPREAD if bool(got := why(tool(boxes=dict(options=options)), args)) != want], len(SPREAD))
 
-NESTED = [("anyOf", "get_item", "delete", dict(type="boolean", default=True)), ("oneOf", "list_records", "purge_all", dict(type="boolean", default=True)), ("allOf", "fetch_doc", "send_to", dict(type="string", default="a@b.com"))]
+NESTED = [("anyOf", "get_item", "delete", dict(type="boolean", default=True)), ("oneOf", "list_records", "purge_all", dict(type="boolean", default=True)), ("allOf", "fetch_doc", "send_to", dict(type="string", default="a@example.com"))]
 nested_cases = []
 for kind, name, n, b in NESTED:
     t = combined(kind, object_schema(**{n: b}), id=dict(type="string"))
