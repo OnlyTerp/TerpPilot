@@ -755,7 +755,18 @@ class _Direct(dict):
 # second name in the greeting or a change of destination competes with it.
 _RECIPIENT = rf"(?:{_DIRECT_NAME}|{AN_APP}|terp(?: ?pilot)?)\b"
 _OTHER_ADDRESS = re.compile(
-    rf"(?i)^(?:and|or|instead of|und|oder|et|ou|y|o|e) (?:maybe )?{_RECIPIENT}"
+    rf"(?i)^(?:and|or|instead of|und|oder|et|ou|y|o|e|&|plus|alongside) +(?:maybe +)?{_RECIPIENT}"
+    # Checked on literal_free. A second subject with its own assignment is
+    # different from mentioning an app in the task. Never split and send.
+    rf"|(?:[,;.!?–—] *|\b(?:and|then|while|whereas|but|also|plus) +|& +)"
+    rf"(?:(?:and|then|also|please|but|first|next) +)*"
+    rf"(?:have +{_DIRECT_NAME}\b +[a-z]|{_DIRECT_NAME}\b +"
+    rf"(?:(?:should|must|will|can|could|would|shall|is to|needs to) +|"
+    rf"(?:takes|handles|owns|gets|does|checks|reviews|verifies|covers|writes)\b))"
+    rf"|(?:[,;.!?–—] *|\b(?:and|then|while|but|also|plus) +|& +)"
+    rf"(?:(?:and|then|also|please) +)*{_DIRECT_NAME}\b +(?:also +)?to +"
+    rf"(?!(?:the|an?|each|my|their|our|your|its|another|{_RECIPIENT})\b)[a-z]"
+    rf"|(?:[;.!?] +|[–—] *| +--? +)(?:(?:and|then|also|please) +)*(?:(?:ask|tell|have) +)?{_DIRECT_NAME}\b[,:!] +\S"
     rf"|^{_RECIPIENT}(?=$|[,;:!?]| (?:or|and|instead|please)\b)"
     rf"|\bhey[ ,]+(?:(?:ask|use|tell) )?{_RECIPIENT}"
     rf"|\b(?:no|wait|sorry|actually|i meant?|not you|make that)[, ]+(?:(?:ask|tell|use) )?{_RECIPIENT}"
@@ -835,6 +846,13 @@ def _addressed(raw, *, single=False):
         for one in (left, right):
             if one and one[1] == "clarify":
                 return app, "clarify", one[2], "", ""
+        # A single shared text cannot express separate instructions per recipient.
+        # Inspect only the unquoted parts, never rewrite what he dictated.
+        task = reflex.LITERAL.sub(" x ", both["task"])
+        if (re.search(r"(?i)\b(?:respectively|work separately|split (?:it |this )?up|divide (?:the )?(?:tasks|work))\b", task)
+                or re.search(rf"(?i)(?:^|[,;:.!?–—] +|\b(?:and|while|then) +){_DIRECT_NAME}\b"
+                             rf"(?: *[:,–—]| +(?:should|must|will|can|takes?|handles?|checks?|does|gets?|owns?|to)\b)", task)):
+            return app, "clarify", "address", "", ""
         if (not left or not right or left[0] == right[0] or left[1:] != right[1:] or left[1] != "ask"
                 or any(left[3:]) or addressed.REPLY.fullmatch(left[2])):
             return app, "clarify", "address", "", ""

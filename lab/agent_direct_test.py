@@ -521,6 +521,20 @@ class Direct(unittest.TestCase):
             self.sink.clear()
             self.a.last.clear()
 
+    def test_distinct_agent_jobs_are_not_one_shared_message(self):
+        for raw in ("Ask Hermes to summarize the notes and OMP to review the build.",
+                    "Ask Hermes and OMP to read the logs and T3 Code to identify the cause.",
+                    "Hey T3 Code, inspect the export. OMP, count the rows.",
+                    "Tell Hermes and OMP to check the two versions respectively.",
+                    "Ask OMP to review the build while Hermes should inspect the tests."):
+            with self.subTest(raw=raw):
+                self.assertEqual(self.say(raw)["status"], "ask")
+                self.assertFalse(self.sink)
+        task = 'summarize the fixture "and T3 Code to review it".'
+        self.assertEqual(self.say("Ask Hermes and OMP to " + task)["status"], "done")
+        self.assertEqual([(app, said) for app, _, said in self.sink],
+                         [("hermes", task), ("omp", task)])
+
     def test_shared_task_rejects_ambiguous_and_private_words(self):
         for raw in ("Hey Hermes or OMP, run the build", "Hey Hermes and OMP, stop", "Hey OMP and T3 Code, yes, do that",
                     "Hey OMP and T3 Code, my password is synthetic", "Hey Hermes and OMP, approve the permission prompt",
