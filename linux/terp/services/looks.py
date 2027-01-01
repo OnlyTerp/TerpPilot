@@ -348,8 +348,10 @@ class Spaces:
             was, where = now(), {"next": "r+1", "previous": "r-1"}.get(str(to), str(to))
             old = ("movetoworkspacesilent" if carry else "workspace", where)
             lua = f"hl.dsp.window.move({{ workspace = {json.dumps(where)}, follow = false }})" if carry else f"hl.dsp.focus({{ workspace = {json.dumps(where)} }})"
+            if not carry and str(was) == where:         # with workspace_back_and_forth, asking for it again leads away from it
+                return None
             hypr_do(old, lua)
-            if not carry and (now() == was) != (str(was) == where):
+            if not carry and now() == was:
                 raise Trouble("the workspace did not change")
             return None if carry else lambda: hypr_do(("workspace", str(was)), f"hl.dsp.focus({{ workspace = {json.dumps(str(was))} }})")
         if not on_wayland() and os.environ.get("DISPLAY"):
@@ -391,6 +393,8 @@ class Spaces:
         target = f"workspace number {where}" if isinstance(where, int) else "workspace " + json.dumps(where, ensure_ascii=False)
         if carry:
             ask("move container to " + target)
+            return None
+        if where in (me.get("num"), me.get("name")):    # with workspace_auto_back_and_forth, asking for it again leads away from it
             return None
         ask(target)
         now = next((w for w in every() if w.get("focused")), {})
