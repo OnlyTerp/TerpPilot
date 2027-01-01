@@ -24,6 +24,14 @@ check("without a head", order(T, "cheapest first") == "Salt Milk Tea Rice".split
 text = "Prices\r\n\r\n" + (H + T).replace("\n", "\r\n") + "\r\n\r\nBuy salt.\tNow"; got = inorder.put_right(text, "cheapest first")
 check("the same lines, and nothing else moves", sorted(got.split("\r\n")) == sorted(text.split("\r\n")) and got.startswith("Prices\r\n\r\nWare") and got.endswith("\r\n\r\nBuy salt.\tNow") and got != text, got)
 check("equal ones stay as they stood", order("A\t$2\nB\t$1\nC\t$2\nD\t$1", "cheapest first") == list("BDAC"))
+prices = "Tea\t$6\nOil\t$2"
+ascending = "Oil\t$2\nTea\t$6"
+for said in ("do not put cheapest first", "don't put cheapest first", "not lowest to highest"):
+    check(said, inorder.put_right(prices, said) == prices)
+check("not highest to lowest", inorder.put_right(ascending, "not highest to lowest") == ascending)
+check("lowest to highest", inorder.put_right(prices, "lowest to highest") == ascending)
+headed = "Ware\tPrice\r\nTea\t$6\r\nOil\t$2\r\nMilk\t$2\r\n"
+check("header, ties and CRLF", inorder.put_right(headed, "lowest to highest") == "Ware\tPrice\r\nOil\t$2\r\nMilk\t$2\r\nTea\t$6\r\n")
 check("a table with lines", inorder.put_right("| Ware | Price |\n|---|---|\n| Tea | €5 |\n| Oil | €2 |", "cheapest first") == "| Ware | Price |\n|---|---|\n| Oil | €2 |\n| Tea | €5 |")
 check("a list", inorder.put_right("- Tea: $6\n- Oil: $2\n- Rye: $3", "cheapest first") == "- Oil: $2\n- Rye: $3\n- Tea: $6")
 D = "What\tDay\nWalk\t{}\nSwim\t{}\nRide\t{}"

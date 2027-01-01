@@ -6,14 +6,15 @@ import unicodedata
 
 UP, DOWN = r"(?:cheapest|least expensive|lowest|smallest)", r"(?:most expensive|dearest|priciest|highest|biggest|largest)"
 FIRST = r"(?: (?:price|prices|cost|amount|one|ones))?,? (?:first(?=\s*(?:[,.;!?)]|$|(?:and|then|with|in|into|on)\b))|(?:on|at the) top\b)"
-HEAD = r"(?<!\bthe )(?<!\bnot )|(?<=\bwith the )"
+HEAD = r"(?<!\bthe )|(?<=\bwith the )"
 RULES = [                       # his words, what is compared, does the largest come first
     (rf"(?:{HEAD})\b{UP}{FIRST}|\bcheapest to (?:the )?(?:most expensive|dearest)\b|\blowest to highest\b", "number", False),
     (rf"(?:{HEAD})\b{DOWN}{FIRST}|\bmost expensive to (?:the )?cheapest\b|\bhighest to lowest\b", "number", True),
     (rf"(?:{HEAD})\b(?:earliest|oldest|soonest){FIRST}|\bchronological(?:ly)?\b", "date", False), (rf"(?:{HEAD})\b(?:newest|latest|most recent){FIRST}", "date", True),
     (r"\balphabetical(?:ly)?\b|\ba(?: to |-)z\b", "text", False), (r"\bz(?: to |-)a\b", "text", True)]
 BY = re.compile(r"\b(?:sort|sorted|order|ordered|arranged?|listed)(?: (?!by\b)[\w']+){0,3} by (?:the |its |their )?(\w+)(?: (?:and|then)(?: by)? (?:the )?(\w+))?")
-UNSURE = re.compile(r"\b(?:reverse|descending|not (?:sorted|ordered|alphabetical\w*|chronological\w*)|(?:don't|do not|never) (?:sort|order|arrange)|(?:leave|keep) (?:the |its |their )?(?:order|rows))\b")
+NEGATED = re.compile(r"\b(?:not|don't|never) (?:(?:from|in|with) )?(?:the )?$")
+UNSURE = re.compile(r"\b(?:reverse|descending|(?:not|don't|never) (?:sort|sorted|order|ordered|arrange|put|place|list)|(?:leave|keep) (?:the |its |their )?(?:order|rows))\b")
 MONEY = {"price", "prices", "cost", "costs", "amount", "amounts"}
 AMOUNT = re.compile(r"([$€£¥]|[A-Z]{3}(?= ?\d))? ?(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?|-?\d+(?:\.\d{3})*,\d{2}) ?([€£]|[A-Z]{3})?")
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
@@ -24,8 +25,15 @@ DAYS = [re.compile(x) for x in (r"(?P<y>\d{4})-(?P<m>\d\d)-(?P<d>\d\d)(?:[ T](?P
 def wanted(said):
     """(what is compared, does the largest come first, the column he named), or None if he named no order or more than one."""
     said = " ".join((said or "").casefold().replace("’", "'").split())
-    found = {(kind, down) for rule, kind, down in RULES if re.search(rule, said)}
     named = list(BY.finditer(said))
+    matches = named.copy()
+    found = set()
+    for rule, kind, down in RULES:
+        for match in re.finditer(rule, said):
+            matches.append(match)
+            found.add((kind, down))
+    if any(NEGATED.search(said, 0, match.start()) for match in matches):
+        return None
     if len(found) > 1 or len(named) > 1 or not found and not named or UNSURE.search(said):
         return None
     kind, down = found.pop() if found else ("", False)
