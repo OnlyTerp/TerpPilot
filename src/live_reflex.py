@@ -65,6 +65,7 @@ import shadow_mpc as _shadow_mpc
 import canvas_hud_ocr as _canvas_hud_ocr
 import frame0_grounder as _frame0_grounder
 import camera as _camera
+import continuity as _continuity
 import glance as _glance
 import survival_cerebellum as _survival_cerebellum
 import watch_metrics as _watch_metrics
@@ -1259,6 +1260,7 @@ class ReflexAPI:
         self._task_prompt = task_prompt
         self._glance_rescue = bool(glance_rescue)
         self._lineup = _glance.LineupTracker()
+        self._follower: _continuity.Tracker | None = None
         self._last_plan_action_t = time.monotonic()
         self._last_rescue_t = 0.0
         self._rescue_thumb: np.ndarray | None = None
@@ -1665,6 +1667,45 @@ class ReflexAPI:
         self._check()
         arr = self.frame(canvas_direct=True)[0] if img is None else img
         return _glance.tell(self.jev, arr, self._task_prompt, question, options, at=at, timeout_s=timeout_s)
+
+    def crop(self, thing: Any, *, img: np.ndarray | None = None, pad: int | None = None) -> np.ndarray | None:
+        """Return a tight RGB crop of `thing` (dict/box/point) so it can be compared on later frames with `same`/`match`."""
+        self._check()
+        arr = self.frame(canvas_direct=True)[0] if (img is None and not isinstance(thing, np.ndarray)) else img
+        return _glance.crop_thing(arr, thing, pad=pad)
+
+    def same(self, a: Any, b: Any, *, img: np.ndarray | None = None, fast: bool = False, timeout_s: float = 2.5) -> float:
+        """Compare two pictures/things directly (~2 ms local, Jev fallback on borderline): `>= 0.5` means same shape, color, and markings."""
+        self._check()
+        need_frame = img is None and not (isinstance(a, np.ndarray) and isinstance(b, np.ndarray))
+        arr = self.frame(canvas_direct=True)[0] if need_frame else img
+        return _glance.same(a, b, arr, jev=self.jev, fast=fast, timeout_s=timeout_s)
+
+    def match(
+        self,
+        sample: Any,
+        things: list[Any] | None = None,
+        *,
+        img: np.ndarray | None = None,
+        min_p: float = 0.5,
+        fast: bool = False,
+        timeout_s: float = 2.5,
+    ) -> tuple[Any, float]:
+        """Find the single item in `things` matching `sample` (`(thing | None, score)`), automatically skipping `sample` itself."""
+        self._check()
+        arr = self.frame(canvas_direct=True)[0] if img is None else img
+        cands = self._lineup.step(arr) if things is None else things
+        return _glance.match(sample, cands, arr, jev=self.jev, min_p=min_p, fast=fast, timeout_s=timeout_s)
+
+    def follow(self, thing: Any = None, *, img: np.ndarray | None = None, most: int = 30) -> Any:
+        """Crossing-aware tracker: `api.follow(target, img=img)` keeps tracking ONE object through shuffles/crossings (coasting with `seen=False` while overlapped); `api.follow(img=img)` returns all tracked items."""
+        self._check()
+        arr = self.frame(canvas_direct=True)[0] if img is None else img
+        if self._follower is None:
+            self._follower = _continuity.Tracker()
+        if thing is None:
+            return self._follower.step(arr, most=most)
+        return self._follower.follow(thing, arr, most=most)
 
     def wait_change(self, prev_img: np.ndarray, timeout_s: float = 0.6) -> tuple[np.ndarray, dict[str, Any]]:
         """Wait up to `timeout_s` for the canvas to change after an action, returning the fresh `(img, meta)`."""
@@ -2536,46 +2577,28 @@ Respond with ONLY a single valid JSON object (no markdown outside the JSON objec
 
 
 _PLAN_IN_WORDS = (
-    "- Also return `\"input_mode\"` as one of `\"click\"`, `\"keys\"`, `\"both\"`, or `\"drag\"` (how the player interacts with the canvas), and `\"wait_first\": true/false` "
-    "(true if the player must watch, memorize, or count before acting).\n"
-    "- First decide whether this can be planned before anything is visible. Return `prelude_code` as `\"\"` ONLY for multi-screen web/DOM workflows or static wall-navigation mazes/labyrinths "
-    "whose fixed corridors must be read before moving. For ANY timed visual task — steering, dodging, catching, aiming, sorting, timing, matching, counting, reading on-screen text/values, "
-    "or clicking targets — write `def solve(api, cfg):` now.\n"
-    "- Choose the right eye for the task (or mix both):\n"
-    "  A) DECISIONS NEEDING UNDERSTANDING (on-screen text/values/symbols, matching, sorting, counting, memory): do NOT write hand-rolled pixel OCR — ask the ~130 ms visual eye directly:\n"
-    "     * `ts = api.things(img)` -> `[{'id','x','y','cx','cy','w','h','vx','vy','area'}, ...]` (~20 ms local finder, persistent `id` across frames).\n"
-    "     * `hit, p = api.which(question, things=None, img=img)` -> `(thing | None, p)`: puts small number tags on every thing and asks which tag matches. **Use `which()` to click/pick a thing** (far more accurate than raw boxes).\n"
-    "     * `pairs = api.each(question, things=None, img=img)` -> `[(thing, p), ...]`: asks one yes/no question about every tagged thing at once (~130 ms) for counting, sorting, or good vs bad; remember answers under `thing['id']`.\n"
-    "     * `ans = api.tell(question, options=None, at=None, img=img)` -> `{'answer','p','probs','ok'}`: yes/no (`options=None`) or multiple choice on the screen or a crisp zoom `at=(x, y, r)` / thing dict.\n"
-    "     * `hit = api.glance(what=None, img=img)` -> `{'x','y','p'}` or None for zones/text that are not a discrete thing; `img, meta = api.wait_change(img, 0.6)` waits up to 0.6 s for the screen to change after clicking.\n"
-    "     What experience says on decision tasks: (1) Instructions, targets, numbers and progress are often PAINTED on the canvas — read them with `tell`/`which`, and re-read them because conditions can change. "
-    "(2) Silence loses (rounds can be <3 s): act on the best answer rather than stalling for certainty; wait at most 0.6 s for a change after clicking (for moving targets, find and click immediately). "
-    "(3) Split a hard decision into two simple questions (first read the current criterion with `tell`, then pick the matching item with `which`); use `at=(x, y, r)` to read one small symbol cleanly. "
-    "(4) If items are shown briefly and then hidden, record WHERE each kind sits (`(x, y)`) via `things` + `tell`/`each` while visible, then click the remembered position when asked.\n"
-    "  B) CONTINUOUS STEERING / DODGING / CATCHING / AIMING: you cannot see the screen yet, but your code will not run blind. "
-    "Also return `\"look_for\": {\"name\": \"description\", ...}` with one entry per KIND of thing your code must recognise "
-    "(2-6 entries; describe what it is in the task's own words; a kind, never 'left', 'right' or 'nearest'), the thing the player controls first. "
-    "The moment the task starts the host finds each one in the first frame and calls your `def solve(api, cfg):` at once. "
-    "In every loop take a full frame (`img, meta = api.frame()`) and call `api.spot(img, name)`: it returns every thing of that kind in this frame as "
-    "{spot}"
-    "- `solve` must act from its first frame on with whatever is there and treat the rest as not there yet: NEVER escalate because a kind is still missing. "
-    "Assume arrow keys unless the task says otherwise, and check in the first half second that they move the thing you steer. "
-    "Do not write a `calibrate` function.\n"
-    "- Build `solve` on general primitives (`api.world.step`, `api.shadow`, `api.dream`, `api.dream_surprise`, `api.world.probe_action`, `api.world.servo_to`, "
-    "`api.world.detect_grid`, `api.world.distance_transform`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
+    "- Also return `\"input_mode\"` (`\"click\"`|`\"keys\"`|`\"both\"`|`\"drag\"`) and `\"wait_first\": true/false` (true if watching/memorizing before acting).\n"
+    "- Leave `prelude_code: \"\"` for web/DOM apps or static wall mazes. For timed canvas tasks write `def solve(api, cfg):` now (no `calibrate`).\n"
+    "- Canvas eyes (mix as needed):\n"
+    "  A) DISCRETE / MATCHING / READING / COUNTING / TRACKING:\n"
+    "     * `api.things(img)` (~20 ms): `[{'id','x','y','cx','cy','w','h','vx','vy','area'}]`; `api.follow(target, img=img)` keeps tracking ONE object across crossings/shuffles (`seen=False` while overlapped).\n"
+    "     * `api.which(q, things=None, img=img)` -> `(thing|None, p)` via number tags (best for clicking); `api.each(q, things=None, img=img)` -> `[(thing, p)]` batched yes/no.\n"
+    "     * `api.tell(q, options=None, at=None, img=img)` -> `{'answer','p','probs','ok'}` on screen or zoomed crop `at`; `api.glance(what=None, img=img)` for unsegmented zones; `api.wait_change(img, 0.6)` after clicks.\n"
+    "     * `api.same(a, b, img=img)` (~2 ms, `>=0.5` exact match across size/bg); `api.match(sample, things=None, img=img)` -> `(thing|None, p)` (skips self); `api.crop(thing, img=img)` saves a crop.\n"
+    "     Rules: Before the first action read every still readable state (arrows, lamps, switches, labels, samples) with `tell`/`each` — never learn by a mistake what the eye can tell. "
+    "Never invent names for unseen items: compare pictures with `api.same`/`api.match`. Re-read painted instructions as rules change; act promptly; save positions/crops of brief previews.\n"
+    "  B) CONTINUOUS STEERING / DODGING / CATCHING / AIMING: return `\"look_for\": {\"name\": \"description\"}` (2-6 distinct kinds, player first; never 'left'/'nearest'). "
+    "Loop: `img, meta = api.frame()`, `api.spot(img, name)` -> {spot}"
+    "- Act from frame 0 with whatever is visible (never escalate on missing kinds); assume arrow keys unless stated and verify motion in 0.5 s; use built-ins (`api.world.*`, `api.shadow`, `api.dream`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
 )
 
 
 _SPOT_COLOURS = (
-    "`[{'cx','cy','w','h','area'}, ...]` in canvas pixels, biggest first, and `[]` while none has turned up; kinds that appear later start to work by themselves. "
-    "`cfg['seen'][name]` holds the first sighting `{'x','y','w','h','rgb'}` or None. Follow things from frame to frame yourself; two that touch come back as one.\n"
+    "`[{'cx','cy','w','h','area'}]` biggest first (`[]` until seen); `cfg['seen'][name]` holds first sighting or None.\n"
 )
 _SPOT_THINGS = (
-    "`[{'id','cx','cy','vx','vy','w','h','area'}, ...]` in canvas pixels and pixels per second, biggest first, and `[]` while none has turned up; kinds that appear later start to work by themselves. "
-    "Each entry is one connected shape (a two-part target such as a pair of posts comes back as two entries; two things that touch come back as one). "
-    "The host looks at every new thing once (~0.3 s) and keeps tracking it by what it is, whatever its colour — so give things that need different actions (good vs bad, each distinct shape) "
-    "their own name in `look_for` with a clear description. For internal state inside a spotted object (brightness/glow flashes, gauge fill level, tilt/slope, or tiny printed symbols), "
-    "read `img` pixels inside its box directly. `cfg['seen'][name]` holds the first sighting `{'x','y','w','h','rgb'}` or None.\n"
+    "`[{'id','cx','cy','vx','vy','w','h','area'}]` biggest first (`[]` until seen; late arrivals auto-track across colours). "
+    "Give distinct action kinds their own `look_for` name; read internal flashes/gauges/tilt from `img` pixels inside the box; `cfg['seen'][name]` holds first sighting or None.\n"
 )
 
 
@@ -2903,6 +2926,7 @@ class LiveAgent:
         calibrate_smoke_ok = False
         pf_input_mode = ""
         pf_wait_first = False
+        pf_wait_known = False
 
         def _dry_run_calibrate(ptree_obj: ast.Module, fns_list: list[str]) -> tuple[bool, str]:
             if "calibrate" not in fns_list:
@@ -3151,8 +3175,7 @@ class LiveAgent:
                 )
                 pf = _extract_json_object(pf_raw)
                 prelude_plan = str((pf or {}).get("plan") or "").strip()
-                pf_input_mode = _glance.normalize_input_mode((pf or {}).get("input_mode"))
-                pf_wait_first = bool((pf or {}).get("wait_first"))
+                pf_input_mode, pf_wait_first, pf_wait_known = _glance.parse_input_policy(pf)
                 cand = str((pf or {}).get("prelude_code") or "").strip()
                 look_for = _word_sight.clean_names((pf or {}).get("look_for")) if self.word_sight else {}
                 if cand:
@@ -3271,8 +3294,10 @@ class LiveAgent:
                 if sight.things is not None:
                     sight.begin(first_canvas_frame[0], found)
                 self._trace("first_look", {"ms": round((time.monotonic() - t_look) * 1000), "found": found, "missing": sight.missing(), "seen": sight.seen})
-            if not pf_input_mode and self.word_sight:
-                pf_input_mode, pf_wait_first = _glance.classify_input_mode(self.jev, task_prompt)
+            if self.word_sight and (not pf_input_mode or not pf_wait_known):
+                pf_input_mode, pf_wait_first = _glance.resolve_input_policy(
+                    pf_input_mode, pf_wait_first, pf_wait_known, self.jev, task_prompt
+                )
             if found or ("solve" in prelude_fns and self.word_sight and not rehearsal_crashed):
                 tier0_mode = "sight_solve"
         if tier0_mode:

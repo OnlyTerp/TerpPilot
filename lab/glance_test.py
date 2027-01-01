@@ -168,9 +168,158 @@ def test_glance_guard_clicks_waits_for_change_and_stops_cleanly() -> None:
     print("PASS glance_guard_clicks_waits_for_change_and_stops_cleanly")
 
 
+def test_vs0165_wait_first_latch_and_missing_flag() -> None:
+    # 1. Explicit click + explicit wait_first=False -> zero Jev calls, allowed
+    m, w, wk = _glance.parse_input_policy({"input_mode": "click", "wait_first": False})
+    jev = _StubJev(choice="click", noul=0.95)
+    assert _glance.resolve_input_policy(m, w, wk, jev, "Watch then click") == ("click", False)
+    assert len(jev.ask_calls) == 0, "should not query Jev when both fields were explicitly parsed"
+
+    # 2. Explicit click + MISSING wait_first -> queries Jev and picks up wait_first=True (prevents premature clicks!)
+    m, w, wk = _glance.parse_input_policy({"input_mode": "click"})
+    assert not wk
+    jev_wait = _StubJev(choice="click", noul=0.92)
+    assert _glance.resolve_input_policy(m, w, wk, jev_wait, "Watch then click") == ("click", True)
+    assert len(jev_wait.ask_calls) == 1
+
+    # 3. Explicit wait_first=True + MISSING input_mode -> queries Jev for mode, MUST keep wait_first=True latched even if eye says False!
+    m, w, wk = _glance.parse_input_policy({"wait_first": True})
+    assert m == "" and w is True and wk is True
+    jev_nowait = _StubJev(choice="click", noul=0.05)
+    assert _glance.resolve_input_policy(m, w, wk, jev_nowait, "Watch then click") == ("click", True)
+    assert len(jev_nowait.ask_calls) == 1
+    print("PASS vs0165_wait_first_latch_and_missing_flag")
+
+
+def test_same_and_match_invariants() -> None:
+    import cv2
+
+    def _icon(sz: int, bg: tuple[int, int, int], shape: str, col: tuple[int, int, int], mark: str = "plain") -> np.ndarray:
+        canvas = np.full((sz, sz, 3), bg, dtype=np.uint8)
+        c = (sz // 2, sz // 2)
+        r = max(8, int(round(sz * 0.34)))
+        if shape == "circle":
+            cv2.circle(canvas, c, r, col, -1, cv2.LINE_AA)
+        elif shape == "square":
+            cv2.rectangle(canvas, (c[0] - r, c[1] - r), (c[0] + r, c[1] + r), col, -1)
+        ink = (30, 30, 38)
+        dr = max(2, int(round(r * 0.14)))
+        lw = max(2, int(round(r * 0.13)))
+        if mark == "dot2":
+            dx = int(round(r * 0.30))
+            cv2.circle(canvas, (c[0] - dx, c[1]), dr, ink, -1, cv2.LINE_AA)
+            cv2.circle(canvas, (c[0] + dx, c[1]), dr, ink, -1, cv2.LINE_AA)
+        elif mark == "dot3":
+            for ang in (-90, 30, 150):
+                rad = np.deg2rad(ang)
+                cv2.circle(canvas, (int(round(c[0] + r * 0.34 * np.cos(rad))), int(round(c[1] + r * 0.34 * np.sin(rad)))), dr, ink, -1, cv2.LINE_AA)
+        elif mark == "hstripe":
+            for sgn in (-1, 1):
+                y = int(round(c[1] + sgn * r * 0.25))
+                cv2.line(canvas, (int(round(c[0] - r * 0.45)), y), (int(round(c[0] + r * 0.45)), y), ink, lw, cv2.LINE_AA)
+        elif mark == "vstripe":
+            for sgn in (-1, 1):
+                x = int(round(c[0] + sgn * r * 0.25))
+                cv2.line(canvas, (x, int(round(c[1] - r * 0.45))), (x, int(round(c[1] + r * 0.45))), ink, lw, cv2.LINE_AA)
+        return canvas
+
+    # Positive: different size (40px vs 96px) + different background
+    a = _icon(40, (24, 28, 38), "circle", (65, 195, 95), "dot2")
+    b = _icon(96, (235, 232, 222), "circle", (65, 195, 95), "dot2")
+    assert _glance.same(a, b, fast=True) >= 0.85, f"same icon across scale/bg scored {_glance.same(a, b, fast=True)}"
+
+    # Negative controls: one_dot_more, near_color, diff_turn, diff_shape MUST all be < 0.5
+    c_dot3 = _icon(96, (235, 232, 222), "circle", (65, 195, 95), "dot3")
+    c_near = _icon(96, (235, 232, 222), "circle", (50, 195, 190), "dot2")
+    c_sq = _icon(96, (235, 232, 222), "square", (65, 195, 95), "dot2")
+    h_str = _icon(44, (24, 28, 38), "square", (235, 210, 50), "hstripe")
+    v_str = _icon(92, (235, 232, 222), "square", (235, 210, 50), "vstripe")
+    assert _glance.same(a, c_dot3, fast=True) < 0.5, "failed one_dot_more negative control"
+    assert _glance.same(a, c_near, fast=True) < 0.5, "failed near_color negative control"
+    assert _glance.same(a, c_sq, fast=True) < 0.5, "failed diff_shape negative control"
+    assert _glance.same(h_str, v_str, fast=True) < 0.5, "failed diff_turn (hstripe vs vstripe) negative control"
+
+    # Overlapping neighbor shoulder on striped bg matches clean larger copy
+    yy, xx = np.mgrid[0:48, 0:48]
+    ov = np.where((((xx + yy) // 8) % 2)[:, :, None] == 0, (42, 32, 26), (50, 38, 30)).astype(np.uint8)
+    cv2.circle(ov, (6, 42), 22, (195, 160, 125), -1, cv2.LINE_AA)
+    cv2.circle(ov, (26, 22), 11, (225, 80, 115), -1, cv2.LINE_AA)
+    clean_pink = _icon(84, (235, 232, 222), "circle", (225, 80, 115), "plain")
+    assert _glance.same(ov, clean_pink, fast=True) >= 0.75, "failed overlapping border-neighbor match"
+
+    # ReflexAPI.crop + api.match skips self, picks exact match, and rejects when none matches
+    scene = np.full((260, 420, 3), 232, dtype=np.uint8)
+    scene[16:56, 16:56] = _icon(40, (232, 232, 232), "circle", (65, 195, 95), "dot2")  # sample top-left
+    scene[110:190, 40:120] = _icon(80, (232, 232, 232), "circle", (65, 195, 95), "dot3")  # wrong (+1 dot)
+    scene[110:190, 170:250] = _icon(80, (232, 232, 232), "circle", (65, 195, 95), "dot2")  # exact match
+    scene[110:190, 300:380] = _icon(80, (232, 232, 232), "square", (65, 195, 95), "dot2")  # wrong shape
+    api = _lr.ReflexAPI(
+        None, None, "none", deadline=time.monotonic() + 9, stop_event=threading.Event(), judge_cache={}, jev=_StubJev(), task_prompt="Match sample"  # type: ignore[arg-type]
+    )
+    items = api.things(scene)
+    sample = min(items, key=lambda o: o["y"])
+    saved_crop = api.crop(sample, img=scene)
+    assert saved_crop is not None
+    hit, sc = api.match(sample, items, img=scene, fast=True)
+    assert hit is not None and abs(hit["x"] - 210) < 12 and sc >= 0.8, f"wrong match: {hit}, {sc}"
+    # Saved crop from earlier frame matches even on a new frame with the sample erased
+    scene2 = scene.copy()
+    scene2[16:56, 16:56] = 232
+    hit2, sc2 = api.match(saved_crop, api.things(scene2), img=scene2, fast=True)
+    assert hit2 is not None and abs(hit2["x"] - 210) < 12 and sc2 >= 0.8
+    # When exact match is removed, match MUST return (None, <0.5)
+    scene3 = scene2.copy()
+    scene3[110:190, 170:250] = 232
+    hit3, sc3 = api.match(saved_crop, api.things(scene3), img=scene3, fast=True)
+    assert hit3 is None and sc3 < 0.5, f"false positive match when none present: {hit3}, {sc3}"
+    print("PASS same_and_match_invariants")
+
+
+def test_follow_keeps_identity_through_crossing() -> None:
+    import cv2
+    import continuity as _continuity
+
+    def _frame(x_a: float, y_a: float, x_b: float, y_b: float) -> np.ndarray:
+        img = np.full((240, 360, 3), 24, dtype=np.uint8)
+        cv2.circle(img, (int(round(x_a)), int(round(y_a))), 18, (165, 145, 138), -1, cv2.LINE_AA)
+        cv2.circle(img, (int(round(x_b)), int(round(y_b))), 18, (165, 145, 138), -1, cv2.LINE_AA)
+        return img
+
+    # Two identical circles cross straight through full overlap (x_a: 60->300, x_b: 300->60)
+    tr = _continuity.Tracker()
+    dt = 0.05
+    t = 10.0
+    f0 = _frame(60.0, 120.0, 300.0, 120.0)
+    tracked = tr.follow((60.0, 120.0), f0, now=t)
+    assert tracked is not None and tracked["seen"] and abs(tracked["x"] - 60.0) < 5.0
+    start_id = tracked["id"]
+    coasted = False
+    for step in range(1, 25):
+        t += dt
+        xa = 60.0 + step * 10.0
+        xb = 300.0 - step * 10.0
+        tracked = tr.follow(tracked, _frame(xa, 120.0, xb, 120.0), now=t)
+        assert tracked is not None and tracked["id"] == start_id, f"lost ID at step {step}: {tracked}"
+        if not tracked["seen"]:
+            coasted = True
+    assert coasted, "expected tracker to coast through exact fusion"
+    assert tracked is not None and tracked["seen"] and abs(tracked["x"] - 300.0) < 8.0, f"swapped after crossing: {tracked}"
+
+    # Verify ReflexAPI.follow wrapper returns the same structure
+    api = _lr.ReflexAPI(
+        None, None, "none", deadline=time.monotonic() + 9, stop_event=threading.Event(), judge_cache={}, jev=_StubJev(), task_prompt="Follow cup"  # type: ignore[arg-type]
+    )
+    a0 = api.follow((60.0, 120.0), img=f0)
+    assert a0 is not None and a0["seen"] and abs(a0["x"] - 60.0) < 5.0
+    print("PASS follow_keeps_identity_through_crossing")
+
+
 if __name__ == "__main__":
     test_input_mode_classification_has_no_word_list()
+    test_vs0165_wait_first_latch_and_missing_flag()
     test_glance_and_tell_surface()
     test_lineup_things_which_and_each()
+    test_same_and_match_invariants()
+    test_follow_keeps_identity_through_crossing()
     test_glance_guard_clicks_waits_for_change_and_stops_cleanly()
     print("ALL GLANCE TESTS PASSED")
