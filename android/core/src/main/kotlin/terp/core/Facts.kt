@@ -257,12 +257,28 @@ internal object Facts {
             val chosen = rows.filter { it.selected == true && it.kind != Kind.TAB && !it.kind.holdsText }
             val here = if (twins) listOf(beside(target)) else emptyList()
             return when (deed) {
-                Deed.SEND, Deed.POST -> chosen.map { it.name } + rows.filter { r ->
+                Deed.SEND -> chosen.map { it.name } + rows.filter { r ->
                     val label = Gate.plain(r.label)
                     !r.kind.holdsText && r.label.isNotBlank() && !Verbs.harmless(label, Tongue.ENGLISH) && (attached.containsMatchIn(label) && (r.kind != Kind.BUTTON || file.containsMatchIn(r.label)) || attachedCode.containsMatchIn(Gate.code(r)) ||
                         // Without a text the picture or the file is the message. In an open chat it can also be an old one.
                         bare && (messages.isEmpty() || messages.any { "caption" in Gate.plain(it.label + " " + it.hint) }) && (file.containsMatchIn(r.label) || r.kind == Kind.IMAGE && picture.containsMatchIn(label)))
                 }.map { it.label }
+                Deed.POST -> chosen.map { it.name } + rows.filter { r ->
+                    val label = Gate.plain(r.label)
+                    val rowCode = Gate.code(r)
+                    !r.kind.holdsText && r.label.isNotBlank() && (
+                        r.kind == Kind.IMAGE && (attachedCode.containsMatchIn(rowCode) || picture.containsMatchIn(label) && !profilePicture.containsMatchIn(label) && label != "take photo") ||
+                            !Verbs.harmless(label, Tongue.ENGLISH) && (
+                                attached.containsMatchIn(label) && (r.kind != Kind.BUTTON || file.containsMatchIn(r.label)) ||
+                                    attachedCode.containsMatchIn(rowCode) ||
+                                    previewCode.containsMatchIn(rowCode) ||
+                                    bare && file.containsMatchIn(r.label)
+                                )
+                        )
+                }.map { it.label } + says.filter { line ->
+                    val text = Gate.plain(line).trim(' ', '?', '!', '.', '…')
+                    text.isNotEmpty() && text != word && !Verbs.harmless(text, Tongue.ENGLISH) && !barePrompt.matches(text)
+                }
                 Deed.SHARE -> rows.filter { previewCode.containsMatchIn(Gate.code(it)) }.map { it.label }
                 Deed.DELETE -> listOf(Deeds.rest(deed, name)) + here + chosen.map { it.name }
                 Deed.INSTALL -> here
@@ -339,10 +355,12 @@ internal object Facts {
 
     private val gives = Regex("""^[^\p{L}\p{N}]*(?:transfer|send|überweisen|uberweisen|transferir|virer|trasferisci|overmaken|overfor|przelej|перевести|переказати|chuyen tien|送金|송금|转账|轉帳|تحويل)""")
     private val attached = Regex("""^(?:attached|attachments?|anhang|piece jointe|adjunto|anexo|allegato|bijlage|zalacznik|bilaga|vedhaeftet|vedlegg)\b.*\S""")
-    private val attachedCode = Regex("""\b(?:attachments?|attached|thumbnail|media preview)\b""")
-    private val previewCode = Regex("""\b(?:content preview \w+|headline|preview text|preview title)\b""")
+    private val attachedCode = Regex("""\b(?:attachments?|attached|thumbnail|(?:media|photo|image|video|story) preview)\b""")
+    private val previewCode = Regex("""\b(?:content preview \w+|headline|preview (?:text|title|body|subtitle)|(?:post|share|story|link) preview)\b""")
     private val file = Regex("""\S\.(?:pdf|jpe?g|png|gif|webp|heic|mp[34]|mov|m4a|docx?|xlsx?|pptx?|txt|zip|csv|apk)\b""", RegexOption.IGNORE_CASE)
     private val picture = Regex("""\b(?:photo|picture|image|video|gif|sticker|screenshot|foto|bild|imagen|imagem|immagine)\b""")
+    private val profilePicture = Regex("""\b(?:profile|user|account) (?:photo|picture|image)\b""")
+    private val barePrompt = Regex("""(?:are you sure|ready|confirm|continue|proceed|do you want to (?:continue|proceed|share|post)|(?:add|post|share) (?:now|this|it|to (?:my |your )?story|to (?:feed|a group|group|timeline|profile)))""")
 
     private val times = Regex("""\d ?[×x] ?\p{L}|\p{L} ?[×x] ?\d""")
     private val sentences = Regex("""[.!?;] +""")

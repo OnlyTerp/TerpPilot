@@ -91,6 +91,7 @@ object Gate {
             """amazon|linkedin|slack|sso|(?:a )?passkey)|end (?:all |other )+(?:other )?sessions|""" +
             """(?:make|set|switch) (?:it |this |[\w-]+ )?(?:to )?public|(?:create|open) (?:a )?(?:draft )?pull request|(?:start|""" +
             """begin) (?:the |my |your )?(?:live ?)?(?:stream(?:ing)?|broadcast(?:ing)?)|anyone with (?:the|this) link|resend|""" +
+            """(?:add|post|share) to (?:my |your )?story|share (?:now|to (?:feed|a group|group|timeline|profile))|""" +
             """purge|unpublish|without saving|restore (?:the )?(?:defaults?|default settings|from backup|backup)|reset (?:all|""" +
             """to defaults?|everything)|roll ?back|update (?:now|all)|(?:install|update) and (?:restart|relaunch)|add to (?:chrome|""" +
             """firefox|edge|brave|safari)|add (?:the |this )?extension)\b"""
