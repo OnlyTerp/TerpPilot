@@ -89,7 +89,13 @@ internal object Facts {
             val things = things(deed, body == null)
             val here = heading(deed)
             val refundOrPayout = deed == Deed.PAY && Deeds.isRefundOrPayout(word)
-            val money = if (!refundOrPayout && (deed == Deed.BUY || deed == Deed.PAY || deed == Deed.BOOK || deed == Deed.PRESS)) amounts() else emptyList()
+            val balances = if (given && word == "transfer") rows.filter { available.containsMatchIn(it.label) } else emptyList()
+            val money = when {
+                refundOrPayout -> emptyList()
+                balances.isNotEmpty() -> transferAmounts(to, balances)
+                deed == Deed.BUY || deed == Deed.PAY || deed == Deed.BOOK || deed == Deed.PRESS -> amounts()
+                else -> emptyList()
+            }
             val total = Money.one(money)
             val what = written.isNotEmpty() || things.isNotEmpty() || told(Deed.SEND) != null
             val unknown = buildSet {
@@ -279,6 +285,36 @@ internal object Facts {
         /** "Send" in a banking app: there is an amount to send, or a price and nowhere to write a message. */
         private fun money() = boxes.any { amount.containsMatchIn(Gate.plain(it.label + " " + it.hint)) } || messages.isEmpty() && amounts().isNotEmpty()
 
+        /** A balance stays in the question. Only the field can establish what goes to the recipient, even beside a total. */
+        private fun transferAmounts(to: List<Who>, balances: List<Row>): List<Total> {
+            val balance = balances.singleOrNull() ?: return emptyList()
+            if (balance.kind != Kind.TEXT || balance.value.isNotBlank() || twins || page.partial || page.rows.any { it.secret }) return emptyList()
+            if (target.value.isNotBlank() || page.dialog != null) return emptyList()
+            val recipient = to.singleOrNull() ?: return emptyList()
+            if (ambiguous(recipient) || receivers().singleOrNull() != recipient) return emptyList()
+            val field = rows.singleOrNull { it.kind.holdsText } ?: return emptyList()
+            if (field !in boxes || !Gate.title(field).trim().equals("Amount", ignoreCase = true)) return emptyList()
+            val entered = exactPrice(field.value.trim()) ?: return emptyList()
+            val price = balance.label.substringAfter(':').trim()
+            // Only use a currency the existing question will show on a priced row.
+            if (entered.amount.signum() <= 0 || !Gate.priced(Gate.plain(price)) || exactPrice(price)?.currency != entered.currency) return emptyList()
+
+            for (row in rows) {
+                if (row == balance || row == field) continue
+                val line = row.label + " " + row.value
+                val prices = Money.all(line)
+                if (prices.isNotEmpty() && (prices.singleOrNull() != entered || extra.containsMatchIn(Gate.plain(line)))) return emptyList()
+                if (conversion.containsMatchIn(line)) return emptyList()
+                if (totals.containsMatchIn(row.label) && sum(row).singleOrNull() != entered) return emptyList()
+            }
+            return listOf(entered)
+        }
+
+        private fun exactPrice(text: String): Total? {
+            if (!codedPrice.matches(text)) return null
+            return Money.all(text).singleOrNull()?.takeIf { it.currency in text }
+        }
+
         /** The amounts that say what this costs. Several different ones: nobody knows which. */
         private fun amounts(): List<Total> {
             val button = Money.all(name)
@@ -350,6 +386,9 @@ internal object Facts {
     private val negated = Regex("""\b(?:no|not|never|without|won['’]t|doesn['’]t|don['’]t) (?:automatic(?:ally)? )?$""", RegexOption.IGNORE_CASE)
     private val offer = Regex("""^\W*or\b|\b(?:(?:alternat(?:e|ive)|another|other) plan|switch to|optional|financ(?:e|ing)|instal{1,2}ments?|apr|\d+ (?:\w+ ){0,2}payments|with a (?:credit )?card)\b""", RegexOption.IGNORE_CASE)
     private val billing = Regex("""\b(?:after (?:the |your )?(?:free )?trial|monthly|weekly|yearly|annually|quarterly)\b""", RegexOption.IGNORE_CASE)
+    private val available = Regex("""^\s*Available balance:""", RegexOption.IGNORE_CASE)
+    private val conversion = Regex("""\b(?:converted|conversion|exchange rate)\b""", RegexOption.IGNORE_CASE)
+    private val codedPrice = Regex("""[A-Z]{3} ?\d+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})? ?[A-Z]{3}""")
     private val amount = Regex("""\b(?:amount|betrag|montant|importe|monto|valor|importo|bedrag|kwota|belopp|belob|tutar|jumlah|so tien)\b|сумма|сума|金額|금액|金额|المبلغ|राशि""")
     private val totals = Regex("""(?<![\p{L}-]|\bsub )(?:total(?! (?:savings?|saved|items?|discount))|grand total|amount due|to pay|you pay|gesamt(?:betrag|summe|preis)?|summe|zu zahlen|totale|totaal|te betalen|razem|do zapłaty|suma|totalt|""" +
         """att betala|i alt|at betale|å betale|toplam|ödenecek|tổng(?: cộng)?)(?!\p{L})|итого|к оплате|всього|разом|до сплати|合計|支払い金額|합계|총액|결제 금액|总计|合计|總計|应付|المجموع|الإجمالي|कुल""", RegexOption.IGNORE_CASE)
