@@ -39,7 +39,12 @@ def text_at(s: str) -> tuple[str, str]:
         end = re.search(r"[“”]", s[1:])
         if not end:
             raise Broken(s)
-        return s[1:end.start() + 1], s[end.end() + 1:].strip()
+        value = s[1:end.start() + 1]
+        try:                                            # a new line is written as \n in these as well
+            value = JSON.decode('"' + re.sub(r'\\.|"', lambda m: m[0] if len(m[0]) > 1 else '\\"', value, flags=re.S) + '"')
+        except ValueError:
+            pass                                        # "\d+" is no escape, and stays as it is
+        return value, s[end.end() + 1:].strip()
     value, size = JSON.raw_decode(s)
     if not isinstance(value, str):
         raise Broken(s)
