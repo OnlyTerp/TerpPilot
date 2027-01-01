@@ -113,8 +113,12 @@ async def dev_location(call, item, url):
     if not m or item['file']:
         return
     script, row, col = m[1], int(m[2]), int(m[3])
-    item['file'] = urllib.parse.unquote(urllib.parse.urlsplit(script).path)
-    if not script.startswith(urllib.parse.urljoin(url, '/')) or '/node_modules/' in script:
+    try:
+        item['file'] = urllib.parse.unquote(urllib.parse.urlsplit(script).path)
+        root = urllib.parse.urljoin(url, '/')
+    except ValueError:
+        return
+    if not script.startswith(root) or '/node_modules/' in script:
         return
     # Only cached resources from this tab. In particular, never fetch a sourceMappingURL.
     tree = (await call('Page.getResourceTree')).get('frameTree', {})
@@ -141,7 +145,11 @@ def error(event):
         return ex.get('exception', {}).get('description', ex.get('text', '')).split('\n')[0]
     if method == 'Log.entryAdded' and p['entry']['level'] == 'error':
         entry = p['entry']
-        return entry['text'] + ' ' + urllib.parse.urlsplit(entry.get('url', '')).path
+        try:
+            path = urllib.parse.urlsplit(str(entry.get('url') or '')).path
+        except ValueError:
+            path = ''
+        return entry['text'] + ' ' + path
     return ''
 
 
