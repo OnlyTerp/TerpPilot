@@ -23,6 +23,8 @@ box = lambda text, **k: outline.laid(written(text), **k)[1]
 LISTS = {        # as the listener writes it down -> as it stands in a usual box
     # numbers
     "Number one, buy milk. Number two, call the bank.": "1. Buy milk\n2. Call the bank",
+    "Number one, buy milk. Next number two, call the bank. Next number three, sleep.": "1. Buy milk\n2. Call the bank\n3. Sleep",
+    "Numbered list. Buy milk. And next number two. Call the bank. End list.": "1. Buy milk\n2. Call the bank\n\n",
     "number one buy milk number two call the bank": "1. Buy milk\n2. Call the bank",
     "Number 1, buy milk, number 2, call the bank, number 3, sleep.": "1. Buy milk\n2. Call the bank\n3. Sleep",
     "#1, buy milk, #2, call the bank.": "1. Buy milk\n2. Call the bank",
@@ -84,7 +86,7 @@ LISTS = {        # as the listener writes it down -> as it stands in a usual box
     "That was it. Heading: what is next? We build it.": "That was it.\nWhat is next?\nWe build it.",
 }
 # The same words in their usual meaning: not a letter changes.
-TALK = """He is number one.|She is number one and he is number two.|Number one is better than number two.|Number one beats number two.|Number one wants to fight number two again tomorrow.|My number one priority is the roof, and number two is the door.|Our bus is number one, not number two.|Take bus number two.|We're #1 in sales and #2 in support.
+TALK = """He is number one.|The next number two pencil is mine.|She is number one and he is number two.|Number one is better than number two.|Number one beats number two.|Number one wants to fight number two again tomorrow.|My number one priority is the roof, and number two is the door.|Our bus is number one, not number two.|Take bus number two.|We're #1 in sales and #2 in support.
 Issue #1 and issue #2 are closed.|Player number one beat player number two.|Press number one, then press number two.|Number one, because it is cheap.|Her number one fan came.|Call me at the number two doors down.|There are a number of problems.|Number two, please.|Which one? Number one or number two?|We came in at number two.
 The first thing I saw was the second car.|Second, I think you're wrong.|First, let me thank you. Second, I think we should wait.|First come, first served.|At first I was afraid, then I was fine.|First we eat, then we talk.|We live on the first floor, and they live on the second.|I have two cars: the first is red, the second is blue.|Give me a second, I think I have it.
 I was third in the race, second last year.|Three things: first time, second floor, third street.|There are three things I like about the first one.|On the 1st of May, the 2nd of June, and the 3rd of July.|There were two reasons. The first was money. The second was time.
