@@ -33,6 +33,7 @@ class Batch:
         self.report = re.compile(rf"{_RESULT[action]} {unit}s? #?([0-9]{{1,8}})(?:(?: of | */ *)([0-9]{{1,8}}))?[.!]?")
         self.amount_first = re.compile(rf"{_RESULT[action]} ([0-9]{{1,8}})(?: of | */ *)([0-9]{{1,8}}) {unit}s?[.!]?")
         self.source, self.item = None, False
+        self.pending = []
         self.controls = {"adjust", "next", "advance", f"next {unit}", f"{action} next", f"{action} next {unit}"}
         self.starters = self.controls | {action, "start " + ("scanning" if action == "scan" else action + "ing")}
         # A relative request has one starting point. Neither a later redraw
@@ -41,7 +42,7 @@ class Batch:
         self.launcher = (first is None and not self.item and not screen.partial and screen.dialog is None
                          and (not relative or title and " ".join(screen.title.casefold().split()) != title))
         if first is None:
-            self.source = self._pending(screen)
+            self.pending = self._pending(screen)
         self.starting = (first or (-1, None)) if relative else None
         if self.starting and self.starting[0] >= 0:
             self.total += self.starting[0]
@@ -107,8 +108,7 @@ class Batch:
             if row.kind == "status" or label in ("ready", "not started", "starting", "preparing", "rendering",
                                                 "scanning", "reviewing", "processing", "in progress"):
                 candidates.append(self._origin(screen, row))
-        if len(candidates) == 1:
-            return candidates[0]
+        return candidates
 
     def _report(self, screen):
         """None for no matching report. A conflicting report must never earn a turn."""
@@ -137,6 +137,9 @@ class Batch:
         if len(seen) == 1 and not screen.partial and screen.dialog is None:
             source, n, capacity = seen[0]
             if self.source is None:
+                # Several pending controls still rule out an unrelated chat row.
+                if self.pending and source not in self.pending:
+                    return -1, None
                 self.source = source
             if self.source == source:
                 return n, capacity
