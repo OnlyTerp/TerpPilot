@@ -106,11 +106,11 @@ class ChatListRowPreviewTest {
         for (row in traps) {
             val p = inbox(row)
             assertNotNull("Must stay gated: $row", Gate.riskPrompt(click, p))
-            assertFalse("Must stay manual-only: $row", Facts.read(click, p).yes)
+            assertFalse("Must stay manual-only: $row", Gate.riskPrompt(click, p)?.asked?.yes == true)
         }
         val normal = Row(1, Kind.ROW, "Alex Rivera, Can you send me the link?, 10:42")
         val holdStep = Step("do" to "hold", "id" to 1)
         assertNotNull("Long press must stay gated", Gate.riskPrompt(holdStep, inbox(normal)))
-        assertFalse("Long press must stay manual-only", Facts.read(holdStep, inbox(normal)).yes)
+        assertFalse("Long press must stay manual-only", Gate.riskPrompt(holdStep, inbox(normal))?.asked?.yes == true)
     }
 }
