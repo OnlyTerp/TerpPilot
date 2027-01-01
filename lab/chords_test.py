@@ -258,7 +258,7 @@ def away(h):
 
 def frames(h):
     for kind, more in (("forms", [("ctrl+shift+n", "New folder"), ("ctrl+g", "Go to")]), ("wpf", [("ctrl+o", "Open")])):
-        path = SCRATCH / f"chords-{os.getpid()}-{kind}.json"; p = subprocess.Popen(["pwsh", "-NoProfile", "-STA", "-File", str(HERE / "chords.ps1"), "-State", str(path), "-Kind", kind], creationflags=0x08000000)
+        path = SCRATCH / f"chords-{os.getpid()}-{kind}.json"; p = subprocess.Popen([shutil.which("pwsh") or "powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", str(HERE / "chords.ps1"), "-State", str(path), "-Kind", kind], creationflags=0x08000000)
         def state():
             for _ in range(40):
                 try: return json.loads(path.read_text("utf-8-sig"))

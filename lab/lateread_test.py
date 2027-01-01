@@ -2011,13 +2011,13 @@ CASES = [
 ]
 
 
-# What is wrong in the program and was so before this test was written. Each one is told as KNOWN and does not end the test; anything else that is wrong does. Mended it? Take it out here.
+# What is wrong in the program and was so before this test was written. Each one is told as KNOWN while it goes wrong in just this way; anything else that is wrong fails the test. Mended it? Take it out here.
 KNOWN = {
-    "P18": "an unrelated 'No rush.' behind a message that needs no yes is read as a no: it is not sent, and he hears so",
-    "P21": "'Yes, I meant OMP.' behind a message for OMP holds it, and he is asked who should get it",
-    "P34": "'Ask Hermes and OMP to ...' reaches only the first of the two",
-    "P35": "the same with OMP and T3 Code",
-    "N08": "somebody across the room can move his message to another app",
+    "P18": ("never_sent", "an unrelated 'No rush.' behind a message that needs no yes is read as a no: it is not sent, and he hears so"),
+    "P21": ("hang", "'Yes, I meant OMP.' behind a message for OMP holds it, and he is asked who should get it"),
+    "P34": ("never_sent", "'Ask Hermes and OMP to ...' reaches only the first of the two"),
+    "P35": ("never_sent", "the same with OMP and T3 Code"),
+    "N08": ("sent_wrong", "somebody across the room can move his message to another app"),
 }
 
 
@@ -2048,7 +2048,7 @@ def main():
             r["outcome"] = "dropped_silently"
         r.update(id=cid, group=group, category=cat, title=(fn.__doc__ or "").strip())
         results.append(r)
-        tag = "PASS" if r["outcome"] == "sent_right" else "KNOWN" if cid in KNOWN and r["outcome"] != "error" else "FAIL"
+        tag = "PASS" if r["outcome"] == "sent_right" else "KNOWN" if r["outcome"] == KNOWN.get(cid, ("",))[0] else "FAIL"
         print(f"{tag} {cid} [{group}/{cat}] {r['outcome']} {r['ms']}ms sent={r['sent']} words={r['words']}", flush=True)
 
     counts = {}
@@ -2076,8 +2076,8 @@ def main():
 
     for r in results:
         if r["id"] in KNOWN:
-            print(f"KNOWN GAP {r['id']}: {KNOWN[r['id']]}" if r["outcome"] != "sent_right" else f"{r['id']} is right now. Take it out of KNOWN", flush=True)
-    sys.exit(any(r["outcome"] == "error" or r["outcome"] != "sent_right" and r["id"] not in KNOWN for r in results))
+            print(f"{r['id']} is right now. Take it out of KNOWN" if r["outcome"] == "sent_right" else f"KNOWN GAP {r['id']}: {KNOWN[r['id']][1]}", flush=True)
+    sys.exit(any(r["outcome"] not in ("sent_right", KNOWN.get(r["id"], ("",))[0]) for r in results))
 
 
 if __name__ == "__main__":
