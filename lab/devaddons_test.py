@@ -2,10 +2,10 @@
 
     python lab/devaddons_test.py              all of them, one after the other
     python lab/devaddons_test.py git terminal    only these
-    python lab/devaddons_test.py together     only whether they get along
+    python lab/devaddons_test.py together     only whether they get along, and whether those who ask one agent app at once all get its list
 """
 from here import ROOT
-import re, subprocess, sys, time, tomllib
+import re, subprocess, sys, threading, time, tomllib
 from pathlib import Path
 from types import SimpleNamespace as Fake
 TOP = Path(ROOT).parent if Path(ROOT).name == "src" else Path(ROOT)
@@ -112,8 +112,56 @@ def together():
         a.close()
 
 
+def at_once():
+    """Two wait for an app that is busy with a third. The one who is not next waits for its turn, and is not told at once that the app did not answer."""
+    sys.path[:0] = [str(TOP / "src")]
+    from agent_connect import hub
+    waits, moved, free, got = [], threading.Condition(), [threading.Event() for _ in range(3)], []
+    asked, real = iter(free), hub.wait_for
+
+    def read(limit):
+        next(asked).wait(20)
+        return [dict(id="one")]
+
+    def waiting(jobs, timeout):
+        with moved:
+            waits.append(timeout)
+            moved.notify_all()
+        return real(jobs, timeout=timeout)
+
+    def ask():
+        row = h.list(wait=15)[0]
+        with moved:
+            got.append(row)
+            moved.notify_all()
+
+    def until(ready):
+        with moved:
+            return moved.wait_for(ready, 10)
+    h, hub.wait_for = hub.Hub({"codex": Fake(list=read, close=lambda: None)}), waiting
+    try:
+        people = [threading.Thread(target=ask, daemon=True) for _ in range(3)]
+        for n, one in enumerate(people, 1):
+            one.start()
+            check(f"asking {n} waits", until(lambda: len(waits) >= n), waits)
+        free[0].set()           # one of the two is next, and the other waits again
+        until(lambda: got and len(waits) >= 5 or len(got) > 1)
+        check("who is not next goes on waiting", len(got) == 1, got)
+        for one in free:
+            one.set()
+        for one in people:
+            one.join(10)
+        check("all three get the list", len(got) == 3 and all(x["ok"] for x in got), got)
+    finally:
+        for one in free:
+            one.set()
+        hub.wait_for = real
+        h.close()
+
+
 for name in picked:
     if name == "together":
+        at_once()
         together()
         continue
     r = subprocess.run([sys.executable, str(TOP / "kit" / "kit.py"), "check", name], cwd=TOP, capture_output=True, text=True, encoding="utf-8", errors="replace")
