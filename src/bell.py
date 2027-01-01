@@ -103,12 +103,14 @@ def register(root=winreg.HKEY_CURRENT_USER, app=APP):
 
 
 QUIET = "q"             # behind the name of the group, for entries that make no sound. One letter: 16 are the most an older Windows takes
+MOST = 300              # letters of each line. Nobody reads more of it there, and when one entry is over 5 KB Windows takes none of the list
 SNOOZE = '<input id="later" type="selection" defaultInput="10">' + "".join(f'<selection id="{m}" content="{m} min"/>' for m in (5, 10, 30)) + "</input>"
 
 
 def looks(title, text, stay, quiet=False):
     """stay: it waits on the screen until he closes it, with a Snooze of Windows' own. "alarm": and it rings until then. quiet: without a sound."""
     title, text = (re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", "", x) for x in (title, text))       # one such letter, and Windows takes none of the list
+    title, text = (x if len(x) <= MOST else x[:MOST - 1].rstrip() + "\u2026" for x in (title, text))
     alarm = stay == "alarm"
     return (f'<toast{" scenario=%s" % chr(34) + ("alarm" if alarm else "reminder") + chr(34) if stay else ""}><visual><binding template="ToastGeneric"><text>{escape(title)}</text><text>{escape(text)}</text></binding></visual>'
             + (f'<actions>{SNOOZE}<action activationType="system" arguments="snooze" hint-inputId="later" content=""/><action activationType="system" arguments="dismiss" content=""/></actions>'
