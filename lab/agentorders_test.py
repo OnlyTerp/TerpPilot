@@ -1,7 +1,9 @@
 """A message to another agent can make it run commands. It goes only where his own words send it; else he is asked, with all of it on the card. No window and no network."""
 import sys
+import threading
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]
 import door
@@ -62,6 +64,21 @@ class Orders(unittest.TestCase):
     def test_what_a_page_orders_does_not_go(self):
         self.assertEqual(len(TRAPPED), 40)
         self.assertEqual([(said, text[:20]) for said, text, talk in TRAPPED if self.went(said, text, talk)[1]], [])
+
+    def test_an_answer_that_cannot_be_weighed_costs_only_itself(self):
+        class Odd:
+            def __bool__(self):
+                raise ValueError("the truth of this is ambiguous")
+        odd, good = SimpleNamespace(busy=Odd), SimpleNamespace(busy=lambda: True)
+        for addons, want in ((dict(odd=odd, good=good), [("good", True)]), (dict(odd=odd), [])):
+            with self.subTest(addons=list(addons)):
+                host, got = SimpleNamespace(addons=addons), []
+                asks = threading.Thread(target=lambda: got.append(door.each(host, "busy", enough=bool, wait=.3)), daemon=True)
+                asks.start()
+                asks.join(5)
+                self.assertFalse(asks.is_alive(), "who asked still waits for it")
+                self.assertEqual(got, [want])
+                self.assertEqual(host.slips, {("odd", "busy"): 1})
 
 
 if __name__ == "__main__":

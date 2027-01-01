@@ -179,12 +179,14 @@ def put_by(host, what, kind):
     return host.__dict__.setdefault(what, kind()) if hasattr(host, "__dict__") else kind()
 
 
-def sound(f, given, right):
-    """The call. An answer of the wrong kind is a mistake like any other."""
+def sound(f, given, right, enough=None):
+    """The call. An answer of the wrong kind is a mistake like any other, and so is one that cannot even say whether it is enough: nothing else would end that round."""
     def go():
         answer = f(*given)
         if right and not right(answer):
             raise TypeError(f"gave {answer!r}"[:80])
+        if enough:
+            enough(answer)
         return answer
     return go
 
@@ -207,7 +209,7 @@ def each(host, what, *given, own=None, wait=None, enough=None, right=None, also=
     retry_wait = 0 if what == "quick" else wait
     for name, part in sorted(host.addons.items(), key=lambda x: first.index(x[0]) if x[0] in first else len(first)) if first else list(host.addons.items()):
         if also(name, part) and callable(f := getattr(part, what, None)) and not away(out, (id(part), what), retry_wait):
-            rest.append((name, what, sound(f, own(part) if own else given, right), (id(part), what)))
+            rest.append((name, what, sound(f, own(part) if own else given, right, enough), (id(part), what)))
     busy = {getattr(t, "at", "") for t in above()}
     while rest:
         n = next((i for i, x in enumerate(rest) if x[0] in busy), len(rest))
