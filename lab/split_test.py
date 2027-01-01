@@ -17,6 +17,7 @@ def ok(name, good, note=""):
 
 # What he says | the steps
 CUT = """
+1. Open Slack 2. Open Teams 3. Text Sam "See section 4. Bring notes" | Open Slack / Open Teams / Text Sam "See section 4. Bring notes"
 First open OBS, then start the recording, after that open Twitch and finally mute Discord | open OBS / start the recording / open Twitch / mute Discord
 first open obs then start recording then open twitch and finally mute discord | open obs / start recording / open twitch / mute discord
 Can you open OBS, start the recording, open Twitch and mute Discord? | open OBS / start the recording / open Twitch / mute Discord

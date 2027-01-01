@@ -263,7 +263,8 @@ def steps(raw):
     if re.match(r"\W*1[.)] ", text):                    # "1. Open Slack 2. Close Steam"
         text = re.sub(r"\W*1[.)] ", "", text, count=1)
         for n in range(2, MOST + 1):
-            text = re.sub(rf"[\s,.;]+{n}[.)] ", ". ", text, count=1)
+            if m := re.search(rf"[\s,.;]+{n}[.)] ", hidden(text) or ""):
+                text = text[:m.start()] + ". " + text[m.end():]
     said = hidden(text)
     if not said:
         return []
