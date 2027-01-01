@@ -42,7 +42,7 @@ SILENCE = 180                       # seconds without any sound: the video is ov
 LATE = 6                            # seconds: what is older when the model is ready is left out
 WIDE, ALONE = 42, 64                # letters in a line: of two lines, and where each language has only one
 READ = 30                           # letters a second: nobody has to read faster, however much comes at once
-NAMES = dict(es="Spanish", fr="French", de="German", it="Italian", pt="Portuguese", nl="Dutch", pl="Polish", ru="Russian", uk="Ukrainian", ja="Japanese", ko="Korean", zh="Chinese", ar="Arabic", hi="Hindi", tr="Turkish", sv="Swedish", en="English")
+NAMES = dict(es="Spanish", fr="French", de="German", it="Italian", pt="Portuguese", nl="Dutch", pl="Polish", ru="Russian", uk="Ukrainian", ja="Japanese", ko="Korean", zh="Chinese", ar="Arabic", hi="Hindi", tr="Turkish", sv="Swedish", no="Norwegian", da="Danish", fi="Finnish", el="Greek", cs="Czech", hu="Hungarian", ro="Romanian", en="English")
 CODES = {name.casefold(): code for code, name in NAMES.items()}
 # What the model writes down where nobody speaks: it learned from subtitles, and these stand at the end of many
 EMPTY = re.compile(r"(?i)\W*(?:thank(?:s| you)(?: (?:so|very) much)?(?: for (?:watching|listening))?|(?:please )?subscribe\b.*|subtitles by.*|untertitel\b.*|sous-titres?\b.*|subt[ií]tulos\b.*|sottotitoli\b.*|.*amara\.org.*|you|bye)?\W*")
@@ -361,7 +361,8 @@ class Captions:
             return
         if act not in ("on", "both", "place"):
             raise Trouble("captions can be on, off, bigger, smaller, higher, lower, both or save")
-        to, of = (CODES.get(str(step.get(k) or "").casefold(), str(step.get(k) or "").casefold()[:2]) or None for k in ("to", "from"))
+        code = lambda x: CODES.get(x) or (x[:2] if re.fullmatch(r"[a-z]{2}(?:[-_].*)?", x) else None)        # "pt-BR" is one. "Estonian" begins like Spanish
+        to, of = (code(str(step.get(k) or "").casefold().strip()) for k in ("to", "from"))
         said = f"{getattr(self.host, 'order', '') or ''} {getattr(self.host, 'asked', '') or ''}".casefold()
         if to and to != "en" and ((of or to) != to or "translat" in said):          # "captions in German" may just say what is spoken
             raise Trouble("on this PC I can only translate into English")
