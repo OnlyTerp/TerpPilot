@@ -142,7 +142,7 @@ def clear(m, topic, his, raw=""):
     sure = [n for n, t in low if fits(n, t) and any(not SAYS.search(x[1] or "") for x in whose.finditer(t))]
     if len(want) + len(marked) > 1:
         return sure
-    names = {w for n in sure if (c := called(n)) and c[0] == 0 and want == words.about(c[1]) and not tags(c[1]) and (w := re.sub(r"^.*?(?:name is|called|named) ", "", n, flags=re.I).strip(" .").casefold()) and len(w.split()) < 4}
+    names = {w for n in sure if (c := called(n)) and c[0] == 0 and want == words.about(c[1]) and not tags(c[1]) and (w := re.sub(r"^.*?(?:name is|called|named) ", "", n, flags=re.I).strip(" .").casefold().replace("’", "'")) and len(w.split()) < 4}
     # "Rex is allergic to chicken" is about the dog as well, once a note says that this is his name. But not "My boss is called Rex"
     more = [n for n in notes if n not in sure and any(re.match(rf"{re.escape(w)}(?:'s| (?:is|was|has|had|can|can't|likes|loves|hates|needs|wants|prefers|eats|goes|lives|works|plays|never|always|doesn't|isn't))\b", n.casefold().replace("’", "'")) for w in names)]
     return [n for n in notes if n in sure or n in more]
