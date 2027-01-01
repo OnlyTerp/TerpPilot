@@ -219,12 +219,18 @@ def plain(raw):
 
 def apply_lines(raw, old, new):
     """The bytes of a file after these whole lines became those, with every other byte as it was. Nothing if the lines do not stand there exactly once."""
-    at = [m.span() for m in re.finditer(rb"\r?\n".join(map(re.escape, old.encode().split(b"\n"))), raw)] if raw and old else []
+    if not raw or not old:
+        return None
+    old, new = (s.replace("\r\n", "\n").replace("\r", "\n") for s in (old, new))
+    bom = 3 if raw.startswith(b"\xef\xbb\xbf") else 0
+    body = raw[bom:]
+    pattern = rb"(?:\A|(?<=\n))" + rb"\r?\n".join(map(re.escape, old.encode().split(b"\n"))) + (b"" if old.endswith("\n") else rb"(?=\r?\n|\Z)")
+    at = [m.span() for m in re.finditer(pattern, body)]
     if len(at) != 1:
         return None
     first, last = at[0]
-    end = b"\r\n" if b"\r\n" in raw[first:last] or b"\n" not in raw[first:last] and b"\r\n" in raw else b"\n"
-    return raw[:first] + new.encode().replace(b"\n", end) + raw[last:]
+    end = b"\r\n" if b"\r\n" in body[first:last] or b"\n" not in body[first:last] and b"\r\n" in body else b"\n"
+    return raw[:bom] + body[:first] + new.encode().replace(b"\n", end) + body[last:]
 
 
 def besides(path, before, want):
