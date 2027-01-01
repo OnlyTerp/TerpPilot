@@ -93,6 +93,8 @@ assert found.count("\n") == 2 and "1. " in found and "hunter2" not in found, fou
 assert "Invoice" in a.serve(dict(do="clips", act="take", n=2), None) and clipboard.read() == "Invoice 4471 is due on Friday"
 a.serve(dict(do="clips", act="take", kind="link"), None)
 assert clipboard.read() == "https://example.com/pricing?plan=2"
+a.serve(dict(do="clips", act="take", kind="Links"), None)
+assert clipboard.read() == "https://example.com/pricing?plan=2"
 a.serve(dict(do="clips", act="take", words="the invoice"), None)
 assert clipboard.read() == "Invoice 4471 is due on Friday"
 fails("nothing like that", dict(act="take", kind="email"))
@@ -101,8 +103,12 @@ a.serve(dict(do="clips", act="take", words="the invoice"), None)
 assert clipboard.read() == "Invoice 4471 is due on Friday", "a text that only has 'the' in it was taken"
 fails("nothing like that", dict(act="take", words="the contract"))
 copy("x" * 300_000)
+copy("x" * 300_000)
+assert sum(x[1].startswith("xxx") for x in a.real.past) == 1, "a long copy was duplicated"
 assert "Only its first" in a.serve(dict(do="clips", act="take", words="xxx"), None), "it was cut and nobody was told"
 fails("no number 9", dict(act="take", n=9))
+fails("no number two", dict(act="take", n="two"))
+fails("no number True", dict(act="take", n=True))
 fails("say which one", dict(act="take"))
 fails("cannot save", dict(act="save"))
 
@@ -120,6 +126,9 @@ assert again.kept == {"shipping address": "1 Main Street"} and "shipping address
 again.close()
 a.serve(dict(do="clips", act="take", name="address"), None)
 assert clipboard.read() == "1 Main Street"
+fails("which kept text", dict(act="take", name="   "))
+fails("which kept text", dict(act="drop"))
+fails("which kept text", dict(act="drop", name="   "))
 copy("private: hunter3")
 fails("marked as private", dict(act="keep", name="note"))
 fails("password manager", dict(act="keep", name="bank password"))
