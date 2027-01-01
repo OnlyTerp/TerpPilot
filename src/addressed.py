@@ -12,8 +12,10 @@ NAMES = {"hermes": "Hermes", "t3": "T3 Code", "omp": "OMP",
 # What starts a call without a key, beside his own phrase, once he has switched on "Start with a phrase"
 WAKES = "Hey Hermes", "Hey OMP", "Hey T3 Code"
 _NAME, _GAP, _WAKE = words.AGENT_NAME, words.AGENT_GAP, words.AGENT_HEAD
-TO_BOTH = re.compile(rf"(?i)hey,? +(?P<first>{_NAME}),? +(?:and|und|et|y|e) +"
-                     rf"(?P<second>{_NAME})(?:[,.:!] +| +to +)(?P<task>.+)")
+_BOTH = rf"(?P<first>{_NAME}),? +(?:and|und|et|y|e) +(?P<second>{_NAME})"
+# "Hey Hermes and OMP, check the build", and "ask Hermes and OMP to check the build". Between the names and the task stands something that ends the address
+TO_BOTH = re.compile(rf"(?i)(?:hey,? +|(?:(?:hey|okay|ok|please|(?:can|could|would|will) you)[,:]? +)*(?:ask|tell|(?P<have>have)) +(?:both +)?)"
+                     rf"{_BOTH}(?:[,.:!] +| +(?:both +)?to +| +(?=(?:that|if|whether|what|why|how|when|where|who|which|about)\b)|(?(have) +|(?!)))(?P<task>.+)")
 # How the address may be said, for asking the speech model how well each of them fits the sound
 HEADS = dict(hermes=("Hey Hermes",), omp=("Hey OMP", "Hey O.M.P."), t3=("Hey, use T3 Code", "Hey T3 Code"))
 _MENTION = re.compile(rf"(?i)(?<![\w-]){_NAME}(?![\w-])")
