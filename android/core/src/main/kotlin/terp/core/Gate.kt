@@ -25,6 +25,7 @@ object Gate {
         internal fun checked(asked: Asked?): Prompt {
             if (asked == null) return this
             if (!asked.yes) return Prompt(listOf(Part.Joined(asked.byHandLines())) + parts.drop(1))
+            if (asked.chatReply) return copy(action = Event.Hold.Action.OPEN)
             if (!asked.form) return this
             val where = asked.app.site.ifBlank { asked.app.name }
             val place = if (asked.page.isBlank()) where else Line(Line.Key.PLACE_WITH_TITLE, where, asked.page)
@@ -547,6 +548,30 @@ object Gate {
             plain(target.label) in setOf("ok", "force stop") &&
             page.dialog.any { "force stop" in plain(it) } && page.rows.none { it.secret || it.web }
 
+    /** A chat app's Reply action with all message boxes empty opens the quote-reply composer without sending. */
+    private fun chatReply(page: Seen, target: Row): Boolean {
+        val pack = page.pack.lowercase()
+        if (!chats(pack) || "wallet" in pack || page.partial || page.hidden != 0 || page.url.isNotBlank() ||
+            page.app.isBlank() || target.kind !in setOf(Kind.BUTTON, Kind.ROW, Kind.MENU) || !target.enabled ||
+            target.selected != null || target.holds || target.secret || target.web || target.url.isNotBlank() ||
+            target.value.isNotBlank() || target.hint.isNotBlank() && !target.hint.equals(target.label, true) ||
+            plain(target.label) != "reply" || Deeds.ofCode(code(target)) != null) return false
+        if (plain(page.title).let { p -> money.containsMatchIn(p) || payment.containsMatchIn(p) }) return false
+        if (page.rows.any { row ->
+                row.secret || row.web ||
+                    row.kind.holdsText && !searches(row.label, row.hint) && row.value.isNotBlank() ||
+                    plain(row.label + " " + row.value).let { p -> money.containsMatchIn(p) || payment.containsMatchIn(p) }
+            }) return false
+        val dialog = page.dialog
+        if (dialog != null) {
+            if (dialog.none { it.isNotBlank() }) return false
+            val labels = dialog.mapIndexed { i, line -> Row(i, Kind.TEXT, line) }
+            if (Describe.complaint(page.copy(rows = emptyList(), dialog = null), page.copy(rows = labels, dialog = null)) != null) return false
+            if (dialog.any { line -> val p = plain(line); money.containsMatchIn(p) || payment.containsMatchIn(p) || Facts.cannotUndo(p) }) return false
+        }
+        return true
+    }
+
     private val recentsMarkers = setOf("close all", "clear all", "screenshot", "select", "recents", "recent apps", "overview")
     private val notRecentsCard = setOf("close all", "clear all", "lock", "lock this app", "app info", "split screen", "pop-up view", "keep open")
 
@@ -566,7 +591,7 @@ object Gate {
         word.isNotBlank() && when (how) {
             Asked.How.ON, Asked.How.OFF -> true
             Asked.How.SET -> body.isNotBlank()
-            Asked.How.TAP -> navigationMenu || shareSheet || forceStopConfirm || copyLink || direct.matches(word.trim().lowercase())
+            Asked.How.TAP -> navigationMenu || shareSheet || forceStopConfirm || copyLink || chatReply || direct.matches(word.trim().lowercase())
             else -> false
         }
     }
@@ -586,6 +611,9 @@ object Gate {
         if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
             copyShareLink(page, target)) return asked.copy(copyLink = true)
+        if (act == "click" && asked.how == Asked.How.TAP && asked.total == null &&
+            asked.boxes.isEmpty() && asked.body.isEmpty() && !asked.forever &&
+            chatReply(page, target)) return asked.copy(chatReply = true)
         saving(asked, page, target, act)?.let { return it }
         val missing = asked.copy(unknown = setOf(Asked.Part.WHAT))
         // Only an explicit submit on a simple, complete form. No guesses from a resource id, a gesture or an earlier screen.
@@ -647,6 +675,8 @@ object Gate {
             set -> Event.Hold.Action.SET
             step.act == "hold" -> Event.Hold.Action.HOLD
             r.kind == Kind.CHECKBOX && r.selected != null -> if (r.selected) Event.Hold.Action.TURN_OFF else Event.Hold.Action.TURN_ON
+            step.act == "click" && name == "reply" && chats(pack) && typed?.text.isNullOrBlank() &&
+                chatReply(Seen.read(s, 0, 0), r) -> Event.Hold.Action.OPEN
             else -> when (n) {
                 "Send" -> Event.Hold.Action.SEND
                 "Delete" -> Event.Hold.Action.DELETE
@@ -1519,12 +1549,14 @@ object Gate {
     private val composes = Regex("""\b(?:write|draft|compose|type)\b""")
     private val opensDraft = Regex("""(?:new )?(?:message|text)""")
     private val opensReply = Regex("""reply(?: (?:to )?all)?""")
-    /** A draft has to begin somewhere: "New message" on a page where nothing is written yet sends nothing. "Reply" is asked about, as always, where only the word "draft" speaks against it. */
+    /** A draft has to begin somewhere: "New message" on a page where nothing is written yet sends nothing. "Reply" is asked about, as always, where only the word "draft" speaks against it or in a clean chat screen with empty message boxes. */
     private fun beginsDraft(step: Step, row: Row?, s: Screen, said: String, implied: Boolean): Boolean {
-        if (row == null || step.act != "click" || s.dialog != null || !composes.containsMatchIn(said) || row.kind == Kind.CHECKBOX || row.kind == Kind.RADIO ||
-            s.rows.any { it.kind.holdsText && it.value.isNotBlank() }) return false
+        if (row == null || step.act != "click" || row.kind == Kind.CHECKBOX || row.kind == Kind.RADIO) return false
         val name = plain(title(row))
         val prompt = riskPrompt(step, s)
+        if (name == "reply" && "reply" in words(heldPart.replace(said, " ")) && prompt != null &&
+            chatReply(Seen.read(s, 0, 0), row)) return true
+        if (s.dialog != null || !composes.containsMatchIn(said) || s.rows.any { it.kind.holdsText && it.value.isNotBlank() }) return false
         return opensDraft.matches(name) && prompt == null || implied && opensReply.matches(name) && "reply" in words(said) && prompt != null
     }
 
