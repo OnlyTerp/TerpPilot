@@ -47,6 +47,17 @@ def times():
         check(f"{text!r} is {want}", show(catchup.span(text, now)) == want, show(catchup.span(text, now)))
     check("since Wednesday on Wednesday starts today, never a week ago",
           catchup.span("since Wednesday", now) == catchup.span("today", now))
+    for at_hour, at_min, text, want in (
+        (1, 0, "tonight", "Tue 17:00 - Wed 01:00"),
+        (4, 59, "this evening", "Tue 17:00 - Wed 04:59"),
+        (5, 0, "tonight", None),
+        (20, 0, "tonight", "Wed 17:00 - Wed 20:00"),
+        (14, 30, "this evening", None),
+        (1, 0, "this afternoon", None),
+    ):
+        when_ = dt.datetime(2026, 12, 23, at_hour, at_min).timestamp()
+        got = show(catchup.span(text, when_))
+        check(f"{text!r} at {at_hour:02d}:{at_min:02d} is {want}", got == want, got)
     for words, start in (("two at night", "02:00"), ("half past one at night", "01:30"),
                          ("twelve at night", "00:00"), ("two tonight", "02:00"),
                          ("4:30 at night", "04:30"), ("ten at night", "22:00")):
