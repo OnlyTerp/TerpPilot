@@ -587,6 +587,7 @@ object Gate {
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
             copyShareLink(page, target)) return asked.copy(copyLink = true)
         saving(asked, page, target, act)?.let { return it }
+        if (asked.how == Asked.How.TAP && MailReplies.opens(page, target, act)) return asked
         val missing = asked.copy(unknown = setOf(Asked.Part.WHAT))
         // Only an explicit submit on a simple, complete form. No guesses from a resource id, a gesture or an earlier screen.
         if (act != "click" || target.kind != Kind.BUTTON || title(target).trim().lowercase() !in setOf("submit", "submit form", "send form") ||
