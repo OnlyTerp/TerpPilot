@@ -78,7 +78,7 @@ YOUR CURRENT `prelude_code`:
 {prelude_code}
 ```
 
-REHEARSAL RESULTS across {n_worlds} synthetic practice world(s) ({wins}/{total} won; remember the real live screen will differ in colors, sizes, speeds, and row/HUD geometry from practice, so NEVER hardcode practice colors/dimensions — infer layout/laws empirically from live frames & actions, prefer motion-diff tracking (`api.world.step` / `api.cv.diff_blobs` / `api.shadow`) over static HUD colors, and escalate with `api.debug_frame(...)` early if reality diverges!):
+REHEARSAL RESULTS across {n_worlds} synthetic practice world(s) ({wins}/{total} won; remember the real live screen will differ in colors, sizes, speeds, and row/HUD geometry from practice, so NEVER hardcode practice colors/dimensions — infer layout/laws empirically from live frames & actions, prefer built-in `api.world.step` / `api.cv.diff_blobs` / `api.shadow(W, H, dt=1/30)` over hand-rolled Python flood-fills, and NEVER spin blind: if zero goal progress for >5-6s live or actor tracking fails, immediately call `api.debug_frame(...)` + `api.escalate(...)` while clock remains!):
 {failure_report}
 
 Return ONE JSON object with the improved, AST-safe `prelude_code` (no dunders/getattr/setattr/globals/locals/vars; `calibrate(frame)` MUST return a valid `dict` — NEVER stub `return None` — and `solve(api, cfg)` must handle any missing optional cfg keys cleanly):

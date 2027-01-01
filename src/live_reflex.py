@@ -1975,7 +1975,10 @@ Sandbox constraints: no filesystem/os/sys/network/dunder access; never call `glo
   - `api.world.record_transition(action_key, prev_hv, prev_moving, after_snap)` / `api.world.recall_similar(top_k=5)`
   - `api.dream(key_seq, entity_id=..., pos=..., vel=..., steps=30)` -> counterfactual future rollout under online-learned physics laws (drag, acceleration, key control, boundary bounce/wrap/stop).
   - `api.dream_surprise(err_thresh_px=34.0)` -> compare predicted vs observed motion (returns compact `tracks_text` when surprised so you can infer missing laws in text).
-  - `mpc = api.shadow(width, height, dt=1/60)` -> Analytic-Warmstarted Parliament of Theories + Universal ActionID (velocity/glide/impulse+gravity) + internal wall-mask clearance + Risk-Averse CVaR MPC (`mpc.observe(...)`, `mpc.plan(...)`, `mpc.surprise_report()`).
+  - `mpc = api.shadow(W, H, dt=1/30)` -> <4 ms Analytic-Warmstarted Parliament + The Mirror + ActionID + Risk-Averse CVaR MPC (handles variable-count spawning hazards/targets automatically):
+      `mpc.observe((ax, ay), (kx, ky), {"hazards": haz_xy_list, "targets": tgt_xy_list})`
+      `(kx, ky, fire), info = mpc.plan(hazard_group="hazards", target_group="targets", goal_point=None, hazard_radius=24.0, target_radius=22.0)`
+      `rep = mpc.surprise_report()` (returns `{surprised, worst_err_px, control_kind, tracks_text}`).
   - `api.debug_frame(img, points=..., boxes=..., lines=..., caption=...)` -> annotate your script's detected geometry onto `img` so you can visually verify it on escalation.
   - Frame-0 canvas screenshots include a coordinate ruler and tracked motion/salient annotations paired with the `HYPERWORLD X-RAY` text digest.
 
@@ -2434,7 +2437,9 @@ class LiveAgent:
         return results
 
     def _run_claude_loop(self, task_prompt: str, t0: float, deadline: float) -> tuple[str, str]:
-        # Pre-warm BOTH Opus 5.6 strategist and Sonnet 5.6 fast oracle BEFORE clicking Start task!
+        # Pre-warm clean Opus 5.6 strategist, Sonnet 5.6 fast oracle, and fast spine BEFORE clicking Start task!
+        # Rehearsal runs in its OWN throwaway session so live `_claude_main` starts at ~2k tokens (5-8s/turn)
+        # instead of carrying 70k+ tokens of stale rehearsal drafts into a ticking live episode!
         _sys_prompt = STRATEGIST_SYSTEM_PROMPT + self._learned_block + CLAUDE_JSON_PROTOCOL_SUFFIX
         self._claude_main = ClaudeStreamSession(
             model=self.model,
@@ -2454,7 +2459,7 @@ class LiveAgent:
             effort="low",
             shared_stats=self.client,
         )
-        # Pre-warm Jev 1.16 TLS keep-alive AND fast-spine CLI subprocess in background while clock=0.0s!
+        # Pre-warm Jev 1.16 TLS keep-alive AND live Claude subprocesses in background while clock=0.0s!
         if self.jev.available:
             threading.Thread(
                 target=lambda: self.jev.noul("ready", "Is this text non-empty?", timeout_s=4.0),
@@ -2465,6 +2470,12 @@ class LiveAgent:
             threading.Thread(
                 target=lambda: self._claude_spine._start(),
                 name="tp-spine-warm",
+                daemon=True,
+            ).start()
+        if self.rehearse and self._claude_main is not None and not self._claude_main._relay_url:
+            threading.Thread(
+                target=lambda: self._claude_main._start(),
+                name="tp-main-warm",
                 daemon=True,
             ).start()
         is_tide = hasattr(self.browser, "fetch_sheet") and hasattr(self.browser, "start_eye")
@@ -2500,9 +2511,10 @@ class LiveAgent:
                 self._trace("preflight_calibrate_dryrun_fail", {"error": err_s})
                 return False, err_s
 
-        def _validate_and_heal_prelude(cand_src: str) -> tuple[str, list[str], bool]:
+        def _validate_and_heal_prelude(cand_src: str, heal_sess: ClaudeStreamSession | None = None) -> tuple[str, list[str], bool]:
             """Validate AST + calibrate dry-run at t=0.000s; on sandbox/syntax typo, self-heal once before Start."""
             src = cand_src
+            asker = heal_sess if heal_sess is not None else self._claude_main
             for attempt in range(2):
                 err_msg = ""
                 try:
@@ -2514,10 +2526,10 @@ class LiveAgent:
                     err_msg = f"calibrate() dry-run failed on 480x640 uint8 frame: {cal_err}"
                 except Exception as exc_v:
                     err_msg = str(exc_v)[:220]
-                if attempt == 0 and self._claude_main is not None:
+                if attempt == 0 and asker is not None:
                     self._trace("preflight_prelude_heal", {"error": err_msg})
                     try:
-                        fix_raw = self._claude_main.ask(
+                        fix_raw = asker.ask(
                             f"PRE-FLIGHT FIX (still t=0.0s before Start): Your `prelude_code` failed validation:\n"
                             f"{err_msg}\n"
                             "Fix ONLY that violation (no dunders, no getattr/setattr/globals/locals/vars, valid syntax, "
@@ -2548,56 +2560,66 @@ class LiveAgent:
                 f"Allowed keys: {keys_hint or 'any'}"
             )
             try:
-                pf_raw = self._claude_main.ask(
-                    "PRE-FLIGHT (clock has not started yet). Read the task carefully and return ONE JSON object:\n"
-                    '{"plan": "3-6 concise bullets covering requirements and constraints", '
-                    '"prelude_code": "optional pure-Python helper functions using only np/math/re/time/collections/heapq/VisionKit/api (no dunders/getattr/setattr/globals/locals/vars)"}.\n'
-                    "Guidelines:\n"
-                    "- If the task describes a continuous visual/canvas control problem, define `def calibrate(frame): -> dict | None` "
-                    "(infers layout/geometry/colors from Frame 0 in <5 ms, returning None if uncertain) alongside `def solve(api, cfg):` "
-                    "built on general primitives (`api.world.step`, `api.dream`, `api.dream_surprise`, `api.world.probe_action`, `api.world.servo_to`, "
-                    "`api.world.detect_grid`, `api.world.distance_transform`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
-                    "- Verify early action effects empirically (`probe_action` / `dream_surprise`) and call `api.debug_frame(...)` + `api.escalate(...)` "
-                    "if reality diverges from expectations.\n"
-                    "- For exploratory multi-screen web workflows where controls must be seen first, leave `prelude_code` as `\"\"`.\n\n"
-                    f"ENVIRONMENT:\n{sheet_summary}\n\nTASK:\n{task_prompt}",
-                    timeout=90.0,
+                _tide_pf_sess = (
+                    ClaudeStreamSession(model=self.model, system_prompt=_sys_prompt, effort=self.effort, shared_stats=self.client)
+                    if self.rehearse
+                    else self._claude_main
                 )
-                pf = _extract_json_object(pf_raw)
-                prelude_plan = str((pf or {}).get("plan") or "").strip()
-                cand = str((pf or {}).get("prelude_code") or "").strip()
-                if cand:
-                    prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(cand)
-                    if self.rehearse and calibrate_smoke_ok and "solve" in prelude_fns and self._claude_fast is not None and self._claude_main is not None:
-                        def _make_world_asker(_wi: int) -> Any:
-                            def _ask(prompt_w: str) -> str:
-                                s_w = ClaudeStreamSession(
-                                    model=self.fast_model,
-                                    system_prompt="Return ONLY one valid JSON object.",
-                                    effort="low",
-                                    shared_stats=self.client,
-                                )
-                                try:
-                                    return s_w.ask(prompt_w, timeout=65.0)
-                                finally:
-                                    s_w.close()
-                            return _ask
+                try:
+                    assert _tide_pf_sess is not None
+                    pf_raw = _tide_pf_sess.ask(
+                        "PRE-FLIGHT (clock has not started yet). Read the task carefully and return ONE JSON object:\n"
+                        '{"plan": "3-6 concise bullets covering requirements and constraints", '
+                        '"prelude_code": "optional pure-Python helper functions using only np/math/re/time/collections/heapq/VisionKit/api (no dunders/getattr/setattr/globals/locals/vars)"}.\n'
+                        "Guidelines:\n"
+                        "- If the task describes a continuous visual/canvas control problem, define `def calibrate(frame): -> dict | None` "
+                        "(infers layout/geometry/colors from Frame 0 in <5 ms, returning None if uncertain) alongside `def solve(api, cfg):` "
+                        "built on general primitives (`api.world.step`, `api.shadow`, `api.dream`, `api.dream_surprise`, `api.world.probe_action`, `api.world.servo_to`, "
+                        "`api.world.detect_grid`, `api.world.distance_transform`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
+                        "- Verify early action effects empirically (`probe_action` / `dream_surprise`) and call `api.debug_frame(...)` + `api.escalate(...)` "
+                        "within 5s if zero progress or reality diverges from expectations (NEVER spin blind until timeout).\n"
+                        "- For exploratory multi-screen web workflows where controls must be seen first, leave `prelude_code` as `\"\"`.\n\n"
+                        f"ENVIRONMENT:\n{sheet_summary}\n\nTASK:\n{task_prompt}",
+                        timeout=90.0,
+                    )
+                    pf = _extract_json_object(pf_raw)
+                    prelude_plan = str((pf or {}).get("plan") or "").strip()
+                    cand = str((pf or {}).get("prelude_code") or "").strip()
+                    if cand:
+                        prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(cand, heal_sess=_tide_pf_sess)
+                        if self.rehearse and calibrate_smoke_ok and "solve" in prelude_fns and self._claude_fast is not None:
+                            def _make_world_asker(_wi: int) -> Any:
+                                def _ask(prompt_w: str) -> str:
+                                    s_w = ClaudeStreamSession(
+                                        model=self.fast_model,
+                                        system_prompt="Return ONLY one valid JSON object.",
+                                        effort="low",
+                                        shared_stats=self.client,
+                                    )
+                                    try:
+                                        return s_w.ask(prompt_w, timeout=65.0)
+                                    finally:
+                                        s_w.close()
+                                return _ask
 
-                        r_res = _rehearsal.rehearse_prelude(
-                            task_prompt,
-                            prelude_code,
-                            solver_ask_fn=lambda p: self._claude_main.ask(p, timeout=85.0),  # type: ignore[union-attr]
-                            world_ask_factory=_make_world_asker,
-                            extract_json_fn=_extract_json_object,
-                            validate_ast_fn=validate_reflex_ast,
-                            safe_builtins_fn=_make_safe_builtins,
-                            vision_kit=VisionKit,
-                            n_worlds=self.rehearse_worlds,
-                            max_rounds=self.rehearse_rounds,
-                        )
-                        if r_res.best_code and r_res.best_code != prelude_code:
-                            prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(r_res.best_code)
-                        self._trace("preflight_rehearsal_done", {"wins": r_res.best_wins, "total": r_res.total_episodes, "worlds": r_res.worlds_built, "rounds": r_res.rounds_run, "elapsed_s": r_res.elapsed_s, "tide": True})
+                            r_res = _rehearsal.rehearse_prelude(
+                                task_prompt,
+                                prelude_code,
+                                solver_ask_fn=lambda p: _tide_pf_sess.ask(p, timeout=85.0),
+                                world_ask_factory=_make_world_asker,
+                                extract_json_fn=_extract_json_object,
+                                validate_ast_fn=validate_reflex_ast,
+                                safe_builtins_fn=_make_safe_builtins,
+                                vision_kit=VisionKit,
+                                n_worlds=self.rehearse_worlds,
+                                max_rounds=self.rehearse_rounds,
+                            )
+                            if r_res.best_code and r_res.best_code != prelude_code:
+                                prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(r_res.best_code, heal_sess=_tide_pf_sess)
+                            self._trace("preflight_rehearsal_done", {"wins": r_res.best_wins, "total": r_res.total_episodes, "worlds": r_res.worlds_built, "rounds": r_res.rounds_run, "elapsed_s": r_res.elapsed_s, "tide": True})
+                finally:
+                    if self.rehearse and _tide_pf_sess is not None and _tide_pf_sess is not self._claude_main:
+                        _tide_pf_sess.close()
                     self._trace("preflight_prelude_ready", {"len": len(prelude_code), "fns": prelude_fns, "calibrate_smoke_ok": calibrate_smoke_ok, "tide": True})
                     if self.log_file is not None:
                         self.log_file.parent.mkdir(parents=True, exist_ok=True)
@@ -2666,7 +2688,15 @@ class LiveAgent:
             rehearsal_wins = -1
             rehearsal_total = 0
             rehearsal_error_rate = 0.0
+            # Dedicated throwaway Pre-Flight/Rehearsal session when `--rehearse` is enabled so live
+            # `_claude_main` stays sparkling clean (~2k tokens, 5-8s/turn) instead of carrying 70k+ tokens of stale drafts!
+            pf_session: ClaudeStreamSession | None = (
+                ClaudeStreamSession(model=self.model, system_prompt=_sys_prompt, effort=self.effort, shared_stats=self.client)
+                if self.rehearse
+                else self._claude_main
+            )
             try:
+                assert pf_session is not None
                 pf_to = min(110.0, max(18.0, self.rehearse_budget_s * 0.45 if self.rehearse_budget_s >= 120.0 else self.rehearse_budget_s * 0.72)) if self.rehearse else 95.0
                 cal_hint = (
                     "- If the task describes a continuous visual/canvas control problem, define `def calibrate(frame): -> dict` "
@@ -2682,13 +2712,13 @@ class LiveAgent:
                         "`api.world.detect_grid`, `api.world.distance_transform`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
                     )
                 )
-                pf_raw = self._claude_main.ask(
+                pf_raw = pf_session.ask(
                     "PRE-FLIGHT (clock has not started yet). Read the task carefully and return ONE JSON object:\n"
                     '{"plan": "3-6 concise bullets covering requirements and constraints", '
                     '"prelude_code": "optional pure-Python helper functions using only np/math/re/time/collections/heapq/VisionKit/api (no dunders/getattr/setattr/globals/locals/vars)"}.\n'
                     "Guidelines:\n"
                     + cal_hint +
-                    "- Verify early action effects empirically (`probe_action` / `dream_surprise`), keep your code concise (<10 KB) using built-in `api.cv`/`api.world`/`api.shadow` helpers instead of reimplementing CV from scratch, and call `api.debug_frame(...)` + `api.escalate(...)` if reality diverges.\n"
+                    "- Verify early action effects empirically (`probe_action` / `dream_surprise`), keep your code concise (<8 KB) using built-in `api.cv`/`api.world`/`api.shadow` helpers instead of hand-rolling 150-line Python flood-fill loops, and call `api.debug_frame(...)` + `api.escalate(...)` within 5-6s if zero progress or reality diverges (NEVER spin blind until timeout).\n"
                     "- For exploratory multi-screen web workflows where controls must be seen first, leave `prelude_code` as `\"\"`.\n\n"
                     f"TASK:\n{task_prompt}",
                     timeout=pf_to,
@@ -2697,8 +2727,8 @@ class LiveAgent:
                 prelude_plan = str((pf or {}).get("plan") or "").strip()
                 cand = str((pf or {}).get("prelude_code") or "").strip()
                 if cand:
-                    prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(cand)
-                    if self.rehearse and calibrate_smoke_ok and "solve" in prelude_fns and self._claude_main is not None:
+                    prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(cand, heal_sess=pf_session)
+                    if self.rehearse and calibrate_smoke_ok and "solve" in prelude_fns:
                         if bg_world_thread is not None:
                             bg_world_thread.join(timeout=max(0.5, pf_budget_deadline - time.monotonic() - 12.0))
                         rem_reh = max(2.0, pf_budget_deadline - time.monotonic())
@@ -2706,7 +2736,7 @@ class LiveAgent:
                             r_res = _rehearsal.rehearse_prelude(
                                 task_prompt,
                                 prelude_code,
-                                solver_ask_fn=lambda p: self._claude_main.ask(p, timeout=max(10.0, pf_budget_deadline - time.monotonic())),  # type: ignore[union-attr]
+                                solver_ask_fn=lambda p: pf_session.ask(p, timeout=max(10.0, pf_budget_deadline - time.monotonic())),
                                 extract_json_fn=_extract_json_object,
                                 validate_ast_fn=validate_reflex_ast,
                                 safe_builtins_fn=_make_safe_builtins,
@@ -2730,7 +2760,7 @@ class LiveAgent:
                                 "predicted_win": bool(rehearsal_total > 0 and rehearsal_wins >= 7),
                             }
                             if r_res.best_code and r_res.best_code != prelude_code:
-                                prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(r_res.best_code)
+                                prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(r_res.best_code, heal_sess=pf_session)
                             self._trace("preflight_rehearsal_done", {"wins": r_res.best_wins, "total": r_res.total_episodes, "worlds": r_res.worlds_built, "rounds": r_res.rounds_run, "elapsed_s": r_res.elapsed_s, "total_pf_s": round(time.monotonic() - t_pf_start, 2)})
                         else:
                             self._trace("preflight_rehearsal_skip", {"errs": bg_world_box.get("errs"), "rem_s": round(rem_reh, 2)})
@@ -2740,6 +2770,9 @@ class LiveAgent:
                         (self.log_file.parent / "prelude.py").write_text(prelude_code, encoding="utf-8")
             except Exception as exc:
                 self._trace("preflight_prelude_skip", {"reason": str(exc)[:180], "total_pf_s": round(time.monotonic() - t_pf_start, 2)})
+            finally:
+                if self.rehearse and pf_session is not None and pf_session is not self._claude_main:
+                    pf_session.close()
             sb = initial_dom["start_button"]
             self._trace("auto_start_task", {"uid": sb["uid"], "x": sb["x"], "y": sb["y"]})
             self.browser.click_el(sb["uid"])
@@ -2850,10 +2883,13 @@ class LiveAgent:
                 # Calibrate cleanly deferred to Frame-0 VLM — keep normal fast-spine Turn 1 active!
                 tier0_note = ""
             else:
+                _pf_ctx = f"\nPRE-FLIGHT PLAN:\n{prelude_plan[:800]}\n" if prelude_plan else ""
+                _pf_fns = f"Preloaded helpers in scope: {prelude_fns}\n" if prelude_fns else ""
                 tier0_note = (
                     f"\nTIER-0 ZERO-MS `{tier0_mode}` RAN FIRST (t=0.15s) AND HANDED OFF: {json.dumps(r0)}\n"
+                    f"{_pf_ctx}{_pf_fns}"
                     "Inspect the live screenshot & HUD carefully, diagnose the exact root cause of the handoff, "
-                    "and deploy a FIXED reflex/cortex (do NOT blindly re-run the unchanged prelude function!).\n"
+                    "and deploy a concise, FIXED reflex/cortex NOW (do NOT blindly re-run the unchanged prelude function!).\n"
                 )
 
 

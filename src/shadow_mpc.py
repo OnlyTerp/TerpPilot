@@ -1545,6 +1545,9 @@ class ShadowMPC:
         self.actor_pos_hist: list[np.ndarray] = []
         self.actor_act_hist: list[np.ndarray] = []
         self.group_hist: dict[str, list[np.ndarray]] = {}
+        self._var_mode: dict[str, bool] = {}
+        self._var_tracks: dict[str, dict[int, list[tuple[int, float, float]]]] = {}
+        self._var_next_id: dict[str, int] = {}
         self.parliaments: dict[str, ShadowParliament] = {}
         self.control_law = ControlLaw(width=width, height=height, dt=dt)
         self.tick = 0
@@ -1611,32 +1614,127 @@ class ShadowMPC:
             self.actor_act_hist = self.actor_act_hist[-360:]
 
         for gname, pts in groups.items():
-            arr = np.asarray(pts, dtype=np.float64).reshape(-1, 2)
+            arr = np.asarray(pts, dtype=np.float64).reshape(-1, 2) if len(pts) else np.zeros((0, 2), dtype=np.float64)
             if gname not in self.group_hist:
                 self.group_hist[gname] = []
+                self._var_mode[gname] = False
+                self._var_tracks[gname] = {}
+                self._var_next_id[gname] = 1
                 self.parliaments[gname] = ShadowParliament(
                     self.W, self.H, dt=self.dt, seed=self.seed + len(self.parliaments),
                     extra_theories=list(self._extra_theories) if self._extra_theories else None,
                 )
-            if self.group_hist[gname] and self.group_hist[gname][-1].shape != arr.shape:
-                self.group_hist[gname].clear()
-            self.group_hist[gname].append(arr)
-            if len(self.group_hist[gname]) > 360:
-                self.group_hist[gname] = self.group_hist[gname][-360:]
+            # Detect variable-count spawning/despawning groups without discarding track history!
+            if (not self._var_mode[gname]) and self.group_hist[gname] and self.group_hist[gname][-1].shape != arr.shape:
+                self._var_mode[gname] = True
+                # Seed variable-mode tracks from existing fixed history
+                hist_prev = self.group_hist[gname]
+                n_prev = hist_prev[-1].shape[0] if hist_prev else 0
+                base_t = self.tick - len(hist_prev)
+                for j in range(n_prev):
+                    tid = self._var_next_id[gname]
+                    self._var_next_id[gname] += 1
+                    self._var_tracks[gname][tid] = [(base_t + ti, float(hist_prev[ti][j, 0]), float(hist_prev[ti][j, 1])) for ti in range(len(hist_prev))]
+            if self._var_mode[gname]:
+                tr_map = self._var_tracks[gname]
+                active_ids = [tid for tid, seq in tr_map.items() if seq and (self.tick - seq[-1][0]) <= 3]
+                used_pts: set[int] = set()
+                matched_tids: set[int] = set()
+                # Greedy nearest-neighbor matching across spawns/despawns
+                pairs: list[tuple[float, int, int]] = []
+                for tid in active_ids:
+                    _, px, py = tr_map[tid][-1]
+                    for pi in range(arr.shape[0]):
+                        d = float(math.hypot(float(arr[pi, 0]) - px, float(arr[pi, 1]) - py))
+                        if d <= 95.0:
+                            pairs.append((d, tid, pi))
+                pairs.sort(key=lambda z: z[0])
+                for _, tid, pi in pairs:
+                    if tid in matched_tids or pi in used_pts:
+                        continue
+                    matched_tids.add(tid)
+                    used_pts.add(pi)
+                    tr_map[tid].append((self.tick, float(arr[pi, 0]), float(arr[pi, 1])))
+                    if len(tr_map[tid]) > 120:
+                        tr_map[tid] = tr_map[tid][-120:]
+                for pi in range(arr.shape[0]):
+                    if pi not in used_pts:
+                        tid = self._var_next_id[gname]
+                        self._var_next_id[gname] += 1
+                        tr_map[tid] = [(self.tick, float(arr[pi, 0]), float(arr[pi, 1]))]
+                # Prune long-dead tracks
+                stale = [tid for tid, seq in tr_map.items() if not seq or (self.tick - seq[-1][0]) > 40]
+                for tid in stale:
+                    del tr_map[tid]
+                # Build compact current dense window of tracks active RIGHT NOW (at least 2 recent ticks)
+                live_now = [tid for tid, seq in tr_map.items() if seq and seq[-1][0] == self.tick]
+                if live_now:
+                    # Assemble a dense (L, M, 2) window over the last up to 24 ticks, edge-padding brand-new spawns
+                    # so spawning one new object never blinds MPC to existing tracked hazards!
+                    max_len = max(len(tr_map[tid]) for tid in live_now)
+                    win_L = max(2, min(24, max_len))
+                    M_arr = np.zeros((win_L, len(live_now), 2), dtype=np.float64)
+                    for j, tid in enumerate(live_now):
+                        seg = tr_map[tid][-win_L:]
+                        pad_n = win_L - len(seg)
+                        sx0, sy0 = seg[0][1], seg[0][2]
+                        for ti in range(pad_n):
+                            M_arr[ti, j, 0] = sx0
+                            M_arr[ti, j, 1] = sy0
+                        for oi, (_, sx, sy) in enumerate(seg):
+                            M_arr[pad_n + oi, j, 0] = sx
+                            M_arr[pad_n + oi, j, 1] = sy
+                    self.group_hist[gname] = [M_arr[ti] for ti in range(win_L)]
+                else:
+                    self.group_hist[gname] = []
+            else:
+                self.group_hist[gname].append(arr)
+                if len(self.group_hist[gname]) > 360:
+                    self.group_hist[gname] = self.group_hist[gname][-360:]
 
         if self.tick in (12, 24, 40) or (self.tick > 40 and self.tick % 45 == 0):
             P_arr = np.asarray(self.actor_pos_hist, dtype=np.float64)
             A_arr = np.asarray(self.actor_act_hist[1:] + [self.actor_act_hist[-1]], dtype=np.float64)
             self.control_law = ActionID.fit(P_arr, A_arr, width=self.W, height=self.H, dt=self.dt)
 
-        gnames = [g for g in self.parliaments if len(self.group_hist[g]) >= 14]
-        if gnames and (self.tick in (14, 24, 38) or (self.tick > 38 and self.tick % 30 == 0)):
+        gnames = []
+        for g in self.parliaments:
+            if self._var_mode.get(g):
+                if any(len(seq) >= 16 for seq in self._var_tracks.get(g, {}).values()):
+                    gnames.append(g)
+            elif len(self.group_hist[g]) >= 14:
+                gnames.append(g)
+        if gnames and (self.tick in (14, 18, 24, 38) or (self.tick > 38 and self.tick % 30 == 0)):
             target_gs = gnames if self.tick <= 38 else [gnames[(self.tick // 30) % len(gnames)]]
             me_arr = np.asarray(self.actor_pos_hist, dtype=np.float64)
             for gn in target_gs:
-                X_arr = np.asarray(self.group_hist[gn], dtype=np.float64)
+                if self._var_mode.get(gn):
+                    long_tids = [tid for tid, seq in self._var_tracks[gn].items() if len(seq) >= 16]
+                    if not long_tids:
+                        continue
+                    # Pick the longest mutually overlapping recent tracks (up to 8) for Parliament fitting
+                    long_tids.sort(key=lambda tid: (self._var_tracks[gn][tid][-1][0], len(self._var_tracks[gn][tid])), reverse=True)
+                    chosen = long_tids[:8]
+                    t_end_max = self._var_tracks[gn][chosen[0]][-1][0]
+                    same_end = [tid for tid in chosen if self._var_tracks[gn][tid][-1][0] == t_end_max]
+                    L_fit = min(48, min(len(self._var_tracks[gn][tid]) for tid in same_end))
+                    if L_fit < 16:
+                        continue
+                    X_arr = np.zeros((L_fit, len(same_end), 2), dtype=np.float64)
+                    for j, tid in enumerate(same_end):
+                        seg = self._var_tracks[gn][tid][-L_fit:]
+                        for ti, (_, sx, sy) in enumerate(seg):
+                            X_arr[ti, j, 0] = sx
+                            X_arr[ti, j, 1] = sy
+                    me_end_idx = max(L_fit, len(me_arr) - (self.tick - t_end_max))
+                    me_slice = me_arr[max(0, me_end_idx - L_fit) : me_end_idx]
+                    if len(me_slice) < L_fit:
+                        continue
+                else:
+                    X_arr = np.asarray(self.group_hist[gn], dtype=np.float64)
+                    me_slice = me_arr[-len(X_arr):]
                 self.parliaments[gn].sit(
-                    X_arr, me_arr[-len(X_arr):],
+                    X_arr, me_slice,
                     wall_mask=wall_mask, wall_scale=wall_scale,
                     cem_rounds=2 if self.tick <= 24 else 1,
                     t_total_ticks=self.tick,
