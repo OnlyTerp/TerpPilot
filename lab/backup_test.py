@@ -162,7 +162,41 @@ def rounded_edits():
     check("a newer edit during staging is left and reported", r["newer"] == 1 and not r["same"] and r["stayed"] == [str(a)] and b.read_bytes() == b"his" and not (to / copies.part(p)).exists(), r)
 
 
+def result_file_writes():
+    """A result is written whole, also when two runs end at the same moment or the last step fails."""
+    realos = copies.os
+    target = OUT / "write result/shared/result.json"; target.parent.mkdir(parents=True)
+    long_doc, short_doc = {"text": "x" * 240}, {"text": "y"}; gate, errors = threading.Barrier(2), []
+    def replace(src, dst):
+        try: gate.wait(2)
+        except threading.BrokenBarrierError: pass
+        return realos.replace(src, dst)
+    def writer(doc):
+        try: copies.write(target, doc)
+        except Exception as e: errors.append(e)
+    copies.os = Fake(replace=replace, fsync=realos.fsync)
+    try:
+        threads = [threading.Thread(target=writer, args=(doc,)) for doc in (long_doc, short_doc)]
+        for thread in threads: thread.start()
+        for thread in threads: thread.join(5)
+    finally:
+        copies.os = realos
+    try: valid = json.loads(target.read_text("utf-8")) in (long_doc, short_doc)
+    except Exception: valid = False
+    check("a result written by two runs at once is still one whole answer", not errors and valid and not list(target.parent.glob("*.new")), errors)
+    target = OUT / "write result/failed/result.json"; target.parent.mkdir(parents=True)
+    def refused(*args): raise OSError("replace refused")
+    copies.os = Fake(replace=refused, fsync=realos.fsync)
+    try:
+        try: copies.write(target, {"x": 1}); raised = ""
+        except OSError as e: raised = str(e)
+    finally:
+        copies.os = realos
+    check("a result that cannot be put in place leaves no temporary file", raised == "replace refused" and not list(target.parent.glob("*.new")), (raised, list(target.parent.iterdir())))
+
+
 def files():
+    result_file_writes()
     rounded_edits()
     src, to = OUT / "f/src", OUT / "f/to"; to.mkdir(parents=True); r = random.Random(3)
     for i in range(200): put(src / f"{('a', 'b/c', 'Übung 数')[i % 3]}/file {i}.bin", r.randbytes(5000 + i))

@@ -737,7 +737,14 @@ class Servers:
                 try:
                     run.p.wait(3)
                 except subprocess.TimeoutExpired:
-                    pass
+                    try:
+                        subprocess.run(["taskkill", "/F", "/T", "/PID", str(run.p.pid)], capture_output=True, creationflags=0x08000000, timeout=5)
+                    except (OSError, subprocess.TimeoutExpired):
+                        pass
+                    try:
+                        run.p.wait(1)
+                    except subprocess.TimeoutExpired:
+                        pass
 
     def stop(self):
         pass                                # whoever waits for an answer looks at the stop itself, and calls it off

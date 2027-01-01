@@ -22,6 +22,8 @@ if not sys.stdin.buffer.read():
         post(*map(int, a.split(",")))"""
 u.IsIconic.argtypes = u.IsHungAppWindow.argtypes = [w.HWND]
 now = None                      # what is held at the moment, by whichever part. Only ever one
+lock = threading.RLock()        # reads and changes of it
+starting = threading.Lock()     # two new ones end the one before them one after the other, never both at once
 
 
 class Held:
@@ -30,16 +32,18 @@ class Held:
 
     def __init__(self, window, hwnd, what, send, down, up, again=(), seconds=None, same=lambda: True, over=lambda why: None, gone=lambda: False, gate=lambda **_: True):
         global now
-        let_go()
-        self.window, self.hwnd, self.what, self.send, self.down, self.up, self.again = window, hwnd, what, send, down, up, again
-        self.open, self.seconds, self.same, self.over, self.gone = seconds is None, min(seconds or LONGEST, LONGEST), same, over, gone
-        self.gate, self.down_now, self.paused_at = gate, False, 0.0
-        self.why, self.end, self.pressed, self.wrong, self.cut = "", threading.Event(), threading.Event(), None, False      # cut: somebody let go before the time was up
-        self.helper = subprocess.Popen([sys.executable, "-I", "-S", "-c", HELPER] + [",".join(map(str, (hwnd, *m))) for m in up], stdin=subprocess.PIPE,
-                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
-        self.thread = threading.Thread(target=self.run, daemon=True)
-        now = self
-        self.thread.start()
+        with starting:
+            let_go()
+            self.window, self.hwnd, self.what, self.send, self.down, self.up, self.again = window, hwnd, what, send, down, up, again
+            self.open, self.seconds, self.same, self.over, self.gone = seconds is None, min(seconds or LONGEST, LONGEST), same, over, gone
+            self.gate, self.down_now, self.paused_at = gate, False, 0.0
+            self.why, self.end, self.pressed, self.wrong, self.cut = "", threading.Event(), threading.Event(), None, False      # cut: somebody let go before the time was up
+            self.helper = subprocess.Popen([sys.executable, "-I", "-S", "-c", HELPER] + [",".join(map(str, (hwnd, *m))) for m in up], stdin=subprocess.PIPE,
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
+            self.thread = threading.Thread(target=self.run, daemon=True)
+            with lock:
+                now = self
+                self.thread.start()
         self.pressed.wait(2)
 
     def suspend(self):
@@ -71,7 +75,17 @@ class Held:
                 self.helper.stdin.close()
             except OSError:                     # somebody ended the helper; it is not needed any more
                 pass
-            self.helper.wait()
+            try:
+                self.helper.wait(2)
+            except subprocess.TimeoutExpired:
+                try:
+                    self.helper.kill()
+                except OSError:
+                    pass
+                try:
+                    self.helper.wait(1)
+                except subprocess.TimeoutExpired:
+                    pass
         if self.why:
             self.over(self.why)
 
@@ -117,17 +131,19 @@ class Held:
 
 
 def on():
-    return bool(now and not now.end.is_set())
+    with lock:
+        return bool(now and not now.end.is_set())
 
 
 def let_go(window=None):
     """Lets go at once, and gives what it was. With a window: only if it is held there."""
     physical.stop_all(window)
-    it = now
-    if not on() or window not in (None, it.window):
-        return ""
-    it.cut = True
-    it.end.set()
+    with lock:
+        it = now
+        if not on() or window not in (None, it.window):
+            return ""
+        it.cut = True
+        it.end.set()
     if it.thread is not threading.current_thread():
         it.thread.join(1)
     return it.what
