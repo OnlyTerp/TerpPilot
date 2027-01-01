@@ -262,7 +262,7 @@ internal object Describe {
         }
     }
 
-    private val wrong = Regex("""(?i)\b(errors?|invalid|incorrect|wrong|fail(ed|ure)?|denied|expired|rejected|declined|unavailable|unable to|required|mandatory|missing|cannot|could not|couldn't|not (yet )?(sent|found|valid|saved)|try again|already (taken|exists|used)|please (enter|select|choose|fill|check|provide|correct|add|pick|complete)|fehler|ungültig|erforderlich|fehlgeschlagen|obligatori[oa]s?|inválid[oa]s?|erreurs?|invalides?|obligatoires?|échoué|errore|verplicht|ongeldig|obrigatóri[oa])\b""")
+    private val wrong = Regex("""(?i)\b(errors?|invalid|incorrect|wrong|fail(ed|ure)?|denied|expired|rejected|declined|unavailable|unable to|required|mandatory|missing|cannot|can['’]t\b(?!\s+wait\b)|could not|couldn['’]t|not (yet )?(sent|found|valid|saved|delivered)|no (?:internet|network)(?: connection)?|something went wrong|timed out|(?:you(?:'re|’re| are)|device is|currently) offline|connection (?:lost|failed)|try again|already (taken|exists|used)|please (enter|select|choose|fill|check|provide|correct|add|pick|complete)|fehler|ungültig|erforderlich|fehlgeschlagen|obligatori[oa]s?|inválid[oa]s?|erreurs?|invalides?|obligatoires?|échoué|errore|verplicht|ongeldig|obrigatóri[oa])\b""")
     private val fine = Regex("""(?i)\b(no|0|zero|without any) (errors?|problems?|failures?|issues?)\b""")
 
     private fun complains(line: String) = wrong.containsMatchIn(fine.replace(line, " "))
