@@ -737,7 +737,10 @@ class Servers:
                 try:
                     run.p.wait(3)
                 except subprocess.TimeoutExpired:
-                    subprocess.run(["taskkill", "/F", "/T", "/PID", str(run.p.pid)], capture_output=True, creationflags=0x08000000)
+                    try:
+                        subprocess.run(["taskkill", "/F", "/T", "/PID", str(run.p.pid)], capture_output=True, creationflags=0x08000000, timeout=5)
+                    except (OSError, subprocess.TimeoutExpired):
+                        pass
                     try:
                         run.p.wait(1)
                     except subprocess.TimeoutExpired:
