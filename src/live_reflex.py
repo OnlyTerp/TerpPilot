@@ -1812,12 +1812,14 @@ class ReflexAPI:
                 x0, y0, x1, y1 = [int(round(float(v))) for v in ln[:4]]
                 cv2.arrowedLine(out, (x0, y0), (x1, y1), (40, 255, 80), 2, tipLength=0.2)
             if caption:
-                cv2.putText(out, str(caption)[:80], (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (255, 255, 80), 2, cv2.LINE_AA)
+                bar = np.zeros((28, out.shape[1], 3), dtype=np.uint8)
+                cv2.putText(bar, str(caption)[:96], (8, 19), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (255, 255, 110), 1, cv2.LINE_AA)
+                out = np.vstack([out, bar])
         im = Image.fromarray(out)
-        if max(im.size) > 900:
-            im.thumbnail((900, 900), Image.Resampling.LANCZOS)
+        if max(im.size) > 1024:
+            im.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
         buf = io.BytesIO()
-        im.save(buf, format="JPEG", quality=76)
+        im.save(buf, format="JPEG", quality=82)
         self.last_debug_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
         return {"ok": True, "bytes": len(self.last_debug_b64)}
 
@@ -2997,12 +2999,10 @@ class LiveAgent:
                         stream_q.put(act_obj)
 
             # Dual-Brain Parallel Hemispheres:
-            # 1) When pre-flight ALREADY compiled `prelude_code` (and Tier-0 did not already hand off),
-            #    OR on Turn 1 of a live visual/canvas task (`area_ratio >= 0.15`), dispatch Turn 1 on
-            #    the fast spine model so real-time closed-loop control begins immediately.
-            # 2) On Turn 2+ (and any post-Tier-0 escalation), keep the continuous primary `_claude_main`
-            #    session so visual diagnoses & repair context are NEVER wiped by a blank spine session;
-            #    only fall back to `_claude_spine` on TimeoutError (passing the actual repair payload).
+            # 1) Pre-Flight + Rehearsal (clock=0.0s before Start) AND all non-canvas web apps use primary Opus (`_claude_main`).
+            # 2) Live ticking canvas games (`is_visual_canvas == True`) stay continuously on the fast Motor Cortex (`_claude_spine`,
+            #    Sonnet 5.6) across Turn 1, post-Tier-0 escalations, and Turn 2+ so repairs land in 4-10s instead of 35-40s Opus
+            #    output latency AND never lose conversation memory by switching sessions mid-game!
             is_visual_canvas = bool(
                 last_seen_dom.get("canvas")
                 and last_seen_dom["canvas"].get("tag") == "canvas"
@@ -3010,15 +3010,16 @@ class LiveAgent:
             )
             use_fast_spine = bool(
                 self._claude_spine is not None
-                and turn == 1
-                and (not tier0_note)
-                and (bool(prelude_fns) or is_visual_canvas)
+                and (
+                    is_visual_canvas
+                    or (turn == 1 and (not tier0_note) and bool(prelude_fns))
+                )
             )
             ask_session = self._claude_spine if use_fast_spine else self._claude_main
             prompt_payload = next_text
             bg_prefrontal_box: dict[str, Any] | None = None
             bg_prefrontal_thread: threading.Thread | None = None
-            if use_fast_spine and prelude_fns:
+            if use_fast_spine and turn == 1 and (not tier0_note) and prelude_fns:
                 prompt_payload = (
                     f"FAST-SPINE TURN 1 LAUNCHER: Pre-flight ALREADY compiled and loaded `prelude_code` in scope:\n"
                     f"```python\n{prelude_code[:4200]}\n```\n"
@@ -3027,12 +3028,25 @@ class LiveAgent:
                     "calling the loaded function with the exact Frame-0/DOM-0 parameters observed below so execution starts in <2 seconds!\n\n"
                     + next_text
                 )
-            elif use_fast_spine and is_visual_canvas:
+            elif use_fast_spine and is_visual_canvas and turn == 1 and tier0_note:
                 prompt_payload = (
-                    "FAST TURN 1 LAUNCH (target <4s, concise code):\n"
+                    "LIVE CANVAS FAST REPAIR (clock is ticking — respond in <8s with concise <75-line code!):\n"
+                    "Look at the live screenshot & HUD below, diagnose what went wrong in Tier-0, and IMMEDIATELY deploy "
+                    "a self-contained FIXED `deploy_reflex` (or `deploy_cortex` with short `wait_seconds=8`) using the EXACT visual "
+                    "coordinates/colors/rules you observe right now (`api.world.step`, `api.shadow`, `api.cv.*`, `api.jev.locate`).\n\n"
+                    + next_text
+                )
+            elif use_fast_spine and is_visual_canvas and turn == 1:
+                prompt_payload = (
+                    "FAST TURN 1 LAUNCH (target <6s, concise <75-line code):\n"
                     "The live canvas is running now. Emit ONE compact `deploy_reflex` (or `deploy_cortex`) built on "
                     "`api.world.step`, `api.shadow`, `api.dream`, `api.world.probe_action`, `api.world.servo_to`, `api.cv.*`, and `api.jev.locate` "
                     "so closed-loop control starts immediately.\n\n"
+                    + next_text
+                )
+            elif use_fast_spine and is_visual_canvas and turn >= 2:
+                prompt_payload = (
+                    "LIVE CANVAS FAST FOLLOW-UP (keep code concise <75 lines, respond in <8s!):\n\n"
                     + next_text
                 )
             elif turn1_spine_handoff:
@@ -3040,7 +3054,7 @@ class LiveAgent:
                 turn1_spine_handoff = ""
             try:
                 assert ask_session is not None
-                ask_to = min(28.0 if use_fast_spine else (40.0 if is_visual_canvas else 55.0), max(12.0, rem))
+                ask_to = min(26.0 if use_fast_spine else 55.0, max(10.0, rem))
                 try:
                     raw = ask_session.ask(
                         prompt_payload,
@@ -3059,20 +3073,21 @@ class LiveAgent:
                         raw = self._claude_spine.ask(
                             fallback_payload,
                             image_b64=next_img,
-                            timeout=min(20.0, max(9.0, deadline - time.monotonic())),
+                            timeout=min(22.0, max(9.0, deadline - time.monotonic())),
                             on_delta=_on_delta if can_stream_act else None,
                         )
                     else:
                         raise
-                if use_fast_spine:
-                    turn1_spine_handoff = (
-                        f"[DUAL-BRAIN HANDOFF: Turn 1 was launched instantaneously by Motor Cortex ({self.fast_model}) "
-                        f"(prelude={prelude_fns}) on Frame-0/DOM-0. Motor Cortex response: {raw[:900]}]"
-                    )
-                    self._trace("fast_spine_turn1", {"model": self.fast_model, "fns": prelude_fns, "visual_canvas": is_visual_canvas})
+                if use_fast_spine and turn == 1:
+                    if not is_visual_canvas:
+                        turn1_spine_handoff = (
+                            f"[DUAL-BRAIN HANDOFF: Turn 1 was launched instantaneously by Motor Cortex ({self.fast_model}) "
+                            f"(prelude={prelude_fns}) on Frame-0/DOM-0. Motor Cortex response: {raw[:900]}]"
+                        )
+                    self._trace("fast_spine_turn1", {"model": self.fast_model, "fns": prelude_fns, "visual_canvas": is_visual_canvas, "post_tier0": bool(tier0_note)})
                     # Launch async Prefrontal Opus 5.6 analysis of Frame 0 IN PARALLEL while Motor Cortex runs its reflex
                     # (only when Pre-Flight didn't already run on _claude_main, so Turn 2 never stalls behind it!).
-                    if is_visual_canvas and (not prelude_fns) and self._claude_main is not None and next_img is not None:
+                    if is_visual_canvas and (not prelude_fns) and (not tier0_note) and self._claude_main is not None and next_img is not None:
                         _pf_text = (
                             "PARALLEL PREFRONTAL ANALYSIS (Motor Cortex is ALREADY executing Phase 1 live right now!): "
                             "Study Frame 0 + SoMO below and reply with a 4-bullet terse tactical endgame blueprint "
@@ -3263,7 +3278,8 @@ class LiveAgent:
                     self._cortex = cx
                     cx.start()
                     self._trace("cortex_start", {"turn": turn, "label": label, "hz": hz, "max_seconds": req_s})
-                    sig = cx.wait_signal(timeout_s=min(float(args.get("wait_seconds") or 35.0), rem_now))
+                    req_wait = float(args.get("wait_seconds") or 10.0)
+                    sig = cx.wait_signal(timeout_s=min(req_wait, max(3.0, rem_now * 0.35), rem_now))
                     snap = cx.snapshot_status()
                     self._trace("cortex_signal", {"turn": turn, "label": label, "signal": sig, "ticks": snap["ticks"], "running": snap["running"]})
                     d, img_b64, _ = self._capture_observation(motion_probe=False, include_image=True)
