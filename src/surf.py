@@ -147,18 +147,39 @@ def places(page, text, exact=False):
                 boxes = {r["at"] for r in hits}
                 if any(r["at"] not in boxes for r in ask(max(want.split(), key=len))):
                     hits.extend(r for r in phrase(rows(a.kinds), want, tokens) if r["at"] not in boxes)
+            live = []
             for n, r in enumerate(hits):        # what is a heading has to be asked one by one
-                r["heading"] = n < 80 and "level=" in (r["el"].CurrentAriaProperties or "") and (r["el"].CurrentAriaRole or "").casefold() not in ("listitem", "treeitem")      # a line of a list has a level as well
-            return sorted(hits, key=lambda r: rank(r, want))
+                try:
+                    r["heading"] = n < 80 and "level=" in (r["el"].CurrentAriaProperties or "") and (r["el"].CurrentAriaRole or "").casefold() not in ("listitem", "treeitem")      # a line of a list has a level as well
+                except comtypes.COMError:
+                    continue                    # the page replaced this one while we were looking
+                live.append(r)
+            return sorted(live, key=lambda r: rank(r, want))
     # the words may stand partly inside a link: then several pieces beside each other hold them
     each = [x for x in want.split() if len(x) > 2 or x.isdecimal()]
     if exact or NOT.intersection(want.split()):         # "no refunds available" is not "Refunds available"
         return phrase(rows(a.kinds), want, tokens) if " " in want and all(ask(x) for x in each) else []
     if len(each) > 1:
         piles = [[r for r in ask(x) if not x.isdecimal() or x in tokens(r)] for x in each]        # 5 is not in 15
-        if all(piles):
-            near = lambda r, pile: any(abs(o["at"][1] - r["at"][1]) < 60 for o in pile)
-            return [r for r in piles[0] if all(near(r, pile) for pile in piles[1:])]
+
+        def beside(r, other):
+            left, top, right, bottom = r["at"]
+            x, y, _, end = other["at"]
+            if r["at"] == other["at"]:
+                return r["label"] == other["label"]      # several words in one link
+            if y >= bottom:
+                # Only allow a wrap for a literal match with a multi-word piece, e.g. "gift card" / "today".
+                return (len(each) > 2 and abs(x - left) <= 3 and goes_on(r, other)
+                        and f" {want} " in f" {said_in(r)} {said_in(other)} ")
+            return end > top and x > left and x >= right - 3 and goes_on(r, other)
+
+        # Work backwards so each piece leads to a complete run, even with repeated links.
+        matches = piles[-1]
+        for pile in reversed(piles[:-1]):
+            if not matches:
+                return []
+            matches = [r for r in pile if any(beside(r, other) for other in matches)]
+        return matches
     return []
 
 
@@ -174,7 +195,7 @@ def seen(page, row):
             time.sleep(.06)
             was = pages.box_of(el)
             time.sleep(.06)
-            if not el.CurrentIsOffscreen and pages.box_of(el) == was:
+            if was[2] > was[0] and was[3] > was[1] and not el.CurrentIsOffscreen and pages.box_of(el) == was:
                 return was
     except (comtypes.COMError, ValueError, AttributeError):
         pass
