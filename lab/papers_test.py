@@ -386,7 +386,7 @@ def plain():
     H.papers.shelf.close(); (ROOT / "data/papers.db").write_bytes(b"rubbish" * 999); check("a damaged copy is made again", lambda: "One cat" in gets("cat"))
     def written_after_wipe():
         data = ROOT / "race-data"; shutil.rmtree(data, True); data.mkdir()
-        R = Host(data); path = put("Documents/latent.txt", "The hidden heron wears a yellow scarf.", 0); R.system.files.dirty.add(str(D / "Documents"))
+        R = Host(data); path = put("Documents/latent.txt", "The hidden heron wears a yellow scarf.", 0); R.system.files.dirty.add(str(D / "Documents")); new_path = None
         real_module, real_thread, real_take = papers.threading, threading.Thread, papers.Shelf.take
         entered, release, failed = threading.Event(), threading.Event(), []
         class Quick(real_thread):
@@ -401,17 +401,28 @@ def plain():
             entered.set()
             if not release.wait(5): raise AssertionError("the test did not let the reading go on")
             return real_take(self, *args, **kwargs)
-        worker = None; papers.threading, papers.Shelf.take = Only(), held
-        try:
-            R.papers.look_round([], R.papers.turn, 0); worker = R.papers.reading
+        def begin():
+            entered.clear(); R.papers.look_round([], R.papers.turn, 0); worker = R.papers.reading
             if not worker or not entered.wait(5): raise AssertionError("the reading did not begin")
-            R.papers.forget(); release.set(); real_thread.join(worker, 5)
+            return worker
+        worker = replacement = None; papers.threading, papers.Shelf.take = Only(), held
+        try:
+            worker = begin(); R.papers.forget(); release.set(); real_thread.join(worker, 5)
             if failed: raise failed[0]
-            return not worker.is_alive() and not list(data.glob("papers.db*"))
+            if worker.is_alive() or list(data.glob("papers.db*")): return False
+            release = threading.Event(); worker = begin(); R.papers.forget()
+            new_path = put("Documents/replacement.txt", "The replacement otter finds the new page.", 0); R.system.files.dirty.add(str(D / "Documents"))
+            R.papers.look_round([], R.papers.turn, 0); replacement = R.papers.reading; started = replacement is not None and replacement is not worker
+            release.set(); real_thread.join(worker, 5)
+            if started: real_thread.join(replacement, 5)
+            if failed: raise failed[0]
+            found = any("replacement otter" in b.text for b in R.papers.shelf.search(["replacement", "otter"]))
+            return started and found
         finally:
             release.set(); papers.threading, papers.Shelf.take = real_module, real_take
-            if worker and worker.is_alive(): real_thread.join(worker, 5)
-            R.papers.close(); R.system.close(); path.unlink(missing_ok=True)
+            for t in {x for x in (worker, replacement) if x}:
+                if t.is_alive(): real_thread.join(t, 5)
+            R.papers.close(); R.system.close(); path.unlink(missing_ok=True); new_path and new_path.unlink(missing_ok=True)
     check("a slow reader cannot write the copy back after it is wiped", written_after_wipe)
     [put(f"Documents/more/{i}.txt", "word " * 90_000) for i in range(9)]; H.system.files.dirty.add(str(D / "Documents")); threading.Thread(target=lambda: H.papers.look_round([], H.papers.turn, 0)).start(); time.sleep(.3); check("wiped: the copy is gone from the disk", lambda: (H.papers.forget(), not list((ROOT / "data").glob("papers.db*")))[1]); check("and comes back when he asks again", lambda: "One cat" in gets("cat"))
     check("nothing went wrong unseen", lambda: not H.notes or print(H.notes)); H.close()

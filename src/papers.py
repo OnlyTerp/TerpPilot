@@ -751,8 +751,11 @@ class Papers(Reader):
         todo.sort(key=lambda p: (-fits[p], -now[p][1]))
         with self.gate:
             self.todo, self.spare = collections.deque((p, *now[p]) for p in todo), 0
-            if todo and not (self.reading and self.reading.is_alive()):
-                self.reading = threading.Thread(target=self.work, args=(self.shelf.generation,), daemon=True)
+            at_it = self.reading
+            if todo and not (at_it and at_it.is_alive() and getattr(at_it, "generation", None) == self.shelf.generation):
+                generation = self.shelf.generation
+                self.reading = threading.Thread(target=self.work, args=(generation,), daemon=True)
+                self.reading.generation = generation
                 self.reading.start()
         self.calm, end = False, time.perf_counter() + wait
         try:
@@ -767,11 +770,13 @@ class Papers(Reader):
         size = sum(f.letters for f in self.shelf.files(generation).values())
         while True:
             with self.gate:
-                if size > SHELF:
+                stale = generation != self.shelf.generation
+                if not stale and size > SHELF:
                     self.spare = len(self.todo)
                     self.todo.clear()
-                if not self.todo or self.shut.is_set():
-                    self.reading = None
+                if stale or not self.todo or self.shut.is_set():
+                    if self.reading is threading.current_thread():
+                        self.reading = None
                     return
                 job = self.todo.popleft()
             began = time.perf_counter()
@@ -1100,7 +1105,8 @@ class Papers(Reader):
             at_it = self.reading
         if at_it:
             at_it.join(10)                      # else the file it is at would begin a new copy
-        self.shelf.drop()
+        with self.gate:
+            self.shelf.drop()
 
     def close(self):
         self.shut.set()
