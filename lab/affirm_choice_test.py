@@ -1,10 +1,22 @@
 """No outbound work or planner until an actual offered destination is chosen."""
 import sys, unittest
+from types import SimpleNamespace as Fake
 from unittest.mock import patch
 from cancel_choice_test import Cancellation
 import app, addressed, agents
 
 class Ambiguous(Cancellation):
+    def test_the_date_is_for_this_pc(self):
+        """Asked behind a pause, the date is no part of what the app was given."""
+        def after(text, task="fix the login."):
+            s = Fake(address_sent=None, wake=None, sound_step=lambda text: None)
+            addressed.sent(s, "Hey Hermes, " + task, 10.0)
+            return addressed.follows(s, text, 11.5), s.address_sent.body
+        for text in ("What's the date today?", "What is the date today?", "What's today's date?", "What is today's date?", "What day is today?", "What's the current time?", "What's the date?", "What time is it?"):
+            self.assertEqual(after(text), (None, "fix the login."), text)
+        for text, task in (("What's the date today?", "add the date to the page."), ("And what's the date today?", "fix the login."), ("What's the date format?", "fix the login.")):
+            self.assertEqual(after(text, task), ("", f"{task} {text}"), text)
+
     def test_idle_nod(self):
         self.input("Okay", "local")
         self.assertFalse(self.h.spoken or self.sink or self.a.direct_pending())
