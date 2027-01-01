@@ -101,7 +101,13 @@ SIZE = (r"(?! ?(?:inch(?:es)?|mm|cm|km|m(?! and\b)|(?:milli|centi|kilo)?met(?:er
         r"am|pm|a\.m|p\.m|o'?clock|minutes?|mins?|hours?|days?|weeks?|months?|years?)\b(?! of\b))")
 DOT = r"(?<!\b(?i:dr|mr|ms|st|mt))(?<!\b(?i:mrs))\."         # the end of a sentence, and not the one in "Dr. Pepper"
 _ONES = "|".join([*reflex.NUMBERS][1:10])
-_NUM = rf"(?:\d{{1,3}}(?:,\d{{3}})+(?![.,]?\d)|\d+(?:[.,]\d+)?|(?:{'|'.join(reflex.TENS)})[ -](?:{_ONES})\b|(?:{'|'.join(reflex.TENS)})(?![ -](?:{_ONES})\b)|{'|'.join(reflex.NUMBERS)})"
+FRACTIONS = {"½": .5, "¼": .25, "¾": .75, "1/2": .5, "1/4": .25, "3/4": .75}
+_FRACTION = rf"(?:{'|'.join(FRACTIONS)})"
+_HUNDRED = rf"(?:a|{_ONES}) hundred"
+# If a size follows "1 1/2" or "one hundred", never fall back to just the first number.
+_NUM = (rf"(?:\d{{1,3}}(?:,\d{{3}})+(?![.,]?\d)|\d+(?:[.,]\d+| {_FRACTION})?+|{_FRACTION}|{_HUNDRED}(?! and\b)|"
+        rf"(?:{'|'.join(reflex.TENS)})[ -](?:{_ONES})\b|(?:{'|'.join(reflex.TENS)})(?![ -](?:{_ONES})\b)|(?:{'|'.join(reflex.NUMBERS)})(?! hundred\b))")
+HUNDRED_AND = rule(rf"\b{_HUNDRED} and (?:{'|'.join([*reflex.NUMBERS, *reflex.TENS])})\b")
 HALF = rule(rf"\b(?:{_NUM}|an? {UNIT}) and a half\b")          # "two and a half pounds" and "a pound and a half", but "eggs and a half gallon of milk" are two things
 UNIT_HALF = rule(rf"an? (?P<unit>{UNIT}) and a half(?= of\b)")
 AMOUNT = rule(rf"(?P<n>half a dozen|a dozen|a couple(?: of)?|(?:(?:half )?an?|a half)(?= {UNIT}\b)|{_NUM}(?: and a half)?(?! and a half\b){SIZE})(?:(?P<more> more)?(?: (?P<unit>{UNIT})(?: of)?(?= ))?|(?P<short>kg|g|l|ml|oz|lbs?)(?: of)?) (?P<thing>.+)")
@@ -155,6 +161,11 @@ def worth(said):
     said, half = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", said.casefold().replace("-", " ")), 0          # "1,000 g" is a thousand
     if said not in WORTH and said.endswith(" and a half"):
         said, half = said.removesuffix(" and a half"), .5
+    if said.endswith(" hundred"):
+        return WORTH[said.removesuffix(" hundred")] * 100 + half
+    whole, _, fraction = said.rpartition(" ")
+    if fraction in FRACTIONS:
+        return float(whole or 0) + FRACTIONS[fraction] + half
     return (WORTH[said] if said in WORTH else sum(WORTH[w] for w in said.split()) if said[0].isalpha() else float(said.replace(",", "."))) + half
 
 
@@ -232,7 +243,7 @@ def clean(item, shop=False):
         item = re.sub(rf"(?i)^another (?:({_NUM}){SIZE} |(\d+(?:[.,]\d+)?)(?=(?:kg|g|l|ml|oz|lbs?) \w)|(?={UNIT} ))(?=\w)",
                       lambda m: f"{m[1] or m[2] or 'one'} more ", item)
         item = re.sub(r"(?i)^(?:some more|some|the|buy|get)\s+(?=\w)", "", item)
-        if not AMOUNT.fullmatch(item) and not re.match(r"(?i)a (?:lot|few|couple|dozen|half)\b", item):
+        if not AMOUNT.fullmatch(item) and not re.match(r"(?i)a (?:lot|few|couple|dozen|half|hundred)\b", item):
             item = re.sub(r"(?i)^an?\s+(?!and\b)(?=\w)", "", item)
     return item
 
@@ -252,7 +263,7 @@ def pieces(text, name):
     if shop:                                    # he paused, and it was written down as sentences: "Milk. Eggs."
         text = re.sub(DOT + r"\s+[A-Z](?=[a-z])", lambda m: m[0].lower(), text)
     hold = text
-    for both in (TWO, HALF):
+    for both in (TWO, HALF, HUNDRED_AND):
         hold = both.sub(lambda m: re.sub(r"(?i) and ", "\0", m[0]).replace(" & ", "\1"), hold)
     gap = r"(?:\s*[,;]\s+(?:and (?:also |then )?|also |then |plus )?" + ("|" + DOT + r"\s+(?:and |also )*") * shop + r"|\s+(?:and(?: also| then)?|plus|as well as)\s+)" + r"|\s+&\s+(?=(?-i:[a-z\d]))" * shop         # "milk & eggs", but "Procter & Gamble"
     if not shop and DOER.match(hold):

@@ -104,6 +104,16 @@ def words_():
     r.window = None; t = time.perf_counter(); [r.k.quick("Open Hacker News and tell me the top story", None) for _ in range(1000)]; t = time.perf_counter() - t; check(f"every other request pays {1000 * t:.1f} microseconds", t < .05)
     for old, new, w in (("eggs", "6 eggs", "6 eggs"), ("6 eggs", "eggs", "6 eggs"), ("a dozen eggs", "12 egg", "a dozen eggs"), ("2 eggs", "two more eggs", "4 eggs"), ("eggs", "two more eggs", "two eggs"), ("2 bottles of milk", "3 cartons of milk", "3 cartons of milk"), ("2 bottles of milk", "3 more cartons of milk", None), ("half a dozen eggs", "3 eggs", "3 eggs"), ("2% milk", "2% milk", "2% milk")):
         check(f"{old} + {new}", lists.merged(old, new) == w, lists.merged(old, new))
+    for fraction, n in (("1/2", .5), ("½", .5), ("1/4", .25), ("¼", .25), ("3/4", .75), ("¾", .75)):
+        item = f"{fraction} kg rice"
+        check(f"{item} counts as rice", lists.key(item) == lists.key("rice") and lists.amount(item)[:2] == (n, "kg"), lists.amount(item))
+    got = lists.less("1 1/2 pounds of beef", "1/2 pound of beef")
+    check("half a pound comes off a mixed number", got == "1 pound of beef", got)
+    for old, more, want in (("a hundred", "2", "102"), ("one hundred", "2", "102"), ("two hundred", "fifty", "250")):
+        got = lists.merged(f"{old} napkins", f"{more} more napkins")
+        check(f"{old} napkins and {more} more", got == f"{want} napkins", got)
+    for item in ("1/2 inch nails", "1 1/2 inch nails", "100 percent juice", "a hundred and one dalmatians dvd", "one hundred and one dalmatians dvd"):
+        check(f"the whole name is {item}", lists.amount(item) == (None, "", False, item) and lists.pieces(item, "shopping") == [item], (lists.amount(item), lists.pieces(item, "shopping")))
     for a, b, w in (("Eggs", "12 eggs", 1), ("tomato", "Tomatoes", 1), ("berries", "a berry", 1), ("milk", "oat milk", 0), ("Käse", "Kase", 0), ("牛奶", "鸡蛋", 0), ("глаз", "газ", 0), ("🍎", "🍐", 0)): check(f"{a} and {b} are {'the same' if w else 'two things'}", (lists.key(a) == lists.key(b)) == bool(w), (lists.key(a), lists.key(b)))
 
 
