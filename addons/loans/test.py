@@ -36,11 +36,14 @@ when, day = a.module.when, lambda said: a.module.when(said, NOW).isoformat()
 # Days
 for said, want in {"friday": "2027-01-01", "next monday": "2026-12-28", "in two weeks": "2027-01-08", "a month": "2027-01-25", "tomorrow": "2026-12-26",
                    "the 30th of December": "2026-12-30", "December 3rd": "2027-12-03", "2026-12-20": "2026-12-20", "3 March 2028": "2028-03-03",
-                   "the end of the month": "2026-12-31", "the day after tomorrow": "2026-12-27"}.items():
+                   "the end of the month": "2026-12-31", "the day after tomorrow": "2026-12-27",
+                   "the 15th": "2027-01-15", "on the 31st": "2026-12-31", "by the 25th": "2026-12-25", "Sept 5": "2027-09-05", "the 5th of Sept": "2027-09-05", "in fourteen days": "2027-01-08", "in twenty one days": "2027-01-15", "in thirty-one days": "2027-01-25",
+                   "in a fortnight": "2027-01-08", "in two weeks' time": "2027-01-08", "in a couple of weeks": "2027-01-08", "in a year": "2027-12-25", "29 February": "2028-02-29", "25 December": "2026-12-25"}.items():
     assert day(said) == want, (said, day(said))
 assert a.module.when("a month", date(2027, 1, 31)) == date(2027, 2, 28)
 assert a.module.when("29 february", date(2028, 1, 1)) == date(2028, 2, 29)
-for bad in ("3/4", "soon", "31 february", "2026-13-40", "9999-12-31", "999 weeks", "²² days", "5 may 0000", "", None, [], True, "someday"):
+assert a.module.when("the 31st", date(2027, 2, 3)) == date(2027, 3, 31) and a.module.when("the 30th", date(2027, 1, 31)) == date(2027, 3, 30), "February has neither"
+for bad in ("3/4", "soon", "31 february", "2026-13-40", "9999-12-31", "999 weeks", "²² days", "5 may 0000", "", None, [], True, "someday", "the 32nd", "the 0th", "15", "in some weeks", "99 years", "in twenty zero days"):
     try:
         raise AssertionError(f"{bad!r} became {when(bad, NOW)}")
     except RuntimeError:
