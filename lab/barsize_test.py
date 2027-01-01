@@ -25,6 +25,7 @@ SAYS = {
     "make TerpPilot bigger": "bigger", "make terp's text larger": "bigger", "make the letters on the bar bigger": "bigger", "your text is too small": "bigger", "the bar is too big": "smaller", "increase the size of the bar": "bigger",
     "enlarge your bar": "bigger", "make your text as big as possible": "most", "make the bar twice as big": 200, "make your bar 150 percent": 150, "set your text to two hundred percent": 200, "set the bar to one hundred and fifty percent": 150,
     "make your text normal": "normal", "put the bar back to normal size": "normal", "normal size for the bar": "normal", "reset the size of the bar": "normal", "make the bar bigger again": "bigger"}
+SAYS |= {"make the bar a hundred and fifty percent": 150, "set the bar size to a hundred percent": 100, "make the bar one fifty percent": 150, "set the bar to one twenty five percent": 125, "set your text to one hundred percent": 100}
 CONTRAST = {"stronger contrast on the bar": "strong", "Turn on high contrast on the bar.": "strong", "more contrast on your text": "strong", "give the bar more contrast": "strong", "increase the contrast of the bar": "strong", "make the contrast on the bar stronger": "strong",
             "usual contrast on the bar": "usual", "turn off strong contrast on the bar": "usual", "back to normal contrast on the bar": "usual", "less contrast on the bar": "usual"}
 NOT = """make the text bigger|make it bigger|bigger|make everything bigger|make the window bigger|make the taskbar bigger|make the task bar smaller|make the search bar bigger|make the bar chart bigger|make the scroll bar bigger|make the toolbar smaller
@@ -34,6 +35,7 @@ is the bar bigger|the bar is too far away|the bar is too loud|the bar is open un
 set the bar to 20 percent|set the bar to 300 percent|set the volume to 150 percent|make your text 150|normal size|normal size again|back to normal size|write make your text bigger|type make the bar bigger|read your text|the contrast on the bar is nice|terp is too slow""".replace("\n", "|").split("|")
 
 
+NOT += ["make the bar a fifty percent", "set the bar to one five percent", "make your text one fifty", "set the bar to three hundred percent"]
 def spoken():
     pushed = []; b = barsize.Barsize(types.SimpleNamespace(said="", push=lambda **m: pushed.append(m))); q = lambda t: b.quick(t, None) or {}
     wrong = {t: q(t) for t, v in SAYS.items() if q(t).get("size") != v} | {t: q(t) for t, v in CONTRAST.items() if q(t).get("contrast") != v}; check(f"{len(SAYS) + len(CONTRAST)} ways to say it", not wrong, wrong)
