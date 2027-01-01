@@ -88,7 +88,7 @@ object Gate {
             """passcode|passkeys?|2fa|two[- ](?:factor|step)|verification|firewall|protection|filevault|gatekeeper|access tokens?|""" +
             """tokens?|(?:api|access|secret|ssh) keys?|remote (?:login|management|access|desktop)|screen sharing|developer mode)|""" +
             """(?:continue|sign ?(?:in|up)|log ?in|register) with (?:google|apple|facebook|microsoft|github|x|twitter|discord|""" +
-            """amazon|linkedin|slack|sso|(?:a )?passkey)|end (?:all |other )+(?:other )?sessions|""" +
+            """amazon|linkedin|slack|sso|(?:a )?passkey)|ask meta ai|end (?:all |other )+(?:other )?sessions|""" +
             """(?:make|set|switch) (?:it |this |[\w-]+ )?(?:to )?public|(?:create|open) (?:a )?(?:draft )?pull request|(?:start|""" +
             """begin) (?:the |my |your )?(?:live ?)?(?:stream(?:ing)?|broadcast(?:ing)?)|anyone with (?:the|this) link|resend|""" +
             """purge|unpublish|without saving|restore (?:the )?(?:defaults?|default settings|from backup|backup)|reset (?:all|""" +
@@ -339,10 +339,14 @@ object Gate {
             """suche|suchen|recherche[rz]?|chercher|buscar|busqueda|pesquisar?|procurar|cerca(?! de\b)|ricerca)\b|durchsuchen\b"""
     )
     private val writes = Regex("""\b(?:i?messages?|chat|reply|respond|comments?|post|write|compose|type to|say|send|dm|ask|whisper|caption|tweet|e-?mail)\b""")
-    private val mixed = Regex("""\b(?:send|post|write|compose|reply|commenter|envoyer|enviar|publicar|escribir|respond|say|share|submit|or (?:type a )?message)\b""")
+    private val mixed = Regex("""\b(?:send|post|write|compose|reply|commenter|envoyer|enviar|publicar|escribir|respond|say|share|submit|or (?:type a )?message|meta ai)\b""")
+    private val metaAiHybrid = Regex("""\b(?:ask meta ai or search|search or ask meta ai)\b""")
+    private val metaAiAsk = Regex("""\bask meta ai\b""")
     private val tagged = Regex("""[#@][\w-]+""")
     private val searchy = Regex("""\bsearch|\bfind\b|look ?up|filter|address bar|address and|jump to|spotlight""")
     private val webAddress = Regex("""^\S+\.\S+""")
+
+    internal fun aiSearch(name: String, hint: String): Boolean = metaAiHybrid.containsMatchIn(plain("$name $hint"))
 
     internal fun searches(name: String, hint: String): Boolean {
         val n = tagged.replace(plain(name), " ")
@@ -357,7 +361,7 @@ object Gate {
     private val searchLabels = listOf("zoeken", "szukaj", "wyszukaj", "sök", "søg", "søk", "ara", "поиск", "пошук",
         "検索", "검색", "搜索", "搜尋", "بحث", "खोजें", "cari", "telusuri", "tìm kiếm").map(::plain).toSet()
     private fun maySearch(name: String, hint: String) =
-        searches(name, hint) || plain(name) in searchLabels || plain(hint) in searchLabels
+        searches(name, hint) || aiSearch(name, hint) || plain(name) in searchLabels || plain(hint) in searchLabels
 
     private fun appPlace(s: Screen): Any = if (s.app.isBlank()) Line(Line.Key.PLACE_THIS_APP) else s.app
 
@@ -472,6 +476,7 @@ object Gate {
     internal fun denied(name: String) = denies.matches(name)
     internal fun priced(name: String) = price.matches(name)
     internal fun message(r: Row, pack: String): Boolean {
+        if (aiSearch(r.label, r.hint)) return false
         val box = plain(r.label + " " + r.hint)
         return !subject.containsMatchIn(box) && (chats(pack) || writes.containsMatchIn(box) || writesAbroad.containsMatchIn(box))
     }
@@ -866,7 +871,8 @@ object Gate {
     }
 
     /** A chat with its box for a message open. */
-    private fun chats(s: Screen) = chat.containsMatchIn(s.pack.lowercase()) && s.rows.any { it.kind.holdsText && !it.secret && !searches(it.label, it.hint) }
+    private fun chats(s: Screen) = chat.containsMatchIn(s.pack.lowercase()) &&
+        s.rows.any { it.kind.holdsText && !it.secret && !searches(it.label, it.hint) && !aiSearch(it.label, it.hint) }
     private val launcher = Regex("""launcher|trebuchet|quickstep|\.home$""")
     private val shortcut = Regex("""\b(?:widget|shortcut)\b""")
     private val rings = Regex("""(?:video|audio|voice|voice chat|video chat)\W*""")
@@ -954,13 +960,13 @@ object Gate {
             if (name.startsWith("answer")) return Line(Line.Key.WHY_ANSWER_CALL)
             if (r.kind != Kind.ROW && rings.matches(name) || name == "ara" && "tr" in s.tongue.languages) return Line(Line.Key.WHY_CALL)
         }
-        if (name == "clear" && "calculator" !in pack && s.rows.none { it.kind.holdsText && it.value.isNotBlank() && searches(it.label, it.hint) })
+        if (name == "clear" && "calculator" !in pack && s.rows.none { it.kind.holdsText && it.value.isNotBlank() && (searches(it.label, it.hint) || aiSearch(it.label, it.hint)) })
             return Line(Line.Key.WHY_REMOVE)
         // To attach is not to send: that asks later.
         if (easy || content || r.kind == Kind.TAB || !strict && r.kind != Kind.ROW && name.startsWith("attach ")) return null
         val opensPage = r.kind == Kind.LINK && r.url.isNotBlank()
         val writing = s.rows.any {
-            it.kind.holdsText && !it.secret && !searches(it.label, it.hint) && (chat.containsMatchIn(pack) ||
+            it.kind.holdsText && !it.secret && !searches(it.label, it.hint) && !aiSearch(it.label, it.hint) && (chat.containsMatchIn(pack) ||
                 (it.value.isNotBlank() || !typed?.text.isNullOrBlank()) && plain(it.label + " " + it.hint).let { box ->
                     // A box of several lines, or one that does not say what it is for, can be a message as well.
                     writes.containsMatchIn(box) || writesAbroad.containsMatchIn(box) || r.kind != Kind.ROW && (it.kind == Kind.AREA || box.isBlank()) })
@@ -1466,7 +1472,7 @@ object Gate {
     private fun chatWith(step: Step, row: Row, s: Screen, said: String): String? {
         if (step.act != "click" || row.kind != Kind.ROW || row.web || row.selected != null || s.dialog != null || !chat.containsMatchIn(s.pack.lowercase()) ||
             // “Forward to” and “Share with” show the same people.
-            plain(s.title).let { it.isNotEmpty() && it != plain(s.app) } || s.rows.any { it.kind.holdsText && !searches(it.label, it.hint) || it.kind == Kind.TEXT && ("forward" in words(it.label) || grave(it.label, s)) }) return null
+            plain(s.title).let { it.isNotEmpty() && it != plain(s.app) } || s.rows.any { it.kind.holdsText && !searches(it.label, it.hint) && !aiSearch(it.label, it.hint) || it.kind == Kind.TEXT && ("forward" in words(it.label) || grave(it.label, s)) }) return null
         val parts = title(row).split(", ")
         if (parts.size < 3 || !at.matches(plain(parts.last()))) return null
         val people = with.findAll(heldPart.replace(said, " ")).map { it.groupValues[1] + it.groupValues[2] }.toSet() - nobody
@@ -1582,6 +1588,7 @@ object Gate {
             if (row != null && agrees(step, row, more, same + verb, said)) continue
             // A book is not a booking.
             val hit = actions.any { a -> if (verb == "book" || verb == "reserv") a in same else a.startsWith(verb) || same.any { a.startsWith(it) } } ||
+                "send" in same && row != null && metaAiAsk.containsMatchIn(plain(title(row))) ||
                 "call" in same && row != null && number.matches(plain(title(row))) ||
                 "allow" in same && row != null && permission.containsMatchIn(s.pack) && !denies.matches(plain(title(row)))
             val uncertain = verb != "forget" && (step.act in setOf("swipe", "point") ||

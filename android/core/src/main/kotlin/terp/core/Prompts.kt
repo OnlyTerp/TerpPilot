@@ -39,6 +39,7 @@ object Prompts {
 
         Complete all parts of a multi-step request before ending with done.
         After typing into a chat or search box, use look if Send or the results are not listed yet.
+        In "Ask Meta AI or Search" bars, type the contact or query and tap a matching search result; do not press Enter or ask Meta AI unless requested.
         After opening another app, menu, filter or share sheet, use look and continue the remaining parts of the goal.
         When asked for the most viewed, popular or newest item, use a Filter or Sort control if available, or scroll to compare visible counts.
         To return to the app where the request started, use open with its app name.

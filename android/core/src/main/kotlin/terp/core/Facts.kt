@@ -61,7 +61,7 @@ internal object Facts {
         val word = Gate.plain(name)
         val code = Gate.code(target)
         val rows = page.rows.filter { !it.secret && it.id != target.id }
-        val boxes = page.rows.filter { it.kind.holdsText && !it.secret && !Gate.searches(it.label, it.hint) }
+        val boxes = page.rows.filter { it.kind.holdsText && !it.secret && !Gate.searches(it.label, it.hint) && !Gate.aiSearch(it.label, it.hint) }
         val messages = boxes.filter { !receives(it) && Gate.message(it, pack) }
         /** The same button once more, so a name at the top of the page cannot tell which one this is. */
         val twins = word.isNotEmpty() && rows.any { it.kind == target.kind && Gate.plain(Gate.title(it)) == word }
