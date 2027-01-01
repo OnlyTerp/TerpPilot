@@ -221,13 +221,41 @@ internal object Describe {
 
     private val countdown = Regex("""\d{1,3}:\d{2}""")
     private val amount = Regex("""\d+(?:[.,:]\d+)*""")
+    private val snackAction = Regex(
+        """(?i)(?:undo|dismiss|close|ok|okay|got it|rückgängig|deshacer|annuler|desfazer|annulla|ongedaan maken|cofnij|ångra|fortryd|angre|geri al|отменить|скасувати|元に戻す|실행 취소|撤销|撤銷|تراجع|पूर्ववत(?: करें)?|urungkan|hoàn tác)"""
+    )
+
+    private fun sameOrTicked(a: Row, b: Row): Boolean {
+        fun same(x: String, y: String) = x == y || amount.replace(x, "0") == amount.replace(y, "0")
+        return a.looks == b.looks || a.copy(label = "", value = "").looks == b.copy(label = "", value = "").looks && same(a.label, b.label) && same(a.value, b.value) &&
+            (a.kind == Kind.PROGRESS || listOf(a.label, a.value).any { countdown.containsMatchIn(it) })
+    }
+
     /** The page [now] is the one the brain [saw], except that a countdown or its bar has gone on since. What it said about it was true then. */
-    fun ticked(saw: Seen, now: Seen): Boolean {
-        fun same(a: String, b: String) = a == b || amount.replace(a, "0") == amount.replace(b, "0")
-        return saw.samePage(now) && saw.rows.size == now.rows.size && saw.rows.zip(now.rows).all { (a, b) ->
-            a.looks == b.looks || a.copy(label = "", value = "").looks == b.copy(label = "", value = "").looks && same(a.label, b.label) && same(a.value, b.value) &&
-                (a.kind == Kind.PROGRESS || listOf(a.label, a.value).any { countdown.containsMatchIn(it) })
+    fun ticked(saw: Seen, now: Seen): Boolean =
+        saw.samePage(now) && saw.rows.size == now.rows.size && saw.rows.zip(now.rows).all { (a, b) -> sameOrTicked(a, b) }
+
+    /** The page [now] is the one the brain [saw], except that a transient snackbar or toast vanished since. */
+    fun dismissedToast(saw: Seen, now: Seen): Boolean {
+        if (!saw.samePage(now) || saw.partial || now.partial || saw.hidden != now.hidden) return false
+        if (saw.rows.size <= now.rows.size || saw.rows.size - now.rows.size > 3) return false
+        var j = 0
+        var texts = 0
+        var actions = 0
+        for (a in saw.rows) {
+            if (j < now.rows.size && a.kind == now.rows[j].kind && a.secret == now.rows[j].secret &&
+                a.code == now.rows[j].code && sameOrTicked(a, now.rows[j])) {
+                j++
+            } else {
+                if (a.secret || a.value.isNotEmpty() || a.label.isBlank() || a.label.length > 240) return false
+                when (a.kind) {
+                    Kind.TEXT -> if (complains(a.label) || ++texts > 2) return false
+                    Kind.BUTTON -> if (!snackAction.matches(a.label.flat) || ++actions > 1) return false
+                    else -> return false
+                }
+            }
         }
+        return j == now.rows.size && texts > 0
     }
 
     /** Keep substring matching for prose, but never accept part of a number or price. */

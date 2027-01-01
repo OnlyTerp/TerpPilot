@@ -1606,7 +1606,9 @@ class Pilot(
                 if (page.partial || page.pack != old.pack && checks.any { "gone" in it.raw || "changed" in it.raw }) return false
                 if (page.pack in files && page.drawerOpen()) return false
                 if (proved(page)) return true
-                if (saw != null && Describe.ticked(saw, page) && proved(saw)) return true
+                if (saw != null && (Describe.ticked(saw, page) ||
+                        saw !== old && checks.any { "shows" in it.raw } && Describe.dismissedToast(saw, page)) &&
+                    proved(saw)) return true
             }
             return false
         }
