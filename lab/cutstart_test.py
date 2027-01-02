@@ -206,6 +206,23 @@ def real():
     check("the recording is as it was", src.read_bytes() == was and sorted(os.listdir(room)) == sorted({src.name, *(p.name for p in room.glob("media*"))}), os.listdir(room))
 
 
-for f in (boxes, ways, not_these, not_through, real): f()
+def fixit_dropping_helps():
+    import fixit
+    from types import SimpleNamespace as S
+    val = [-1]
+    card = dict(id="{w}", index=4, kind="wifi", state=2)
+    p = S(drops=lambda: [1700000000], saving=lambda cid: val[0], cards=lambda: [card], put_saving=lambda *a: None)
+    found = fixit.dropping(p, card)
+    check("dropping() returns saving fix when PnPCapabilities is unset (-1)", len(found) == 1 and found[0].kind == "saving", found)
+    check("dropping() helps() is false when saving() is still -1", not found[0].helps(), found[0].helps())
+    val[0] = 0
+    check("dropping() helps() is false when saving() is 0", not found[0].helps(), found[0].helps())
+    val[0] = None
+    check("dropping() helps() is false when saving() is None", not found[0].helps(), found[0].helps())
+    val[0] = 24
+    check("dropping() helps() is true when bit 8 is set (24)", bool(found[0].helps()), found[0].helps())
+
+
+for f in (fixit_dropping_helps, boxes, ways, not_these, not_through, real): f()
 shutil.rmtree(HOME, ignore_errors=True)
 print(f"{len(bad)} failed" + (": " + "; ".join(bad) if bad else "")); sys.exit(bool(bad))
