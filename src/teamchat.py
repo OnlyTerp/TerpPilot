@@ -970,7 +970,7 @@ class Teamchat:
         if not got:
             return None
         at = got[0]
-        if not re.search(r"(?i)\d ?[ap]\.?m|tomorrow|day", text):
+        if not re.search(r"(?i)(?:\d\s*|\b)[ap]\.?m\b|\b(?:noon|midnight|morning|afternoon|evening|night|tomorrow)\b|day|(?<![\d:.])(?:0\d:\d\d|(?:1[3-9]|2[0-3])(?::\d\d|\b))", text):
             at = min(x for x in (dt.datetime.combine(now.date(), at.time()) + dt.timedelta(hours=12 * n) for n in range(-2, 5)) if x > now)
         return at
 
