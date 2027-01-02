@@ -424,6 +424,30 @@ def starting():
     HIS["LATE_API_KEY"] = RIGHT; check("he sets it: the rest joins by itself", until(lambda: last("limited").get("on") is False), seen[-2:]); check("  and shows it to nobody", RIGHT not in repr(seen)); parts.variables = had
 
 
-for part in found, shapes, setting_up, trying, destinations, together, starting: part()
+def learned_blanks():
+    """Numeric blank values matching an earlier placeholder index still parameterize proof text."""
+    import tempfile
+    import memory
+    with tempfile.TemporaryDirectory() as tmp:
+        h = types.SimpleNamespace(data=Path(tmp), push=lambda **k: None)
+        mem = memory.Memory(h)
+        trail = [
+            dict(do="set", role="Edit", name="Customer", on=False, full=True, value="Ada", place="orders.exe", alone=True),
+            dict(do="set", role="Edit", name="Count", on=False, full=True, value="1", place="orders.exe", alone=True),
+            dict(do="set", role="Edit", name="Item", on=False, full=True, value="lamp", place="orders.exe", alone=True),
+            dict(do="click", role="Button", name="Save order", on=False, place="orders.exe", alone=True),
+        ]
+        learned = mem.with_blanks("add an order for Ada, one lamp", trail, [dict(shows="Ada, 1 lamp")])
+        way = next(iter(mem.ways.values()), None)
+        check("multi-blank way learns when second blank is numeric 1", learned and way is not None and way["shows"] == [dict(shows="{1}, {2} {3}")], (learned, way))
+        check("filled substitutes placeholders cleanly without corrupting {1}", way is not None and mem.filled(way["shows"], ["Theo", "4", "mat"]) == [dict(shows="Theo, 4 mat")], way)
+        mem.ways.clear()
+        learned2 = mem.with_blanks("add an order for Ada, one lamp", trail, [dict(shows="Ada lamp x1")])
+        way2 = next(iter(mem.ways.values()), None)
+        check("numeric 1 after x still parameterizes without touching {1}", learned2 and way2 is not None and way2["shows"] == [dict(shows="{1} {3} x{2}")], (learned2, way2))
+        mem.close()
+
+
+for part in found, shapes, setting_up, trying, destinations, together, starting, learned_blanks: part()
 print(f"{good}/{good + bad}", flush=True)
 os._exit(bool(bad))

@@ -635,7 +635,7 @@ class Memory:
             text = str(x.get(kind) or "")
             if kind and "{" not in text:
                 for n, v in enumerate(values, 1):
-                    text = re.sub((r"(?<![\d._a-wyzA-WYZ])" if v.isdigit() else r"(?<![\w.])") + re.escape(v) + r"(?!\w)", lambda m: "{%d}" % n, text, flags=re.I) if not (v.isdigit() and re.search(r"\{%s\}" % v, text)) else text
+                    text = re.sub((r"(?<![\d._a-wyzA-WYZ{])" if v.isdigit() else r"(?<![\w.])") + re.escape(v) + r"(?!\w)", lambda m: "{%d}" % n, text, flags=re.I)
                 bare = re.sub(r"\{\d+\}", "", text)
                 if not re.search(r"\d", bare) and len(bare) <= 40:
                     shows.append({kind: text})
