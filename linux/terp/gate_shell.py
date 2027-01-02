@@ -757,8 +757,21 @@ class _Look:
                 return UNSEEN
             if given and _base(given[0]) in ("find", "ls") and _base(rest[0]) == "rm" and not re.search(r"-(?:i?name|m?mtime|mmin|i?path|i?regex|size|newer|empty)|[*]", " ".join(given)):
                 literal = [w for w in given[1:] if not w.startswith("-")][:1]
-            literal = [p for w in literal for p in re.split(r"\s+|\\[n0]", _clean(w)) if p]
-            sign = next((plain[i + 1] for i, a in enumerate(plain[:-1]) if a == "-I"), "{}" if "-i" in plain else "")
+            opts = plain[:len(plain) - len(rest)]
+            sign = ""
+            for i, a in enumerate(opts):
+                if a == "-I" and i + 1 < len(opts):
+                    sign = opts[i + 1]
+                elif a.startswith("-I") and len(a) > 2:
+                    sign = a[2:]
+                elif a.startswith("--replace="):
+                    sign = a[10:] or "{}"
+                elif a in ("-i", "--replace"):
+                    sign = "{}"
+                elif a.startswith("-i") and len(a) > 2:
+                    sign = a[2:]
+            sep = r"[\r\n]+|\\[n0]" if sign else r"\s+|\\[n0]"
+            literal = [p for w in literal for p in re.split(sep, _clean(w)) if p]
             if sign and literal:
                 return next(filter(None, (self.one([w.replace(sign, x) for w in rest], [], bodies) for x in literal)), None)
             return self.one([*rest, *literal], [], bodies)
