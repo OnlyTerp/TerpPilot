@@ -54,6 +54,15 @@ def made_up():
         page.native.kind, page.ONE_QUESTION = lambda h: "Chrome_WidgetWin_1", False
         check("and so is everything when it is switched off", ask(990003, lambda: top) == "old way" and calls == [(4, "visible")], calls)
     finally: page.client, page.native.kind, page.ONE_QUESTION = was
+    repo = os.path.dirname(ROOT)
+    if repo not in sys.path: sys.path.insert(0, repo)
+    from addons.snippets import render as snippets_render
+    bash_for = snippets_render.write({"act": "for", "count": "config.retries"}, "bash")[0]
+    check("bash counting loop strips braces from dotted variable", bash_for.startswith("for ((i = 0; i < config_retries; i++)); do"), bash_for)
+    py_for = snippets_render.write({"act": "for", "count": 10, "over": "5"}, "python")[0]
+    check("explicit count is not overwritten by numeric over", py_for.startswith("for i in range(10):"), py_for)
+    bool_for = snippets_render.write({"act": "for", "over": True}, "python")[0]
+    check("bool over is not treated as an integer count", "range(" not in bool_for, bool_for)
 
 
 def in_chrome():
