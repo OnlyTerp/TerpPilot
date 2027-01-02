@@ -311,4 +311,26 @@ ok("five more minutes on the pasta, while it rings: it rings again then", later(
 ok("not when something else rings, or two do", later("five more minutes on the pasta", "rice") is None and later("five more minutes on the pasta", "rice", "pasta") is None and later("take two minutes off the pasta", "pasta") is None); ok("the other answers are as they were", (later("okay", "pasta"), later("snooze", "pasta"), later("five more minutes", "pasta"), later("open YouTube", "pasta")) == (0, 600, 300, None))
 ok("the timer that rings is meant, not the one that still runs", all(later(x, "pasta") == 300 for x in ("add five minutes to the timer", "five more minutes on the timer", "add five minutes")) and later("add five minutes to all timers", "pasta") is None)
 ok("but a reminder that rings is no timer", when.answer(when.unnamed("add five minutes to the timer", [dict(at=1, what="to take my pills", kind="reminder")])) is None)
+
+import course, runs, threading
+h = runs.Runs()
+h.lock, h.running, h.state = threading.RLock(), set(), {"routines": {}}
+h.begun()
+h.swap = lambda k, v: h.state.__setitem__(k, v)
+h.followed = lambda: None
+run_a, run_b = course.new("alpha", ["step one"]), course.new("beta", ["step two"])
+course.stop(run_a, 0, "paused"); course.stop(run_b, 0, "paused")
+id_a, id_b = course.identity(run_a), course.identity(run_b)
+dest_a, dest_b = runs.Destination(((11, ("a", 1)),), {11}, 0, False), runs.Destination(((22, ("b", 2)),), {22}, 0, False)
+h.state["course"], h.waiting = run_b, [run_a]
+h.run_windows = {id_a: (dest_a, {0: dest_a}), id_b: (dest_b, {0: dest_b})}
+h.paused_window, h.step_windows, h.selected_job = dest_b, {0: dest_b}, id_b
+h.forget_run(run_b)
+ok("forgetting the active job restores the promoted job's window binding",
+   h.state["course"] is run_a and h.paused_window is dest_a and h.step_windows == {0: dest_a} and not h.selected_job,
+   (h.paused_window, h.step_windows, h.selected_job))
+h.forget_run(run_a)
+ok("forgetting the last job clears paused_window and step_windows",
+   h.state["course"] == {} and h.paused_window is None and h.step_windows is None,
+   (h.paused_window, h.step_windows))
 print(f"{count[0]}/{count[1]}", flush=True); os._exit(count[0] != count[1])

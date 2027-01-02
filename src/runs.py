@@ -833,7 +833,12 @@ class Runs:
             except (OSError, Trouble) as e:
                 self.state["course"], self.waiting = before, waiting
                 raise Trouble("I could not forget that run. I couldn't change habits.json. Try again") from e
-            self.run_windows.pop(course.identity(run), None)
+            key = course.identity(run)
+            self.run_windows.pop(key, None)
+            if self.selected_job == key:
+                self.selected_job = ""
+            if self.state["course"] is not before:
+                self.paused_window, self.step_windows = self.run_windows.get(course.identity(self.state["course"]), (None, None)) if self.state["course"] else (None, None)
         self.followed()
 
     def pick_up(self, how, at=None, *, ask_again=False):
