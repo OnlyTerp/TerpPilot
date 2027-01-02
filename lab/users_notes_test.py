@@ -110,5 +110,29 @@ G.lesson = Fake(open=True, lending=None, past=["a step before this one"])
 for x, act in (("go back", "back"), ("back", "back"), ("go back a step", "back"), ("go back please", "back"), ("skip this", "skip"), ("go back to the calendar", None)):
     check(f"in a guide: {x}", (G.quick(x, window) or {}).get("act") == act, G.quick(x, window))
 
+# ---- turns find normalizes names the same way start/people does ------------------------------------------------------
+def turns_find_normalization():
+    kit_dir = str(Path(__file__).resolve().parents[1] / "kit")
+    if kit_dir not in sys.path:
+        sys.path.insert(0, kit_dir)
+    from practice import load
+    a, _ = load(Path(__file__).resolve().parents[1] / "addons" / "turns" / "addon.py")
+    try:
+        a.serve(dict(do="turns", act="start", who=["O\u2019Brien", "Jose\u0301", "Mary  Ann"], each=60), None)
+        for label, act, extra, want in (
+            ("O\u2019Brien", "more", dict(seconds=30), "30 seconds more for O'Brien."),
+            ("Jose\u0301", "away", {}, "Left out Jos\u00e9."),
+            ("Mary  Ann", "away", {}, "Left out Mary Ann."),
+        ):
+            try:
+                said = a.serve(dict(do="turns", act=act, name=label, **extra), None)
+                ok = want in said
+            except RuntimeError as e:
+                said, ok = str(e), False
+            check(f"turns {act} matches normalized name {label!r}", ok, said)
+    finally:
+        a.close()
+turns_find_normalization()
+
 print(f"{good} passed, {bad} failed")
 sys.exit(bool(bad))
