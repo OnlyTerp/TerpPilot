@@ -523,6 +523,32 @@ def failures():
     check("what a program says to a program is not shown", app.plainly(RuntimeError("account/read: no answer")) == app.plainly(OSError(2, "x")) == calls.FAILED, app.plainly(RuntimeError("account/read: no answer")))
 
 
+def panel_rejects_path_traversal():
+    from unittest.mock import patch
+    import lists, native
+    launched = []
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        host = Fake(data=root / "data", said="", private=lambda: None, approve=lambda *a, **k: True,
+                    push=lambda **k: None, terppilot=Fake(goal=""), addons={})
+        board = lists.Lists(host)
+        board.home.mkdir(parents=True)
+        outside = root / "data" / "escaped list.txt"
+        outside.write_bytes(b"keep\r\n")
+        rejected = []
+        with patch.object(native, "launch", launched.append):
+            for bad_name, do in (("../escaped", "add"), ("..\\escaped", "remove"), ("../escaped", "open"), ("..", "add")):
+                try:
+                    board.clicked(dict(name=bad_name, item="keep", do=do))
+                    rejected.append(False)
+                except lists.Trouble:
+                    rejected.append(True)
+        unchanged = outside.read_bytes() == b"keep\r\n"
+        extra = [p.name for p in (root / "data").iterdir() if p.name not in ("lists", "escaped list.txt")]
+    check("panel list clicks reject traversal and invalid list names",
+          all(rejected) and unchanged and not extra and not launched, (rejected, unchanged, extra, launched))
+
+
 says()
 deferred_plan()
 linked_api()
@@ -537,5 +563,6 @@ at_once()
 no_way()
 translated()
 failures()
+panel_rejects_path_traversal()
 print(f"{good}/{good + bad}", flush=True)
 os._exit(bool(bad))

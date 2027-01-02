@@ -761,6 +761,8 @@ class Lists:
     def clicked(self, d):
         """His own click in the panel, so nothing is asked."""
         name, item, do = self.called(one(d.get("name"), 40)), one(d.get("item")), d.get("do")
+        if name and (re.search(r'[<>:"/\\|?*\x00-\x1f]', name) or name.strip(". ") != name):
+            raise Trouble(f"a list cannot be called {name!r}")
         if name and item and do == "add":
             item = complete(d["item"])
             self.add({}, name, pieces(item, name) or [item], "click")
