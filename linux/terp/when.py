@@ -236,8 +236,8 @@ def meant(got, alarm, wake, now, full=False):
     h, m, part, sure = t
     if of and "time" in got and (got["time"]["noon"] or got["time"]["twelve"]) and h not in PARTS[of]:
         return None
-    if part and of and part != "midnight" and part.endswith(morning) != (of == "morning") and not (of == "night" and part == "am" and h % 12 < 5):
-        return None                             # "tomorrow morning at 7 pm"
+    if part and of and part != "midnight" and (part.endswith(morning) != (of == "morning") and not (of == "night" and part == "am" and h % 12 < 5) or of == "night" and "night" not in part and not part.endswith(morning) and h % 12 < 5):
+        return None                             # "tomorrow morning at 7 pm", "tonight at 2 pm"
     half, night = part or of, "night" in part or of == "night"
     if half and not sure:
         h, sure = h % 12 + 12 * (not half.endswith(morning) and not (night or "evening" in half and h == 12) or night and part not in morning and 5 <= h < 12), True
