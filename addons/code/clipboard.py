@@ -137,11 +137,11 @@ class Lent:
         return self
 
     def press(self, how):
-        """how: presses the keys. A plain error out of it means that nothing was pressed."""
+        """how: presses the keys. An error out of it means that nothing was pressed."""
         self.pressed = True
         try:
             how()
-        except RuntimeError:
+        except BaseException:
             self.pressed = False
             raise
 

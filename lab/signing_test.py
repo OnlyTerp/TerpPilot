@@ -90,4 +90,42 @@ for path in sorted((PUBLIC / ".github/workflows").glob("*.yml")):
             check(f"  {n}: it can write nothing into the project", (j.get("permissions") or whole["permissions"]).get("contents", "none") in ("read", "none"), j.get("permissions"))
 check("the job that has the Mac certificate compiles nothing", not re.search(r"\bswift\b", str(mac["sign"])) and "--ready" in str(mac["sign"]))
 
+# ---- code/clipboard: denied or stopped ctrl+v must restore the clipboard immediately ----
+sys.path.insert(0, str(ROOT))
+import time as _time
+import addons.code.clipboard as code_clip
+class _Stop(Exception): pass
+class _MockLent(code_clip.Lent):
+    TAKES = 2
+    def lend(self):
+        self.ready.set()
+        self.done.wait()
+        end = _time.monotonic() + self.TAKES
+        while self.waits() and not self.over.is_set() and _time.monotonic() < end:
+            _time.sleep(.01)
+        self.given.set()
+_old_owing = code_clip.Lent.owing
+try:
+    for _exc in (PermissionError("he said no"), _Stop("stopped")):
+        code_clip.Lent.owing = None
+        _l = _MockLent("x = 1\ny = 2")
+        try:
+            with _l:
+                _l.press(lambda e=_exc: (_ for _ in ()).throw(e))
+        except type(_exc):
+            pass
+        _blocked = False
+        try:
+            with _MockLent("a = 1\nb = 2") as _l2:
+                _l2.seen = True
+        except RuntimeError:
+            _blocked = True
+        check(f"clipboard restores immediately after {type(_exc).__name__} during press",
+              not _l.pressed and not _l.late and _l.given.is_set() and not _blocked,
+              (_l.pressed, _l.late, _l.given.is_set(), _blocked))
+        code_clip.close()
+finally:
+    code_clip.close()
+    code_clip.Lent.owing = _old_owing
+
 print(f"\n{good} of {good + bad}"); sys.exit(bool(bad))
