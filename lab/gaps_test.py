@@ -58,6 +58,37 @@ def main():
                     if ok: break
                 bad += not ok
                 print(f"{'PASS' if ok else 'FAIL'} {name:16} brain {thinks:.1f} s, ears {reads:.2f} s: meant {1000 * want:5.0f} ms, over that {mid:4.0f} ms (from {over[0]:.0f} to {over[-1]:.0f})", *([[round(x) for x in over]] if "show" in sys.argv else []))
+    # hub rerun(): TOCTOU check must reject the whole batch before rerunning any workflow when a later run changed
+    import json as _json
+    sys.path.append(str(HERE.parent / "kit"))
+    from practice import load as _load_addon
+    _hub, _host = _load_addon(HERE.parent / "addons" / "hub" / "addon.py")
+    _hub.real.pace, _hub.real.gh.wide = 0, False
+    _R, _SHA = "acme/rocket", "a" * 40
+    _checks = [dict(__typename="CheckRun", name="tests", workflowName="CI", status="COMPLETED", conclusion="FAILURE", startedAt="2026-01-01T00:00:00Z", detailsUrl=f"https://github.com/{_R}/actions/runs/7/job/71"),
+               dict(__typename="CheckRun", name="lint", workflowName="Lint", status="COMPLETED", conclusion="FAILURE", startedAt="2026-01-01T00:00:00Z", detailsUrl=f"https://github.com/{_R}/actions/runs/8/job/81")]
+    _pr = dict(number=42, title="Faster", state="OPEN", isDraft=False, author=dict(login="bob"), body="", baseRefName="main", headRefName="fast", headRefOid=_SHA, additions=1, deletions=0, changedFiles=1, mergeable="MERGEABLE", mergeStateStatus="CLEAN", reviewDecision="", reviews=[], comments=[], statusCheckRollup=_checks, url=f"https://github.com/{_R}/pull/42")
+    _seen8, _reran = [0], []
+    def _fake_gh(*args, send=None, writes=False, part=False):
+        line = " ".join(args)
+        if "pr view 42" in line: return _json.dumps(_pr)
+        if "--method GET user" in line: return _json.dumps(dict(login="me"))
+        if "run view 7" in line: return _json.dumps(dict(attempt=1, status="completed", workflowName="CI", headSha=_SHA))
+        if "run view 8" in line:
+            _seen8[0] += 1
+            return _json.dumps(dict(attempt=1 if _seen8[0] == 1 else 2, status="completed", workflowName="Lint", headSha=_SHA))
+        if "run rerun" in line:
+            _reran.append(line); return ""
+        raise AssertionError("unexpected gh call: " + line)
+    _hub.real.gh.run, _host.yes = _fake_gh, True
+    try:
+        _hub.serve(dict(do="hub", act="rerun", repo=_R, n=42), None)
+        _ok = False; _msg = "rerun unexpectedly succeeded"
+    except RuntimeError as _e:
+        _ok = "changed while I asked" in str(_e) and not _reran; _msg = f"{_e} (reran={_reran})"
+    _hub.close()
+    bad += not _ok
+    print(f"{'PASS' if _ok else 'FAIL'} hub rerun TOCTOU checks all runs before writing: {_msg}")
     print("all good" if not bad else f"{bad} too slow"); return bool(bad)
 
 

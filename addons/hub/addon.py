@@ -540,10 +540,10 @@ class Addon(Ship):
         if not self.headed(f"Run the failed jobs of {some(len(ids), 'workflow')} on {what} in {repo}{self.me()} again. GitHub then runs that code", flows):
             return "Nothing was started."
         now = dict(zip(ids, self.gh.together(*(lambda i=i: look(i) for i in ids))))
+        if now != runs:
+            raise RuntimeError("something there changed while I asked, so I started nothing")
         for k, i in enumerate(ids):
             try:
-                if now[i] != runs[i]:
-                    raise RuntimeError("something there changed while I asked, so I started nothing more")
                 self.gh.run("run", "rerun", i, "--failed", "--repo", repo, writes=True)
             except RuntimeError as e:
                 raise RuntimeError(f"{k} of {some(len(ids), 'workflow')} started again, then it stopped: {e}") if k else e
