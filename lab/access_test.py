@@ -175,5 +175,28 @@ def real():
     except Exception as e: print("  no sound on this PC:", repr(e)[:80])
 
 
-setup(); silent(); counts(); waits(); key(); watching(); real()
+def bulk_dialog_approval():
+    """A confirmation dialog remembered from an earlier batch must still ask on unapproved items."""
+    import bulk
+    from types import SimpleNamespace as Fake
+    asked, tapped = [], []
+    L = Fake(waited=0, check=lambda: None, risk=lambda step, win: "")
+    host = Fake(terppilot=L, approve=lambda what, item="", many=(): (asked.append((what, list(many))), True)[1])
+    b = bulk.Bulk(host)
+    b.terppilot, b.window, b.yes, b.dialog = L, Fake(rows={}), (set(), set()), None
+    b.tap = lambda row: tapped.append(row["label"])
+    confirm = dict(id=99, role="Button", label="OK")
+    first = [dict(parts=("Item 1",), row=dict(id=1, role="Button", label="Hide")),
+             dict(parts=("Item 2",), row=dict(id=2, role="Button", label="Hide"))]
+    later = [dict(parts=("Item 3",), row=dict(id=3, role="Button", label="Hide")),
+             dict(parts=("Item 4",), row=dict(id=4, role="Button", label="Hide"))]
+    b.agree(first[0], confirm, "Hide Item 1?", first)
+    b.agree(first[1], confirm, "Hide Item 2?", first[1:])
+    b.agree(later[0], confirm, "Hide Item 3?", later)
+    b.agree(later[1], confirm, "Hide Item 4?", later[1:])
+    check("dialog approval asks again for items outside the approved batch",
+          len(asked) == 2 and any("Item 3" in line for line in asked[1][1]) and len(tapped) == 4, (asked, tapped))
+
+
+setup(); silent(); counts(); waits(); key(); watching(); real(); bulk_dialog_approval()
 print(f"{good}/{good + bad}", flush=True); os._exit(bad > 0 or not good)

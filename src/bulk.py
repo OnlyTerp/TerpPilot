@@ -987,10 +987,8 @@ More: specific ids, per-item buttons, columns, skip.'''
         """Answer the question a press brought up. The first one is asked, together with every item it will come up for. Later ones only if they say anything else."""
         told = lambda text: set(re.findall(r"[^\s.,;:!?\"'()\u201c\u201d]+", text.casefold())) - set(re.findall(r"[^\s.,;:!?\"'()\u201c\u201d]+", " ".join(item["parts"]).casefold()))
         label = row["label"]
-        if self.dialog and self.dialog[0] == label:
-            self.gate(item, row, "" if told(says) <= self.dialog[1] else says or label)
-        elif self.dialog:
-            self.gate(item, row, says or label)
+        if self.dialog and id(item) in self.yes[0]:
+            self.gate(item, row, "" if self.dialog[0] == label and told(says) <= self.dialog[1] else says or label)
         else:
             self.ask_all(f'Press "{pilot.whole(label, 200)}" ' + (f"for each of these {len(rest)}" if len(rest) > 1 else "for this one"), rest, {x["row"]["label"] for x in rest} | {label}, [f"It asks: {pilot.whole(says, 400)}"] if says else [])
             self.dialog = label, told(says)
