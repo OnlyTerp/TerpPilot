@@ -227,11 +227,11 @@ class Addon:
             was = self.done.get((os.path.normcase(root), "test"))
             if was and was.good:
                 raise RuntimeError("nothing failed last time")
-            failed = [s.id for s in was.slips] if was else []
-            only = len(dict.fromkeys(failed))
+            failed = [s.id for s in was.slips if s.id] if was else []
             step = {**(was.by if was else {}), **step}          # with the script they failed in
-            if was and was.found and was.found.failed > len(was.slips):
+            if was and was.found and was.found.failed > len(failed):
                 failed = []                     # some have no name here, so a list would leave them out without a word
+            only = len(dict.fromkeys(failed))
         cmd = self.find(root, step, kind, failed)
         if self.halts != halts:
             return report("Stopped before it started.", (kind, "stopped", 0))
