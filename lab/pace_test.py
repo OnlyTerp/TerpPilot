@@ -61,4 +61,10 @@ if __name__ == "__main__":
             if not late: break
         bad += late
         print(f"{name:34}" + "".join(f"{'-' if mid[k] is None else round(mid[k]):>{w}}" for k, w in (("job", 12), ("ask", 13), ("act", 12))), flush=True)
+    sys.path.insert(0, str(HERE.parent))
+    from addons.terminal import judge as terminal_judge
+    for cmd_line in ("rd /s /q C:\\ -whatif", "del /s /q C:\\ -whatif", "rd /s /q -s C:\\"):
+        v = terminal_judge.judge(cmd_line, "cmd")
+        if v.level != terminal_judge.NEVER:
+            bad.append(f"cmd delete bypass: {cmd_line} -> {v.level}")
     print(*bad, sep="\n") if bad else print("pace: all good"); sys.stdout.flush(); __import__("os")._exit(bool(bad))
