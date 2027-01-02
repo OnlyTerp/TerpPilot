@@ -874,6 +874,7 @@ TESTS.append("codewindow_test.py")
 TESTS += ["codeedit_test.py", "codesafe_test.py", "agentorders_test.py"]
 TESTS.append("openfile_test.py")
 TESTS.append("deskwork_test.py")
+TESTS.append("cua_driver_091_test.py"); STRICT.add("cua_driver_091")          # Cua Driver 0.89 to 0.91: private apps kept out, security prompts never on its own, clicks that say what they pressed
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
     TESTS.append(suite + "_test.py")
     STRICT.add(suite)

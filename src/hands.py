@@ -13,12 +13,14 @@ from pathlib import Path
 
 import psutil
 
+import cua_caps
 import door
 import gaming
 import java
 import letgo
 import native
 import parts
+import privacy
 import stage
 import terminal
 import tk
@@ -32,6 +34,8 @@ NEW = dict(right_click=lambda a: ("click", dict(a, button="right")), double_clic
 STUCK = 60              # seconds after which it is not slow any more but stuck. The longest real call takes ten
 UNKNOWN = "the driver had to be started again just now, so nobody knows whether this step still ran. Look at the window before doing it again"
 STALE = "the driver was started again since this window was read, so nothing was done. Look at the window again"
+SECURITY = ("this asks Cua Driver to dismiss one of the PC's own security prompts (a permission or administrator window), and that is never done on its own. "
+            "Nothing was pressed. He has to say yes to this one request, and then the caller passes approved_security_prompt=True")
 REST = 5                # seconds until one that does not start is tried once more
 FIX = r"quit TerpPilot and run .\install.cmd -Keep in its folder."
 MISSING = f"Cua Driver, which does my clicking and typing, is not on this PC. I can still talk. To add it, {FIX}"
@@ -61,6 +65,7 @@ class Hands:
         self.session, self.driver, self.lock, self.n = session, driver, threading.Lock(), 0
         self.begun, self.closed, self.started, self.cursor = None, False, 0.0, None        # begun: since when a call is running
         self.p, self.spare, self.lack, self.version = None, spare, "", "?"
+        self.caps, self.excluded = cua_caps.Capabilities.from_version("?"), None         # excluded: what the driver was last told to keep out, said again to a new driver
         self.sending, self.asker = threading.Lock(), None         # asker: the thread and the tool that the driver is at work for right now
         self.life = 0                       # how many drivers there were. Each counts its readings from 1, so the number alone can mean another control later
         threading.Thread(target=self.watch, daemon=True).start()       # first: the very first start can hang as well
@@ -84,6 +89,7 @@ class Hands:
         r = self.trade("initialize", dict(protocolVersion="2025-06-18", capabilities={},
                                     clientInfo=dict(name="terppilot", version=parts.version())))
         self.version = str((r.get("serverInfo") or {}).get("version") or "?")
+        self.caps = cua_caps.Capabilities.from_version(self.version)
         self.send(dict(jsonrpc="2.0", method="notifications/initialized"))
         self.lack = ""
 
@@ -145,6 +151,8 @@ class Hands:
             self.start()
             if self.cursor:
                 self.trade("tools/call", self.cursor)
+            if self.excluded and self.caps.excluded_apps_policy:
+                self.trade("tools/call", dict(name=cua_caps.SYNC_TOOL, arguments=dict(self.excluded, session=self.session)))        # a new driver knows none of it
         except FileNotFoundError:
             self.started = 0.0              # nothing ran, so the next one need not wait
             raise Handless(MISSING)
@@ -244,6 +252,28 @@ class Hands:
             self.begun = None
 
     def call(self, tool, **args):
+        """One tool of the driver. Besides its own arguments: confirm_label and expect_state_flip on a click (a driver from 0.90 says what it pressed, and a click that
+        pressed something else is reported as failed), and approved_security_prompt=True, which only his yes may set (see cua_caps.is_security_prompt_tool)."""
+        approved = args.pop("approved_security_prompt", False)
+        if cua_caps.is_security_prompt_tool(tool, args) and approved is not True:
+            return dict(ok=False, text=SECURITY, data={}, ms=0, image=None, refused=True)
+        label, flip = (args.pop("confirm_label", None), args.pop("expect_state_flip", False)) if tool == "click" else (None, False)
+        if not (label or flip):
+            return self.route(tool, args)
+        if self.caps.click_confirmation:
+            args = dict(args, **(dict(expected_label=label) if label else {}), **(dict(expect_state_change=True) if flip else {}))
+        r = self.route(tool, args)
+        if not r["ok"]:
+            return r
+        if not self.caps.click_confirmation:
+            return dict(r, confirmation=dict(checked=False, reason=f"Cua Driver {self.version} does not say what it pressed (it needs 0.90.0)"))
+        sure = cua_caps.verify_click_confirmation(r, label, flip)
+        r = dict(r, confirmation=dict(checked=True, ok=sure.ok, reason=sure.reason, label=sure.label))
+        if sure:
+            return r
+        return dict(r, ok=False, text=f"The click was made, but {sure.reason}. Look at the window before doing anything else. {r.get('text', '')}".strip(), mismatch=True)
+
+    def route(self, tool, args):
         if os.environ.get("TERPPILOT_VOICE_COMPANION") == "1":
             return self.without(tool)
         at = args.get("window_id") or (args.get("target") or {}).get("window_id")
@@ -276,6 +306,63 @@ class Hands:
         if data.get("snapshot_id"):             # with the driver it came from
             data = dict(data, snapshot_id=f"{data['snapshot_id']}@{result['life']}")
         return dict(ok=not result.get("isError"), text=text, data=data, ms=ms, image=image)
+
+    def sync_excluded_apps(self, app_names=None, free=()):
+        """Tell a driver from 0.89 which apps to keep out of every picture and every click: app_names (default: privacy.excluded_apps(), his private list and the password
+        managers) as ExcludedAppsPolicy and CaptureFilter, with the processes of those apps that run now. An older driver cannot do it: nothing is sent and nothing fails,
+        because TerpPilot refuses these apps itself. Returns dict(ok, pushed, reason, apps, pids)."""
+        if not self.caps.excluded_apps_policy or not self.caps.has_tool(cua_caps.SYNC_TOOL):
+            return dict(ok=True, pushed=False, reason=f"Cua Driver {self.version} cannot keep apps out itself (it needs 0.89.0), so TerpPilot does that on its own", apps=[], pids=[])
+        if app_names is None:
+            try:
+                app_names, free = privacy.excluded_apps(), privacy.names.free
+            except privacy.Trouble as e:
+                return dict(ok=False, pushed=False, reason=str(e), apps=[], pids=[])
+        policy = cua_caps.build_excluded_apps_policy(app_names, free)
+        apps = policy["excluded_apps"]["exclude_bundle_ids"]
+        pids = [p.pid for p in psutil.process_iter(["name"]) if cua_caps.is_excluded(p.info["name"], apps)]
+        policy = cua_caps.build_excluded_apps_policy(app_names, free, pids)
+        r = self.call(cua_caps.SYNC_TOOL, **policy)
+        if r["ok"]:
+            self.excluded = policy
+            return dict(ok=True, pushed=True, reason="", apps=apps, pids=pids)
+        gone = bool(GONE.search(r["text"]))
+        return dict(ok=gone, pushed=False, reason="this driver has no tool for that, so TerpPilot keeps those apps out on its own" if gone else r["text"], apps=apps, pids=pids)
+
+    def typing_refusal(self, target):
+        """Why this window may not be typed into in the background, or "". Every check is on the program and the window itself, not on what the caller says it is."""
+        window, text = target.get("window_id"), target.get("text")
+        if not window or not isinstance(text, str) or not text:
+            return "it needs a window and a text"
+        if why := gaming.closed(window):
+            return why
+        app = str(target.get("app_name") or (program(target["pid"]) if target.get("pid") else ""))
+        try:
+            listed = privacy.excluded_apps()
+        except privacy.Trouble as e:
+            return str(e)
+        if hit := privacy.names.hides(app, str(target.get("title") or "")) or ("a password manager" if cua_caps.is_excluded(app, listed) else ""):
+            return privacy.CLOSED.format(hit)
+        if target.get("password") or target.get("secure") or privacy.BOX.search(" ".join(str(target.get(k) or "") for k in ("label", "field"))):
+            return "it is a password box, and I never type into those"
+        if terminal.WINDOW.match(kind(window)) or kind(window) in (terminal.MINTTY, tk.KIND) or java.WINDOW.match(kind(window)):
+            return "that window takes typing only when it is in front, and I do not bring windows forward for this"
+        return ""
+
+    def parallel_type_windows(self, targets):
+        """Type into several windows that stay where they are, with a driver from 0.90 (which no longer makes them wait for each other). targets: dicts with window_id,
+        text, and what is known of the window: pid, app_name, title, label, password. A private app, a password box and a window that needs to be in front are refused,
+        each one alone. Returns dict(ok: all typed, results: one dict per target, in order, with window_id, ok, refused and text)."""
+        results = []
+        for target in targets:
+            if not self.caps.parallel_bg_type:
+                why = f"Cua Driver {self.version} cannot type into windows in the background side by side (it needs 0.90.0)"
+            elif not (why := self.typing_refusal(target)):
+                r = self.call("type_text", **{k: target[k] for k in ("window_id", "pid") if target.get(k)}, text=target["text"])
+                results.append(dict(window_id=target["window_id"], ok=r["ok"], refused=False, text=r["text"]))
+                continue
+            results.append(dict(window_id=target.get("window_id"), ok=False, refused=True, text=why))
+        return dict(ok=bool(results) and all(r["ok"] for r in results), results=results)
 
     def close(self):
         self.closed = True
