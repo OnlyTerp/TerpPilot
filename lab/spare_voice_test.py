@@ -203,7 +203,40 @@ def words_():
     page = (Path(app.HERE) / "ui/capsule.html").read_text("utf-8"); check("the window knows the answer", "!pc.here&&m.sdp==='local')stays()" in page)
 
 
+def hub_merge_unstable():
+    root = str(Path(__file__).resolve().parents[1])
+    added = root not in sys.path
+    if added: sys.path.append(root)
+    try:
+        from addons.hub import addon as hub_addon
+        sha = "a" * 40
+        url = "https://github.com/org/app/pull/42"
+        base_pr = dict(number=42, title="Fix build", state="OPEN", isDraft=False, author=dict(login="dev"), body="", baseRefName="main", headRefName="feat", headRefOid=sha, additions=5, deletions=1, changedFiles=1, mergeable="MERGEABLE", mergeStateStatus="UNSTABLE", reviewDecision="", reviews=[], comments=[], url=url)
+        done_ok = dict(__typename="CheckRun", name="ci", status="COMPLETED", conclusion="SUCCESS", detailsUrl="https://github.com/org/app/actions/runs/1/job/1")
+        running = dict(__typename="CheckRun", name="lint", status="IN_PROGRESS", conclusion="", detailsUrl="https://github.com/org/app/actions/runs/2/job/2")
+        finished = dict(__typename="CheckRun", name="lint", status="COMPLETED", conclusion="SUCCESS", detailsUrl="https://github.com/org/app/actions/runs/2/job/2")
+        views = iter([dict(base_pr, statusCheckRollup=[done_ok, running]), dict(base_pr, statusCheckRollup=[done_ok, finished]), dict(base_pr, state="MERGED", statusCheckRollup=[done_ok, finished])])
+        writes = []
+        repo_info = dict(nameWithOwner="org/app", visibility="PUBLIC", defaultBranchRef=dict(name="main"), isFork=False, parent=None, viewerDefaultMergeMethod="SQUASH", mergeCommitAllowed=True, squashMergeAllowed=True, rebaseMergeAllowed=False, deleteBranchOnMerge=False)
+        def fake_json(*args, **kw):
+            if args[:2] == ("pr", "view"): return next(views)
+            if args[:2] == ("repo", "view"): return dict(repo_info)
+            if args[:1] == ("api",): return dict(login="me")
+            raise AssertionError(args)
+        a = hub_addon.Addon(Fake(data=str(OUT), approve=lambda what, whole="": True, said="merge pr 42", talk=lambda: []))
+        a.pace = 0
+        a.gh = Fake(stopped=False, together=lambda *fns: [f() for f in fns], json=fake_json, run=lambda *args, **kw: writes.append(args) or "")
+        try:
+            a.merge(dict(do="hub", act="merge", n=42, repo="org/app"), Fake(title="", url=""))
+            blocked = False
+        except RuntimeError as e:
+            blocked = "not all checks are green" in str(e)
+        check("hub merge refuses UNSTABLE PR once running checks finish before merge", blocked and not writes, (blocked, writes))
+    finally:
+        if added and root in sys.path: sys.path.remove(root)
+
+
 only = sys.argv[1:]
-for part in (offline, beside, limit, without, same, settings, words_):
+for part in (offline, beside, limit, without, same, settings, words_, hub_merge_unstable):
     if not only or part.__name__.strip("_") in only: part()
 print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad))
