@@ -466,7 +466,21 @@ def files() -> list[dict]:
     return out
 
 
-CHECKS = (system, packages, session, extension, reading, hands, hotkey, microphone, speech, brain, tray, portals, files)
+def trials() -> list[dict]:
+    """Commands that are tried first, on a copy that the kernel makes."""
+    from . import layer
+    if os.geteuid() == 0 or not settings().get("try_first", True):
+        return []
+    why = within(12, layer.why_not)
+    try:
+        ubuntu = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns").read_text().strip() == "1"
+    except OSError:
+        ubuntu = False
+    return [row("Terminal commands are tried on a copy first", not why, why, "Terp then asks about a command without saying what it would do, so read it before you say yes. " + (
+                "Ubuntu keeps ordinary programs from making such a copy, which protects your PC: leave that as it is" if ubuntu else "It needs Linux 5.12 or newer, user namespaces, and a home folder on a usual file system, with no other disk mounted inside of it"), needed=False)]
+
+
+CHECKS = (system, packages, session, extension, reading, hands, hotkey, microphone, speech, brain, tray, portals, trials, files)
 
 
 def check(ask: bool = False, tell: Callable[[dict], None] = lambda r: None) -> list[dict[str, Any]]:

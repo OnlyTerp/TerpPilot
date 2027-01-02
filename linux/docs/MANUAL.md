@@ -55,11 +55,11 @@ Nothing outside your own home folder is changed, except for the system packages 
 - **Windows:** "Firefox left, Files right", "put it back". Not on every desktop: see the [table](../README.md#your-desktop).
 - **Waiting:** "tell me when this is done" watches a progress bar, or words that will show up.
 - **Selected text:** with a model, "make this friendlier".
-- **Undo:** "undo that" takes back what your last request wrote or moved. What was sent stays sent.
+- **Undo:** "undo that" takes back what your last request wrote or moved, also with a terminal command that did what it had done in its trial. What was sent stays sent.
 - **Routines:** "When I say stream mode, open OBS, mute the sound and turn on dark mode."
 - **Dictation:** tap the key, say "start dictation", and "done" to end it. "Scratch that" takes back what you dictated last. It does not write into terminals or password boxes.
 - **Timers** ring while Terp is closed as well, where your session has systemd. Elsewhere it has to be running.
-- **Terminal commands:** you see each one whole, and it runs only after your yes. Never as root, and some never run at all. That list is a net below the question and not a wall: it knows many harmful commands, but nobody can list them all. So read a command before you say yes.
+- **Terminal commands:** you see each one whole, and it runs only after your yes. Never as root, and some never run at all. That list is a net below the question and not a wall: it knows many harmful commands, but nobody can list them all. So read a command before you say yes. Where your system allows it, Terp has tried the command on a copy first, and the question begins with [what it would do to your files](#a-command-is-tried-first).
 
 [REFLEX.md](REFLEX.md) is for people who work on the code: the steps that the short commands turn into.
 
@@ -158,6 +158,24 @@ Plain http works only on your PC and in your own network.
 **Speech.** Recognition, voice and brain are three independent choices. A speech recognition server receives microphone audio. A voice server receives the text Terp reads aloud, including spoken approval questions before you answer. Choose local recognition and a local voice to keep both on this PC.
 
 **History.** Terp keeps up to 500 requests. The default age limit is 30 days. Set it to 0 to keep entries regardless of age, still up to 500. Older entries disappear from view when they expire and leave the history file the next time Terp writes it. Clear history to remove them now.
+
+## A command is tried first
+
+You need not read bash to say yes or no. Before Terp asks about a terminal command, it runs it on a throw-away copy of your files and tells you what came of it: "It moves 14 files from Desktop to Pictures", "It deletes 3 files in Documents, and I can bring them back", or "It changes nothing in your files". The copy costs no room and usually a fraction of a second. After three seconds Terp asks without waiting for the end, and says so.
+
+- **It decides nothing.** You are always asked, the whole command stands in the question, and your yes is for that command. Commands that Terp never runs are not tried either. If your files change before you answer, so that the first words are no longer true, Terp asks again.
+- **In the trial a command reaches nobody:** not the internet, not other programs, and no file outside of the copy. What it prints there is thrown away. The names of files in the first words are for you: neither the brain nor the history gets them. If you chose a separate voice server and Terp speaks, that server gets them, like everything it reads aloud.
+- **"Undo that"** afterwards brings back deleted and changed files, moves back what was moved, and puts new files in the trash. What you changed since then stays, and Terp names it. For this it keeps the old files in `~/.local/share/terppilot/undo`, which only your user can open: 500 MB and 20,000 files at most. They are deleted when Terp quits, or as soon as they can't be asked for any more. Room on the disk that you free with a command is free only then. When something is too much to keep, the question says that it can't be brought back.
+
+**What it does not do**
+
+- **It is no promise.** A command can do something else the second time, by chance or on purpose. Terp compares afterwards and tells you if the files it had told you about, or the folders they are in, look different from the trial. It does not search all of your files for that.
+- What needs the internet or another program can't be tried to its end. Then Terp says so, tells only what it saw, and can't take the command back. The same holds for commands that take longer than three seconds, such as converting a film, or moving many gigabytes: in the copy a moved file is copied.
+- Commands that name `/tmp`, `/proc`, a device, or a folder of yours outside of the home folder are asked about without a trial. USB sticks are part of the copy where their file system allows it. A script that hides such a place is tried, and what it wanted to do there is not told.
+- Changes to nothing but the date or the special attributes of a file are not told, and neither is what programs put into `~/.cache`.
+- It needs Linux 5.12 or newer and a system that lets ordinary programs make such a copy. **Ubuntu 23.10 and newer do not**, to protect your PC. Leave that protection on: Terp then asks as it did before, without the first words. It also can't be done while another disk is mounted somewhere inside of your home folder. `terppilot doctor` tells you which it is.
+
+To switch it off: **Settings → Shortcut and screen → Try commands on a copy first**.
 
 ## Never look at
 

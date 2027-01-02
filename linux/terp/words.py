@@ -107,7 +107,7 @@ YES = frozenset(("yes", "yeah", "yep", "yup", "yea", "aye", "sure", "sure thing"
 AFTER_YES = frozenset("yes yeah yep yup do it go ahead for that that's thats fine right correct i'm im i am sure delete send remove them this one now ok okay absolutely definitely of course".split())
 AGAINST = frozenset("no nope nah naw not don't dont stop cancel never nevermind wait hold actually but leave skip forget abort undo instead can't cannot shouldn't won't isn't".split())
 _DOUBTS = re.compile(r"(?:(?:wait|uh|um|oh|hey) )*(?:are |is |will |did |do )?(?:you|it|that) (?:really )?(?:sure|right|correct)\b")
-_DEEDS = [frozenset(x.split()) for x in ("send post share publish submit reply", "delete remove erase trash discard clear empty", "buy pay order purchase")]
+_DEEDS = [frozenset(x.split()) for x in ("send post share publish submit reply", "delete deletes remove erase trash discard clear empty", "buy pay order purchase")]
 _NOT_NO = re.compile(r"^(?:(?:oh|yes|yeah|sure|well|um|uh) )*(?:why not|no problem|not a problem|no worries|don't see why not)$")
 
 
