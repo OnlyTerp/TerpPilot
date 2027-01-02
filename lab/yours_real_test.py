@@ -26,9 +26,10 @@ def check(name, good, more=""):
 
 class Script:
     """Presses the control with this name, and gives up after that."""
-    long, name, press, steps, first = 10 ** 9, "script", None, (), ""
+    long, name, press, steps, first, known = 10 ** 9, "script", None, (), "", ""
     kill = drop = staticmethod(lambda *a: True)
     def ask(self, text, on_text=None, picture=None):
+        self.known = text = text if re.search(r"(?m)^Window: ", text) else self.known + "\n" + text          # a model remembers the window, which is told once and then only what is new
         self.told = text; self.first = text if self.press or self.steps else self.first; self.last = text; ids = re.findall(rf"\[(\d+)\] \w+ {re.escape(json.dumps(self.press)[:-1])}", text) + re.findall(rf'{{"id":(\d+),"role":"(?:Button|CheckBox)","name":{re.escape(json.dumps(self.press))}', text) if self.press else []; self.press = None
         on_text("".join(json.dumps(s) + "\n" for s in (list(self.steps) or ([dict(do="click", id=int(ids[-1])), dict(do="look")] if ids else [dict(do="fail", say="I can't do that.")])))); self.steps = ()
 

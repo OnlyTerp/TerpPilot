@@ -69,6 +69,10 @@ def environment(own, test, timeout=None):
         import _winapi
         (local / 'Programs').mkdir()
         _winapi.CreateJunction(str(driver), str(local / 'Programs/Cua'))
+    # The same tests may hear: the speech model is files that anybody can fetch. Only that folder, for a token lies beside it, and nothing is fetched here.
+    hub = os.environ.get('HF_HUB_CACHE') or os.environ.get('HF_HOME') and os.path.join(os.environ['HF_HOME'], 'hub')
+    if hub and not timeout and testpc.marked() and not inside(normal(hub), previous):
+        env.update(HF_HUB_CACHE=hub, HF_HUB_OFFLINE='1')
     env['PATH'] = os.pathsep.join(p for p in os.get_exec_path() if p and not inside(normal(p), previous))
     late = own / 'late'
     late.mkdir()
