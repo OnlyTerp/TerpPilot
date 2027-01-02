@@ -64,6 +64,9 @@ def words_alone():
             "end the call for everyone": "end for all", "end the meeting": "end for all", "end the teams meeting for everybody": "end for all teams", "am i muted": "muted", "is my camera on": "seen", "turn my camera off in teams": "camera off teams"}
     got = {t: (lambda r: r and " ".join(x for x in (r["act"], r.get("app")) if x))(m.quick(reflex.plain(reflex.gist(t)), None)) for t in does}
     check(f"{len(does)} ways to say it", got == does, {t: got[t] for t in does if got[t] != does[t]} or "")
+    def heard(t): him.asked = reflex.smooth(t); return m.quick(reflex.plain(him.asked), None)
+    told = ("he told me to you know, mute my microphone", "He told me to... mute my microphone", "I don't want you to like, mute my microphone", "I couldn't... uh... mute my microphone", "my mom always says um, mute my microphone", "don't, okay, mute my microphone", "should I, I mean, mute my microphone")
+    check("a filler behind \"he told me to\" or \"don't\" does not make an order of it", not (wrong := {t: g for t in told if (g := heard(t))}) and heard("so um, mute my microphone, okay")["act"] == "mute mic", wrong or ""); him.asked = ""
     other = "mute|unmute|mute the video|mute chrome|mute spotify|leave|leave a comment|leave the page|call mum|end|stop the video|turn off the video|start the video|raise the volume|end the recording|close the meeting notes|talk anyway|what came in|what did i miss|join my next meeting|leave it|camera|quit zoom|exit zoom".split("|")
     check(f"{len(other)} other sentences are left alone", not (wrong := {t: g for t in other if (g := m.quick(t, None))}), wrong or "")
     m.host.said, m.host.terppilot = "x", Fake(goal=""); own = lambda act, goal: (setattr(m.host.terppilot, "goal", goal), setattr(m, "yes", lambda *a: asked.append(goal)), m.his(None, act, ""))

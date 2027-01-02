@@ -14,7 +14,7 @@ import words
 def takeover(text):
     """An entire hand-back request, never quoted text, a question or a message."""
     return bool(re.fullmatch(
-        r"(?i)(?:(?:please|okay|ok|wait)[, ]+)?(?:let me do it(?: myself)?|i(?:'ll| will) take over)(?:[, ]+(?:now|please))?[.!]*",
+        r"(?i)(?:(?:please|okay|ok|wait|hey|terp ?pilot|terp|u[hm]+|erm?|hm+)[, ]+)*(?:let me do it(?: myself)?|i(?:'ll| will) take over)(?:[, ]+(?:now|please))?[.!]*",
         text.strip().replace("’", "'")))
 
 

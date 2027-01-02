@@ -970,8 +970,12 @@ After these, end with done and no expect.'''
 
     def rehearsal(self, raw):
         """An explicit rehearsal is consumed even with an unknown name: it must never become a run."""
-        text = re.sub(r"(?i)^(?:please |can you |could you )+", "", raw.strip()).rstrip(" .?!")
-        m = re.fullmatch(r"(?i)(?:show me what (.+?) would do|(?:dry[ -]run|rehearse) (.+))", text)
+        text = re.sub(r"(?i)^\W*(?:(?:hey|ok|okay|so|u[hm]+|erm?|hm+|terp ?pilot|terp|please|(?:can|could|would) you)\b[\s,]*)+", "", raw.strip()).rstrip(" .?!")
+        if not re.match(r"(?i)(?:show me what|(?:do )?a dry|dry|rehearse)\b", text):
+            return None
+        if not any(key(text).endswith(key(n)) for n in self.state["routines"]):         # a routine can be called "breakfast for me"
+            text = re.sub(r"(?i)(?:,? (?:please|thanks|thank you|for me))+$", "", text)
+        m = re.fullmatch(r"(?i)(?:show me what (.+?) would do|(?:(?:do )?a dry[ -]run of|dry[ -]run|rehearse) (.+))", text)
         if not m:
             return None
         want = m[1] or m[2]

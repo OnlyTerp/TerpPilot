@@ -159,6 +159,15 @@ class Rehearsal(unittest.TestCase):
                 teach.Teach.snapshot(self.host)
         self.assertEqual(self.host.effects, [])
 
+    def test_name_and_manners_around_it(self):
+        self.routine(steps=["press Next"]); self.routine("breakfast for me", steps=["press Send"])
+        for text in ("Hey Terp, dry run morning check", "Hey TerpPilot, show me what morning check would do.", "Um, rehearse morning check", "Hmm, rehearse morning check", "Dry run morning check, please.",
+                     "Could you show me what morning check would do, please?", "rehearse morning check for me", "Do a dry run of morning check, thanks."):
+            self.assertIn("Rehearsal of morning check", self.rehearse(text), text)
+            with self.assertRaises(habits.Trouble): self.h.run(dict(name="morning check"), None)
+        self.assertIn("Rehearsal of breakfast for me", self.rehearse("rehearse breakfast for me"))
+        self.assertEqual(self.host.effects, [])
+
     def test_rehearsal_is_not_learned_as_an_action(self):
         self.routine(steps=["press Next"])
         self.h.lesson_noted = self.host.effect

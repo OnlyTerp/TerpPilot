@@ -48,11 +48,12 @@ KINDS |= {"pull request": (PULL := re.compile(r"(?i)//(?:[^/]+/){3}(?:pull|pulls
 KINDS |= dict(token=KINDS["coin"], memecoin=KINDS["coin"], chart=KINDS["coin"], clip=KINDS["video"], tweet=KINDS["post"], thread=KINDS["post"], story=KINDS["article"])
 LIKE = re.compile(r"(?i)\b(?:like|as|the same as|same as|the same way as|the way (?:we|i|you) did(?: it)?) (?:(?:we|you|i) did )?(?:the )?(?:last time|before|yesterday|last week|always|usual|the other day)\b|\bthe (?:same|usual) way(?: as (?:last time|before))?\b")
 USUAL = re.compile(r"(?:(?:do|start|run|open(?: up)?|launch|put on|play|set up|give me|i want|let's do|time for) )?(?:the|my) usual(?: (?:thing|things|stuff|routine))?")
-TO = re.compile(r"(?i)^\W*(?:(?:hey|ok|okay|terp|please|can you|could you|and|now)\b[ ,]*)*(?P<how>message|text|dm|(?:send|write) (?:a |another )?(?:message|text|dm) to|write to)\s+(?P<who>(?:my (?:" + tastes.KIN + r")\b)|[^\W\d_][\w'’-]*).*$", re.S)
+FRONT = r"(?i)^\W*(?:(?:hey|ok|okay|terp ?pilot|terp|u[hm]+|erm?|hm+|so|please|can you|could you|and|now)\b[ ,]*)*"          # his name for it and a slow start, in front of any of these
+TO = re.compile(FRONT + r"(?P<how>message|text|dm|(?:send|write) (?:a |another )?(?:message|text|dm) to|write to)\s+(?P<who>(?:my (?:" + tastes.KIN + r")\b)|[^\W\d_][\w'’-]*).*$", re.S)
 ON = re.compile(rf"(?i)\b(?:on|in|via|over|through) (?P<app>{tastes.CHATS})\b")
 REPLY = re.compile(r"(?i)^\W*(?:(?:it's|he's|she's|on|in|via|use|with|always|uh|um)\b[ ,]*)*(?P<app>[\w ]+?)(?:,? (?:please|always|mostly|usually|of course))*\W*$")
-IN = re.compile(rf"(?i)^\W*(?:(?:no|nope|nah|wait|sorry|hey|terp|not here|i said)\b[ ,.!]*)*(?P<a>(?:from now on|always)[ ,]+)?(?:(?:open|use)(?: (?P<what>it|this|that|them|those|(?:my|the) [\w ]+?|pages|everything|links))?[ ,]+)?(?P<in>(?:in|with) )?(?P<app>{tastes.BROWSER})(?P<b>,? (?:from now on|always|every time))?(?:,? please)?\W*$")
-AS = re.compile(r"(?i)^\W*(?:(?:hey|ok|okay|terp|please|and)\b[ ,]*)*(?:(?:remember|save|keep|note|bookmark|store) this(?: (?P<noun>page|site|website|tab|chart|coin|channel|video|one))? as|call this(?: (?:page|site|website|tab|chart|channel))?|this (?:page|site|website|tab|chart|channel) is) (?P<own>(?:my|the|our) [\w' -]+?)(?:,? please)?\W*$")
+IN = re.compile(rf"(?i)^\W*(?:(?:no|nope|nah|wait|sorry|hey|terp ?pilot|terp|u[hm]+|erm?|hm+|not here|i said)\b[ ,.!]*)*(?P<a>(?:from now on|always)[ ,]+)?(?:(?:open|use)(?: (?P<what>it|this|that|them|those|(?:my|the) [\w ]+?|pages|everything|links))?[ ,]+)?(?P<in>(?:in|with) )?(?P<app>{tastes.BROWSER})(?P<b>,? (?:from now on|always|every time))?(?:,? please)?\W*$")
+AS = re.compile(FRONT + r"(?:(?:remember|save|keep|note|bookmark|store) this(?: (?P<noun>page|site|website|tab|chart|coin|channel|video|one))? as|call this(?: (?:page|site|website|tab|chart|channel))?|this (?:page|site|website|tab|chart|channel) is) (?P<own>(?:my|the|our) [\w' -]+?)(?:,? (?:please|thanks|thank you))*\W*$")
 OTHERS = {"me", "him", "her", "them", "us", "it", "everyone", "everybody", "someone", "somebody", "this", "that", "the", "a", "an", "to", "back", "all", "my", "your", "his", "their"}
 
 
@@ -162,7 +163,7 @@ class Before:
         if USUAL.fullmatch(said):
             return self.usual()
         if self.memory and (got := tastes.told(text)) and got[0] == "person" and self.his().get(got[:2], got[2]) != got[2]:
-            return dict(do="remember", note=re.sub(r"(?i)\s+now\b|[.!\s]+$", "", text.strip()))       # "Sam is on Discord now", and until now it was Telegram
+            return dict(do="remember", note=re.sub(r"(?i)\s+now\b|[.!\s]+$", "", tastes.LEAD.sub("", text.strip())))       # "Sam is on Discord now", and until now it was Telegram
         return self.whom(text, window)
 
     def elsewhere(self, m, window):

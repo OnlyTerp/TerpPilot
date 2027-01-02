@@ -78,6 +78,9 @@ MARKED = re.compile(rf"(?:can you )?(?:explain|what does|what do|what is|what'?s
 ABOUT = re.compile(rf"(?!.*\b(?:should|would|you|click|press|change|fix|write|add|draw|circle|show|open|video)\b)(?:(?:what|where|does|did)\b.{{0,40}}\b(?:this|the|that) {THING} (?:says?|mentions?|talks?|tells?)\b.{{0,90}}|"
                    rf"(?:what|when|who|why|which|does|did|is|are|was|were|where(?:'s| is| does| did)|(?:when |what )?can i|how (?:much|many|big|long|old|often|far|high|low|soon|late|does|did|is|are|was))\b.{{4,110}} (?:in|of|from|according to) (?:this|the) (?!screen|window|site|chat)(?:whole |entire )?{THING}|according to (?:this|the) (?:{THING} )?.{{6,110}})")
 
+# A coding agent in a terminal may run behind the window in front. With the add-on pair on, that one looks for it
+IN_TERMINAL = re.compile(r"\b(?:claude(?: code)?|codex|gemini(?: cli)?|copilot|open ?code|aider)\b.* in (?:the|my) terminal")
+
 
 # These are questions about the figures in front, not requests to trade or search.
 MARKET = {
@@ -891,7 +894,7 @@ class Reader:
 
     # ---- what every add-on has --------------------------------------------------------
     def quick(self, text, window):
-        if window is None or len(text) > 170:
+        if window is None or len(text) > 170 or IN_TERMINAL.search(text) and "pair" in getattr(self.host, "addons", {}):
             return None
         about = next((name for name, rule in (("error", ERROR), ("change", CHANGE), ("marked", MARKED), ("sum", SUM), ("", ABOUT), ("", ABROAD)) if rule.fullmatch(text)), None)
         if about is None and hasattr(window, "tap"):

@@ -58,6 +58,7 @@ MODEL = [
     'Here is an example. "Close this tab."', 'The exact words were. "Open Discord."', 'Not a command. "Close the calculator."',
     '"Close this tab."', 'Open Discord. "Close this tab."', "Open Discord. “Close this tab.”", "Open Discord. 'Close this tab.'",
     'Open Disc. "Open Discord."', 'Close this tab. "Close this tab."', 'Search for cats. "Close this tab."',
+    "He told me to... um... close the calculator.", "I couldn't... er... close the calculator", "You shouldn't, like, close the calculator", "Should I... you know... open Discord", "why did you... you know... open Discord", "I don't want you to... close the calculator", "search for cats... er",
     "And then my boss goes. Close the calculator.", "He was like. Open Discord.", "For example. Close the calculator.", "I didn't say. Close the calculator.",
     "no full screen", "no full screen please", "okay no full screen", "no scrolling", "no mute", "no alarm tomorrow at 7", "no timer for ten minutes",
     # names of his own things, even with a change of language halfway through
@@ -111,7 +112,7 @@ AT_ONCE = {
     "Search for the um the dinosaur song": ["search results for the dinosaur song"], "Direct massages.": ["click Direct Messages"], "Stationary": ["click Stationery"], "Christian": ["click Christian"]}
 AT_ONCE |= {
     # chatter in front that only looks like a condition
-    "Like I said. Open Discord.": ["app discord"], "That's not what I said. Open Discord.": ["app discord"], "This Friday is my birthday. Open Discord.": ["app discord"], "Everybody is asleep. Turn it down.": ["pc quieter"], "I don't want this. Close the calculator.": ["close calculator"],
+    "Like I said. Open Discord.": ["app discord"], "I want you to, like, open Discord": ["app discord"], "Can you, you know, open Discord?": ["app discord"], "search, er, YouTube for cats": ["search results for cats"], "I want to... can you open Discord": ["app discord"], "Search for uh, like, cat videos": ["search results for cat videos"], "That's not what I said. Open Discord.": ["app discord"], "This Friday is my birthday. Open Discord.": ["app discord"], "Everybody is asleep. Turn it down.": ["pc quieter"], "I don't want this. Close the calculator.": ["close calculator"],
     "hey can you hear me, can you open Discord": ["app discord"], "close the calculator and open Discord, thanks": ["close calculator", "app discord"],
     "start Word": ["app word"], "start up the calculator": ["app calculator"], "fire up Discord please": ["app discord"], "open Discord and start Spotify": ["app discord", "app spotify"],
     'Search for "Please Don\'t"': ["search results for Please Don't"], 'Search for "If I Say Go"': ["search results for If I Say Go"],

@@ -30,7 +30,7 @@ class Miss(Trouble):
 
 
 # ---- his words -----------------------------------------------------------------
-LEAD = re.compile(r"^(?:(?:please|okay|ok|now|and|then|just|no|actually|wait|hey|terp ?pilot|terp|can you|could you|would you)\b[,.]? +)+", re.I)
+LEAD = re.compile(r"^(?:(?:please|okay|ok|u[hm]+|erm?|hm+|now|and|then|just|no|actually|wait|hey|terp ?pilot|terp|can you|could you|would you)\b[,.]? +)+", re.I)
 TAIL = re.compile(r"(?:[, ]+(?:please|for me|right now|thanks|thank you))+$", re.I)
 COUNT = {w: int(n) for w, n in words.DIGITS.items() if 0 < int(n) < 21} | dict(a=1, couple=2, few=3)
 ORDER = {w: n for n, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth".split(), 1)} | {f"{n}{'st' if n == 1 else 'nd' if n == 2 else 'rd' if n == 3 else 'th'}": n for n in range(1, 11)}
@@ -69,7 +69,7 @@ NEW = re.compile(r"(?:(?:insert|add|start) )?(?:a )?(new line|new paragraph|line
 ONES = re.compile(rf"(?:(?:no|select|take|i mean|i meant) )*the ({ORD}|next|last|previous|other) one", re.I)
 UNIT = dict(letter="character")
 BACKWARD = {"left", "back", "backward", "backwards"}
-ASKS = re.compile(r"^(?:(?:please|okay|ok|now|and|then|just|no|actually|wait|hey)\b[,.]? +)*(?:can|could|would) you\b", re.I)
+ASKS = re.compile(r"^(?:(?:please|okay|ok|u[hm]+|erm?|hm+|now|and|then|just|no|actually|wait|hey)\b[,.]? +)*(?:can|could|would) you\b", re.I)
 TALK = re.compile(r"(?:(?:the|this|that)(?: (?:current|whole|entire))? )?(?:letter|character)|(?:the )?(?:(?:last|next|previous) )?(?:words?|phrase|name|number) (?:of|from|in|on|at|for|that|which|to|and|with) .+", re.I)          # "take out the letter", "highlight the name of the company"
 
 

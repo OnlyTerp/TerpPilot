@@ -84,6 +84,8 @@ def plain():
                        ("What did he say in this video", None), ("Write a summary of this and post it", None), ("Click on this page", None), ("Sum up my day", None), ("Highlight this sentence", None), ("Is my name on this site", None), ("What does this email say?", "page"), ("How do I add a table in this document", None), ("Can you delete the second line in this document", None), ("Do a search in this page", None), ("What should I change in this contract", None), ("What did you change in this file", None), ("Why is the button red on this page", None), ("Does the site have a dark mode", None)):
         check(f"{text} -> {want}", lambda: ask(text) == want)
     web = types.SimpleNamespace(at=dict(window_id=0), tap=None); H.talk = lambda: ["he: give me the short version"]
+    H.addons = {}; alone = ask("What is Claude Code doing in the terminal?"); H.addons = {"pair": 1}; beside = ask("What is Claude Code doing in the terminal?"), ask("Did Codex say the tests pass in the terminal?"), ask("What does it say about ports in the terminal?"); H.addons = {}
+    check("an agent in a terminal is looked for by the add-on pair, once that is on, and not read out of the window in front", lambda: (alone, beside) == ("page", (None, None, "page")))
     check("the short version, on a page: of the page", lambda: S.quick("give me the short version", web) == dict(do="page", ask="give me the short version", about="sum") and S.quick("give me the short version", win) is None)
     for question in ("Is this shit a rug?", "Does this token look like a rug pull?", "Compare these two coins",
                      "Which of these two tokens has the bigger market cap?", "How far is this down from the all time high?"):

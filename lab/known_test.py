@@ -172,6 +172,11 @@ def edges():
     a = fresh("chart", "My charts are on dexscreener.com/solana"); a.page = window("https://x.com/home", "X"); a.page.rows[2] = dict(role="Hyperlink", label="Charts", selected=False, enabled=True, id=2); a.page.body = [dict(r, id=i) for i, r in a.page.rows.items()]
     a.says("open the charts"); got = list(a.went); a.clear(); a.says("open my charts"); check("the charts can be on the page in front, my charts are his", not got and [u for u, _ in a.went] == ["https://dexscreener.com/solana"], (got, a.went))
     a = fresh("undo", "Sam is on Telegram"); a.says("Sam is on Discord now"); had = notes_of(a); a.says("undo that"); check("undo brings the old note back", had == ["Sam is on Discord"] and notes_of(a) == ["Sam is on Telegram"], (had, notes_of(a)))
+    a = fresh("named", "Sam is on Telegram"); a.says("Hey Terp, Sam is on Discord now"); check("his name for it is no part of the note", notes_of(a) == ["Sam is on Discord"], notes_of(a))
+    for n, said in enumerate(("Hey TerpPilot, remember this page as my bug list", "Um, remember this page as my bug list.", "Erm, remember this page as my bug list", "Can you remember this page as my bug list?", "Remember this page as my bug list, thanks.")):
+        a = fresh(f"called{n}"); a.page = window("https://a.com/bugs", "Bugs"); a.says(said); check(f"the page has the name he gave it: {said}", notes_of(a) == ["My bug list is https://a.com/bugs"], notes_of(a))
+    for n, said in enumerate(("Hey TerpPilot, message Kim happy birthday", "Um, message Kim happy birthday")): a = fresh(f"asks{n}"); r = a.says(said); check(f"asked where: {said}", r["say"] == "In which app do you write to Kim?", r)
+    a = fresh("always"); a.page = window("https://x.com/home", "X"); a.says("Um, always in Brave"); check("um, always in Brave", notes_of(a) == ["I always open web pages in Brave"], notes_of(a))
     a = fresh("rules")
     m = a.host.addons["memory"]; m.meant = [dict(said="show me coins", then="no, always by age", at=1)] + [dict(said=f"open thing {i}", then=f"no, the {i} other", at=2) for i in range(99)]
     m.last = dict(goal="sort the list", at=time.time(), way=None, name="", place=""); m.means(m.last, "no, by name"); check("a rule for good stays when the list is full", len(m.meant) == 100 and m.meant[0]["said"] == "show me coins" and m.meant[1]["said"] == "open thing 1", m.meant[:2])
