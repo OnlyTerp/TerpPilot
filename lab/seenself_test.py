@@ -59,6 +59,19 @@ note(); forgets("stop"); check("a stop forgets nothing", FACT in s.notes.all(), 
 
 r = tell(s, "go to documents and tell me about the fridge", end=dict(do="done", expect=[dict(gone="fridge")], say="It is cold."))
 check("without a single step the same words prove nothing", r[0] != "done", r)
+
+repo_root = str(Path(__file__).resolve().parents[1])
+if repo_root not in sys.path:
+    sys.path.insert(0, repo_root)
+from addons.trace import addon as trace_addon
+shell_label = "Terminal 1, cmd Use Alt+F1 for terminal accessibility help"
+panel_win = Fake(app="Code.exe", term=None, text="Hide Panel (Ctrl+J)\n\nError: Cannot find module missing-package\n\n" + shell_label,
+                 rows={1: dict(role="Edit", label=shell_label, focused=True)}, read=lambda: None)
+tr = trace_addon.Addon(Fake(step=lambda *a, **k: None))
+panel_lines = tr.panel(panel_win, shell_label)
+panel_said = tr.terminal_error(panel_win)
+check("trace panel reads terminal lines when Hide Panel is on the first line", panel_lines == ["Error: Cannot find module missing-package"] and "missing-package" in panel_said, (panel_lines, panel_said))
+
 s.close(); failed = whole.soak.failed
 print("FAILED: " + ", ".join(failed) if failed else "seenself: all good", flush=True)
 import os; os._exit(bool(failed))

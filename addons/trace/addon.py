@@ -61,9 +61,12 @@ class Addon:
         """VS Code interleaves source, terminal rows and status text. Read only the terminal."""
         shown = str(window.text or "")
         end = shown.find("\n" + label)
+        if end < 0:
+            return []
         start = shown.rfind("\nHide Panel", 0, end)
-        if 0 <= start < end:
-            lines = shown[start + 1:end].splitlines()[1:]
+        head = start + 1 if start >= 0 else 0 if shown.startswith("Hide Panel") else -1
+        if 0 <= head < end:
+            lines = shown[head:end].splitlines()[1:]
             return [x for x in lines if x.strip()]
         return []
 
