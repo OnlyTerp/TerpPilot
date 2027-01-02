@@ -876,7 +876,7 @@ class Marked:
                 raise undo.Left("I cannot mark just those words.")
             doc.MoveEndpointByRange(0, tail[0], 0)
             doc.MoveEndpointByRange(1, doc, 0)
-        found = dictate.ending(doc, new, len(new))
+        found = (doc, "") if not new else dictate.ending(doc, new, len(new))
         if not found or self.sides(found[0]) != self.edges or not box.here(self.s):
             raise undo.Left("I cannot mark just those words.")
         spot = found[0]

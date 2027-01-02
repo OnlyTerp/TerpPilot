@@ -821,12 +821,83 @@ def checkbox_identity():
         check(f"unrelated change to field {key} blocks restoration", not reset(**{str(key): drift}))
 
 
+def restore_deleted_page_selection():
+    import rewrite
+    for label, left, old, right in (
+        ("middle", "Hello ", "dear ", "world"),
+        ("start", "", "Hello ", "world"),
+        ("end", "Hello ", "world", ""),
+        ("whole", "", "Hello", ""),
+    ):
+        buf = [left + right]
+        sel = [0, 0]
+
+        class Span:
+            def __init__(self, a, b):
+                self.a, self.b = a, b
+            def Clone(self):
+                return Span(self.a, self.b)
+            def GetText(self, limit=-1):
+                s = buf[0][self.a:self.b]
+                return s if limit < 0 else s[:limit]
+            def GetEnclosingElement(self):
+                return Fake(CurrentFrameworkId="Chrome")
+            def MoveEndpointByRange(self, which, other, target):
+                pos = other.a if target == 0 else other.b
+                if which == 0:
+                    self.a = pos
+                    if self.b < self.a:
+                        self.b = self.a
+                else:
+                    self.b = pos
+                    if self.a > self.b:
+                        self.a = self.b
+            def MoveEndpointByUnit(self, which, unit, count):
+                if which == 0:
+                    new = max(0, min(len(buf[0]), self.a + count))
+                    moved, self.a = new - self.a, new
+                    if self.b < self.a:
+                        self.b = self.a
+                else:
+                    new = max(0, min(len(buf[0]), self.b + count))
+                    moved, self.b = new - self.b, new
+                    if self.a > self.b:
+                        self.a = self.b
+                return moved
+
+        class Pattern:
+            @property
+            def DocumentRange(self):
+                return Span(0, len(buf[0]))
+
+        pattern = Pattern()
+        def select(span, want):
+            sel[0], sel[1] = span.a, span.b
+            return buf[0][span.a:span.b] == want
+        def put_back(text, target):
+            span, want = target
+            assert buf[0][span.a:span.b] == want
+            buf[0] = buf[0][:span.a] + text + buf[0][span.b:]
+            sel[0] = sel[1] = span.a + len(text)
+        box = Fake(page=True, el=Fake(CurrentIsPassword=False), here=lambda s: True,
+                   selection=lambda: (pattern, Span(sel[0], sel[1])), select=select, put=put_back)
+        mark = object.__new__(rewrite.Marked)
+        mark.s, mark.box, mark.edges, mark.held = Fake(), box, (left, right), old
+        err = None
+        try:
+            mark.restore("", old)
+        except Exception as e:
+            err = e
+        check(f"page undo restores deleted selection ({label})", err is None and buf[0] == left + old + right, (err, buf[0]))
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 2:
         for bad in CASES[sys.argv[1]][1]:
             r, why, p = run(sys.argv[1], bad, int(sys.argv[2])); print("==", bad, why, *p.log, sep="\n  ")
         sys.exit()
     begun = real.perf_counter()
+    restore_deleted_page_selection()
     checkbox_identity()
     choices_then_press()
     save_edits()
