@@ -13,6 +13,15 @@ LEFT = ["Turn it down, it's fine.", "Mute it, my phone I mean.", "Pause it, I'm 
 def main():
     bad = [f"{t!r}: {reflex.plain(t)!r}" for t, want in DONE.items() if reflex.plain(t) != want]
     bad += [f"{t!r} lost its end: {reflex.plain(t)!r}" for t in LEFT if reflex.reasoned(t)]
+    import workbook
+    broken = workbook.formula("A6", "=SUM(A1:A5", "#NAME?", repair=False)
+    if "adds the numbers" in broken or "uses =SUM(A1:A5" not in broken:
+        bad.append(f"unclosed formula misexplained: {broken!r}")
+    valid = workbook.formula("A6", "=SUM(A1:A5)", 15, repair=False)
+    if "adds the numbers in A1:A5" not in valid:
+        bad.append(f"valid formula misexplained: {valid!r}")
+    if workbook.formula("A6", "=SUM(A1:A5", "#NAME?", repair=True) != "=SUM(A1:A5)":
+        bad.append("repair of unclosed SUM broke")
     print(*bad or ["good"], sep="\n"); return bool(bad)
 
 

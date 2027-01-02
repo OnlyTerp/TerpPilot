@@ -250,7 +250,7 @@ def formula(at, text, result, repair=False):
         raise Trouble(f"select one cell containing a formula, not {at}")
     match = SIMPLE.fullmatch(text)
     if not repair:
-        if match and match[1].upper() in FUNCTIONS:
+        if match and match[3] and match[1].upper() in FUNCTIONS:
             explanation = f"{FUNCTIONS[match[1].upper()]} {match[2]}"
         elif m := re.fullmatch(r"=([A-Z]+\d+)\s*([-+*/])\s*([A-Z]+\d+|\d+)", text, re.I):
             op = {"-": "minus", "+": "plus", "*": "times", "/": "divided by"}[m[2]]
