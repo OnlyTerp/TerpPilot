@@ -136,7 +136,7 @@ class Addon(Ship):
         x["repo"], kind, there = place.address(x.get("url"))
         if there != int(n) or not kind:
             raise RuntimeError("GitHub answered about another one than I asked for, so I left it")
-        return x, kind
+        return (self.pull(x["repo"], n), "pr") if kind == "pr" else (x, kind)
 
     def other(self, e):
         """Did gh say that there is no pull request of this number? Nobody has to say that he means an issue."""
