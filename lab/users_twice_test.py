@@ -66,5 +66,20 @@ for p in files:
         seen.add((p.name, name))
         ok(f"src/{p.relative_to(SRC).as_posix()}:{line}", (p.name, name) in MEANT, f"{name} is already something else since line {first}: give one of them another name")
 ok("every name on the list of meant ones is still given twice", MEANT <= seen, MEANT - seen)
+sys.path.append(str(SRC.parent / "kit"))
+from practice import Window as _Window, load as _load
+_acts, _host = _load(SRC.parent / "kit" / "kinds" / "acts")
+_w = _Window(dict(role="CheckBox", label=" Dark mode ", selected=False), dict(role="CheckBox", label=None, selected=True))
+try:
+    _res = _acts.serve(dict(do="acts", box="Dark mode", to="on"), _w)
+    ok("acts matches checkbox label with surrounding whitespace", _res == "Dark mode is on." and _w.rows[1]["selected"] is True, _res)
+except Exception as _exc:
+    ok("acts matches checkbox label with surrounding whitespace", False, repr(_exc))
+try:
+    _acts.serve(dict(do="acts", box="none", to="on"), _w)
+    ok("acts does not match None checkbox label as 'none'", False, "matched None label")
+except RuntimeError as _exc:
+    ok("acts does not match None checkbox label as 'none'", "no single box called none" in str(_exc), str(_exc))
+_acts.close()
 print(f"{n - bad} of {n} right")
 sys.exit(bool(bad))
