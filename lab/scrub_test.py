@@ -104,4 +104,13 @@ while time.time() < end and '"trace"' not in (log := "".join(f.read_text("utf-8"
 rows = [json.loads(line) for line in log.splitlines()]; row = next((r for r in rows if r["kind"] == "trace"), {})
 check("a long request stands in the log twice, and neither holds a piece of the card", row.get("goal", "").startswith("please go") and "basket" in row.get("whole", "") and "4242" not in log, row); check("nor does what a complaint would write", x.outcome and "4242" not in str(x.outcome) and "please go" in str(x.outcome), x.outcome)
 
+# ---- money coins: "grand" must not be split into "g" + "rand"
+from decimal import Decimal
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addons"))
+from money import addon as money_addon, coins as money_coins
+got_grand = {s: money_coins.amount(s) for s in ("2 grand", "a grand", "$2 grand", "€5 grand", "40usd", "40 rand")}
+want_grand = {"2 grand": (Decimal(2000), ""), "a grand": (Decimal(1000), ""), "$2 grand": (Decimal(2000), "$"), "€5 grand": (Decimal(5000), "€"), "40usd": (Decimal(40), "usd"), "40 rand": (Decimal(40), "rand")}
+quick_grand = money_addon.Addon(Fake(options=dict(home="EUR", dollars="USD"))).quick("how much is $2 grand in euros", None)
+check("money coins parses grand amounts without splitting rand", got_grand == want_grand and quick_grand == dict(do="money", amount="2000", to="euros", **{"from": "dollars"}), (got_grand, quick_grand))
+
 print(f"{good} good, {bad} bad"); sys.stdout.flush(); os._exit(bool(bad))
