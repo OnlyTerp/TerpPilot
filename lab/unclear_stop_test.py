@@ -107,5 +107,18 @@ with patch.object(pilot.deaf, "deliver", lambda me, window, tool, args: d.call(t
     check("a long text is held in the middle", 0 < n < len(TEXT) and len(d.got) == n, (n, len(d.got), len(TEXT)))
     p.release("ears"); t.join(5); check("  and goes on where it was, every letter once", d.got == TEXT and out and out[0]["ok"], (len(d.got), out))
     d.got, d.parts = "", 0; p.type_out(w, "Hello there.") if hasattr(p, "type_out") else p.send(w, "type_text", **w.at, text="Hello there."); check("a short one is one call as before", (d.got, d.parts), ("Hello there.", 1))
+
+# ---- Lesson.due spreads unmatched shapes over the beat instead of drawing all at word 0
+import draw as _draw
+_beat = dict(opening=False, say="Heat turns liquid into rising vapor that cools into clouds overhead now.", shapes=[
+    dict(k="thing", text="Sun"),
+    dict(k="arrow", **{"from": "sun", "to": "sky"}),
+    dict(k="thing", text="Sky"),
+    dict(k="thing", text="Vapor"),
+])
+_count = len(_draw.plain_words(_beat["say"]))
+check("unmatched arrow in Lesson.due waits its spread slot", abs(_draw.Lesson.due(_beat, 1, _count) - min(1.7 * 1, .55 * _count * 1 / 4)) < 1e-6, _draw.Lesson.due(_beat, 1, _count))
+check("unmatched short label in Lesson.due waits its spread slot", abs(_draw.Lesson.due(_beat, 2, _count) - min(1.7 * 2, .55 * _count * 2 / 4)) < 1e-6, _draw.Lesson.due(_beat, 2, _count))
+check("matched label in Lesson.due still draws when named", _draw.Lesson.due(_beat, 3, _count) == 3.5, _draw.Lesson.due(_beat, 3, _count))
 print("unclear_stop: all good" if not bad else "FAILED: " + ", ".join(bad), flush=True); sys.stdout.flush()
 import os; os._exit(bool(bad))
