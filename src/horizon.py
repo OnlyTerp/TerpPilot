@@ -2419,7 +2419,7 @@ END_MENTION = re.compile(
     r"\b(?:if|when|whether|unless|in case|how|why) (?:(?:you|we|i|they|it|the (?:game|match)) )?"
     r"(?:(?:can|could|did|do|should|might|happen to|manage to|eventually|actually|ever|also) )*$", re.I)
 END_REASON = re.compile(
-    r"\b(checkmate|stalemate|time(?:out)?|resignation|resign(?:ed|s)|forfeit|abandonment|"
+    r"\b(checkmate|stalemate|time(?:out)?|timed out|resignation|resign(?:ed|s)|forfeit|abandonment|"
     r"repetition|agreement|insufficient material|(?:50|75|fifty|seventy[- ]five)[- ]moves?)\b", re.I)
 
 
@@ -2476,14 +2476,14 @@ def required_endings(text):
 
 def ending_mismatch(goal, lines):
     """A result can prove the game ended without proving the requested ending."""
-    reasons = {word.casefold() for line in lines for word in END_REASON.findall(line)}
+    causes = {"time": "timeout", "timed out": "timeout", "resigns": "resignation", "resigned": "resignation"}
+    reasons = {causes.get(word.casefold(), word.casefold()) for line in lines for word in END_REASON.findall(line)}
     for wanted in required_endings(order(goal)):
         if len(reasons) != 1:
             return "unverified", "I couldn't confirm that it ended by " + " or ".join(wanted) + "."
         reason = next(iter(reasons))
         if reason not in wanted:
-            cause = {"time": "timeout", "resigns": "resignation", "resigned": "resignation"}.get(reason, reason)
-            return "fail", "It ended by " + cause + ". You asked for " + " or ".join(wanted) + "."
+            return "fail", "It ended by " + reason + ". You asked for " + " or ".join(wanted) + "."
     return None
 
 

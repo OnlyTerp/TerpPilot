@@ -165,4 +165,24 @@ class Followup(unittest.TestCase):
                 self.assertNotIn(answer, rig.L.brain.heard)
 
 
+class ChessEndingMismatch(unittest.TestCase):
+    def test_timeout_and_synonymous_causes_report_fail_not_unverified(self):
+        import horizon
+        goal = "Play this chess game until checkmate."
+        self.assertEqual(
+            horizon.ending_mismatch(goal, ["White timed out", "0-1"]),
+            ("fail", "It ended by timeout. You asked for checkmate."),
+        )
+        self.assertEqual(
+            horizon.ending_mismatch(goal, ["Black resigned", "White won by resignation"]),
+            ("fail", "It ended by resignation. You asked for checkmate."),
+        )
+        self.assertEqual(
+            horizon.ending_mismatch(goal, ["White won on time", "Game over: timeout"]),
+            ("fail", "It ended by timeout. You asked for checkmate."),
+        )
+        status, _ = horizon.ending_mismatch(goal, ["White won by checkmate", "Black timed out"])
+        self.assertEqual(status, "unverified")
+
+
 if __name__ == "__main__": unittest.main()
