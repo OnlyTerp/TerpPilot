@@ -121,7 +121,9 @@ class Pulse:
         out = []
         for c in self._blocks("cards"):
             active = c.get("Active Profile", "")
-            for (port, label, free), (_, profiles) in zip(c["ports"], c["profiles"]):
+            by_port = dict(c["profiles"])
+            for port, label, free in c["ports"]:
+                profiles = by_port.get(port, ())
                 fit = [p for p in profiles if ("input" in p if mic else "output" in p or p.startswith(("a2dp", "headset")))]
                 if free and fit and active not in profiles and ("input" in port or "[In]" in port) == mic:
                     keeps = [p for p in fit if ("output" if mic else "input") in p]
