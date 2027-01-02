@@ -671,7 +671,8 @@ class Bird(Program):
         some = [m for m in self.mails(mail or name) if self.same(m, name, mail) and plain(m.subject) == plain(about)]
         clock = lambda m: f"{m.at.hour % 12 or 12}:{m.at.minute:02d}" in when or f"{m.at.hour}:{m.at.minute:02d}" in when
         some = [m for m in some if clock(m)] if len(some) > 1 else some
-        some = [m for m in some if str(m.at.day) in re.findall(r"\d+", when) or m.at.date() == dt.date.today()] if len(some) > 1 else some
+        nums = [int(d) for d in re.findall(r"\d+", when)]
+        some = [m for m in some if (m.at.date() == dt.date.today() if len(nums) <= 2 else m.at.day in nums)] if len(some) > 1 else some
         if len(some) == 1 or some and some[0].id and len({(m.id, m.text) for m in some}) == 1:           # Gmail shows one mail in its folder and in All Mail
             return some[0]
         shows = next((e for e in self.parts(self.part(tab, "messagepane"), 30003, 50030)), None)             # not in its index yet
@@ -701,7 +702,8 @@ class Bird(Program):
             return [m] if m else []
         out, all_ = [], self.mails()
         for r in rows:
-            clock = lambda m: f"{m.at.hour % 12 or 12}:{m.at.minute:02d}" in r[3] and (m.at.date() == dt.date.today() or f"{m.at.day}" in re.findall(r"\d+", r[3].partition(",")[0]))
+            nums = [int(d) for d in re.findall(r"\d+", r[3].partition(",")[0])]
+            clock = lambda m: (f"{m.at.hour % 12 or 12}:{m.at.minute:02d}" in r[3] or f"{m.at.hour}:{m.at.minute:02d}" in r[3]) and (m.at.date() == dt.date.today() or m.at.day in nums)
             some = [m for m in all_ if self.same(m, r[1], r[2] or (r[1] if "@" in r[1] else "")) and m.subject and plain(m.subject) in plain(r[3]) and clock(m) and m not in out]
             if len(some) != 1:
                 raise Trouble("I cannot tell which mails are chosen, so I left them alone")

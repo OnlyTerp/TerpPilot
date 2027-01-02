@@ -258,5 +258,40 @@ with zipfile.ZipFile(HOME / "win/TerpPilot-1.2.0.zip") as z, zipfile.ZipFile(__i
 check("  the checksum is the new ZIP's", (HOME / "win/SHA256SUMS.txt").read_text() == f"{hashlib.sha256(data).hexdigest()} *TerpPilot-1.2.0.zip\n")
 check("  and the owner's command still finds this commit in it", release.inside(data) == release.inside(release.packed(top)))
 
+def bird_locale_clock_and_date():
+    import datetime as dt, re
+    from types import SimpleNamespace as Box
+    import mailapp, mailstore
+    addr = "sender" + "@" + "shop.example"
+    me = "user" + "@" + "home.example"
+    today = dt.date.today()
+    old_day = dt.date(today.year - 1, 1, 5)
+    m_old = mailstore.Mail("old-id", "Shop", addr, me, "Daily digest", dt.datetime.combine(old_day, dt.time(9, 0)), True, False, "Inbox", [], "old", False, "old-id")
+    m_today = mailstore.Mail("today-id", "Shop", addr, me, "Daily digest", dt.datetime.combine(today, dt.time(9, 0)), True, False, "Inbox", [], "new", False, "today-id")
+    m_pm = mailstore.Mail("pm-id", "Shop", addr, me, "Order receipt", dt.datetime.combine(today, dt.time(14, 30)), True, False, "Inbox", [], "pm", False, "pm-id")
+    m_pad = mailstore.Mail("pad-id", "Shop", addr, me, "January bill", dt.datetime.combine(old_day, dt.time(15, 45)), True, False, "Inbox", [], "pad", False, "pad-id")
+    b = mailapp.Bird(Box(host=Box(), terppilot=Box(check=lambda: None)))
+    b.files_ = Box(there=lambda: True, mails=lambda who="": [m_old, m_today, m_pm, m_pad], people=lambda: [])
+    b.main = lambda: (dict(window_id=7, title="Inbox"), "tab")
+    b.part = lambda *a: None
+    b.parts = lambda *a: []
+    b.seen = lambda e: False
+    b.count = lambda tab: 0
+    b.head = lambda tab: ("Shop", addr, "Daily digest", f"05.01.{old_day.year}, 09:00")
+    got_open = b.open_mail()
+    check("Bird.open_mail matches zero-padded older date instead of picking today's wrong email", got_open and got_open.id == "old-id", got_open and got_open.id)
+    lines = [
+        f"Shop <{addr}>, Order receipt, 14:30",
+        f"Shop <{addr}>, 05.01.{old_day.year} 15:45, January bill",
+    ]
+    b.rows = lambda tab: [re.match(r"(.*?)(?: <(.+?)>)?, (.*)", x) for x in lines]
+    try:
+        got_chosen = [m.id for m in b.chosen()]
+    except Exception as e:
+        got_chosen = repr(e)
+    check("Bird.chosen matches 24-hour times and zero-padded dates", got_chosen == ["pm-id", "pad-id"], got_chosen)
+
+
+bird_locale_clock_and_date()
 shutil.rmtree(HOME, onerror=lambda do, path, _: (os.chmod(path, 0o666), do(path)))
 print(f"\n{good} of {good + bad}"); sys.exit(bool(bad))
