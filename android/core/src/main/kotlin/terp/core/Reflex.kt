@@ -318,9 +318,10 @@ object Reflexes {
         val raw = text.takeLast(bare.length)
         // An absent package in "launch net.example.notes" must not become a web request.
         // Keep explicit web addresses and ordinary "open" or "go to" requests intact.
-        val byPackage = s.startsWith("launch ") && packageId.matches(raw)
-        if (!byPackage && !s.startsWith("switch") && !s.startsWith("start") && apps.none { it.pack == raw }) {
+        val byPackage = packageId.matches(raw) && (s.startsWith("launch ") || Words.vaultLine(raw, apps) != null)
+        if (!byPackage && !s.startsWith("switch") && !s.startsWith("start") && apps.none { it.pack.equals(raw, true) }) {
             ReflexPlaces.site(raw)?.let {
+                if (Vaults.holds(it, "") || Vaults.credentials(it)) return Move.Refuse(Line(Line.Key.STAY_OUT_PASSWORDS))
                 if (ReflexApps.searchApp(it) != null) return move("go", "url" to it, "address" to true)
                 return move("go", "url" to it)
             }
