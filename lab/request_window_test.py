@@ -158,6 +158,33 @@ class RequestWindow(unittest.TestCase):
         self.assertEqual(s.terppilot.steps[0]['act'], 'clock')
         self.assertFalse(s.terppilot.brain.prompts, result)
 
+    def test_convert_metric_volume_keeps_us_and_imperial_targets(self):
+        from pathlib import Path
+        import sys
+        root = str(Path(__file__).resolve().parents[1])
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from addons.convert import addon as conv, units
+
+        self.assertEqual(
+            units.fits([units.WORDS['metric cup'], units.WORDS['fluid ounces']]),
+            [('mcup', 'usfl'), ('mcup', 'ukfl')],
+        )
+        self.assertEqual(
+            units.fits([units.WORDS['metric cup'], units.WORDS['gallons']]),
+            [('mcup', 'usgal'), ('mcup', 'ukgal')],
+        )
+        self.assertEqual(
+            units.fits([units.WORDS['uk cup'], units.WORDS['tablespoons']]),
+            [('ukcup', 'mtbsp')],
+        )
+        self.assertEqual(
+            units.fits([units.WORDS['metric tablespoon'], units.WORDS['cups']]),
+            [('mtbsp', 'mcup')],
+        )
+        self.assertIn('US fluid ounces', conv.convert(conv.words('1 metric cup'), conv.words('fluid ounces')))
+        self.assertIn('imperial fluid ounces', conv.convert(conv.words('1 metric cup'), conv.words('fluid ounces')))
+
 
 if __name__ == '__main__':
     unittest.main()

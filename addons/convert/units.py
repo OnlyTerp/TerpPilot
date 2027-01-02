@@ -219,7 +219,7 @@ def fits(sides):
         return []
     chosen = next((c for c in same if c[-1] not in c[:-1]), same[0])        # "72 degrees in Fahrenheit" are Celsius
     if any(len(m) > 1 for m in chosen):
-        systems = [s for s in SYSTEMS if all(called(m, s) for m in chosen)]
+        systems = [s for s in SYSTEMS if all(called(m, s) for m in chosen)] or [s for s in SYSTEMS if any(s in m for m in chosen if len(m) > 1)]
         if "metric" in systems and any("" not in m and "uk" not in m for m in chosen):
             systems = [s for s in systems if s != "uk"]         # the metric spoon belongs to the metric cup, if both are there
         alone = {m[""] for m in chosen if "" in m}
@@ -235,4 +235,4 @@ SYSTEMS = "us", "uk", "metric", "decimal", "binary", "food", "small"
 
 def called(means, system):
     """What the word means in that system, or nothing. British cooks have no spoon of their own: theirs is the metric one."""
-    return means.get(system) or means.get("") or (means.get("metric") if system == "uk" else None)
+    return means.get(system) or means.get("") or (means.get("metric") if system == "uk" and len(means) > 1 else None)
