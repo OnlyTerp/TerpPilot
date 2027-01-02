@@ -32,6 +32,13 @@ def standins():
     check("an app that is no browser: the first one, as before", shown("Some app", [mail, new], [mail, new]) is mail)
     check("one page: that one, also while its title is still the old one", shown("Something else - Brave", [new], [new]) is new); check("none: nothing", shown("Brave", []) is None)
     check("it goes away while it is looked for: nothing, and no crash", shown("Brave", [mail], gone=True) is None)
+    import effects
+    for label, kind in (("Order", "buy"), ("Trust", "security"), ("Execute swap", "buy"), ("Connect wallet", "security"),
+                        ("Save card", "security"), ("Replace", "overwrite"), ("Update", "install")):
+        c = effects.card(f'Press "{label}"', {"role": "Button", "label": label}, [], label=label)
+        check(f"card classifies direct label {label} as {kind}", c["does"] == effects.DOES[kind], (label, c["does"]))
+    c = effects.card('Press "Order by name"', {"role": "Button", "label": "Order by name"}, [], label="Order by name")
+    check("card does not misclassify Order by name", c["does"] == "", c["does"])
 
 
 SITE = """<title>Page {0}</title><h1>This is page {0}</h1><p>{1}</p><button onclick="fetch('/pressed/{0}')">Press me</button><button onclick="fetch('/pressed/{0}')">Only on {0}</button>"""
