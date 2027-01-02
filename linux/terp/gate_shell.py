@@ -510,8 +510,10 @@ class _Look:
         return OPEN if opened > 0 else None
 
     def file(self, to: str, sign: str, by: list[str]) -> str | None:
+        if "<" in sign and (_KEYS.search(to) or _takes_key(_place(to, self.at))):
+            return SECRETS
         if "<" in sign and sign != "<>":
-            return SECRETS if _KEYS.search(to) or _takes_key(_place(to, self.at)) else None
+            return None
         if _BLOCK.match(_place(to, self.at)):
             return DISK
         if re.match(r"/(?:proc/sysrq|proc/sys/kernel|sys/)", _place(to, self.at)):
