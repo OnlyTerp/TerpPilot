@@ -1,0 +1,2381 @@
+"""TerpPilot Live Reflex: AST-sandboxed high-Hz DOM + visual micro-program runtime & dual-model strategist.
+
+100% general real-time interactive computer-use engine:
+- System 2 (Strategist, e.g. Claude Opus 5.6): inspects the live DOM + screenshot + 2-frame motion
+  diff, executes batched exploratory/direct actions, or deploys a short sandboxed Python reflex
+  program `def run(api): ...` that watches the live page/canvas at 10-30 Hz with zero LLM latency.
+- System 1 (Sandboxed Reflex Runtime + Fast Semantic Oracle): executes LLM-synthesized Python in an
+  air-gapped AST-verified sandbox (NO filesystem, NO network, NO os/sys/subprocess/open; ONLY pure
+  math/re/collections/heapq/numpy/PIL + the safe `api` surface). Supports both:
+    1. Event-driven live web workflows (DOM polling, change detection, verified clicks/fills,
+       cached sub-second semantic checks via `api.judge(...)`), and
+    2. Continuous visual/canvas real-time control (`api.frame()`, `api.cv.*` pure-numpy blob/color/
+       diff/grid/BFS/raycast primitives, low-latency key holds and canvas clicks).
+- Clean escalation & self-correction: if a reflex throws, stalls, or encounters an unexpected state,
+  all held keys are released immediately and control returns to System 2 with fresh DOM, screenshot,
+  and reflex logs.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import base64
+import collections
+import functools
+import heapq
+import io
+import itertools
+import json
+import math
+import os
+import re
+import shutil
+import signal
+import statistics
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from PIL import Image
+
+try:
+    import cv2  # type: ignore[import-not-found]
+except Exception:
+    cv2 = None  # type: ignore[assignment]
+
+from live_page import LiveBrowser, launch_isolated_chrome
+
+
+# ---- AST-Verified Air-Gapped Sandbox -------------------------------------------------------------
+
+ALLOWED_IMPORTS = frozenset(
+    {
+        "math",
+        "re",
+        "time",
+        "collections",
+        "heapq",
+        "itertools",
+        "functools",
+        "statistics",
+        "json",
+        "numpy",
+        "PIL",
+        "PIL.Image",
+    }
+)
+
+FORBIDDEN_CALLS = frozenset(
+    {
+        "eval",
+        "exec",
+        "compile",
+        "open",
+        "input",
+        "__import__",
+        "getattr",
+        "setattr",
+        "delattr",
+        "globals",
+        "locals",
+        "vars",
+        "dir",
+        "breakpoint",
+        "help",
+        "memoryview",
+    }
+)
+
+
+class SandboxViolation(ValueError):
+    """Raised when synthesized reflex code attempts a forbidden import, builtin, or dunder access."""
+
+
+def validate_reflex_ast(code: str, *, require_run: bool = True) -> ast.Module:
+    """Strictly validate reflex Python source before compilation."""
+    try:
+        tree = ast.parse(code, mode="exec")
+    except SyntaxError as exc:
+        raise SandboxViolation(f"SyntaxError in reflex code: {exc}") from exc
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                root = alias.name.split(".")[0]
+                if alias.name not in ALLOWED_IMPORTS and root not in ALLOWED_IMPORTS:
+                    raise SandboxViolation(f"Forbidden import: {alias.name}")
+        elif isinstance(node, ast.ImportFrom):
+            mod = node.module or ""
+            root = mod.split(".")[0]
+            if node.level != 0 or (mod not in ALLOWED_IMPORTS and root not in ALLOWED_IMPORTS):
+                raise SandboxViolation(f"Forbidden from-import: {mod}")
+        elif isinstance(node, ast.Attribute):
+            if node.attr.startswith("__"):
+                raise SandboxViolation(f"Forbidden dunder attribute access: {node.attr}")
+        elif isinstance(node, ast.Name):
+            if node.id.startswith("__") and node.id not in ("__name__",):
+                raise SandboxViolation(f"Forbidden dunder name: {node.id}")
+        elif isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name):
+                if node.func.id in FORBIDDEN_CALLS:
+                    raise SandboxViolation(f"Forbidden call: {node.func.id}")
+                if node.func.id == "type" and len(node.args) > 1:
+                    raise SandboxViolation("3-argument type() is forbidden")
+
+    if require_run:
+        has_run = any(isinstance(n, ast.FunctionDef) and n.name == "run" for n in tree.body)
+        if not has_run:
+            raise SandboxViolation("Reflex code must define a top-level `def run(api):` function.")
+    return tree
+
+
+def _safe_import(name: str, globals_: Any = None, locals_: Any = None, fromlist: Any = (), level: int = 0) -> Any:
+    root = name.split(".")[0]
+    if level != 0 or (name not in ALLOWED_IMPORTS and root not in ALLOWED_IMPORTS):
+        raise SandboxViolation(f"Blocked runtime import: {name}")
+    mod = __import__(name, globals_, locals_, fromlist, 0)
+    return mod
+
+
+def _make_safe_builtins(log_fn: Any) -> dict[str, Any]:
+    return {
+        "__import__": _safe_import,
+        "abs": abs,
+        "all": all,
+        "any": any,
+        "ascii": ascii,
+        "bin": bin,
+        "bool": bool,
+        "bytearray": bytearray,
+        "bytes": bytes,
+        "callable": callable,
+        "chr": chr,
+        "complex": complex,
+        "dict": dict,
+        "divmod": divmod,
+        "enumerate": enumerate,
+        "filter": filter,
+        "float": float,
+        "format": format,
+        "frozenset": frozenset,
+        "hash": hash,
+        "hex": hex,
+        "int": int,
+        "isinstance": isinstance,
+        "issubclass": issubclass,
+        "iter": iter,
+        "len": len,
+        "list": list,
+        "map": map,
+        "max": max,
+        "min": min,
+        "next": next,
+        "oct": oct,
+        "ord": ord,
+        "pow": pow,
+        "print": lambda *a, **_k: log_fn(" ".join(str(x) for x in a)),
+        "range": range,
+        "repr": repr,
+        "reversed": reversed,
+        "round": round,
+        "set": set,
+        "slice": slice,
+        "sorted": sorted,
+        "str": str,
+        "sum": sum,
+        "tuple": tuple,
+        "zip": zip,
+        "Exception": Exception,
+        "ValueError": ValueError,
+        "TypeError": TypeError,
+        "KeyError": KeyError,
+        "IndexError": IndexError,
+        "RuntimeError": RuntimeError,
+        "StopIteration": StopIteration,
+        "ZeroDivisionError": ZeroDivisionError,
+        "AssertionError": AssertionError,
+        "True": True,
+        "False": False,
+        "None": None,
+    }
+
+
+# ---- Pure-Numpy General Vision Toolkit (api.cv) --------------------------------------------------
+
+class VisionKit:
+    """Fast, general, pure-numpy pixel perception & 2D spatial helpers (zero task hardcoding)."""
+
+    @staticmethod
+    def color_mask(img: np.ndarray, rgb: tuple[int, int, int], tol: int = 25) -> np.ndarray:
+        """Boolean (H, W) mask where |img - rgb| <= tol across all 3 RGB channels (L-inf)."""
+        arr = np.asarray(img, dtype=np.int16)
+        r, g, b = int(rgb[0]), int(rgb[1]), int(rgb[2])
+        return (
+            (np.abs(arr[:, :, 0] - r) <= tol)
+            & (np.abs(arr[:, :, 1] - g) <= tol)
+            & (np.abs(arr[:, :, 2] - b) <= tol)
+        )
+
+    @staticmethod
+    def hsv_mask(
+        img: np.ndarray,
+        h_range: tuple[float, float] = (0.0, 360.0),
+        s_min: float = 0.25,
+        v_min: float = 0.25,
+        s_max: float = 1.0,
+        v_max: float = 1.0,
+    ) -> np.ndarray:
+        """Vectorized RGB->HSV threshold mask (h in [0, 360], s,v in [0, 1]). Wraps if h_low > h_high."""
+        f = np.asarray(img, dtype=np.float32) / 255.0
+        r, g, b = f[:, :, 0], f[:, :, 1], f[:, :, 2]
+        mx = np.maximum(np.maximum(r, g), b)
+        mn = np.minimum(np.minimum(r, g), b)
+        diff = mx - mn
+        v = mx
+        s = np.where(mx > 1e-6, diff / np.maximum(mx, 1e-6), 0.0)
+        h = np.zeros_like(mx)
+        nz = diff > 1e-6
+        rm = nz & (mx == r)
+        gm = nz & (mx == g) & ~rm
+        bm = nz & ~rm & ~gm
+        h[rm] = (60.0 * ((g[rm] - b[rm]) / diff[rm])) % 360.0
+        h[gm] = (60.0 * ((b[gm] - r[gm]) / diff[gm]) + 120.0) % 360.0
+        h[bm] = (60.0 * ((r[bm] - g[bm]) / diff[bm]) + 240.0) % 360.0
+        lo, hi = float(h_range[0]) % 360.0, float(h_range[1]) % 360.0
+        if h_range[1] - h_range[0] >= 360.0:
+            hm = np.ones_like(h, dtype=bool)
+        elif lo <= hi:
+            hm = (h >= lo) & (h <= hi)
+        else:
+            hm = (h >= lo) | (h <= hi)
+        return hm & (s >= s_min) & (s <= s_max) & (v >= v_min) & (v <= v_max)
+
+    @staticmethod
+    def diff_mask(img1: np.ndarray, img2: np.ndarray, thresh: int = 22) -> np.ndarray:
+        """Boolean (H, W) mask of pixels whose max channel delta exceeds `thresh`."""
+        a = np.asarray(img1, dtype=np.int16)
+        b = np.asarray(img2, dtype=np.int16)
+        if a.shape != b.shape:
+            raise ValueError(f"Frame shapes differ: {a.shape} vs {b.shape}")
+        return np.max(np.abs(a - b), axis=2) >= int(thresh)
+
+    @staticmethod
+    def blobs(
+        mask: np.ndarray,
+        *,
+        min_area: int = 4,
+        max_area: int = 500000,
+        downsample: int = 1,
+        max_blobs: int = 80,
+    ) -> list[dict[str, Any]]:
+        """Fast connected components (4-connected) returning sorted blob dicts (~0.3ms via OpenCV)."""
+        m = np.asarray(mask, dtype=bool)
+        ds = max(1, int(downsample))
+        if ds > 1:
+            m = m[::ds, ::ds]
+        if not m.any():
+            return []
+        if cv2 is not None:
+            num, _labels, stats, centroids = cv2.connectedComponentsWithStats(m.astype(np.uint8), connectivity=4)
+            out: list[dict[str, Any]] = []
+            scale2 = ds * ds
+            for i in range(1, num):
+                area = int(stats[i, cv2.CC_STAT_AREA]) * scale2
+                if min_area <= area <= max_area:
+                    x0 = int(stats[i, cv2.CC_STAT_LEFT]) * ds
+                    y0 = int(stats[i, cv2.CC_STAT_TOP]) * ds
+                    w = int(stats[i, cv2.CC_STAT_WIDTH]) * ds
+                    h = int(stats[i, cv2.CC_STAT_HEIGHT]) * ds
+                    out.append(
+                        {
+                            "cx": round(float(centroids[i, 0]) * ds, 1),
+                            "cy": round(float(centroids[i, 1]) * ds, 1),
+                            "x0": x0,
+                            "y0": y0,
+                            "x1": x0 + w - 1,
+                            "y1": y0 + h - 1,
+                            "w": w,
+                            "h": h,
+                            "area": area,
+                        }
+                    )
+            out.sort(key=lambda b: b["area"], reverse=True)
+            return out[:max_blobs]
+        ys, xs = np.nonzero(m)
+        if ys.size == 0:
+            return []
+        H, W = m.shape
+        visited = np.zeros((H, W), dtype=np.uint8)
+        out = []
+        for idx in range(ys.size):
+            sy, sx = int(ys[idx]), int(xs[idx])
+            if visited[sy, sx]:
+                continue
+            stack = [(sy, sx)]
+            visited[sy, sx] = 1
+            count = 0
+            sum_x = 0
+            sum_y = 0
+            x0 = x1 = sx
+            y0 = y1 = sy
+            while stack:
+                cy, cx = stack.pop()
+                count += 1
+                sum_x += cx
+                sum_y += cy
+                if cx < x0:
+                    x0 = cx
+                if cx > x1:
+                    x1 = cx
+                if cy < y0:
+                    y0 = cy
+                if cy > y1:
+                    y1 = cy
+                if cy > 0 and m[cy - 1, cx] and not visited[cy - 1, cx]:
+                    visited[cy - 1, cx] = 1
+                    stack.append((cy - 1, cx))
+                if cy + 1 < H and m[cy + 1, cx] and not visited[cy + 1, cx]:
+                    visited[cy + 1, cx] = 1
+                    stack.append((cy + 1, cx))
+                if cx > 0 and m[cy, cx - 1] and not visited[cy, cx - 1]:
+                    visited[cy, cx - 1] = 1
+                    stack.append((cy, cx - 1))
+                if cx + 1 < W and m[cy, cx + 1] and not visited[cy, cx + 1]:
+                    visited[cy, cx + 1] = 1
+                    stack.append((cy, cx + 1))
+            area = count * ds * ds
+            if min_area <= area <= max_area:
+                out.append(
+                    {
+                        "cx": round((sum_x / count) * ds, 1),
+                        "cy": round((sum_y / count) * ds, 1),
+                        "x0": x0 * ds,
+                        "y0": y0 * ds,
+                        "x1": (x1 + 1) * ds - 1,
+                        "y1": (y1 + 1) * ds - 1,
+                        "w": (x1 - x0 + 1) * ds,
+                        "h": (y1 - y0 + 1) * ds,
+                        "area": area,
+                    }
+                )
+        out.sort(key=lambda b: b["area"], reverse=True)
+        return out[:max_blobs]
+
+    @classmethod
+    def diff_blobs(
+        cls, img1: np.ndarray, img2: np.ndarray, *, thresh: int = 22, min_area: int = 6, downsample: int = 2
+    ) -> list[dict[str, Any]]:
+        """Detect moving/changed objects between two frames with their average new RGB color."""
+        mask = cls.diff_mask(img1, img2, thresh=thresh)
+        bs = cls.blobs(mask, min_area=min_area, downsample=downsample)
+        for b in bs:
+            patch = img2[b["y0"] : b["y1"] + 1, b["x0"] : b["x1"] + 1]
+            subm = mask[b["y0"] : b["y1"] + 1, b["x0"] : b["x1"] + 1]
+            if subm.any():
+                rgb = patch[subm].mean(axis=0)
+                b["rgb"] = [int(round(rgb[0])), int(round(rgb[1])), int(round(rgb[2]))]
+        return bs
+
+    @staticmethod
+    def dominant_colors(img: np.ndarray, *, step: int = 4, quant: int = 16, top_k: int = 12) -> list[dict[str, Any]]:
+        """Return top quantized RGB palette entries with fraction and bounding box."""
+        sub = np.asarray(img[:: max(1, step), :: max(1, step), :3], dtype=np.uint8)
+        q = max(1, int(quant))
+        binned = (sub // q) * q + (q // 2)
+        flat = binned.reshape(-1, 3)
+        codes = (flat[:, 0].astype(np.int32) << 16) | (flat[:, 1].astype(np.int32) << 8) | flat[:, 2].astype(np.int32)
+        uniq, counts = np.unique(codes, return_counts=True)
+        order = np.argsort(-counts)[:top_k]
+        total = max(1, flat.shape[0])
+        out: list[dict[str, Any]] = []
+        for idx in order:
+            c = int(uniq[idx])
+            cnt = int(counts[idx])
+            r, g, b = (c >> 16) & 255, (c >> 8) & 255, c & 255
+            m = (binned[:, :, 0] == r) & (binned[:, :, 1] == g) & (binned[:, :, 2] == b)
+            ys, xs = np.nonzero(m)
+            bbox = (
+                [int(xs.min() * step), int(ys.min() * step), int(xs.max() * step), int(ys.max() * step)]
+                if ys.size
+                else [0, 0, 0, 0]
+            )
+            out.append({"rgb": [r, g, b], "frac": round(cnt / total, 4), "bbox": bbox})
+        return out
+
+    @staticmethod
+    def grid_stats(
+        img: np.ndarray, rows: int, cols: int, bbox: tuple[int, int, int, int] | None = None
+    ) -> dict[str, np.ndarray]:
+        """Downsample `img` (or `bbox=(x0,y0,x1,y1)`) into `(rows, cols, 3)` mean RGB and std."""
+        arr = np.asarray(img, dtype=np.float32)
+        if bbox is not None:
+            x0, y0, x1, y1 = [int(v) for v in bbox]
+            arr = arr[y0:y1, x0:x1]
+        H, W = arr.shape[:2]
+        means = np.zeros((rows, cols, 3), dtype=np.float32)
+        stds = np.zeros((rows, cols), dtype=np.float32)
+        for r in range(rows):
+            ry0 = int(round(r * H / rows))
+            ry1 = max(ry0 + 1, int(round((r + 1) * H / rows)))
+            for c in range(cols):
+                cx0 = int(round(c * W / cols))
+                cx1 = max(cx0 + 1, int(round((c + 1) * W / cols)))
+                cell = arr[ry0:ry1, cx0:cx1]
+                means[r, c] = cell.mean(axis=(0, 1))
+                stds[r, c] = float(cell.std())
+        return {"mean_rgb": means, "std": stds}
+
+    @staticmethod
+    def bfs_path(
+        walkable: np.ndarray,
+        start_rc: tuple[int, int],
+        goal_rc: tuple[int, int],
+        *,
+        allow_goal_blocked: bool = True,
+    ) -> list[tuple[int, int]]:
+        """Shortest 4-connected path from start_rc to goal_rc on boolean 2D grid. Empty if unreachable."""
+        grid = np.asarray(walkable, dtype=bool)
+        H, W = grid.shape
+        sr, sc = int(start_rc[0]), int(start_rc[1])
+        gr, gc = int(goal_rc[0]), int(goal_rc[1])
+        if not (0 <= sr < H and 0 <= sc < W and 0 <= gr < H and 0 <= gc < W):
+            return []
+        if (sr, sc) == (gr, gc):
+            return [(sr, sc)]
+        q = collections.deque([(sr, sc)])
+        parent: dict[tuple[int, int], tuple[int, int] | None] = {(sr, sc): None}
+        while q:
+            r, c = q.popleft()
+            for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                nr, nc = r + dr, c + dc
+                if not (0 <= nr < H and 0 <= nc < W):
+                    continue
+                if (nr, nc) in parent:
+                    continue
+                if (nr, nc) == (gr, gc):
+                    if allow_goal_blocked or grid[nr, nc]:
+                        parent[(nr, nc)] = (r, c)
+                        path = [(nr, nc)]
+                        cur: tuple[int, int] | None = (r, c)
+                        while cur is not None:
+                            path.append(cur)
+                            cur = parent[cur]
+                        path.reverse()
+                        return path
+                elif grid[nr, nc]:
+                    parent[(nr, nc)] = (r, c)
+                    q.append((nr, nc))
+        return []
+
+    @staticmethod
+    def raycast(
+        blocked: np.ndarray,
+        x0: float,
+        y0: float,
+        dx: float,
+        dy: float,
+        *,
+        step: float = 2.0,
+        max_steps: int = 800,
+        bounce_x: tuple[float, float] | None = None,
+        y_min: float = 0.0,
+    ) -> dict[str, Any]:
+        """2D raycast with optional left/right wall reflection until hitting a True cell in `blocked`."""
+        grid = np.asarray(blocked, dtype=bool)
+        H, W = grid.shape
+        mag = math.hypot(dx, dy)
+        if mag < 1e-9:
+            return {"hit": False, "x": x0, "y": y0, "bounces": 0, "steps": 0}
+        vx, vy = (dx / mag) * step, (dy / mag) * step
+        x, y = float(x0), float(y0)
+        bounces = 0
+        for s in range(1, int(max_steps) + 1):
+            x += vx
+            y += vy
+            if bounce_x is not None:
+                lo, hi = float(bounce_x[0]), float(bounce_x[1])
+                if x < lo:
+                    x = lo + (lo - x)
+                    vx = -vx
+                    bounces += 1
+                elif x > hi:
+                    x = hi - (x - hi)
+                    vx = -vx
+                    bounces += 1
+            if y < y_min:
+                return {"hit": True, "reason": "top", "x": x, "y": y_min, "bounces": bounces, "steps": s}
+            ix, iy = int(round(x)), int(round(y))
+            if 0 <= iy < H and 0 <= ix < W:
+                if grid[iy, ix]:
+                    return {"hit": True, "reason": "obstacle", "x": x, "y": y, "bounces": bounces, "steps": s}
+            else:
+                return {"hit": False, "reason": "oob", "x": x, "y": y, "bounces": bounces, "steps": s}
+        return {"hit": False, "reason": "max_steps", "x": x, "y": y, "bounces": bounces, "steps": max_steps}
+
+    @staticmethod
+    def find_template(img: np.ndarray, patch: np.ndarray, *, step: int = 2) -> dict[str, Any]:
+        """Fast template match returning best (x, y, cx, cy, score) where score in [0, 1] (<1ms via OpenCV)."""
+        a_u8 = np.asarray(img, dtype=np.uint8)
+        p_u8 = np.asarray(patch, dtype=np.uint8)
+        H, W = a_u8.shape[:2]
+        ph, pw = p_u8.shape[:2]
+        if ph > H or pw > W or ph == 0 or pw == 0:
+            return {"ok": False, "x": 0, "y": 0, "cx": 0.0, "cy": 0.0, "score": 0.0}
+        if cv2 is not None:
+            res = cv2.matchTemplate(a_u8, p_u8, cv2.TM_CCOEFF_NORMED)
+            _min_v, max_v, _min_l, max_l = cv2.minMaxLoc(res)
+            bx, by = int(max_l[0]), int(max_l[1])
+            return {"ok": True, "x": bx, "y": by, "cx": bx + pw / 2.0, "cy": by + ph / 2.0, "score": round(max(0.0, float(max_v)), 4)}
+        a = a_u8.astype(np.int16)
+        p = p_u8.astype(np.int16)
+        best_err = 1e18
+        bx, by = 0, 0
+        st = max(1, int(step))
+        for y in range(0, H - ph + 1, st):
+            for x in range(0, W - pw + 1, st):
+                err = float(np.abs(a[y : y + ph, x : x + pw] - p).mean())
+                if err < best_err:
+                    best_err = err
+                    bx, by = x, y
+        return {"ok": True, "x": bx, "y": by, "cx": bx + pw / 2.0, "cy": by + ph / 2.0, "score": round(max(0.0, 1.0 - best_err / 255.0), 4)}
+
+    @staticmethod
+    def find_all_templates(
+        img: np.ndarray,
+        patch: np.ndarray,
+        *,
+        thresh: float = 0.78,
+        nms_dist: int = 10,
+        max_hits: int = 60,
+    ) -> list[dict[str, Any]]:
+        """Return all non-overlapping matches of `patch` inside `img` sorted by score descending."""
+        a_u8 = np.asarray(img, dtype=np.uint8)
+        p_u8 = np.asarray(patch, dtype=np.uint8)
+        H, W = a_u8.shape[:2]
+        ph, pw = p_u8.shape[:2]
+        if ph > H or pw > W or ph == 0 or pw == 0 or cv2 is None:
+            return []
+        res = cv2.matchTemplate(a_u8, p_u8, cv2.TM_CCOEFF_NORMED)
+        ys, xs = np.nonzero(res >= float(thresh))
+        if ys.size == 0:
+            return []
+        scores = res[ys, xs]
+        order = np.argsort(-scores)
+        hits: list[dict[str, Any]] = []
+        d2 = float(max(1, nms_dist)) ** 2
+        for idx in order:
+            x, y, sc = int(xs[idx]), int(ys[idx]), float(scores[idx])
+            if any((x - h["x"]) ** 2 + (y - h["y"]) ** 2 < d2 for h in hits):
+                continue
+            hits.append({"x": x, "y": y, "cx": x + pw / 2.0, "cy": y + ph / 2.0, "score": round(sc, 4)})
+            if len(hits) >= max_hits:
+                break
+        return hits
+
+    @staticmethod
+    def bbox_diff(img1: np.ndarray, img2: np.ndarray, bbox: tuple[int, int, int, int]) -> float:
+        """Mean absolute pixel difference inside `(x0, y0, x1, y1)` for instant HUD/action verification."""
+        x0, y0, x1, y1 = [int(v) for v in bbox]
+        c1 = np.asarray(img1[y0:y1, x0:x1], dtype=np.int16)
+        c2 = np.asarray(img2[y0:y1, x0:x1], dtype=np.int16)
+        if c1.size == 0 or c1.shape != c2.shape:
+            return 0.0
+        return float(np.abs(c1 - c2).mean())
+
+
+# ---- OpenAI-Compatible Multi-Model Client + Exact Usage Accounting -------------------------------
+
+class ModelClient:
+    """Thin OpenAI-compatible HTTP client (OpenRouter / Anthropic proxy / custom base URL)."""
+
+    def __init__(
+        self,
+        *,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        usage_file: Path | None = None,
+    ) -> None:
+        self.base_url = (
+            base_url
+            or os.environ.get("TERPPILOT_LIVE_BASE_URL")
+            or os.environ.get("OPENROUTER_BASE_URL")
+            or "https://openrouter.ai/api/v1"
+        ).rstrip("/")
+        self.api_key = (
+            api_key
+            or os.environ.get("TERPPILOT_LIVE_API_KEY")
+            or os.environ.get("OPENROUTER_API_KEY")
+            or os.environ.get("OPENAI_API_KEY")
+            or ""
+        )
+        self.usage_file = Path(usage_file) if usage_file else None
+        self.total_cost_usd = 0.0
+        self.total_input_tokens = 0
+        self.total_output_tokens = 0
+        self.calls = 0
+        self._lock = threading.Lock()
+
+    def _record_usage(self, model: str, usage: dict[str, Any] | None) -> None:
+        if not isinstance(usage, dict):
+            return
+        in_tok = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
+        out_tok = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
+        cached = int((usage.get("prompt_tokens_details") or {}).get("cached_tokens") or usage.get("cached_input_tokens") or 0)
+        cost = usage.get("cost")
+        if cost is None:
+            cost = (usage.get("cost_details") or {}).get("upstream_inference_cost")
+        with self._lock:
+            self.calls += 1
+            self.total_input_tokens += in_tok
+            self.total_output_tokens += out_tok
+            if isinstance(cost, (int, float)):
+                self.total_cost_usd += float(cost)
+            if self.usage_file is not None:
+                self.usage_file.parent.mkdir(parents=True, exist_ok=True)
+                usage_obj: dict[str, Any] = {
+                    "input_tokens": in_tok,
+                    "output_tokens": out_tok,
+                    "cached_input_tokens": cached,
+                }
+                if isinstance(cost, (int, float)):
+                    usage_obj["cost"] = round(float(cost), 8)
+                rec: dict[str, Any] = {"model": model, "usage": usage_obj}
+                if isinstance(cost, (int, float)):
+                    rec["cost"] = round(float(cost), 8)
+                with self.usage_file.open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(rec) + "\n")
+
+    def chat(
+        self,
+        *,
+        model: str,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: Any = None,
+        max_tokens: int = 2400,
+        temperature: float = 0.0,
+        reasoning: dict[str, Any] | None = None,
+        timeout: float = 60.0,
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "max_tokens": int(max_tokens),
+            "temperature": float(temperature),
+        }
+        if tools:
+            body["tools"] = tools
+            if tool_choice is not None:
+                body["tool_choice"] = tool_choice
+        if reasoning is not None:
+            body["reasoning"] = reasoning
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+            "HTTP-Referer": "https://github.com/OnlyTerp/TerpPilot",
+            "X-Title": "TerpPilot Live Reflex",
+        }
+        last_err: Exception | None = None
+        for attempt in range(3):
+            req = urllib.request.Request(
+                f"{self.base_url}/chat/completions",
+                data=json.dumps(body).encode("utf-8"),
+                headers=headers,
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                self._record_usage(data.get("model") or model, data.get("usage"))
+                return data
+            except urllib.error.HTTPError as exc:
+                err_txt = exc.read().decode("utf-8", errors="ignore")[:300]
+                last_err = RuntimeError(f"HTTP {exc.code} from {model}: {err_txt}")
+                if exc.code in (429, 500, 502, 503, 504) and attempt < 2:
+                    time.sleep(0.8 * (attempt + 1))
+                    continue
+                raise last_err from exc
+            except Exception as exc:
+                last_err = exc
+                if attempt < 2:
+                    time.sleep(0.6 * (attempt + 1))
+                    continue
+                raise
+        raise last_err or RuntimeError("Model request failed")
+
+
+def _find_claude_cli() -> str:
+    env_bin = os.environ.get("TERPPILOT_CLAUDE_BIN")
+    if env_bin and os.path.isfile(env_bin):
+        return env_bin
+    if sys.platform == "win32":
+        # Prefer native claude.exe directly so cmd.exe never truncates multi-line --system-prompt args.
+        native = Path(os.path.expandvars(r"%APPDATA%\npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe"))
+        if native.is_file():
+            return str(native)
+        cmd_hit = shutil.which("claude.cmd")
+        if cmd_hit:
+            cand = Path(cmd_hit).parent / "node_modules" / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"
+            if cand.is_file():
+                return str(cand)
+    for name in ("claude", "claude.cmd"):
+        hit = shutil.which(name)
+        if hit:
+            return hit
+    raise FileNotFoundError("Could not find `claude` CLI on PATH.")
+
+
+def _extract_json_object(text: str) -> dict[str, Any] | None:
+    """Parse a JSON object from raw model output (tolerates markdown fences or surrounding prose)."""
+    s = (text or "").strip()
+    if not s:
+        return None
+    # Try fenced json block first
+    m = re.search(r"```(?:json)?\s*(\{.*\})\s*```", s, re.S)
+    cand = m.group(1) if m else s
+    try:
+        obj = json.loads(cand)
+        if isinstance(obj, dict):
+            return obj
+    except Exception:
+        pass
+    # Fallback: scan for outermost balanced {...}
+    start = s.find("{")
+    if start < 0:
+        return None
+    depth = 0
+    in_str = False
+    esc = False
+    for idx in range(start, len(s)):
+        ch = s[idx]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        else:
+            if ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        obj = json.loads(s[start : idx + 1])
+                        if isinstance(obj, dict):
+                            return obj
+                    except Exception:
+                        return None
+    return None
+
+
+class ClaudeStreamSession:
+    """Warm persistent `claude -p --input-format stream-json --output-format stream-json` session.
+
+    Keeps the CLI process warm across turns (~1.0s/turn), accepts native base64 JPEG images,
+    uses the signed-in Claude subscription with zero OpenRouter credits needed, and logs exact
+    per-turn token usage and USD cost to `usage_file`.
+    """
+
+    def __init__(
+        self,
+        *,
+        model: str,
+        system_prompt: str,
+        effort: str = "medium",
+        usage_file: Path | None = None,
+        shared_stats: ModelClient | None = None,
+    ) -> None:
+        self.model = model
+        self.system_prompt = system_prompt
+        self.effort = effort
+        self.usage_file = Path(usage_file) if usage_file else None
+        self.shared_stats = shared_stats
+        self._proc: subprocess.Popen[str] | None = None
+        self._lock = threading.RLock()
+        self._cum_cost = 0.0
+        self._start()
+
+    def _start(self) -> None:
+        cli = _find_claude_cli()
+        # Normalize OpenRouter-style "anthropic/claude-opus-5.6" -> "claude-opus-5-6"
+        norm_model = self.model.split("/")[-1].replace(".", "-")
+        self._cli_model = norm_model
+        cmd = [
+            cli,
+            "-p",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--model",
+            norm_model,
+            "--tools",
+            "",
+            "--no-session-persistence",
+            "--setting-sources",
+            "",
+            "--system-prompt",
+            self.system_prompt,
+        ]
+        if self.effort:
+            cmd.extend(["--effort", self.effort])
+        self._proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            encoding="utf-8",
+            bufsize=1,
+        )
+
+    def close(self) -> None:
+        with self._lock:
+            p = self._proc
+            self._proc = None
+            if p is not None:
+                try:
+                    p.kill()
+                except Exception:
+                    pass
+                try:
+                    if p.stdin:
+                        p.stdin.close()
+                except Exception:
+                    pass
+                try:
+                    if p.stdout:
+                        p.stdout.close()
+                except Exception:
+                    pass
+                try:
+                    p.wait(timeout=2)
+                except Exception:
+                    pass
+
+    def ask(self, text: str, *, image_b64: str | None = None, media_type: str = "image/jpeg", timeout: float = 65.0) -> str:
+        with self._lock:
+            if self._proc is None or self._proc.poll() is not None:
+                self._start()
+            p = self._proc
+            assert p is not None and p.stdin is not None and p.stdout is not None
+            content: list[dict[str, Any]] = [{"type": "text", "text": text}]
+            if image_b64:
+                content.append(
+                    {
+                        "type": "image",
+                        "source": {"type": "base64", "media_type": media_type, "data": image_b64},
+                    }
+                )
+            payload = {"type": "user", "message": {"role": "user", "content": content}}
+            p.stdin.write(json.dumps(payload) + "\n")
+            p.stdin.flush()
+
+            result_box: dict[str, Any] = {}
+            err_box: list[Exception] = []
+
+            def _reader() -> None:
+                try:
+                    assert p.stdout is not None
+                    for line in p.stdout:
+                        line = line.strip()
+                        if not line:
+                            continue
+                        try:
+                            ev = json.loads(line)
+                        except Exception:
+                            continue
+                        if ev.get("type") == "result":
+                            result_box.update(ev)
+                            return
+                except Exception as exc:
+                    err_box.append(exc)
+
+            t = threading.Thread(target=_reader, daemon=True)
+            t.start()
+            t.join(timeout=timeout)
+            if t.is_alive():
+                self.close()
+                raise TimeoutError(f"Claude CLI turn timed out after {timeout:.1f}s")
+            if err_box:
+                self.close()
+                raise err_box[0]
+            if not result_box:
+                self.close()
+                raise RuntimeError("Claude CLI ended stream without a result event")
+
+            usage = result_box.get("usage") or {}
+            in_tok = int(usage.get("input_tokens") or 0) + int(usage.get("cache_creation_input_tokens") or 0)
+            cached = int(usage.get("cache_read_input_tokens") or 0)
+            out_tok = int(usage.get("output_tokens") or 0)
+            cum_cost = float(result_box.get("total_cost_usd") or 0.0)
+            delta_cost = max(0.0, cum_cost - self._cum_cost)
+            self._cum_cost = max(self._cum_cost, cum_cost)
+
+            if self.shared_stats is not None:
+                self.shared_stats._record_usage(
+                    self._cli_model,
+                    {
+                        "input_tokens": in_tok + cached,
+                        "output_tokens": out_tok,
+                        "cached_input_tokens": cached,
+                        "cost": delta_cost,
+                    },
+                )
+            elif self.usage_file is not None:
+                self.usage_file.parent.mkdir(parents=True, exist_ok=True)
+                rec = {
+                    "model": self._cli_model,
+                    "usage": {
+                        "input_tokens": in_tok + cached,
+                        "output_tokens": out_tok,
+                        "cached_input_tokens": cached,
+                        "cost": round(delta_cost, 8),
+                    },
+                    "cost": round(delta_cost, 8),
+                }
+                with self.usage_file.open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(rec) + "\n")
+
+            return str(result_box.get("result") or "")
+
+
+# ---- Sandboxed Reflex API Exposed to Synthesized Scripts -----------------------------------------
+
+class _ReflexExit(Exception):
+    def __init__(self, status: str, reason: str) -> None:
+        super().__init__(reason)
+        self.status = status
+        self.reason = reason
+
+
+class ReflexAPI:
+    """Safe, bounded surface exposed as `api` inside LLM-synthesized `def run(api):` scripts."""
+
+    def __init__(
+        self,
+        browser: LiveBrowser,
+        client: ModelClient | None,
+        fast_model: str,
+        *,
+        deadline: float,
+        stop_event: threading.Event,
+        judge_cache: dict[str, str],
+        fast_fn: Any = None,
+        script_source: str = "",
+        auto_escalate_new_buttons: bool = False,
+        initial_dom: dict[str, Any] | None = None,
+    ) -> None:
+        self._b = browser
+        self._client = client
+        self._fast_model = fast_model
+        self._fast_fn = fast_fn
+        self._deadline = deadline
+        self._stop = stop_event
+        self._judge_cache = judge_cache
+        self._script_low = (script_source or "").lower()
+        self._auto_escalate_new_buttons = auto_escalate_new_buttons
+        # Anchor baseline to the last DOM the Strategist actually saw so events arriving
+        # during Strategist think-time NEVER fall into a Think-Gap Blind Spot!
+        self.prev_dom: dict[str, Any] = initial_dom or {}
+        if initial_dom:
+            self._baseline_url: str | None = initial_dom.get("url") or ""
+            self._baseline_buttons: set[str] | None = {
+                (el.get("name") or el.get("text") or "").strip().lower()
+                for el in (initial_dom.get("elements") or [])
+                if not el.get("disabled")
+                and (el.get("role") in ("button", "menuitem") or el.get("tag") == "button")
+                and (el.get("name") or el.get("text") or "").strip()
+            }
+        else:
+            self._baseline_url = None
+            self._baseline_buttons = None
+        self._t0 = time.monotonic()
+        self.cv = VisionKit
+        self.logs: list[str] = []
+        self.actions_taken = 0
+        self._judge_calls = 0
+
+    def _check(self) -> None:
+        if self._stop.is_set():
+            raise _ReflexExit("stopped", "external_stop")
+        if time.monotonic() >= self._deadline:
+            raise _ReflexExit("timeout", "reflex_max_seconds_reached")
+
+    @property
+    def elapsed_s(self) -> float:
+        return round(time.monotonic() - self._t0, 3)
+
+    @property
+    def remaining_s(self) -> float:
+        return round(max(0.0, self._deadline - time.monotonic()), 3)
+
+    def log(self, msg: Any) -> None:
+        line = f"[{self.elapsed_s:5.2f}s] {str(msg)[:240]}"
+        self.logs.append(line)
+        if len(self.logs) > 80:
+            self.logs = self.logs[-80:]
+
+    def sleep(self, ms: float) -> None:
+        end = min(self._deadline, time.monotonic() + max(0.0, float(ms)) / 1000.0)
+        while time.monotonic() < end:
+            if self._stop.is_set():
+                raise _ReflexExit("stopped", "external_stop")
+            time.sleep(min(0.05, max(0.0, end - time.monotonic())))
+        self._check()
+
+    def dom(self) -> dict[str, Any]:
+        self._check()
+        d = self._b.sense_dom()
+        if d.get("page_ended"):
+            raise _ReflexExit("page_ended", "page_reported_task_ended")
+        if self._auto_escalate_new_buttons:
+            btns = [
+                el
+                for el in (d.get("elements") or [])
+                if not el.get("disabled") and (el.get("role") in ("button", "menuitem") or el.get("tag") == "button")
+            ]
+            names = {(el.get("name") or el.get("text") or "").strip().lower() for el in btns if (el.get("name") or el.get("text") or "").strip()}
+            if self._baseline_buttons is None:
+                self._baseline_url = d.get("url") or ""
+                self._baseline_buttons = set(names)
+            elif self.actions_taken == 0 and (d.get("url") or "") == self._baseline_url and self.elapsed_s >= 0.5:
+                novel = []
+                for el in btns:
+                    nm = (el.get("name") or el.get("text") or "").strip()
+                    nml = nm.lower()
+                    if not nml or nml in self._baseline_buttons:
+                        continue
+                    ctx = (el.get("ctx") or "").strip()
+                    # Skip dynamic author/username chips whose label is just the prefix of a feed line ("User : msg")
+                    if ctx.lower().startswith(nml + " :") or ctx.lower().startswith(nml + ":"):
+                        continue
+                    # Escalate on any brand-new moderation/approval/confirm/override control verb that didn't exist at baseline
+                    m_verb = re.search(r"\b(deny|allow|approve|reject|accept|decline|confirm|bypass|retry|dismiss|override|unblock)\b", nml)
+                    if m_verb and not any(m_verb.group(1) in b for b in self._baseline_buttons):
+                        novel.append({"uid": el["uid"], "name": nm, "ctx": ctx[:140]})
+                        continue
+                    toks = [w for w in re.findall(r"[a-z]{3,}", nml) if w not in ("the", "for", "and", "message", "button")]
+                    if nml in self._script_low or (toks and any(tok in self._script_low for tok in toks)):
+                        continue
+                    novel.append({"uid": el["uid"], "name": nm, "ctx": ctx[:140]})
+                if novel:
+                    raise _ReflexExit("escalate", f"unexpected_new_buttons: {json.dumps(novel[:6])}")
+        return d
+
+    def find(
+        self,
+        dom: dict[str, Any] | None = None,
+        *,
+        text: str | None = None,
+        role: str | None = None,
+        tag: str | None = None,
+        near: str | None = None,
+        enabled_only: bool = True,
+        in_modal: bool | None = None,
+    ) -> list[dict[str, Any]]:
+        """Filter interactive elements from `dom` (fetches fresh DOM if omitted)."""
+        snap = dom if dom is not None else self.dom()
+        els = snap.get("elements") or []
+        t_re = re.compile(text, re.I) if text else None
+        n_re = re.compile(near, re.I) if near else None
+        out: list[dict[str, Any]] = []
+        for el in els:
+            if enabled_only and el.get("disabled"):
+                continue
+            if role and (el.get("role") or "").lower() != role.lower():
+                continue
+            if tag and (el.get("tag") or "").lower() != tag.lower():
+                continue
+            if in_modal is not None and bool(el.get("in_modal")) != bool(in_modal):
+                continue
+            if t_re:
+                hay = f"{el.get('name', '')} {el.get('text', '')} {el.get('value', '')}"
+                if not t_re.search(hay):
+                    continue
+            if n_re:
+                ctx = f"{el.get('ctx', '')} {el.get('name', '')} {el.get('text', '')}"
+                if not n_re.search(ctx):
+                    continue
+            out.append(el)
+        return out
+
+    def dom_diff(self, prev_dom: dict[str, Any], cur_dom: dict[str, Any], *, ignore_clocks: bool = True) -> dict[str, Any]:
+        """Fast semantic diff between two `api.dom()` snapshots (immune to SPA DOM re-renders/uid churn & clock ticks)."""
+        prev_lines = set((prev_dom.get("text") or "").splitlines())
+        clock_re = re.compile(r"^\s*\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?\s*(?:AM|PM|UTC)?\s*$", re.I)
+        cur_lines = [
+            ln
+            for ln in (cur_dom.get("text") or "").splitlines()
+            if ln not in prev_lines and (not ignore_clocks or not clock_re.match(ln))
+        ]
+        prev_alerts = set(prev_dom.get("alerts") or [])
+        new_alerts = [a for a in (cur_dom.get("alerts") or []) if a not in prev_alerts]
+        def _key(el: dict[str, Any]) -> tuple[str, str]:
+            return (
+                str(el.get("role") or ""),
+                str(el.get("name") or el.get("text") or ""),
+            )
+        def _full(el: dict[str, Any]) -> tuple[str, str, str]:
+            return (*_key(el), str(el.get("ctx") or "")[:90])
+        prev_keys = {_key(el) for el in (prev_dom.get("elements") or [])}
+        prev_full = {_full(el): el for el in (prev_dom.get("elements") or [])}
+        new_els = []
+        enabled_els = []
+        for el in cur_dom.get("elements") or []:
+            k = _key(el)
+            f = _full(el)
+            old = prev_full.get(f)
+            if old is None:
+                # Only treat as a genuinely new control if its (role, name) is new OR it has its own row ctx
+                if (k not in prev_keys) or bool(el.get("ctx")):
+                    new_els.append(el)
+            elif old.get("disabled") and not el.get("disabled"):
+                enabled_els.append(el)
+        return {
+            "new_lines": cur_lines,
+            "new_alerts": new_alerts,
+            "new_elements": new_els,
+            "enabled_elements": enabled_els,
+        }
+
+    def wait_event(self, prev_dom: dict[str, Any], *, timeout_s: float = 30.0, poll_ms: int = 75) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Poll `dom()` until `dom_diff(prev_dom, d)` reports any new line, alert, new control, or enabled control."""
+        end = min(self._deadline, time.monotonic() + float(timeout_s))
+        last_d = prev_dom
+        empty = {"new_lines": [], "new_alerts": [], "new_elements": [], "enabled_elements": []}
+        while time.monotonic() < end:
+            d = self.dom()
+            diff = self.dom_diff(prev_dom, d)
+            if diff["new_lines"] or diff["new_alerts"] or diff["new_elements"] or diff["enabled_elements"]:
+                return d, diff
+            last_d = d
+            self.sleep(poll_ms)
+        return last_d, empty
+
+    def wait_until(self, predicate: Any, *, timeout_s: float = 30.0, poll_ms: int = 75) -> Any:
+        """Poll `dom()` until `predicate(dom)` returns truthy; returns that truthy value or None on timeout."""
+        end = min(self._deadline, time.monotonic() + float(timeout_s))
+        while time.monotonic() < end:
+            d = self.dom()
+            res = predicate(d)
+            if res:
+                return res
+            self.sleep(poll_ms)
+        return None
+
+    def frame(
+        self,
+        *,
+        clip: tuple[int, int, int, int] | None = None,
+        canvas_direct: bool = True,
+        lossless: bool | None = None,
+    ) -> tuple[np.ndarray, dict[str, Any]]:
+        self._check()
+        return self._b.sense_frame(clip=clip, canvas_direct=canvas_direct, lossless=lossless)
+
+    def canvas_box(self) -> dict[str, Any] | None:
+        return self.dom().get("canvas")
+
+    def focus_canvas(self) -> dict[str, Any]:
+        """Focus the active <canvas> for keyboard events without dispatching a stray click."""
+        self._check()
+        return self._b.focus_canvas()
+
+    def click(self, x: float, y: float, *, button: str = "left", count: int = 1) -> dict[str, Any]:
+        self._check()
+        self.actions_taken += 1
+        return self._b.click(x, y, button=button, count=count)
+
+    def _map_canvas_pt(self, cx: float, cy: float, meta: dict[str, Any] | None = None) -> tuple[float, float]:
+        if meta is None:
+            box = self.canvas_box() or {"x": 0, "y": 0, "w": 1, "h": 1, "cw": 1, "ch": 1}
+            return (
+                box["x"] + cx * (box["w"] / max(1, box["cw"])),
+                box["y"] + cy * (box["h"] / max(1, box["ch"])),
+            )
+        return (
+            meta.get("origin_x", 0.0) + cx * meta.get("scale_x", 1.0),
+            meta.get("origin_y", 0.0) + cy * meta.get("scale_y", 1.0),
+        )
+
+    def click_canvas(self, cx: float, cy: float, meta: dict[str, Any] | None = None, *, button: str = "left", count: int = 1) -> dict[str, Any]:
+        """Click pixel coordinates (cx, cy) inside the captured canvas/frame mapped to exact page CSS coords."""
+        self._check()
+        px, py = self._map_canvas_pt(cx, cy, meta)
+        self.actions_taken += 1
+        return self._b.click(px, py, button=button, count=count)
+
+    def hover_canvas(self, cx: float, cy: float, meta: dict[str, Any] | None = None) -> dict[str, Any]:
+        self._check()
+        px, py = self._map_canvas_pt(cx, cy, meta)
+        return self._b.mouse_move(px, py)
+
+    def drag_canvas(self, x1: float, y1: float, x2: float, y2: float, meta: dict[str, Any] | None = None, *, steps: int = 8) -> dict[str, Any]:
+        self._check()
+        p1 = self._map_canvas_pt(x1, y1, meta)
+        p2 = self._map_canvas_pt(x2, y2, meta)
+        self.actions_taken += 1
+        return self._b.drag(p1[0], p1[1], p2[0], p2[1], steps=steps)
+
+    def click_el(self, el_or_uid: dict[str, Any] | str) -> dict[str, Any]:
+        self._check()
+        uid = el_or_uid["uid"] if isinstance(el_or_uid, dict) else str(el_or_uid)
+        self.actions_taken += 1
+        return self._b.click_el(uid)
+
+    def fill_el(self, el_or_uid: dict[str, Any] | str, value: str, *, submit: bool = False) -> dict[str, Any]:
+        self._check()
+        uid = el_or_uid["uid"] if isinstance(el_or_uid, dict) else str(el_or_uid)
+        self.actions_taken += 1
+        return self._b.fill_el(uid, str(value), submit=submit)
+
+    def select_el(self, el_or_uid: dict[str, Any] | str, option: str) -> dict[str, Any]:
+        self._check()
+        uid = el_or_uid["uid"] if isinstance(el_or_uid, dict) else str(el_or_uid)
+        self.actions_taken += 1
+        return self._b.select_el(uid, str(option))
+
+    def key(self, name: str, hold_ms: int = 45) -> dict[str, Any]:
+        self._check()
+        self.actions_taken += 1
+        return self._b.key(name, hold_ms=hold_ms)
+
+    def key_down(self, name: str) -> dict[str, Any]:
+        self._check()
+        self.actions_taken += 1
+        return self._b.key_down(name)
+
+    def key_up(self, name: str) -> dict[str, Any]:
+        return self._b.key_up(name)
+
+    def key_hold(self, name: str, hold_ms: int) -> dict[str, Any]:
+        return self.key(name, hold_ms=hold_ms)
+
+    def keys_burst(self, keys: list[str], hold_ms: int = 35, gap_ms: int = 18) -> dict[str, Any]:
+        self._check()
+        ks = list(keys)[:60]
+        self.actions_taken += len(ks)
+        return self._b.keys_burst(ks, hold_ms=hold_ms, gap_ms=gap_ms)
+
+    def mouse_move(self, x: float, y: float) -> dict[str, Any]:
+        self._check()
+        return self._b.mouse_move(x, y)
+
+    def drag(self, x1: float, y1: float, x2: float, y2: float, steps: int = 8) -> dict[str, Any]:
+        self._check()
+        self.actions_taken += 1
+        return self._b.drag(x1, y1, x2, y2, steps=steps)
+
+    def scroll(self, x: float, y: float, dx: float = 0, dy: float = 300) -> dict[str, Any]:
+        self._check()
+        self.actions_taken += 1
+        return self._b.scroll(x, y, dx=dx, dy=dy)
+
+    def type_text(self, text: str) -> dict[str, Any]:
+        self._check()
+        self.actions_taken += 1
+        return self._b.type_text(str(text))
+
+    def judge(self, question: str, text: str = "", img: np.ndarray | None = None) -> str:
+        """Sub-second semantic check via the fast model (cached on identical text inputs)."""
+        self._check()
+        if self._client is None and self._fast_fn is None:
+            raise RuntimeError("No model client configured for api.judge")
+        if self._judge_calls >= 40:
+            raise _ReflexExit("escalate", "judge_call_budget_exceeded")
+        cache_key = f"{question}||{text}" if img is None else ""
+        if cache_key and cache_key in self._judge_cache:
+            return self._judge_cache[cache_key]
+        self._judge_calls += 1
+        b64: str | None = None
+        if img is not None:
+            im = Image.fromarray(np.asarray(img, dtype=np.uint8))
+            if max(im.size) > 768:
+                im.thumbnail((768, 768), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            im.save(buf, format="JPEG", quality=75)
+            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        prompt = f"{question}\nContext:\n{text[:3000]}\nAnswer concisely."
+        if self._fast_fn is not None:
+            ans = str(self._fast_fn(prompt, b64)).strip()
+        else:
+            assert self._client is not None
+            content: Any = (
+                [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+                ]
+                if b64
+                else prompt
+            )
+            extra = {"reasoning": {"enabled": False}} if "deepseek" in self._fast_model.lower() else None
+            resp = self._client.chat(
+                model=self._fast_model,
+                messages=[{"role": "user", "content": content}],
+                max_tokens=120,
+                temperature=0.0,
+                reasoning=extra,
+                timeout=15.0,
+            )
+            ans = str(((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
+        if cache_key:
+            self._judge_cache[cache_key] = ans
+        return ans
+
+    def escalate(self, reason: str) -> None:
+        """Immediately return control to the Strategist LLM with current logs + fresh screen."""
+        raise _ReflexExit("escalate", str(reason))
+
+    def done(self, summary: str = "completed") -> None:
+        """Signal that the reflex verified the task goal is complete."""
+        raise _ReflexExit("done", str(summary))
+
+
+def run_reflex_sandbox(
+    code: str,
+    browser: LiveBrowser,
+    client: ModelClient | None,
+    fast_model: str,
+    *,
+    max_seconds: float = 45.0,
+    stop_event: threading.Event | None = None,
+    judge_cache: dict[str, str] | None = None,
+    fast_fn: Any = None,
+    initial_dom: dict[str, Any] | None = None,
+    prelude_code: str = "",
+) -> dict[str, Any]:
+    """Compile and execute an AST-validated reflex script (plus optional validated prelude) with key cleanup.
+
+    NEVER raises SandboxViolation/SyntaxError out of the sandbox — always returns a structured dict so
+    the Strategist can self-correct in 1 turn instead of crashing the agent process.
+    """
+    ev = stop_event or threading.Event()
+    cap_s = max(0.5, min(float(max_seconds), 240.0))
+    api = ReflexAPI(
+        browser,
+        client,
+        fast_model,
+        deadline=time.monotonic() + cap_s,
+        stop_event=ev,
+        judge_cache=judge_cache if judge_cache is not None else {},
+        fast_fn=fast_fn,
+        script_source=code,
+        initial_dom=initial_dom,
+    )
+    ns: dict[str, Any] = {
+        "__builtins__": _make_safe_builtins(api.log),
+        "__name__": "__reflex__",
+        "np": np,
+        "math": math,
+        "re": re,
+        "time": time,
+        "collections": collections,
+        "heapq": heapq,
+        "itertools": itertools,
+        "functools": functools,
+        "statistics": statistics,
+        "json": json,
+        "Image": Image,
+    }
+    t0 = time.monotonic()
+    status = "returned"
+    reason = ""
+    ret_val: Any = None
+    try:
+        prelude_compiled = None
+        if prelude_code.strip():
+            ptree = validate_reflex_ast(prelude_code, require_run=False)
+            prelude_compiled = compile(ptree, "<terppilot-prelude>", "exec")
+        tree = validate_reflex_ast(code)
+        compiled = compile(tree, "<terppilot-reflex>", "exec")
+        if prelude_compiled is not None:
+            exec(prelude_compiled, ns, ns)
+        exec(compiled, ns, ns)
+        fn = ns.get("run")
+        if not callable(fn):
+            raise SandboxViolation("Reflex did not define callable `run(api)`.")
+        ret_val = fn(api)
+    except _ReflexExit as ex:
+        status = ex.status
+        reason = ex.reason
+    except SandboxViolation as exc:
+        status = "sandbox_violation"
+        reason = str(exc)
+    except Exception as exc:
+        status = "error"
+        tb = traceback.format_exc().splitlines()[-4:]
+        reason = f"{type(exc).__name__}: {exc} | {' / '.join(tb)}"
+    finally:
+        try:
+            browser.release_all_keys()
+        except Exception:
+            pass
+    return {
+        "status": status,
+        "reason": reason,
+        "return": str(ret_val)[:400] if ret_val is not None else None,
+        "elapsed_s": round(time.monotonic() - t0, 2),
+        "actions_taken": api.actions_taken,
+        "logs": api.logs[-25:],
+    }
+
+
+# ---- Dual-Model Strategist System Prompt & Tools (100% General, Zero Task Hardcoding) ------------
+
+STRATEGIST_SYSTEM_PROMPT = """You are TerpPilot Live Reflex, a real-time interactive computer-use agent.
+The world on the screen DOES NOT PAUSE while you think. Timers tick, live streams/feeds update, prices move, availability opens and closes, and interactive canvas simulations/games run continuously.
+
+Your superpower is DUAL-MODE EXECUTION:
+1. Direct batched UI actions (`act`) for immediate one-shot exploration, navigation, opening tabs/notes/panels, or simple immediate clicks/fills.
+2. High-Hz Sandboxed Python Reflex Programs (`deploy_reflex`) that run right inside the browser loop at 10-30 Hz with ZERO LLM latency while waiting, watching, tracking, or controlling continuously.
+
+### Reflex Sandbox API (`def run(api):`)
+Allowed modules (pre-imported): `np` (numpy), `math`, `re`, `time`, `collections`, `heapq`, `itertools`, `functools`, `statistics`, `json`, `Image`.
+STRICT SANDBOX RULES: NO filesystem/os/sys/network/dunder access, and NEVER call `globals()`, `locals()`, `getattr()`, `setattr()`, `delattr()`, `vars()`, `dir()`, `eval()`, `exec()`, or `open()`. Store shared state in a plain dict (`state = {}`) or closures.
+Available `api` methods:
+- DOM sensing & control (sub-15 ms; all element `(x, y)` and canvas `meta` coords are ALREADY exact top-level viewport CSS coordinates across CSS-scaled iframes — use `api.click_el` and `api.click_canvas` directly!):
+  - `d = api.dom()` -> `{url, title, vw, vh, text, alerts, elements, canvas, elapsed_s}`
+    Every element in `d["elements"]` always has all keys: `{uid, tag, role, name, text, value, disabled, checked, selected, options, x, y, w, h, in_modal, ctx}`
+  - `els = api.find(d, text=None, role=None, tag=None, near=None, enabled_only=True, in_modal=None)` (regex match for `text`/`near`)
+  - `api.prev_dom` -> the DOM snapshot from right BEFORE you started thinking (initialize `prev = api.prev_dom` at the top of watchers so events that arrived while you were thinking are NEVER missed!)
+  - `diff = api.dom_diff(prev_dom, cur_dom)` -> `{new_lines, new_alerts, new_elements, enabled_elements}` (immune to SPA uid churn & clock ticks!)
+  - `d, diff = api.wait_event(prev_dom, timeout_s=30, poll_ms=65)` -> blocks until any new text line, alert, or control appears
+  - `api.wait_until(lambda d: ..., timeout_s=30, poll_ms=60)`
+  - `api.click_el(el_or_uid)` / `api.fill_el(el_or_uid, value, submit=False)` / `api.select_el(el_or_uid, option)`
+  - `api.click(x, y, button="left", count=1)` / `api.drag(x1, y1, x2, y2)` / `api.scroll(x, y, dx, dy)`
+  - `api.key(name, hold_ms=45)` / `api.key_down(name)` / `api.key_up(name)` / `api.key_hold(name, hold_ms)` / `api.keys_burst(keys, hold_ms=35, gap_ms=18)` / `api.type_text(text)`
+- Real-time canvas / visual sensing & control (30-80 FPS, OpenCV-accelerated `api.cv`):
+  - `img, meta = api.frame(clip=None, canvas_direct=True, lossless=None)` -> `img` is uint8 `(H, W, 3)` RGB array (automatic lossless PNG on <=640x480 canvases, JPEG 0.92 on larger canvases); `meta` has exact top-level `{origin_x, origin_y, scale_x, scale_y, source}`
+  - `api.focus_canvas()` -> focuses keyboard input on the active `<canvas>` cleanly without a stray click!
+  - `api.click_canvas(cx, cy, meta)` / `api.hover_canvas(cx, cy, meta)` / `api.drag_canvas(x1, y1, x2, y2, meta)` -> exact canvas-pixel to viewport mapping
+  - `api.cv.color_mask(img, (r,g,b), tol=25)` -> bool `(H, W)` mask
+  - `api.cv.hsv_mask(img, h_range=(lo,hi), s_min=0.25, v_min=0.25)` -> bool `(H, W)` mask
+  - `api.cv.diff_mask(img1, img2, thresh=22)` / `api.cv.diff_blobs(img1, img2, thresh=22, min_area=6)`
+  - `api.cv.blobs(mask, min_area=4, max_area=500000, downsample=1)` -> sorted `[{cx, cy, x0, y0, x1, y1, w, h, area}]` (<1ms)
+  - `api.cv.dominant_colors(img, step=4, quant=16, top_k=12)` -> top colors + bboxes
+  - `api.cv.grid_stats(img, rows, cols, bbox=None)` -> `{mean_rgb, std}`
+  - `api.cv.bfs_path(walkable_2d, start_rc, goal_rc)` -> shortest 4-connected path `[(r,c), ...]`
+  - `api.cv.raycast(blocked_2d, x0, y0, dx, dy, step=2.0, bounce_x=(lo, hi))` -> bouncing ray hit
+  - `api.cv.find_template(img, patch)` / `api.cv.find_all_templates(img, patch, thresh=0.78, nms_dist=10)` (<1ms)
+  - `api.cv.bbox_diff(img1, img2, (x0, y0, x1, y1))` -> instant mean pixel delta for verifying HUD/counter/button click registration
+- Fast sub-second semantic oracle (ONLY when dynamic natural-language meaning must be judged on new text/items):
+  - `ans = api.judge(question, text="", img=None)` (cached automatically for identical text!)
+- Lifecycle:
+  - `api.sleep(ms)` / `api.log(msg)` / `api.elapsed_s` / `api.remaining_s`
+  - `api.escalate("reason")` -> immediately returns control + logs + fresh screen to you!
+  - `api.done("summary")` -> exits reflex claiming completion (still verify before calling `finish`!).
+
+### Universal High-Performance Strategy (SPEED + ACCURACY = #1!)
+1. **ZERO DEAD AIR — Launch in <4 Seconds!**
+   - When pre-flight `prelude_code` is already loaded, NEVER rewrite its functions on Turn 1! Output ONLY a tiny 2–12 line `def run(api):` calling your pre-flight function with exact observed parameters so you start acting in **2–4 seconds**, not 15–24 seconds!
+   - Batch consecutive UI clicks/fills/navigations into ONE `act` batch or ONE tight `deploy_reflex` script (<65 lines) instead of 1-click-per-LLM-turn.
+   - All coordinates are already exact across CSS-scaled iframes — call `api.click_el(...)` / `api.click_canvas(...)` directly with full confidence.
+   - **CONTINUOUS PRECONDITION GUARD (CRITICAL!):** Inside any arm-and-trigger watcher, inspect DOM 0 for the EXACT interactive control name that arms/selects your target (e.g., an explicit button like `"Move playhead to ..."` or `"Select ..."`, NOT a non-clickable text label), verify `api.find(d, text=...)` matches it on line 1, and keep re-arming CONTINUOUSLY on every poll tick whenever the standby/selection drifts! Once the trigger event arrives, verify/re-arm and press the trigger button RIGHT INSIDE THE REFLEX in <200ms — NEVER escalate to the LLM after the trigger has already arrived! Note that UI headers/readouts often span multiple lines (`BUTTON\nActive Item`), so match across newlines (`re.S`).
+2. **Live Web / Event-Driven Tasks:**
+   - Read the ENTIRE goal carefully — honor every constraint ("keep X untouched", "leave no order working", "both X and Y", exact deadlines).
+   - Use `diff = api.dom_diff(prev, d)` (or `api.wait_event`) in every polling loop. CRITICAL: NEVER filter solely by rows that have an adjacent button or match a `:` regex! Always inspect ALL joined `diff["new_lines"]` blocks (multi-line cards, held/pending/review items, banners, alerts, notifications often appear with NO inline buttons!). Whenever ANY new un-buttoned block or alert could match the goal, judge it with `api.judge(...)` or call `api.escalate(...)` IMMEDIATELY so you can open the moderation/review panel and act before the deadline!
+   - Always verify that any modal, help overlay, or dialog actually closed before typing commands or clicking underlying controls.
+   - Before submitting a new order, booking, or request with a target total/quantity or a "leave no pending/working X" rule, ALWAYS check existing/pending/open tabs or queues FIRST so you account for or cancel pre-existing items.
+   - If a primary action on a record is rejected or blocked (e.g., a person already has an unrelated pending request), inspect EVERY built-in option on the current record and its menus/tabs/policies/schedules/backup rosters (e.g., responder action menus, escalation policy vs user tabs, reassign/cancel/renotify options) before inventing a workaround like creating a separate record!
+   - After any critical click/submit, re-read `api.dom()` to confirm the state changed and check for validation errors or dialogs.
+3. **Real-Time Interactive Canvas / Simulation / Game Tasks:**
+   - NEVER play a fast-moving real-time canvas/game turn-by-turn through the LLM — deploy a closed-loop visual reflex IMMEDIATELY on Turn 1!
+   - THE GAME CLOCK IS ALREADY RUNNING ON FRAME 0! NEVER waste Turn 1 sleeping several seconds just to probe and escalate `'look'` — Frame 0 + `motion_probe` ALREADY show the live board and sprites! Execute your opening defensive/scoring actions IMMEDIATELY inside Turn 1 (`solve(api, ...)`) within the first 0.5–2.0 seconds, and never abort over a temporary HUD/banner text overlay (`HURRY`, countdowns, score flashes)!
+   - Use `api.focus_canvas()` before keyboard-driven games so you don't accidentally click the board.
+   - **8–10 SECOND WATCHDOG & ZONE-WAIT CAP (CRITICAL!):** Inside EVERY continuous canvas/game reflex loop, track objective progress AND cap any wait for a moving sprite to reach a target zone to **6–10 seconds** (NEVER wait 20–30s in silence!). If 8–10 seconds pass with zero progress or no sprite reaching the target zone, IMMEDIATELY log where the moving sprites actually are across the screen and `api.escalate("stalled: ...")` so you spot any obstruction/drift and fix it in 3 seconds instead of running out the clock!
+   - For mouse-driven games with HUD tool/ability buttons + moving sprites: ALWAYS click the HUD button and verify via `api.cv.bbox_diff` (or highlight/counter pixels) that it selected, then track the moving target's velocity (`cx2 - cx1`) to click slightly ahead of motion, and verify within 150ms that the tool counter decreased or the sprite reacted — if missed, re-click the next candidate within 100ms! If the map scrolls horizontally, secure the immediate hazard AND scroll to inspect/act on the next section inside the same reflex instead of burning extra LLM round-trips!
+4. **Never Declare Victory Prematurely:**
+   - Only call `finish` when you have verified EVERY requirement of the task is satisfied on screen OR when the page reports the episode ended.
+"""
+
+
+STRATEGIST_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "act",
+            "description": "Execute a fast sequence of 1-10 immediate browser actions and return fresh DOM + screenshot.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "actions": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "type": {
+                                    "type": "string",
+                                    "enum": ["click_el", "click", "fill_el", "select_el", "key", "key_hold", "type_text", "scroll", "wait_ms"],
+                                },
+                                "uid": {"type": "string"},
+                                "x": {"type": "number"},
+                                "y": {"type": "number"},
+                                "value": {"type": "string"},
+                                "submit": {"type": "boolean"},
+                                "key": {"type": "string"},
+                                "ms": {"type": "number"},
+                                "dx": {"type": "number"},
+                                "dy": {"type": "number"},
+                            },
+                            "required": ["type"],
+                        },
+                    }
+                },
+                "required": ["actions"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "deploy_reflex",
+            "description": "Run an AST-sandboxed Python `def run(api):` real-time watcher, visual probe, or closed-loop canvas controller at 10-30 Hz with zero LLM latency.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "label": {"type": "string", "description": "Short description of what this reflex watches or controls."},
+                    "max_seconds": {"type": "number", "description": "Wall-clock timeout in seconds (1-220)."},
+                    "code": {"type": "string", "description": "Python code defining `def run(api): ...` using only allowed modules and `api`."},
+                },
+                "required": ["label", "max_seconds", "code"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "inspect_crop",
+            "description": "Capture a full-resolution 1:1 crop of a screen region plus its dominant RGB palette.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "x": {"type": "integer"},
+                    "y": {"type": "integer"},
+                    "w": {"type": "integer"},
+                    "h": {"type": "integer"},
+                },
+                "required": ["x", "y", "w", "h"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "wait_and_look",
+            "description": "Wait briefly (0.3-5s) and capture a fresh DOM snapshot, screenshot, and 2-frame motion diff.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "seconds": {"type": "number"},
+                },
+                "required": ["seconds"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "finish",
+            "description": "Declare the task complete once every requirement is verified (or the task page reports ended).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "summary": {"type": "string"},
+                },
+                "required": ["summary"],
+            },
+        },
+    },
+]
+
+
+def _fmt_el_line(el: dict[str, Any]) -> str:
+    flags = []
+    if el.get("disabled"):
+        flags.append("DISABLED")
+    if el.get("checked") is True:
+        flags.append("CHECKED")
+    if el.get("selected") is True:
+        flags.append("SELECTED")
+    if el.get("in_modal"):
+        flags.append("MODAL")
+    if el.get("value"):
+        flags.append(f"val={el['value']!r}")
+    if el.get("options"):
+        opts = [f"{o['label']}{'*' if o.get('selected') else ''}" for o in el["options"][:12]]
+        flags.append("opts=[" + ", ".join(opts) + "]")
+    flag_s = (" " + " ".join(flags)) if flags else ""
+    ctx_s = f" | ctx={el['ctx'][:85]!r}" if el.get("ctx") else ""
+    return f"  [{el['uid']}] {el['role']} {el['name']!r} @({el['x']},{el['y']}){flag_s}{ctx_s}"
+
+
+def _format_dom_for_llm(
+    dom: dict[str, Any],
+    *,
+    max_elements: int = 110,
+    prev_dom: dict[str, Any] | None = None,
+) -> str:
+    """Format live DOM for the Strategist; emits a compact token-saving DELTA when staying on the same view."""
+    header = (
+        f"URL: {dom.get('url', '')} | Title: {dom.get('title', '')} | Viewport: {dom.get('vw')}x{dom.get('vh')} "
+        f"| ScrollY: {dom.get('scroll_y')}/{dom.get('scroll_h')} | t={dom.get('elapsed_s', 0)}s"
+    )
+    if prev_dom and (prev_dom.get("url") == dom.get("url")) and (prev_dom.get("title") == dom.get("title")):
+        prev_lines_list = [ln for ln in (prev_dom.get("text") or "").splitlines() if ln.strip()]
+        cur_lines_list = [ln for ln in (dom.get("text") or "").splitlines() if ln.strip()]
+        prev_set = set(prev_lines_list)
+        cur_set = set(cur_lines_list)
+        shared = len(prev_set & cur_set)
+        denom = max(1, min(len(prev_set), len(cur_set)))
+        # Only use compact delta when >=55% of visible lines remained on the same view
+        if len(prev_set) >= 6 and (shared / denom) >= 0.55:
+            clock_re = re.compile(r"^\s*\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?\s*(?:AM|PM|UTC)?\s*$", re.I)
+            added = [ln for ln in cur_lines_list if ln not in prev_set and not clock_re.match(ln)]
+            removed_n = sum(1 for ln in prev_lines_list if ln not in cur_set and not clock_re.match(ln))
+            prev_by_uid = {e.get("uid"): e for e in (prev_dom.get("elements") or [])}
+            cur_els = dom.get("elements") or []
+            changed_els = []
+            modal_els = []
+            for e in cur_els:
+                if e.get("in_modal"):
+                    modal_els.append(e)
+                    continue
+                old = prev_by_uid.get(e.get("uid"))
+                if old is None or any(
+                    old.get(k) != e.get(k) for k in ("name", "value", "disabled", "checked", "selected", "x", "y")
+                ):
+                    changed_els.append(e)
+            lines = [header + " [SAME-VIEW DELTA]"]
+            if dom.get("canvas"):
+                lines.append(f"CANVAS: {json.dumps(dom['canvas'])}")
+            if dom.get("alerts"):
+                lines.append("ALERTS/MODALS: " + " | ".join(dom["alerts"][:6]))
+            if modal_els:
+                lines.append(f"ACTIVE MODAL ELEMENTS ({len(modal_els)}):")
+                for el in modal_els[:45]:
+                    lines.append(_fmt_el_line(el))
+            if changed_els:
+                lines.append(f"NEW/CHANGED ELEMENTS ({len(changed_els)} of {len(cur_els)} total):")
+                for el in changed_els[:50]:
+                    lines.append(_fmt_el_line(el))
+            else:
+                lines.append(f"ELEMENTS: unchanged ({len(cur_els)} active; prior UIDs still valid)")
+            if added:
+                lines.append("NEW VISIBLE TEXT:\n" + "\n".join(added)[:3500])
+            else:
+                lines.append(f"VISIBLE TEXT: unchanged ({removed_n} lines removed)")
+            return "\n".join(lines)
+
+    lines = [header]
+    if dom.get("canvas"):
+        lines.append(f"CANVAS: {json.dumps(dom['canvas'])}")
+    if dom.get("alerts"):
+        lines.append("ALERTS/MODALS: " + " | ".join(dom["alerts"][:6]))
+    els = dom.get("elements") or []
+    if els:
+        lines.append(f"INTERACTIVE ELEMENTS ({len(els)} total, showing up to {max_elements}):")
+        for el in els[:max_elements]:
+            lines.append(_fmt_el_line(el))
+    text = dom.get("text") or ""
+    if text:
+        lines.append("VISIBLE TEXT:\n" + text[:7500])
+    return "\n".join(lines)
+
+
+CLAUDE_JSON_PROTOCOL_SUFFIX = """
+
+### Response Format (STRICT JSON ONLY)
+Respond with ONLY a single valid JSON object (no markdown outside the JSON object) choosing ONE tool:
+1. Direct action batch:
+   {"thought": "brief reasoning", "tool": "act", "args": {"actions": [{"type": "click_el", "uid": "e12"}, {"type": "fill_el", "uid": "e15", "value": "100", "submit": false}, {"type": "select_el", "uid": "e16", "value": "Option"}, {"type": "click", "x": 400, "y": 300}, {"type": "key", "key": "ArrowRight", "ms": 30}, {"type": "key_hold", "key": "ArrowLeft", "ms": 250}, {"type": "scroll", "x": 640, "y": 450, "dy": 400}, {"type": "wait_ms", "ms": 200}]}}
+2. Deploy sandboxed high-Hz reflex script (`def run(api):`):
+   {"thought": "brief reasoning", "tool": "deploy_reflex", "args": {"label": "short name", "max_seconds": 60, "code": "def run(api):\\n    ..."}}
+3. Zoom into a screen crop at 1:1 resolution + RGB palette:
+   {"thought": "brief reasoning", "tool": "inspect_crop", "args": {"x": 100, "y": 100, "w": 300, "h": 200}}
+4. Brief wait + fresh 2-frame motion diff:
+   {"thought": "brief reasoning", "tool": "wait_and_look", "args": {"seconds": 1.5}}
+5. Finish ONLY after verifying every requirement is satisfied:
+   {"thought": "brief reasoning", "tool": "finish", "args": {"summary": "what was completed and verified"}}
+"""
+
+
+class LiveAgent:
+    """End-to-end dual-system real-time agent orchestrating LiveBrowser + ReflexSandbox."""
+
+    def __init__(
+        self,
+        browser: LiveBrowser,
+        client: ModelClient,
+        *,
+        provider: str = "claude",
+        model: str = "claude-opus-5-6",
+        fast_model: str = "claude-sonnet-5-6",
+        effort: str = "low",
+        max_turns: int = 35,
+        max_seconds: float = 310.0,
+        log_file: Path | None = None,
+    ) -> None:
+        self.browser = browser
+        self.client = client
+        self.provider = provider
+        self.model = model
+        self.fast_model = fast_model
+        self.effort = effort
+        self.max_turns = max_turns
+        self.max_seconds = max_seconds
+        self.log_file = Path(log_file) if log_file else None
+        self.stop_event = threading.Event()
+        self.judge_cache: dict[str, str] = {}
+        self._claude_main: ClaudeStreamSession | None = None
+        self._claude_fast: ClaudeStreamSession | None = None
+        self._claude_canvas: ClaudeStreamSession | None = None
+
+    def _fast_judge_fn(self) -> Any:
+        if self.provider != "claude":
+            return None
+
+        def _call(prompt: str, img_b64: str | None) -> str:
+            if self._claude_fast is None:
+                self._claude_fast = ClaudeStreamSession(
+                    model=self.fast_model,
+                    system_prompt="You are a fast, exact semantic classifier and visual judge. Answer in as few words as possible.",
+                    effort="low",
+                    shared_stats=self.client,
+                )
+            return self._claude_fast.ask(prompt, image_b64=img_b64, timeout=18.0)
+
+        return _call
+
+    def _trace(self, kind: str, data: dict[str, Any]) -> None:
+        if self.log_file is None:
+            return
+        self.log_file.parent.mkdir(parents=True, exist_ok=True)
+        rec = {"t": round(time.monotonic() - self.browser.started_at, 3), "kind": kind, **data}
+        with self.log_file.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec, default=str) + "\n")
+
+    def _prune_old_images(self, messages: list[dict[str, Any]], keep_last: int = 2) -> None:
+        img_indices = []
+        for idx, m in enumerate(messages):
+            c = m.get("content")
+            if isinstance(c, list) and any(isinstance(p, dict) and p.get("type") == "image_url" for p in c):
+                img_indices.append(idx)
+        for idx in img_indices[:-keep_last]:
+            c = messages[idx]["content"]
+            messages[idx]["content"] = [
+                {"type": "text", "text": "[earlier screenshot omitted for token efficiency]"}
+                if (isinstance(p, dict) and p.get("type") == "image_url")
+                else p
+                for p in c
+            ]
+
+    def _capture_observation(
+        self,
+        *,
+        motion_probe: bool = False,
+        include_image: bool = True,
+        initial_frame: tuple[np.ndarray, dict[str, Any]] | None = None,
+    ) -> tuple[dict[str, Any], str | None, dict[str, Any] | None]:
+        dom = self.browser.sense_dom()
+        if dom.get("has_password"):
+            return dom, None, None
+        has_canvas = bool(
+            dom.get("canvas")
+            and dom["canvas"].get("tag") == "canvas"
+            and dom["canvas"].get("area_ratio", 0) >= 0.15
+        )
+        motion_info: dict[str, Any] | None = None
+        f2_arr: np.ndarray | None = None
+        # Only run 2-frame pixel motion diff when a real interactive canvas is present (0.0s overhead on DOM apps!)
+        if motion_probe and has_canvas:
+            if initial_frame is not None:
+                f1, meta1 = initial_frame
+            else:
+                f1, meta1 = self.browser.sense_frame(canvas_direct=True)
+            time.sleep(0.11)
+            f2_arr, _ = self.browser.sense_frame(canvas_direct=True)
+            dbs = VisionKit.diff_blobs(f1, f2_arr, thresh=20, min_area=6, downsample=2)
+            motion_info = {
+                "frame_shape": list(f2_arr.shape),
+                "frame_meta": meta1,
+                "moving_blobs_count": len(dbs),
+                "moving_blobs_top8": dbs[:8],
+                "canvas_palette": VisionKit.dominant_colors(f2_arr, step=4, quant=16, top_k=10),
+            }
+        b64 = None
+        if motion_probe and has_canvas and f2_arr is not None:
+            im = Image.fromarray(f2_arr)
+            if max(im.size) > 800:
+                im.thumbnail((800, 800), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            im.save(buf, format="JPEG", quality=68)
+            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        elif include_image or has_canvas:
+            b64, _ = self.browser.screenshot_b64(max_dim=800 if has_canvas else 900, quality=62)
+        return dom, b64, motion_info
+
+    def _run_act_batch(self, actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        results: list[dict[str, Any]] = []
+        for act in actions[:12]:
+            if self.stop_event.is_set():
+                break
+            t = act.get("type")
+            try:
+                if t == "click_el":
+                    r = self.browser.click_el(str(act["uid"]))
+                elif t == "click":
+                    r = self.browser.click(float(act["x"]), float(act["y"]))
+                elif t == "fill_el":
+                    r = self.browser.fill_el(str(act["uid"]), str(act.get("value", "")), submit=bool(act.get("submit", False)))
+                elif t == "select_el":
+                    r = self.browser.select_el(str(act["uid"]), str(act.get("value", "")))
+                elif t == "key":
+                    r = self.browser.key(str(act["key"]), hold_ms=int(act.get("ms", 25)))
+                elif t == "key_hold":
+                    r = self.browser.key(str(act["key"]), hold_ms=int(act.get("ms", 200)))
+                elif t == "type_text":
+                    r = self.browser.type_text(str(act.get("value", "")))
+                elif t == "scroll":
+                    r = self.browser.scroll(float(act.get("x", 640)), float(act.get("y", 450)), float(act.get("dx", 0)), float(act.get("dy", 350)))
+                elif t == "wait_ms":
+                    time.sleep(min(float(act.get("ms", 200)), 5000.0) / 1000.0)
+                    r = {"ok": True}
+                else:
+                    r = {"ok": False, "reason": f"unknown_action:{t}"}
+            except Exception as exc:
+                r = {"ok": False, "reason": str(exc)}
+            results.append({"type": t, **r})
+            time.sleep(0.015)
+        return results
+
+    def _run_claude_loop(self, task_prompt: str, t0: float, deadline: float) -> tuple[str, str]:
+        # Pre-warm BOTH Opus 5.6 strategist and Sonnet 5.6 fast oracle BEFORE clicking Start task!
+        self._claude_main = ClaudeStreamSession(
+            model=self.model,
+            system_prompt=STRATEGIST_SYSTEM_PROMPT + CLAUDE_JSON_PROTOCOL_SUFFIX,
+            effort=self.effort,
+            shared_stats=self.client,
+        )
+        self._claude_fast = ClaudeStreamSession(
+            model=self.fast_model,
+            system_prompt="You are a fast, exact semantic classifier and visual judge. Answer in as few words as possible.",
+            effort="low",
+            shared_stats=self.client,
+        )
+        self.browser.wait_ready(timeout_s=6.0)
+        prelude_code = ""
+        prelude_plan = ""
+        prelude_fns: list[str] = []
+        initial_dom = self.browser.sense_dom()
+        first_canvas_frame: tuple[np.ndarray, dict[str, Any]] | None = None
+        if initial_dom.get("start_button") and "start task" in task_prompt.lower():
+            # Pre-flight library & strategy synthesis BEFORE clicking Start task (0.0s of live task clock!).
+            # Validated helper functions in `prelude_code` are pre-loaded into EVERY subsequent `deploy_reflex`
+            # call so Turn 1 only passes live coords/UIDs/colors in 2-4 seconds!
+            try:
+                pf_raw = self._claude_main.ask(
+                    "PRE-FLIGHT (the task clock has NOT started yet — 0.0s spent!). "
+                    "Read the task carefully and return ONE JSON object: "
+                    '{"plan": "3-6 terse bullet points of requirements & edge cases", "prelude_code": "pure-Python helper functions (`def solve(api, cfg): ...`) using ONLY np/math/re/time/collections/heapq/api — NEVER use globals/locals/getattr/setattr/vars/dunders!"}. '
+                    "RULES FOR `prelude_code`:\n"
+                    "- For real-time canvas/game/simulation tasks: write a COMPLETE, CLEAN, SELF-CALIBRATING (~70-130 lines max, zero bloat) `def solve(api, cfg): ...` NOW while the clock is frozen, so on Turn 1 you NEVER rewrite logic — you only output 3-10 lines calling `solve(api, {...})` with Frame-0 observations and start acting IMMEDIATELY in <4 seconds! MANDATORY inside `solve`: (1) assume the game is ALREADY RUNNING on Frame 0 and act immediately on opening hazards/targets (NEVER waste Turn 1 sleeping to probe/'look', and ignore temporary HUD/banner overlays), (2) cap ANY sprite-arrival zone wait to <=8 seconds AND include a 10-second progress watchdog (`api.escalate('stalled: ...')` with live sprite positions/diagnostic metrics if stuck or no sprite arrives!), (3) for mouse-driven HUD+sprite games, verify HUD button selection & sprite click registration via `api.cv.bbox_diff` and retry immediately on misses!\n"
+                    "- For fast web/trigger/moderation tasks: write a concise 25-45 line `def watch(api, cfg): ...` that CONTINUOUSLY re-arms any required selection/standby inside the poll loop AND fires the trigger button directly inside the reflex in <200ms without escalating, OR leave `prelude_code` empty `\"\"` for multi-page workflow tasks.\n\n"
+                    f"TASK:\n{task_prompt}",
+                    timeout=95.0,
+                )
+                pf = _extract_json_object(pf_raw)
+                prelude_plan = str((pf or {}).get("plan") or "").strip()
+                cand = str((pf or {}).get("prelude_code") or "").strip()
+                if cand:
+                    ptree = validate_reflex_ast(cand, require_run=False)
+                    prelude_code = cand
+                    prelude_fns = [n.name for n in ptree.body if isinstance(n, ast.FunctionDef)]
+                    self._trace("preflight_prelude_ready", {"len": len(prelude_code), "fns": prelude_fns})
+                    if self.log_file is not None:
+                        self.log_file.parent.mkdir(parents=True, exist_ok=True)
+                        (self.log_file.parent / "prelude.py").write_text(prelude_code, encoding="utf-8")
+            except Exception as exc:
+                self._trace("preflight_prelude_skip", {"reason": str(exc)[:180]})
+            sb = initial_dom["start_button"]
+            self._trace("auto_start_task", {"uid": sb["uid"], "x": sb["x"], "y": sb["y"]})
+            self.browser.click_el(sb["uid"])
+            # Poll tightly (50ms) until the task iframe mounts and renders real UI or non-black canvas pixels
+            start_wait_end = time.monotonic() + 15.0
+            while time.monotonic() < start_wait_end:
+                time.sleep(0.05)
+                chk = self.browser.sense_dom()
+                txt_low = (chk.get("text") or "").lower()
+                if chk.get("start_button"):
+                    continue
+                if "starting…" in txt_low or "starting..." in txt_low or "loading " in txt_low:
+                    continue
+                has_cv = bool(chk.get("canvas") and chk["canvas"].get("tag") == "canvas")
+                if has_cv:
+                    try:
+                        arr, meta_c = self.browser.sense_frame(canvas_direct=True)
+                        if float(arr.std()) > 8.0:
+                            first_canvas_frame = (arr, meta_c)
+                            break
+                    except Exception:
+                        pass
+                    continue
+                # Non-canvas web task: verify an iframe or real task controls appeared beyond the wrapper
+                has_frame_ui = self.browser.eval_js(
+                    "(() => { const frs = document.querySelectorAll('iframe'); if (!frs.length) return true;"
+                    " for (const fr of frs) { try { const d = fr.contentDocument; if (d && d.readyState === 'complete' && ((d.body && (d.body.innerText||'').trim().length > 20) || d.querySelector('canvas'))) return true; } catch (_) {} } return false; })()"
+                )
+                if has_frame_ui and (len(chk.get("elements") or []) >= 2 or len(txt_low) > 40):
+                    break
+
+        dom, b64, motion = self._capture_observation(motion_probe=True, initial_frame=first_canvas_frame)
+        last_seen_dom = dom
+        self._trace("episode_start", {"url": dom.get("url"), "canvas": dom.get("canvas"), "motion": motion})
+
+        started_note = (
+            "\nSTATUS: `Start task` was ALREADY clicked by the harness and the live task/game is RUNNING RIGHT NOW! "
+            "Do NOT look for a Start button and do NOT waste Turn 1 on a passive 'look' probe — act immediately!\n"
+            if (initial_dom.get("start_button") and "start task" in task_prompt.lower())
+            else ""
+        )
+        prelude_hint = ""
+        if prelude_fns:
+            prelude_hint = (
+                f"\nPRE-FLIGHT PRELUDE LOADED (functions ready in scope: {prelude_fns}). "
+                "DO NOT rewrite these functions on Turn 1 — emit ONLY a 2-12 line `def run(api):` calling them with exact Frame-0/DOM-0 parameters so action begins in <4s!\n"
+            )
+        next_text = f"TASK INSTRUCTION:\n{task_prompt}\n{started_note}{prelude_hint}\n" + _format_dom_for_llm(dom)
+        if motion:
+            next_text += "\n\nINITIAL 2-FRAME MOTION PROBE (0.11s apart):\n" + json.dumps(motion)
+        next_img: str | None = b64
+
+        summary = ""
+        ended_reason = "max_turns"
+        fast_fn = self._fast_judge_fn()
+
+        for turn in range(1, self.max_turns + 1):
+            if self.stop_event.is_set():
+                ended_reason = "stopped"
+                break
+            rem = deadline - time.monotonic()
+            if rem <= 1.5:
+                ended_reason = "timeout"
+                break
+
+            try:
+                raw = self._claude_main.ask(next_text, image_b64=next_img, timeout=min(48.0, max(12.0, rem)))
+            except TimeoutError as exc:
+                self._trace("strategist_timeout", {"turn": turn, "error": str(exc)})
+                d, img_b64, _ = self._capture_observation(motion_probe=False, include_image=False)
+                last_seen_dom = d
+                if d.get("page_ended"):
+                    ended_reason = "page_ended"
+                    break
+                next_text = f"Previous turn timed out; respond concisely NOW. CURRENT STATE (remaining={max(0, int(deadline - time.monotonic()))}s):\n{_format_dom_for_llm(d)}"
+                next_img = img_b64
+                continue
+            parsed = _extract_json_object(raw)
+            if not parsed or "tool" not in parsed:
+                self._trace("strategist_parse_miss", {"turn": turn, "raw": raw[:300]})
+                d = self.browser.sense_dom()
+                if d.get("page_ended"):
+                    ended_reason = "page_ended"
+                    summary = raw[:200]
+                    break
+                next_text = "Respond with ONLY one valid JSON object: {\"thought\": ..., \"tool\": \"act\"|\"deploy_reflex\"|\"inspect_crop\"|\"wait_and_look\"|\"finish\", \"args\": {...}}."
+                next_img = None
+                continue
+
+            fn = str(parsed.get("tool") or "")
+            args = parsed.get("args") if isinstance(parsed.get("args"), dict) else {}
+            self._trace("strategist_turn", {"turn": turn, "thought": str(parsed.get("thought") or "")[:240], "tool": fn})
+
+            if fn == "finish":
+                summary = str(args.get("summary") or "completed")
+                ended_reason = "finished"
+                break
+            elif fn == "act":
+                res = self._run_act_batch(args.get("actions") or [])
+                time.sleep(0.05)
+                # Send screenshot every 4th turn or on error/canvas to keep context blazing fast & cheap
+                want_img = (turn % 4 == 0) or any(not x.get("ok") for x in res)
+                d, img_b64, _ = self._capture_observation(motion_probe=False, include_image=want_img)
+                prev_for_fmt = last_seen_dom
+                last_seen_dom = d
+                if d.get("page_ended"):
+                    ended_reason = "page_ended"
+                    summary = "page ended after act"
+                    break
+                next_text = (
+                    f"ACT RESULT:\n{json.dumps(res)}\n\n"
+                    f"CURRENT STATE (remaining={max(0, int(deadline - time.monotonic()))}s):\n"
+                    f"{_format_dom_for_llm(d, prev_dom=prev_for_fmt)}"
+                )
+                next_img = img_b64
+            elif fn == "deploy_reflex":
+                rem_now = max(1.0, deadline - time.monotonic() - 1.5)
+                req_s = min(float(args.get("max_seconds") or 45.0), rem_now)
+                label = str(args.get("label") or "reflex")
+                code = str(args.get("code") or "")
+                if self.log_file is not None:
+                    self.log_file.parent.mkdir(parents=True, exist_ok=True)
+                    (self.log_file.parent / f"reflex_t{turn}.py").write_text(code, encoding="utf-8")
+                self._trace("reflex_start", {"turn": turn, "label": label, "max_seconds": req_s, "code_len": len(code)})
+                r = run_reflex_sandbox(
+                    code,
+                    self.browser,
+                    self.client,
+                    self.fast_model,
+                    max_seconds=req_s,
+                    stop_event=self.stop_event,
+                    judge_cache=self.judge_cache,
+                    fast_fn=fast_fn,
+                    initial_dom=last_seen_dom,
+                    prelude_code=prelude_code,
+                )
+                self._trace("reflex_end", {"turn": turn, "label": label, **{k: v for k, v in r.items() if k != "logs"}, "log_tail": r["logs"][-8:]})
+                want_img = (r["status"] in ("error", "sandbox_violation")) or (turn % 3 == 1)
+                d, img_b64, _ = self._capture_observation(motion_probe=False, include_image=want_img)
+                prev_for_fmt = last_seen_dom
+                last_seen_dom = d
+                if r["status"] == "page_ended" or d.get("page_ended"):
+                    ended_reason = "page_ended"
+                    summary = r.get("reason") or "page ended"
+                    break
+                next_text = (
+                    f"REFLEX RESULT ({label}):\n{json.dumps(r)}\n\n"
+                    f"CURRENT STATE (remaining={max(0, int(deadline - time.monotonic()))}s):\n"
+                    f"{_format_dom_for_llm(d, prev_dom=prev_for_fmt)}"
+                )
+                next_img = img_b64
+            elif fn == "inspect_crop":
+                cx, cy = int(args.get("x", 0)), int(args.get("y", 0))
+                cw, ch = max(16, int(args.get("w", 200))), max(16, int(args.get("h", 200)))
+                arr, _ = self.browser.sense_frame(clip=(cx, cy, cw, ch), canvas_direct=False, fmt="png")
+                pal = VisionKit.dominant_colors(arr, step=2, quant=12, top_k=10)
+                im = Image.fromarray(arr)
+                buf = io.BytesIO()
+                im.save(buf, format="PNG")
+                next_text = f"CROP [{cx},{cy},{cw},{ch}] PALETTE:\n{json.dumps(pal)}"
+                next_img = base64.b64encode(buf.getvalue()).decode("ascii")
+            elif fn == "wait_and_look":
+                secs = max(0.2, min(5.0, float(args.get("seconds") or 1.0)))
+                time.sleep(secs)
+                d, img_b64, mot = self._capture_observation(motion_probe=True)
+                last_seen_dom = d
+                if d.get("page_ended"):
+                    ended_reason = "page_ended"
+                    summary = "page ended during wait"
+                    break
+                next_text = f"AFTER WAIT ({secs}s, remaining={max(0, int(deadline - time.monotonic()))}s):\n{_format_dom_for_llm(d)}\nMOTION:\n{json.dumps(mot)}"
+                next_img = img_b64
+            else:
+                next_text = f"Unknown tool {fn!r}. Choose one of: act, deploy_reflex, inspect_crop, wait_and_look, finish."
+                next_img = None
+
+        return ended_reason, summary
+
+    def run(self, task_prompt: str) -> dict[str, Any]:
+        """Run one episode to completion (or time limit / external stop)."""
+        t0 = time.monotonic()
+        deadline = t0 + self.max_seconds
+
+        if self.provider == "claude":
+            try:
+                ended_reason, summary = self._run_claude_loop(task_prompt, t0, deadline)
+            finally:
+                if self._claude_main is not None:
+                    self._claude_main.close()
+                    self._claude_main = None
+                if self._claude_fast is not None:
+                    self._claude_fast.close()
+                    self._claude_fast = None
+                if self._claude_canvas is not None:
+                    self._claude_canvas.close()
+                    self._claude_canvas = None
+            result = {
+                "ended_reason": ended_reason,
+                "summary": summary,
+                "elapsed_s": round(time.monotonic() - t0, 2),
+                "actions": len(self.browser.actions),
+                "llm_calls": self.client.calls,
+                "input_tokens": self.client.total_input_tokens,
+                "output_tokens": self.client.total_output_tokens,
+                "cost_usd": round(self.client.total_cost_usd, 5),
+            }
+            self._trace("episode_end", result)
+            return result
+
+        # OpenAI / OpenRouter native tool-calling path
+        initial_dom = self.browser.sense_dom()
+        if initial_dom.get("start_button") and "start task" in task_prompt.lower():
+            sb = initial_dom["start_button"]
+            self._trace("auto_start_task", {"uid": sb["uid"], "x": sb["x"], "y": sb["y"]})
+            self.browser.click_el(sb["uid"])
+            time.sleep(0.18)
+
+        dom, b64, motion = self._capture_observation(motion_probe=True)
+        last_seen_dom = dom
+        self._trace("episode_start", {"url": dom.get("url"), "canvas": dom.get("canvas"), "motion": motion})
+
+        obs_text = f"TASK INSTRUCTION:\n{task_prompt}\n\n" + _format_dom_for_llm(dom)
+        if motion:
+            obs_text += "\n\nINITIAL 2-FRAME MOTION PROBE (0.32s apart):\n" + json.dumps(motion)
+        first_content: list[dict[str, Any]] = [{"type": "text", "text": obs_text}]
+        if b64:
+            first_content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})
+
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": STRATEGIST_SYSTEM_PROMPT},
+            {"role": "user", "content": first_content},
+        ]
+
+        summary = ""
+        ended_reason = "max_turns"
+        for turn in range(1, self.max_turns + 1):
+            if self.stop_event.is_set():
+                ended_reason = "stopped"
+                break
+            rem = deadline - time.monotonic()
+            if rem <= 1.5:
+                ended_reason = "timeout"
+                break
+
+            self._prune_old_images(messages, keep_last=2)
+            resp = self.client.chat(
+                model=self.model,
+                messages=messages,
+                tools=STRATEGIST_TOOLS,
+                max_tokens=3000,
+                temperature=0.0,
+                timeout=min(60.0, max(12.0, rem)),
+            )
+            msg = (resp.get("choices") or [{}])[0].get("message") or {}
+            messages.append(msg)
+            tool_calls = msg.get("tool_calls") or []
+            self._trace("strategist_turn", {"turn": turn, "text": (msg.get("content") or "")[:300], "tools": [tc.get("function", {}).get("name") for tc in tool_calls]})
+
+            if not tool_calls:
+                # Model answered in text without calling finish; nudge or check page end
+                cur = self.browser.sense_dom()
+                if cur.get("page_ended"):
+                    ended_reason = "page_ended"
+                    summary = str(msg.get("content") or "page ended")
+                    break
+                messages.append({"role": "user", "content": "Use a tool (`act`, `deploy_reflex`, `wait_and_look`, or `finish`) to proceed."})
+                continue
+
+            finished = False
+            latest_img_b64: str | None = None
+            latest_dom_text = ""
+            for tc in tool_calls:
+                tc_id = tc.get("id") or f"tc-{turn}"
+                fn = (tc.get("function") or {}).get("name")
+                raw_args = (tc.get("function") or {}).get("arguments") or "{}"
+                try:
+                    args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                except Exception:
+                    args = {}
+
+                if fn == "finish":
+                    summary = str(args.get("summary") or "completed")
+                    ended_reason = "finished"
+                    messages.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"ok": True, "finished": True})})
+                    finished = True
+                    break
+                elif fn == "act":
+                    res = self._run_act_batch(args.get("actions") or [])
+                    time.sleep(0.08)
+                    d, img_b64, _ = self._capture_observation(motion_probe=False)
+                    latest_img_b64 = img_b64
+                    latest_dom_text = _format_dom_for_llm(d)
+                    messages.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"results": res, "url": d.get("url"), "page_ended": d.get("page_ended")})})
+                    if d.get("page_ended"):
+                        ended_reason = "page_ended"
+                        summary = "page ended after act"
+                        finished = True
+                        break
+                elif fn == "deploy_reflex":
+                    rem_now = max(1.0, deadline - time.monotonic() - 1.5)
+                    req_s = min(float(args.get("max_seconds") or 45.0), rem_now)
+                    label = str(args.get("label") or "reflex")
+                    code = str(args.get("code") or "")
+                    self._trace("reflex_start", {"turn": turn, "label": label, "max_seconds": req_s, "code_len": len(code)})
+                    r = run_reflex_sandbox(
+                        code,
+                        self.browser,
+                        self.client,
+                        self.fast_model,
+                        max_seconds=req_s,
+                        stop_event=self.stop_event,
+                        judge_cache=self.judge_cache,
+                    )
+                    self._trace("reflex_end", {"turn": turn, "label": label, **{k: v for k, v in r.items() if k != "logs"}, "log_tail": r["logs"][-6:]})
+                    d, img_b64, _ = self._capture_observation(motion_probe=False)
+                    latest_img_b64 = img_b64
+                    latest_dom_text = _format_dom_for_llm(d)
+                    messages.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps(r)})
+                    if r["status"] == "page_ended" or d.get("page_ended"):
+                        ended_reason = "page_ended"
+                        summary = r.get("reason") or "page ended"
+                        finished = True
+                        break
+                elif fn == "inspect_crop":
+                    cx, cy = int(args.get("x", 0)), int(args.get("y", 0))
+                    cw, ch = max(16, int(args.get("w", 200))), max(16, int(args.get("h", 200)))
+                    arr, _ = self.browser.sense_frame(clip=(cx, cy, cw, ch), canvas_direct=False, fmt="png")
+                    pal = VisionKit.dominant_colors(arr, step=2, quant=12, top_k=10)
+                    im = Image.fromarray(arr)
+                    buf = io.BytesIO()
+                    im.save(buf, format="PNG")
+                    latest_img_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+                    messages.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"crop": [cx, cy, cw, ch], "palette": pal})})
+                elif fn == "wait_and_look":
+                    secs = max(0.2, min(5.0, float(args.get("seconds") or 1.0)))
+                    time.sleep(secs)
+                    d, img_b64, mot = self._capture_observation(motion_probe=True)
+                    latest_img_b64 = img_b64
+                    latest_dom_text = _format_dom_for_llm(d) + ("\nMOTION:\n" + json.dumps(mot) if mot else "")
+                    messages.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"waited_s": secs, "page_ended": d.get("page_ended")})})
+                    if d.get("page_ended"):
+                        ended_reason = "page_ended"
+                        finished = True
+                        break
+                else:
+                    messages.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"error": f"unknown tool {fn}"})})
+
+            if finished:
+                break
+
+            # Attach fresh observation once per strategist turn
+            if latest_dom_text or latest_img_b64:
+                follow: list[dict[str, Any]] = [{"type": "text", "text": f"CURRENT STATE (remaining={max(0, int(deadline - time.monotonic()))}s):\n{latest_dom_text}"}]
+                if latest_img_b64:
+                    follow.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{latest_img_b64}"}})
+                messages.append({"role": "user", "content": follow})
+
+        result = {
+            "ended_reason": ended_reason,
+            "summary": summary,
+            "elapsed_s": round(time.monotonic() - t0, 2),
+            "actions": len(self.browser.actions),
+            "llm_calls": self.client.calls,
+            "input_tokens": self.client.total_input_tokens,
+            "output_tokens": self.client.total_output_tokens,
+            "cost_usd": round(self.client.total_cost_usd, 5),
+        }
+        self._trace("episode_end", result)
+        return result
+
+
+# ---- CLI Entry Point (Compatible with standard launcher harnesses & TerpPilot live mode) ---------
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="TerpPilot Live Reflex: real-time browser & canvas agent.")
+    parser.add_argument("task", nargs="?", default="", help="Task instruction (or use --task-file).")
+    parser.add_argument("--task-file", type=str, default="", help="Path to a text file containing the task prompt.")
+    parser.add_argument("--url", type=str, default="", help="Navigate to this URL before running.")
+    parser.add_argument("--port", type=int, default=0, help="Existing Chrome remote debugging port.")
+    parser.add_argument("--profile", type=str, default="", help="Isolated Chrome user-data-dir path.")
+    parser.add_argument("--stay", action="store_true", help="Launch isolated Chrome, print its port, and keep it open.")
+    parser.add_argument("--headed", action="store_true", help="Run Chrome with a visible window (default headless unless --stay).")
+    parser.add_argument("--yes", action="store_true", help="Auto-approve actions (ONLY permitted on a TerpPilot-created isolated profile).")
+    parser.add_argument("--provider", type=str, default="claude", choices=["claude", "openrouter", "openai"], help="Model backend (default: claude CLI stream-json).")
+    parser.add_argument("--model", type=str, default="claude-opus-5-6", help="Strategist model ID.")
+    parser.add_argument("--fast-model", type=str, default="claude-sonnet-5-6", help="Fast semantic oracle model ID.")
+    parser.add_argument("--effort", type=str, default="low", choices=["low", "medium", "high"], help="Strategist reasoning effort (default: low for real-time speed).")
+    parser.add_argument("--base-url", type=str, default="", help="Override OpenAI-compatible API base URL.")
+    parser.add_argument("--max-seconds", type=float, default=310.0, help="Max episode wall time in seconds.")
+    parser.add_argument("--max-turns", type=int, default=24, help="Max strategist turns.")
+    parser.add_argument("--usage-file", type=str, default="", help="Append per-call JSONL token/cost usage here.")
+    parser.add_argument("--log", type=str, default="", help="Append structured JSONL trace here.")
+    args = parser.parse_args(argv)
+
+    if args.stay:
+        pdir = Path(args.profile) if args.profile else None
+        proc, port, real_dir = launch_isolated_chrome(
+            pdir,
+            port=args.port or None,
+            headed=True if args.headed or not args.url else False,
+            url=args.url or "about:blank",
+            window_pos=(-1400, 60) if sys.platform == "win32" else None,
+        )
+        print(json.dumps({"port": port, "profile": str(real_dir), "pid": proc.pid}), flush=True)
+        try:
+            proc.wait()
+        except KeyboardInterrupt:
+            proc.terminate()
+        return 0
+
+    prompt = args.task
+    if args.task_file:
+        prompt = Path(args.task_file).read_text(encoding="utf-8").strip()
+    if not prompt:
+        print("Error: provide a task prompt or --task-file.", file=sys.stderr)
+        return 2
+
+    spawned_proc = None
+    port = args.port
+    profile_dir = Path(args.profile) if args.profile else None
+    if not port:
+        spawned_proc, port, profile_dir = launch_isolated_chrome(
+            profile_dir,
+            headed=args.headed,
+            url=args.url or "about:blank",
+            window_pos=(-1400, 60) if sys.platform == "win32" else None,
+        )
+
+    browser = LiveBrowser(port, allow_auto_yes=args.yes, profile_dir=profile_dir)
+    client = ModelClient(
+        base_url=args.base_url or None,
+        usage_file=Path(args.usage_file) if args.usage_file else None,
+    )
+    agent = LiveAgent(
+        browser,
+        client,
+        provider=args.provider,
+        model=args.model,
+        fast_model=args.fast_model,
+        effort=args.effort,
+        max_turns=args.max_turns,
+        max_seconds=args.max_seconds,
+        log_file=Path(args.log) if args.log else None,
+    )
+
+    def _handle_sig(_sig: int, _frame: Any) -> None:
+        agent.stop_event.set()
+
+    signal.signal(signal.SIGINT, _handle_sig)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, _handle_sig)
+
+    try:
+        if args.url and not spawned_proc:
+            browser.navigate(args.url)
+        res = agent.run(prompt)
+        print(json.dumps(res), flush=True)
+        return 0
+    finally:
+        browser.close()
+        if spawned_proc is not None:
+            try:
+                spawned_proc.terminate()
+                spawned_proc.wait(timeout=3)
+            except Exception:
+                spawned_proc.kill()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
