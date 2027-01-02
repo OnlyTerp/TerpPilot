@@ -214,5 +214,29 @@ def escape():
         check("an Escape that is seen while a text is typed still counts as a stop", (page.held_keys(), page.native.since(0x1B, "escape") & 1), (True, 1))
 
 
-notepad(); editor(); chrome(); clock(); escape(); fetched()
+def js_nested_watch():
+    import importlib.util, json, tempfile
+    spec = importlib.util.spec_from_file_location("addon_build_project_n24", Path(__file__).resolve().parents[1] / "addons/build/project.py")
+    project = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(project)
+    with tempfile.TemporaryDirectory() as tmp:
+        fake_bin = str(Path(tmp) / "npm.exe")
+        with patch.object(project, "which", lambda name, root: fake_bin):
+            p1 = Path(tmp) / "only_watch"
+            p1.mkdir()
+            (p1 / "package.json").write_text(json.dumps(dict(scripts=dict(test="npm run unit", unit="vitest --watch"))), "utf-8")
+            try:
+                project.Looked(str(p1)).find("test")
+                blocked = False
+            except RuntimeError as e:
+                blocked = "keeps watching" in str(e)
+            check("js watch guard catches watching script called via another script", blocked, True)
+            p2 = Path(tmp) / "has_ci"
+            p2.mkdir()
+            (p2 / "package.json").write_text(json.dumps(dict(scripts={"test": "npm run unit", "test:ci": "vitest run", "unit": "vitest --watch"})), "utf-8")
+            cmd = project.Looked(str(p2)).find("test")
+            check("js watch guard skips indirect watch script and picks test:ci", cmd.argv[-1], "test:ci")
+
+
+notepad(); editor(); chrome(); clock(); escape(); fetched(); js_nested_watch()
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))
