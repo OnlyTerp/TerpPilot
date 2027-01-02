@@ -93,5 +93,22 @@ class ItsOwnWindow(unittest.TestCase):
         self.assertEqual(self.opened((.01, [(9, 3, "OpenWith.exe", "How do you want to open this file?")])), (None, [9]))
 
 
+class CodefindPathInTitle(unittest.TestCase):
+    def test_title_and_prompt_suffix_resolve_project_not_parent(self):
+        import tempfile
+        sys.path.append(str(Path(ROOT).parent / "kit"))
+        import practice
+        addon, _ = practice.load(Path(ROOT).parent / "addons" / "codefind")
+        places = addon.module.places
+        with tempfile.TemporaryDirectory(dir=SCRATCH) as tmp:
+            root = Path(tmp).resolve()
+            shop = root / "projects" / "shop"
+            (shop / "src").mkdir(parents=True)
+            (shop / "src" / "app.py").write_text("def run(): pass\n", "utf-8")
+            self.assertEqual(places.in_text(f"{shop} - Visual Studio Code"), shop)
+            self.assertEqual(places.in_text(f"{shop} (main) $ pytest"), shop)
+            self.assertEqual(places.in_text(f"{shop / 'src' / 'app.py'} - Visual Studio Code"), shop / "src")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -137,9 +137,9 @@ def in_text(text):
             x = str(home()) + x[1:]
         if os.name == "nt" and (drive := re.match(r"/([a-z])/", x)):       # how Git Bash writes C:\
             x = f"{drive[1]}:/{x[3:]}"
-        for cut in [x, *(x[:n.start()] for n in reversed(list(re.finditer(r"[\\/>]| [-–—(] ", x))))][:12]:
+        for cut in [x, *(x[:n.start()] for n in reversed(list(re.finditer(r"[\\/>]| (?:[-–—] |[(❯➜$#%])", x))))][:12]:
             cut = cut.rstrip(" >$#")
-            if path := good(cut) or good(os.path.dirname(cut)):
+            if path := good(cut):
                 return top(path)
     return None
 
