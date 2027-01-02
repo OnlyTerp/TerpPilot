@@ -207,6 +207,41 @@ class Delivery(unittest.TestCase):
             self.assertFalse(p.sends())
             self.assertFalse(p.busy(page("", "Queued")))
 
+    def test_playtest_forget_clears_active_job_context_and_approvals(self):
+        import tempfile, time, playtest
+        with tempfile.TemporaryDirectory() as tmp:
+            host = Fake(data=tmp, terppilot=Fake(window=None, guest=None), addons={})
+            p = playtest.Playtest(host)
+            place = playtest.Place(tmp, "app")
+            own = p.home / "job-1"
+            own.mkdir(parents=True)
+            job = playtest.Job(own, place, "fix the payroll tax crash")
+            job.who, job.state, job.answer = "codex", "done", "Fixed tax math."
+            job.began = job.ended = time.time()
+            p.jobs.append(job)
+            p.job = job
+            p.touch(place)
+            p.pages[(1, "t")] = "http://localhost:3000"
+            p.seen[(1, "t", "")] = (1.0, place)
+            p.ports[3000] = tmp
+            p.agreed.add(p.pair(job))
+            p.asked.add((tmp.lower(), "python main.py", "h"))
+            p.forget(time.time() - 60)
+            self.assertIsNone(p.job)
+            self.assertEqual(p.around(), "")
+            self.assertIsNone(p.at)
+            with self.assertRaises(playtest.Trouble):
+                p.status()
+            p.touch(place)
+            p.agreed.add(p.pair(job))
+            p.forget(0)
+            self.assertFalse(p.agreed)
+            self.assertFalse(p.asked)
+            self.assertFalse(p.pages)
+            self.assertFalse(p.seen)
+            self.assertFalse(p.ports)
+            self.assertIsNone(p.at)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1536,8 +1536,17 @@ class Playtest:
         for job in [j for j in self.jobs if j.state != "working" and j.began >= since]:
             self.jobs.remove(job)
             shutil.rmtree(job.own, ignore_errors=True)
+        if self.job and self.job.state != "working" and self.job.began >= since:
+            self.job = self.jobs[-1] if self.jobs else None
+        if not since or self.last >= since:
+            self.at, self.last = None, 0
         if not since:
             self.notes = {}
+            self.pages.clear()
+            self.seen.clear()
+            self.ports.clear()
+            self.agreed.clear()
+            self.asked.clear()
             shutil.rmtree(self.home, ignore_errors=True)
 
     def stop(self):
