@@ -1231,7 +1231,7 @@ object Gate {
         val (topic, amount) = singleNumber(recent[prior].substringAfter(':').trim()) ?: return true
         if (bare(amount) != numeric) return true
         if (phone) return topic !in globalVolume || reply !in globalVolume && !Answers.phoneVolume(goal) || volumeChoice(s, reply)
-        return target == null || named.singleOrNull { matchesField(it, topic) }?.id != target.id
+        return target == null || named.singleOrNull { matchesField(it, topic) }?.id != target.id || appends(step, target)
     }
 
     /** The amount is to stand there alone, not behind the old one. */
