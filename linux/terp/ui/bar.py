@@ -214,7 +214,8 @@ class Bar:
         was, self.state = self.state, state
         text = str(more.get("text") or "")
         self.took, self.undo, self.fix, self.page = more.get("took"), bool(more.get("undo")), str(more.get("fix") or ""), str(more.get("page") or "")
-        self.talks = bool(more.get("speaking", False)) if state != "hidden" else False
+        if "speaking" in more or state == "hidden":
+            self.talks = bool(more.get("speaking")) if state != "hidden" else False
         if "muted" in more or state in ("hidden", "idle"):
             self.muted = bool(more.get("muted"))
         self.sub = str(more.get("sub") or "")
