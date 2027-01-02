@@ -306,7 +306,7 @@ def spoken(text, whole=False):
     sub(r"(?i)\ba mo\b", "a month")
     sub(r"(?i)\ba yr\b", "a year")
     sub(r"(?<!\S)(?:" + "|".join(map(re.escape, sorted(WORDS, key=len, reverse=True))) + r")(?=\s|\d|,|$)", lambda m: WORDS[m[0]])
-    sub(r"\s*(?:[-=]>|→|⇒|➜|➔)\s*|(?<=[A-Za-z.…]) > (?=[A-Z])", ", then ")
+    sub(r"\s*(?:[-=]>|→|⇒|➜|➔)\s*" if whole else r"\s*(?:[-=]>|→|⇒|➜|➔)\s*|(?<=[A-Za-z.…]) > (?=[A-Z])", ", then ")
     sub(r"\s*[—]\s*|\s+[–-]\s+", ", ")
     sub(r"(?<=\w) = (?=\w)", " equals ")
     sub(r"(?<=\w) \+ (?=\w)", " plus ")
