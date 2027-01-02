@@ -215,7 +215,7 @@ def project(line, folder):
         path = folder / 'Makefile'
         text = contents(path)
         for row in text.splitlines():
-            if not row.strip() or row.lstrip().startswith('#') or re.fullmatch(r'\.PHONY: [\w -]+', row):
+            if not row.strip() or (not row.startswith('\t') and row.lstrip().startswith('#') and not row.rstrip().endswith('\\')) or re.fullmatch(r'\.PHONY: [\w -]+', row):
                 continue
             if row.startswith('\t') and key:
                 recipes[key].append(row.strip().removeprefix('@'))
