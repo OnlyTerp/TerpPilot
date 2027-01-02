@@ -336,7 +336,7 @@ def work(owner, app, act):
             put()
             app.calculate(box)
             v = app.values(box)[0][0]
-            if not isinstance(v, (float, int)):
+            if type(v) not in (float, int) or not math.isfinite(v):
                 raise Trouble("the repair did not give a number, so I took it back")
             return f"{at} now uses {got} and gives {office.said(v)}."
         return question, fix
@@ -351,7 +351,7 @@ def work(owner, app, act):
     if act == "combine":
         return combine(app, table)
     if act == "chart":
-        if box[3] == box[1] or box[3] > 16381 or not all(isinstance(v, (int, float)) for _, row in table.rows() for v in row[1:]):
+        if box[3] == box[1] or box[3] > 16381 or not all(type(v) in (int, float) and math.isfinite(v) for _, row in table.rows() for v in row[1:]):
             raise Trouble("select labels and the numbers to plot, with headings")
         def draw():
             app.chart(box)
