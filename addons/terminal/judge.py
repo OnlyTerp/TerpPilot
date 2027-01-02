@@ -928,15 +928,14 @@ class Judge:
 
     def do_wsl(self, name, args, shell, before, one):
         low = [w.text.casefold() for w in args]
-        if "--unregister" in low:
+        rest = self.after(args, ("-d", "--distribution", "-u", "--user", "--cd"))
+        opts = low[:len(args) - len(rest)]
+        if "--unregister" in opts:
             return self.add(NEVER, "deletes a whole Linux with all files in it")
-        if any(x in ("-l", "--list", "--status", "--version", "-v") for x in low):
+        if any(x in ("-l", "--list", "--status", "--version", "-v") for x in opts) and not rest:
             return self.add(FINE, "looks at Linux on this PC")
-        if any(x in ("--shutdown", "--terminate", "-t", "--import", "--mount", "--unmount", "--uninstall") for x in low[:1]):
+        if any(x in ("--shutdown", "--terminate", "-t", "--import", "--mount", "--unmount", "--uninstall") for x in opts):
             return self.add(DANGEROUS, "ends or changes Linux on this PC, and what is not saved in it is lost")
-        rest = self.after(args, ("-d", "--distribution", "-u", "--user", "--cd", "-e", "--exec"))
-        if "-e" in low or "--exec" in low:
-            rest = args[(low.index("-e") if "-e" in low else low.index("--exec")) + 1:]
         self.line(" ".join(w.text for w in rest), "bash") if rest and not any(w.moving for w in rest) else self.command(rest, "bash") if rest else self.add(CHANGES, "opens Linux")
 
     def do_npx(self, name, args, shell, before, one):
