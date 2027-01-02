@@ -312,11 +312,25 @@ def split(text, shell):
 
 def braces(w):
     """bash makes "x a" and "x b" out of x{a,b}, also of the name of a program."""
-    m = re.search(r"\{([^{}\0]*,[^{}\0]*)\}", w.bare)
-    if not m:
+    if not re.search(r"\{([^{}\0]*,[^{}\0]*)\}", w.bare):
         return [w]
-    out = []
-    for x in m[1].split(","):
-        one = word(w.text[:m.start()] + x + w.text[m.end():], w.moving)
-        out += braces(one) if len(out) < 40 else []
-    return [x for x in out if x.text]
+    out = [w]
+    while True:
+        next_out, changed = [], False
+        for cur in out:
+            m = re.search(r"\{([^{}\0]*,[^{}\0]*)\}", cur.bare)
+            if not m:
+                next_out.append(cur)
+                continue
+            changed = True
+            for x in dict.fromkeys(m[1].split(",")):
+                one = Word()
+                one.text = cur.text[:m.start()] + x + cur.text[m.end():]
+                one.bare = cur.bare[:m.start()] + x + cur.bare[m.end():]
+                one.moving, one.quoted = cur.moving, cur.quoted
+                next_out.append(one)
+                if len(next_out) > 40:
+                    raise Unclear("it expands into too many words to check")
+        if not changed:
+            return [x for x in next_out if x.text]
+        out = next_out

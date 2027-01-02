@@ -77,6 +77,18 @@ class TkDialog(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.choose(yes=False)
 
+    def test_terminal_braces_never_silently_drop_items_past_cap(self):
+        root = str(Path(__file__).resolve().parents[1])
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from addons.terminal import judge as terminal_judge
+        repeated = ",".join(["a"] * 40)
+        distinct = ",".join(f"f{i}" for i in range(41))
+        self.assertGreaterEqual(terminal_judge.judge(f"cat {{{repeated},.env}}", "bash").level, terminal_judge.DANGEROUS)
+        self.assertEqual(terminal_judge.judge(f"rm -rf {{{repeated},/}}", "bash").level, terminal_judge.NEVER)
+        self.assertGreaterEqual(terminal_judge.judge(f"cat {{{distinct},.env}}", "bash").level, terminal_judge.DANGEROUS)
+        self.assertGreaterEqual(terminal_judge.judge("cat {a,b}{c,d}{e,f}{g,h}{i,j}{k,.env}", "bash").level, terminal_judge.DANGEROUS)
+
 
 if __name__ == "__main__":
     unittest.main()
