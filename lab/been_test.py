@@ -365,4 +365,29 @@ for same, waits in ((True, 0), (False, 1)):
     try: me.later(("search", (None, "cat", again), "results for cat"), site, None, lambda how, *a, **k: how, lambda: 1)
     finally: pilot.undo.went, pilot.undo.spot = kept
     check(f"looking something up waits for {'nothing when it is the page he is on' if same else 'the new page to be drawn'}", site.waited == waits, site.waited)
+
+
+def change_non_shopping_keeps_leading_words():
+    import tempfile
+    from pathlib import Path
+    import lists
+    with tempfile.TemporaryDirectory() as tmp:
+        host = NS(data=Path(tmp), said="", private=lambda: None, approve=lambda *a, **k: True,
+                  push=lambda **k: None, terppilot=NS(goal=""), addons={})
+        board = lists.Lists(host)
+        board.home.mkdir(parents=True)
+        board.path("to-do").write_text("Call dentist\r\n", "utf-8")
+        board.path("shopping").write_text("milk\r\n", "utf-8")
+        step_buy = board.quick("change call dentist on my to-do list to buy a winter coat")
+        step_get = board.quick("change call dentist on my to-do list to get a haircut")
+        step_shop = board.quick("change milk on my shopping list to some oat milk")
+    check("changing a to-do item preserves leading buy/a words",
+          step_buy and step_buy.get("to") == "buy a winter coat", step_buy)
+    check("changing a to-do item preserves leading get/a words",
+          step_get and step_get.get("to") == "get a haircut", step_get)
+    check("changing a shopping item still strips leading filler words",
+          step_shop and step_shop.get("to") == "oat milk", step_shop)
+
+
+change_non_shopping_keeps_leading_words()
 print(f"{good} of {good + bad}"); sys.exit(bool(bad))
