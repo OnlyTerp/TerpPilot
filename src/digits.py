@@ -402,7 +402,7 @@ class Digits:
             return dict(do="numbers", act="press", n=n, more=True)
         if (m := POKE.fullmatch(t)) and not far(n := self.meant(m["n"], True)):
             return dict(do="numbers", act="press", n=n, **self.how(m), **(dict(pick=m["pick"], more=True) if m["pick"] else {} if m["n"] in HEARD else self.more(n))) if not m["pick"] or m["how"] == "right" else None
-        if (m := DRAG.fullmatch(t)) and (two := self.two(m[2], m[1] == "drop")):
+        if (m := DRAG.fullmatch(t)) and (two := self.two(m[2], m[1] == "drop")) and not (far(two[0]) or far(two[1])):
             return dict(do="numbers", act="drag", n=two[0], to=two[1], **self.more(two[1]))
         if not FILLS.match(t):
             return None

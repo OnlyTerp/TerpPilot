@@ -217,6 +217,18 @@ def rules():
         try: app.main(server, data)
         except Opened as e: check("the usual one is free again: that one, and nothing left written down", e.args == (usual,) and not (data / "port").exists() and terppilot.port() == 47615, (e.args, usual, terppilot.port()))
         (data / "port").write_text("not a number"); check("a broken note about it: the usual one", terppilot.port() == 47615); app.shell = real_shell
+
+        # dragging year-named folders must not be hijacked as overlay numbers > 999
+        import digits
+        dg = digits.Digits(Fake())
+        dg.shown = Fake(grid=None, marks={n: dict(label=f"Item {n}") for n in range(1, 21)})
+        for phrase in ("drag 2024 to 2025", "drop 2024 into 2025", "drag 2024 to 5", "drag 5 to 2024"):
+            got = dg.quick(phrase, None)
+            check(f"digits quick ignores out-of-range drag: {phrase}", got is None, got)
+        check("digits quick still accepts in-range drag", dg.quick("drag 5 to 12", None) == dict(do="numbers", act="drag", n=5, to=12), dg.quick("drag 5 to 12", None))
+        dg.shown.marks[2024] = dict(label="A")
+        dg.shown.marks[2025] = dict(label="B")
+        check("digits quick allows >999 drag when both marks actually exist", dg.quick("drag 2024 to 2025", None) == dict(do="numbers", act="drag", n=2024, to=2025), dg.quick("drag 2024 to 2025", None))
     finally:
         for n, v in was.items(): os.environ.pop(n, None); v is None or os.environ.update({n: v})
         shutil.rmtree(home, ignore_errors=True)
