@@ -721,7 +721,7 @@ def dropping(p, x):
     text = f"The Wi-Fi works right now, but Windows lost it {({1: 'once', 2: 'twice'}.get(len(lost)) or f'{len(lost)} times')} in the last seven days, last on {time.strftime('%A at %H:%M', time.localtime(max(lost)))}."
     if saves is None or saves >= 0 and saves & 8:
         return [Found("drops", text + " Windows does not switch the card off to save power, so it is not that. The distance to the router, the router and the card's driver are left.")]
-    good = lambda: (p.saving(x["id"]) or 0) & 8 and any(y["id"] == x["id"] and y["state"] == 2 for y in p.cards())
+    good = lambda: (s := p.saving(x["id"])) is not None and s >= 0 and bool(s & 8) and any(y["id"] == x["id"] and y["state"] == 2 for y in p.cards())
     return [Found("saving", text + " Windows may switch the card off to save power, and that is a usual reason.", "Stop Windows from switching the Wi-Fi card off", ("the power saving of the Wi-Fi card", lambda: p.saving(x["id"]), lambda to: p.put_saving(x["id"], x["index"], to), max(saves, 0) | 24),
                   done="Windows leaves the Wi-Fi card on now. Only the next days can show whether that was it; ask me again then.", helps=good, leaves=("drops",), then="The Wi-Fi has not come back by itself yet. Choose your network again, or say undo that.", admin=True, more="The connection is gone for a few seconds.", wait=30, which=x["id"])]
 
