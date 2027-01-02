@@ -45,6 +45,10 @@ def words():
                       ("set the year to twenty six", "2026 is meant"), ("set the language to C", "that is not C++"), ("set the language to 5", "nor is it -5"), ("set the zoom to fifty", "a slider has its own steps")):
         check(f"not at once, {why}: {text}", what(text) is None, what(text))
     check('"set the volume to 30" is still the volume', reflex.find("set the volume to 30", Page(), lambda: Page.body).kind == "pc")
+    import media
+    got = media.Media.ass([(59.996, 61.25, "minute"), (3599.996, 3601.0, "hour"), (-0.02, 0.5, "start")], 1920, 1080)
+    times = [line.split(",")[1:3] for line in got.splitlines() if line.startswith("Dialogue:")]
+    check("ass subtitle timestamps roll over at 60s and clamp negatives", times == [["0:01:00.00", "0:01:01.25"], ["1:00:00.00", "1:00:01.00"], ["0:00:00.00", "0:00:00.50"]], times)
 
 
 def real():
