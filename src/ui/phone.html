@@ -290,8 +290,8 @@ $('hush').onclick=hush;
 
 /* ---- one picture --------------------------------------------------------------------------------------------------------- */
 let pic=null;
-$('show').onclick=async()=>{if(shooting||down||S.locked||rec)return;shooting=true;const at=S.job&&S.job.state==='asking'?S.job.id+S.job.question.of:'';say('');let r=null;try{r=await call('POST','/picture',{},{ms:30000})}catch{}shooting=false;if(view!=='main')return;draw();if(r&&r.code===401)return lost();
- if(!r||!r.ok||!(r.data instanceof Blob))return say(r?why(r,'There is no picture of that window.'):'Your PC does not answer.');if(document.hidden||S.job&&S.job.state==='asking'&&S.job.id+S.job.question.of!==at)return;
+$('show').onclick=async()=>{if(shooting||down||S.locked||rec)return;shooting=true;const at=S.job&&S.job.state==='asking'&&S.job.question?S.job.id+S.job.question.of:'';say('');let r=null;try{r=await call('POST','/picture',{},{ms:30000})}catch{}shooting=false;if(view!=='main')return;draw();if(r&&r.code===401)return lost();
+ if(!r||!r.ok||!(r.data instanceof Blob))return say(r?why(r,'There is no picture of that window.'):'Your PC does not answer.');if(document.hidden||S.job&&S.job.state==='asking'&&S.job.question&&S.job.id+S.job.question.of!==at)return;
  let title=r.title;try{title=decodeURIComponent(title)}catch{}const img=new Image(),url=URL.createObjectURL(r.data);img.alt='Picture of the window '+title;img.draggable=false;
  try{img.src=url;await img.decode()}catch{URL.revokeObjectURL(url);return say('The picture did not load. Try again.')}
  if(rec||view!=='main'||document.hidden){URL.revokeObjectURL(url);if(rec)say('The picture came while you talked. Press "Show the window" again.');return}
@@ -301,7 +301,7 @@ $('look').onclose=closeLook;$('look-shut').onclick=closeLook;
 /* z 1 = all of it is seen. x and y = its upper left corner on the glass. */
 function place(){if(!pic)return;const W=$('pane').clientWidth,H=$('pane').clientHeight,w=pic.img.naturalWidth,h=pic.img.naturalHeight,fit=Math.min(W/w,H/h);pic.fit=fit;pic.z=Math.max(1,Math.min(pic.z,Math.max(6,3/fit)));const s=fit*pic.z,edge=(at,size,room)=>size<=room?(room-size)/2:Math.min(0,Math.max(room-size,at));
  pic.x=edge(pic.x,w*s,W);pic.y=edge(pic.y,h*s,H);pic.img.style.transform=`translate(${pic.x}px,${pic.y}px) scale(${s})`;const on=pic.z>1.05;show('move',on);$('zoom').setAttribute('aria-label',on?'Zoom out':'Zoom in');$('plus').style.display=on?'none':''}
-function zoom(to,cx,cy){const f=Math.max(1,to)/pic.z;pic.x=cx-(cx-pic.x)*f;pic.y=cy-(cy-pic.y)*f;pic.z*=f;place()}
+function zoom(to,cx,cy){const top=Math.max(6,3/pic.fit),f=Math.max(1,Math.min(to,top))/pic.z;pic.x=cx-(cx-pic.x)*f;pic.y=cy-(cy-pic.y)*f;pic.z*=f;place()}
 [[1,0,'\u2190'],[0,1,'\u2191'],[0,-1,'\u2193'],[-1,0,'\u2192']].forEach(([x,y,t],i)=>{const m=$('move').children[i];m.textContent=t;m.onclick=()=>{if(!pic)return;pic.x+=x*$('pane').clientWidth/2;pic.y+=y*$('pane').clientHeight/2;place()}});
 const tapZoom=(x,y)=>pic&&zoom(pic.z>1.05?1:Math.max(2.5,$('pane').clientHeight/(pic.img.naturalHeight*pic.fit)),x,y);
 $('zoom').onclick=()=>tapZoom($('pane').clientWidth/2,$('pane').clientHeight/2);
