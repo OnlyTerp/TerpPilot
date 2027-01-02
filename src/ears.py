@@ -10,6 +10,7 @@ import ctypes
 import difflib
 import ctypes.util
 import importlib.util
+import inspect
 import os
 from pathlib import Path
 import queue
@@ -381,6 +382,20 @@ def usual(levels):
     return sorted(levels)[len(levels) // 2]
 
 
+def _call_ending(fn, audio, text=""):
+    """Invoke legacy 1-arg ending(audio) or 2-arg ending(audio, text)."""
+    try:
+        params = list(inspect.signature(fn).parameters.values())
+    except (TypeError, ValueError):
+        return fn(audio)
+    if any(p.name == "text" and p.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY) for p in params):
+        return fn(audio, text=text)
+    pos = [p for p in params if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)]
+    if len(pos) >= 2 or any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in params):
+        return fn(audio, text)
+    return fn(audio)
+
+
 def voices():
     """Tells a person talking from a cough, a door, a keyboard and music, for 32 ms of sound at a time. It is a small model that comes along
     with faster-whisper and needs a tenth of a millisecond. Without it there is nothing here, and loudness alone has to do."""
@@ -714,8 +729,6 @@ class Ears:
                     phrase, more, cut, asked = phrase[:cut], phrase[cut:], 0, time.perf_counter()
                     calm = quiet - len(more)
                     self.sure = None
-                    if self.ending and not full:
-                        tell(lambda: setattr(self, "sure", float(self.ending(np.concatenate(phrase)))))
                     fits = self.whole or len(phrase) * FRAME <= self.longest
                     said = self.far.end() if self.far else None       # that one is good at long sentences as well
                     if not fits and said is None and (test := self.waited()) and test(words_in(np.concatenate(phrase)[:4 * RATE])):
@@ -773,6 +786,12 @@ class Ears:
                             phrase, text, began = phrase[split:], alone, at - (len(phrase) - split) * FRAME / RATE
                             first_read, burst, near_at, closer = "", 0, -99, 0         # these were counted from the beginning, and that is gone now
                         text = text or first_read
+                    if self.ending and not full:
+                        def _eval_ending():
+                            score = _call_ending(self.ending, np.concatenate(phrase), text)
+                            if score is not None:
+                                self.sure = float(score)
+                        tell(_eval_ending)
                     # A first read of "Yes, cancel that" can be just "Yes".
                     # Keep the phrase for another read if speech resumes.
                     over = CONFIRM if text and self.approving() and words.verdict(text) is True else OVER
