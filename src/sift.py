@@ -547,7 +547,8 @@ class Sift:
         return ask and dict(do="sift", **ask, **({} if ask.get("down") is not None else dict(more=True)))
 
     def foreign(self, window):
-        return bool(ELSEWHERE.search(urlsplit(getattr(window, "url", "") or "").netloc))
+        parts = urlsplit(str(getattr(window, "url", "") or "").strip())
+        return parts.scheme.lower() == "view-source" or bool(ELSEWHERE.search(parts.netloc))
 
     def serve(self, step, page):
         if page is None or not hasattr(page, "tap"):
