@@ -851,7 +851,7 @@ def form(rows, row):
     for r in rows:
         if r is row:
             break
-        out = [] if r["role"] == "Button" and (vague(r.get("label") or "") or effect(r.get("label"))) else out + [r] if r["role"] in ("Edit", "ComboBox") else out
+        out = [] if r["role"] == "Button" and (vague(r.get("label") or "") or effect(r.get("label"))) else out + [r] if r["role"] in ("Edit", "ComboBox", "Spinner") else out
     return out
 
 
