@@ -7527,6 +7527,10 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         with self.lock:
             self.draft = d if (d := self.draft) and d["at"] < since else None
             self.team_choice = None
+            self._direct_choice = None
+            self._direct_generation += 1
+            self.choices = self.choices if self.choices and self.choices[0] < since else None
+            self.meant = self.meant if self.meant and self.meant[1] < since else None
             self.pull_turn += 1
             if self.was is None:
                 self.was = self.left() if since else dict(open=[], kept=[])
@@ -7573,7 +7577,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             with self.lock:
                 if self.last.pop("hermes", None):
                     self._hermes_changed_at = time.perf_counter_ns()
-            if self.meant and self.meant[0].get("app") == "hermes":
+            if self.meant and self.meant[0] and self.meant[0].get("app") == "hermes":
                 self.meant = None
         return (f" The message for {' and '.join(names[:2])} does not go out any more." if names else "") + (" I forgot a message that may have gone out." if lost else "") + (f" I do not wait for {' and '.join(sorted({self.name(x['conv']) for x in waits})[:2])} any more." if waits else ""), done
 

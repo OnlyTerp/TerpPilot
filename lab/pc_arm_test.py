@@ -125,8 +125,48 @@ def black():
     check("  at the PC itself it is the window that does not let itself be captured, as before", here[0].startswith("the picture came out black") and not any("Remote" in x or "locked" in x for x in here), here)
 
 
+def forget_meant():
+    import time
+    from pathlib import Path
+    from types import SimpleNamespace
+    import agents
+    from agent_connect.hub import Hub
+
+    class FakeHermes:
+        name = "hermes"
+        def forget(self, since):
+            self.forgot = since
+        def close(self):
+            pass
+
+    host = SimpleNamespace(data=Path.cwd(), push=lambda **kw: None, log=lambda *a, **kw: None,
+                           say=lambda *a, **kw: None, know=lambda *a, **kw: None)
+    hermes = FakeHermes()
+    a = agents.Agents(host, Hub(dict(hermes=hermes)))
+    try:
+        now = time.time()
+        # about_these([]) sets self.meant = (None, ts); forget() must not crash on None.get("app")
+        a.meant = (None, now - 3600)
+        msg, ok_ = a.forget(now - 600)
+        check("forget with cleared meant=(None, ts) does not crash with Hermes", ok_ and hermes.forgot == now - 600, (msg, ok_))
+        # forget(since) must clear recent meant, choices, and pending direct choice menu
+        conv = dict(app="codex", id="x1", title="Secret", state="done", status="open", updated=now, extra="")
+        a.about_these([conv])
+        a.choices = (now, [conv], False)
+        step = agents._Direct(a, "hermes", "ask", "check")
+        step.offered_at = time.perf_counter_ns()
+        a._direct_choice = (time.monotonic() + 60, step, [conv], "chat", None)
+        gen = a._direct_generation
+        a.forget(now - 60)
+        check("forget clears recent meant, choices and pending direct choice",
+              a.meant is None and a.choices is None and not a.direct_pending() and a._direct_generation > gen,
+              (a.meant, a.choices, a.direct_pending(), a._direct_generation, gen))
+    finally:
+        a.close()
+
+
 if __name__ == "__main__":
-    for part in python, report, microphone, away, black:
+    for part in python, report, microphone, away, black, forget_meant:
         try: part()
         except Exception as e: check(part.__name__, False, repr(e))
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)
