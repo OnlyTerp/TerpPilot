@@ -113,7 +113,17 @@ def rules():
     s.close()
     # whoever adds something that opens the microphone or makes a sound finds this line, and asks silent.py first
     # phone.html is not one of them: it runs in a phone's browser, so its microphone and voice are the phone's
-    pages = "".join(p.read_text("utf-8") for p in sorted((TOP / "ui").glob("*.html")) if p.name != "phone.html"); found = pages.count("getUserMedia("), re.findall(r"\b(?:speechSynthesis|new Notification)\b", pages); check("one place opens the microphone, and no page has another voice", found == (1, []), found)
+    pages = {p.name: p.read_text("utf-8") for p in sorted((TOP / "ui").glob("*.html")) if p.name != "phone.html"}
+    found = re.findall(r"\b(?:speechSynthesis|new Notification)\b", "\n".join(pages.values())); check("no page has another voice", not found, found)
+    names = re.compile(r"\bgetUserMedia\b")   # also count a reference assigned to an alias
+    found = {name: n for name, page in pages.items() if (n := len(names.findall(page)))}
+    check("one capture site in each of the bar and Settings", found == {"capsule.html": 1, "panel.html": 1}, found)
+    panel = pages["panel.html"]
+    # Match the start of the test through its direct call. A call in a later function cannot satisfy the guard.
+    guarded = re.search(r"(?m)^async function testMic\(\)\{\s*stopMic\(\);if\(hushed\(\)\)return;"
+                        r"\s*if\(document.hidden\|\|page!=='settings'\)return;\s*const id=inputId\(\),me=micTrial=\{level:0\};[^{}]*"
+                        r"try\{\s*const stream=await navigator\.mediaDevices\.getUserMedia\s*\(", panel)
+    check("only the guarded test opens the panel mic", bool(guarded) and len(re.findall(r"\bfunction\s+testMic\b", panel)) == 1)
     found = [p.name for p in sorted(TOP.glob("*.py")) if re.search(r"\bwinsound\.|\bMessageBeep\(|\bPlaySoundW?\(|\bsounddevice\b|\bpyaudio\b", p.read_text("utf-8"))]; check("and no part plays anything past the bar", not found, found)
     print(f"{len(S.failed)} failed: {S.failed}" if S.failed else "all good", flush=True); shutil.rmtree(S.OUT, ignore_errors=True); os._exit(bool(S.failed or S.died))
 

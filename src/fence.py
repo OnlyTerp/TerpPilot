@@ -30,7 +30,7 @@ LEADS = set("""__self__ __func__ __globals__ __closure__ __code__ __dict__ __cla
     gi_frame gi_code gi_yieldfrom cr_frame cr_code cr_await ag_frame ag_code ag_await _ctypes _host _sites obj""".split())
 # Inside a module that is allowed, these are something else: {module.name: what it needs}. For every module below the same one as well.
 GIVES = {f"{top}.{x}": need for top, need, names in (
-    ("numpy", "files", "load save savez savez_compressed loadtxt savetxt genfromtxt recfromtxt recfromcsv fromfile tofile dump memmap open_memmap fromregex DataSource"),
+    ("numpy", "files", "load save savez savez_compressed loadtxt savetxt genfromtxt recfromtxt recfromcsv fromfile tofile dump memmap open_memmap fromregex DataSource NpzFile zipfile_factory read_array write_array"),
     ("logging", "files", "FileHandler handlers"),
     ("logging", "network", "SocketHandler DatagramHandler SysLogHandler SMTPHandler HTTPHandler"),
     ("numpy", "programs", "as_strided DummyArray"),              # these take an address in the memory
@@ -239,7 +239,11 @@ def getter(real, room):
         for n in names[:1] if real.__name__ == "methodcaller" else names:
             for x in str(n).split("."):
                 room.leads(fair(x))
-        return real(*names, **more)
+        made = real(*names, **more)
+        if real.__name__ == "methodcaller" and names[:1] and names[0] in ("format", "format_map"):          # the same text, the same check: methodcaller is only getattr written down
+            calls = made
+            return lambda thing, *a, **k: calls(filled(thing), *a, **k)
+        return made
     return careful
 
 
@@ -352,7 +356,7 @@ CAREFUL = {**{f"numpy.{x}": loaded for x in "loadtxt genfromtxt recfromtxt recfr
 
 
 # ---- what the running code gets ---------------------------------------------------
-OWN, TEXT, MADE, KIND = "what it changes", "what it fills in", "what it makes", "the kind "        # more builtins, under names that no code can write. See watched()
+OWN, TEXT, MADE, KIND, WROTE = "what it changes", "what it fills in", "what it makes", "the kind ", "what it writes"        # more builtins, under names that no code can write. See watched()
 WRITES = {"tofile", "dump"}                     # of the lists of numpy
 ROOMS = {}                                      # {name of the add-on's package: Room}
 
@@ -372,7 +376,7 @@ def watched(tree):
     """The code of an add-on, with two questions in it that nobody can answer by reading. x.name = 1: is x its own to change?
     x.format(...): does the text fetch what is behind a thing?"""
     for n in ast.walk(tree):
-        if isinstance(n, ast.Attribute) and (ask := OWN if not isinstance(n.ctx, ast.Load) else TEXT if n.attr in ("format", "format_map") and not isinstance(n.value, ast.Constant) else ""):
+        if isinstance(n, ast.Attribute) and (ask := OWN if not isinstance(n.ctx, ast.Load) else TEXT if n.attr in ("format", "format_map") and not isinstance(n.value, ast.Constant) else WROTE if n.attr in WRITES and not isinstance(n.value, ast.Constant) else ""):
             n.value = asks(ask, n.value)
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "super" and n.args:       # what a class of ours inherits is not the add-on's to call
             n.args[0] = asks(OWN, n.args[0])
@@ -432,7 +436,7 @@ class Room:
 
         def get(thing, name, *other):
             name = self.leads(fair(name))
-            if name in WRITES and (np := sys.modules.get("numpy")) and isinstance(thing, (np.ndarray, np.generic)):
+            if name in WRITES and (np := sys.modules.get("numpy")) and (isinstance(thing, (np.ndarray, np.generic)) or isinstance(thing, type) and issubclass(thing, (np.ndarray, np.generic))):            # np.ndarray itself too: np.ndarray.dump(a, p) writes the same file
                 self.writes(name)
             return getattr(filled(thing) if name in ("format", "format_map") else thing, name, *other)
 
@@ -444,7 +448,13 @@ class Room:
 
         def drop(thing, name):
             delattr(self.own(thing), fair(name))
-        self.builtins = dict(keep, getattr=get, hasattr=has, setattr=put, delattr=drop, __import__=self.bring, **{OWN: self.own, TEXT: filled, MADE: self.made}, **{KIND + k: v for k, v in KINDS.items()})
+
+        def wrote(thing):
+            """A numpy list whose dump or tofile is being asked for: that writes a file, however the object was made."""
+            if (np := sys.modules.get("numpy")) and (isinstance(thing, (np.ndarray, np.generic)) or isinstance(thing, type) and issubclass(thing, (np.ndarray, np.generic))):
+                self.writes("dump and tofile")
+            return thing
+        self.builtins = dict(keep, getattr=get, hasattr=has, setattr=put, delattr=drop, __import__=self.bring, **{OWN: self.own, TEXT: filled, MADE: self.made, WROTE: wrote}, **{KIND + k: v for k, v in KINDS.items()})
 
     def made(self, does):
         """What is about to be called with three things or more. Where that makes a class, the names in it are looked at."""
@@ -523,7 +533,12 @@ def folder(root):
     tops = {os.path.normcase(os.path.abspath(x)) for x in (root, real)}
 
     def inside(p):
-        at = os.path.normcase(os.path.abspath(p))
+        at = os.path.abspath(p)
+        if os.path.lexists(at):                                 # a link inside that points outside is the outside, also a broken one or a junction whose target is gone: what is really there counts
+            at = os.path.realpath(at)
+        else:                                                   # what is not there yet has the real folder of its parent: a link can still be written into it later
+            at = os.path.join(os.path.realpath(os.path.dirname(at)), os.path.basename(at))
+        at = os.path.normcase(at)
         if not any(at == t or at.startswith(t.rstrip(os.sep) + os.sep) for t in tops):
             raise Bad("host.data is a folder of its own. What lies outside needs \"files\" in addon.toml, under may")
         return p

@@ -126,7 +126,10 @@ def payload(step, window):
     if do == "file" and step.get("act") == "change":
         return marks(step.get("new")) ^ marks(step.get("old"))
     if do in ("click", "point", "menu"):
-        return marks(f"{(row or {}).get('label') or ''} {step.get('name') or ''} {step.get('target') or ''} {step.get('path') or ''}")
+        path = step.get("path") or ""
+        if do == "menu" and path and isinstance(path, (list, tuple)):           # all but its first word: every order that goes through Options shares that one. "Users, Bob, Delete" is about Bob
+            return marks(" ".join(map(str, path[1:] or path)))
+        return marks(f"{(row or {}).get('label') or ''} {step.get('name') or ''} {step.get('target') or ''} {path}")
     if do == "timer":
         long = sum(step[k] * n for k, n in (("hours", 60), ("minutes", 1), ("seconds", 1 / 60)) if isinstance(step.get(k), (int, float)))
         return marks(f"{step.get('for') or ''} {step.get('cancel') or ''} {step.get('at') or ''} {round(long) or ''}")

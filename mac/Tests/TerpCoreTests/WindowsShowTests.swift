@@ -49,7 +49,7 @@ private func sayingIsFree(_ t: String) -> Bool {
     @Test(arguments: Sayings.groups.flatMap(\.all)) func isWhatItSays(_ s: Saying) { #expect(sayingIsFree(s.text) == s.free) }
     @Test func everyKnackHasOne() {
         let acts = Set(Sayings.groups.flatMap(\.all).compactMap { Knacks.asked($0.text)?["do"] })
-        for k in Knacks.all where !(k is DiagramKnack) { #expect(!k.acts.isDisjoint(with: acts), "\(k.acts)") }          // a diagram is always drawn by a brain
+        for k in Knacks.all where !(k is DiagramKnack || k is WordingKnack) { #expect(!k.acts.isDisjoint(with: acts), "\(k.acts)") }          // a diagram is always drawn by a brain, and other words need a text that holds them
     }
     @Test func noneTwice() { let all = Sayings.groups.flatMap(\.all).map(\.text); #expect(Set(all).count == all.count); #expect(Set(Sayings.groups.map(\.title)).count == Sayings.groups.count) }
     @Test func search() {

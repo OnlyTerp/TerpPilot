@@ -486,9 +486,41 @@ def names_it(text, label):
     return any(AGREE.search(s) and PAYING.search(s) and names(s, label) for s in effects.sentences(text))
 
 
+# ---- money that goes out ------------------------------------------------------------
+# effects.settles() asks about every button that says so itself. These do not: an icon, "Execute", "Zap payout". What the page says around them does, and only where money is being sent, not where it is only spoken of.
+OUT = re.compile(r"(?i)\b(?:refund|reimbursement|pay-?out|disbursement|(?:wire|bank|money) transfer|(?:r\u00fcck)?erstattung|auszahlung|\u00fcberweisung|remboursement|virement|reembolso|transferencia|rimborso|bonifico|terugbetaling|overboeking)\b|\u9000\u6b3e|\u8fd4\u91d1|\u6255\u3044\u623b\u3057|\ud658\ubd88")
+SPOKEN_OF = re.compile(r"(?i)polic|within|free|\bdays\b|histor|status|guarantee|overview|\bhow\b|richtlinie|kostenlos|\u00fcbersicht")
+SURE = re.compile(r"(?i)\b(?:confirm\w*|review|best\u00e4tig\w*|pr\u00fcfen|confirmation|confirmaci\u00f3n|conferma)\b|\u78ba\u8a8d|\u786e\u8ba4|\ud655\uc778")
+DOES_IT = re.compile(r"(?i)\W*(?:execute|release|settle|process|disburse|authori[sz]e|approve|ausf\u00fchren|freigeben|ex\u00e9cuter|ejecutar|esegui)(?: (?:now|it))?\W*")
+LEAVES_IT = re.compile(r"(?i)\b(?:cancel|edit|change|back|view|show|see|print|close|help|about|how|search|abbrechen|zur\u00fcck|bearbeiten)\b|\u30ad\u30e3\u30f3\u30bb\u30eb|\u53d6\u6d88|\ucde8\uc18c")
+
+
+def goes_out(row, rows, title="", name=""):
+    """What to ask before a press that sends money out or gives it back, on a button that does not say so by itself. Nothing for all others."""
+    if row["role"] not in ("Button", "SplitButton", "Image"):
+        return None
+    label = words.shown(row.get("label") or "").strip() or words.shown(name).strip()
+    bare, says = not re.search(r"\w", label), OUT.search(label)
+    if re.fullmatch(r"[-+\u2212<>\u00d7\u2715\u2716\u2261\u2630\u22ee\u2026?\u2190\u21bb]", label) or not (bare or says or DOES_IT.fullmatch(label)) or LEAVES_IT.search(label):
+        return None
+    said = [title] + [words.shown(r["label"]) for r in rows if r.get("role") == "Text" and r.get("label") and len(r["label"]) < 80]
+    if any(PAST.fullmatch(x) for x in said) or not any(OUT.search(x) and not SPOKEN_OF.search(x) for x in said):
+        return None
+    boxes = [r for r in rows if r.get("role") in ("Edit", "ComboBox", "Spinner") and effects.SUM_BOX.search(effects.bare(r.get("label") or ""))]
+    to = effects.receiver([r for r in rows if r.get("role")])
+    if (bare or says) and not (to or boxes or any(SURE.search(x) for x in said)):       # an icon on an overview only looks something up
+        return None
+    text = "\n".join(str(r["label"]) for r in rows if r.get("label") and r.get("role") not in ("Edit", "Button"))
+    sums = effects.totals(text) or list(dict.fromkeys(m[0] for m in MONEY.finditer(text))) or [str(r["value"]) for r in boxes if re.search(r"\d", str(r.get("value") or ""))]
+    return f"Press {quoted(label) if not bare else 'a button without a name'}: this can send out {' or '.join(sums[:3])}{f' to {to[:60]}' if to else ''}" if sums else None
+
+
 def asks(window, row, name=""):
     """For pilot.py: the question before this press, or nothing. Read from what the window shows now."""
-    return costs(row, list(getattr(window, "body", ()) or window.rows.values()), str(getattr(window, "title", "") or ""), str(getattr(window, "url", "") or ""), name)
+    all_rows = list(getattr(window, "body", ()) or window.rows.values())
+    title = str(getattr(window, "title", "") or "")
+    url = str(getattr(window, "url", "") or "")
+    return costs(row, all_rows, title, url, name) or goes_out(row, all_rows, title, name)
 
 
 def notes(window):

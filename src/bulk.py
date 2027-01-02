@@ -1406,9 +1406,11 @@ More: specific ids, per-item buttons, columns, skip.'''
                         self.bring(row)
                     fresh = self.whole()
                     check_page(fresh)
-                    current = self.now(row, fresh)
-                    if not current or current.get("enabled") is False or formdata.personal(current):
-                        raise pilot.Stop("a field changed before I could fill it")
+                    current = self.field_now(row, fresh)
+                    # Held against the field of this round, before it takes its place: put() would only compare the new one with itself.
+                    if (not current or current.get("enabled") is False or formdata.personal(current)
+                            or not self.web and row.get("runtime_id") and current.get("runtime_id") != row["runtime_id"]):
+                        raise pilot.Stop("a field changed before I could fill it" if self.web else GONE)          # GONE also keeps the next row from saving a part of this one
                     self.put(current, value, item)
                 end += time.perf_counter() - since          # a form with thirty fields takes longer than that to fill in
             if time.perf_counter() > end or tries > 5:

@@ -25,6 +25,7 @@ enum Project {
     private static let tests = WordSense("tests", ["run the tests", "execute the test suite", "test this project", "kick off all the tests"],
         ignore: scope + " full all whole entire automated unit suite set", omit: location + "|" + report,
         groups: [("run", "run|execute|do|start|launch|kick off|fire up|perform|try|trigger|go through|put through"), ("test", "tests|test suite|test|testing")])
+    private static let onBranch = Rule(#"(?:(?:can|could) you )?(?:tell me |show me )?(?:which|what)(?:'s| is)?(?: the)?(?: current)?(?: git)? branch(?: name)?(?: (?:am i|i'm|i am|are we|we're|we are) on)?(?: (?:right now|now|currently|here|at the moment))*"#)
     private static let push = Rule(#" (?:and |and then |then )(?:git )?push(?: (?:it|the branch|my changes|this branch))?(?: (?:only )?if (?:they|the tests|everything|it|all tests) (?:all )?(?:pass|passes|succeed|succeeds|are green))?$"#)
     private static let gitScope = Rule(#"\b(?:git|repo|repository)\b"#)
     private static let hasTests = Rule(#"\btests\b|\btest (?:suite|this|the|my|our|project|repo|workspace)\b"#)
@@ -47,6 +48,7 @@ enum Project {
             }
         }
         if gitScope.has(text), text.contains("status"), WordSense.match(goal, [status]) != nil { return .read(.status) }
+        if onBranch.full(text) != nil { return .read(.branch) }
         switch WordSense.phrase(goal) {
         case "which branch am i on", "what branch am i on", "show the current branch", "show my git branch": return .read(.branch)
         case "do i have anything not pushed", "do i have anything unpushed", "show unpushed commits": return .read(.ahead)

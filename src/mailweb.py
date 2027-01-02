@@ -307,8 +307,8 @@ BY = re.compile(rf"(?:by )?(?P<long>(?:an? )?half(?: an)? hour|{reflex.SPANS})(?
 
 def moved(text, start, end, now):
     """When it is then: "tomorrow" keeps the hour, "at 4" keeps the day, "an hour later" and "next week" count from where it is. How long it takes stays, unless he gives both ends."""
-    text = " ".join(str(text or "").split())
-    said, long = re.sub(r"^(?:to|for) ", "", text.casefold()), end - start
+    text = re.sub(r"(?i)^(?:to|for) ", "", " ".join(str(text or "").split()))
+    said, long = text.casefold(), end - start
     if said in ("next week", "a week later", "by a week"):
         return start + dt.timedelta(7), end + dt.timedelta(7)
     if (m := BY.fullmatch(said)) and (seconds := 1800 if "half" in m["long"] and "and a half" not in m["long"] else reflex.seconds(m["long"])):
@@ -324,8 +324,8 @@ def moved(text, start, end, now):
         new = got[0]
     else:
         new = dt.datetime.combine(start.date(), got[0].time())
-        if not re.search(r"(?i)\d ?[ap]\.?m|morning|noon|evening|midnight|:", said) and abs(new - start) > dt.timedelta(hours=11):
-            new += dt.timedelta(hours=12 if new < start else -12)
+        if not re.search(r"(?i)\d ?[ap]\.? ?m\b|morning|noon|evening|night|\b(?:0\d|1[3-9]|2\d):", said):      # "5" alone: what fits the entry, whatever time it is now. Near to where it is, and by day rather than at night
+            new = min((new.replace(hour=h) for h in (new.hour % 12, new.hour % 12 + 12)), key=lambda t: abs(t - start) + dt.timedelta(hours=0 if 7 <= t.hour < 20 else 4))
     both = not got[2] and re.search(r"(?i)\d ?(?:to|until|till|-) ?\d|\bfrom\b.+\bto\b", said)
     return new, new + (got[1] - got[0] if both else long)
 

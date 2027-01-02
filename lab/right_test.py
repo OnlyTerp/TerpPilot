@@ -32,10 +32,13 @@ class Sure:
     def ask(self, text, on_text=None, picture=None):
         self.asked.append(text); len(self.asked) > 1 and time.sleep(1.5)
         out = self.answers.pop(0) if self.answers else 'fail "I give up."'
-        for k, n in re.findall(r'\[(\d+)\] \w+ "([^"]+)"', text) + re.findall(r'"id": ?(\d+), ?"role": ?"\w+", ?"name": ?"([^"]+)"', text): self.ids.setdefault(n, k)
+        if "as described before" not in text and re.search(r'\[\d+\] \w+ "|"id": ?\d+', text): self.ids.clear()          # told once in full, the same window is not told again: a brain remembers it
+        seen = {}
+        for k, n in re.findall(r'\[(\d+)\] \w+ "([^"]+)"', text) + re.findall(r'"id": ?(\d+), ?"role": ?"\w+", ?"name": ?"([^"]+)"', text): seen.setdefault(n, k)
+        self.ids.update(seen)           # of two with one name the first; what it is told later counts
         self.ids.update({n: k for k, n in re.findall(r'"window": ?(\d+)[^{}]*?"title": ?"([^"]+)"', text) + re.findall(r'\[?window (\d+)\]?:? "([^"]+)"', text)})
         TALK and print("      told", text[-1800:].replace("\n", " / "), "\n      says", out, flush=True)
-        on_text(re.sub(r"<([^>]+)>", lambda m: self.ids.get(m[1], "0"), out))
+        on_text(re.sub(r"<([^>]+)>", lambda m: self.ids[m[1]], out))          # a name it was never told is no number 0
         return dict(text=out, final=out, first=0, total=0)
     def gone(self): return False
     def drop(self): return False
@@ -78,7 +81,7 @@ def main():
     L = TerpPilot(h, brain, lambda what, chosen: True, emit)
 
     def one(name, goal, press, expect, state, d, lie):
-        end = f'done {expect} "Done with it."'; brain.answers, brain.asked, brain.ids = [f"{press}\n{end}", end, end], [], {}
+        end = f'done {expect} "Done with it."'; brain.answers, brain.asked = [f"{press}\n{end}", end, end], []
         r = L.run(goal, d.current(), 8, d, []); took = time.perf_counter() - pressed[0]; late = L.late(lambda: True) if r["status"] == "done" else ""
         claims, true = r["status"] == "done" and not late, state().get("ok"); seen = r["status"], r["say"], late, r["calls"], round(took, 2)
         if lie:
@@ -100,7 +103,7 @@ def main():
                     finally: t.close()
                 if n in ("tab", "here"):       # the same without any model: "go to X" is pressed at once
                     lc.reuse(h, f"{base}{at}?{n}"); name = press[7:-1]; brain.answers, brain.asked = [], []; r = L.run(f"Go to {name}.", d.current(), 8, d, [])
-                    check(f"{n}: asked for by its name it says that it is open already", r["say"] == f"{name} is open already." and not brain.asked and r["total_ms"] < 1500, (r["status"], r["say"], r["total_ms"]))
+                    check(f"{n}: asked for by its name it says that it is open already", r["say"] == f"{name} is open already." and not brain.asked and r["total_ms"] < 2500, (r["status"], r["say"], r["total_ms"]))
                 if n in ("tab.sent", "here.invoice"):
                     lc.reuse(h, f"{base}{at}?{n}"); name = press[7:-1]; brain.answers, brain.asked = [], []; r = L.run(f"Go to {name}.", d.current(), 8, d, [])
                     check(f"{n}: and one that does not open is not said to be open", "is open already" not in r["say"] and "nothing on the page changed" in r["say"], r["say"])

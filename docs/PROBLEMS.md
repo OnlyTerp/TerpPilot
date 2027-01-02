@@ -139,8 +139,11 @@ Open **Settings → Sound → Audio output**, pick the headphones, then press **
 
 This changes only TerpPilot's own sound. Music in another app and notifications that Windows plays after you quit TerpPilot use their own settings.
 
+**How do I choose the microphone for TerpPilot?**
+Open **Settings → Sound → Audio input**, pick the microphone, then press **Test mic** and say something. It listens for three seconds and shows how loud you are; nothing is kept or sent. TerpPilot remembers the microphone on this PC, and other apps keep their own. If you unplug it, TerpPilot stops listening instead of using another one, and goes on when it is back. Pick **Windows default** to follow Windows again.
+
 **My Bluetooth headphones sound like a telephone.**
-Most Bluetooth headsets cannot play music in full quality while their own microphone is open: Windows switches them over while you are in a call or dictate, and with "Start with a phrase" for as long as the bar shows the phrase. Choose another microphone, such as the one in your laptop, under Windows Settings, System, Sound, Input. The headphones then stay as they are.
+Most Bluetooth headsets cannot play music in full quality while their own microphone is open: Windows switches them over while you are in a call or dictate, and with "Start with a phrase" for as long as the bar shows the phrase. Choose another microphone, such as the one in your laptop, under **Settings → Sound → Audio input**. The headphones then stay as they are.
 
 **It mishears me.**
 With an NVIDIA card (GTX 10 series or newer), run `.\install.cmd -Keep -Gpu on`: the larger speech model is the more accurate one. Without one, open **Settings**, **Ears**, and download **Parakeet** there (670 MB), then click it: it made about half as many mistakes [on our recordings](LOCAL.md#fewer-mistakes-on-any-pc) as the usual model for a PC without a card. If it is mostly names, two things help: write them into Settings, "Your words", one to a line (`data/words.txt` works as well, both count in calls and when you dictate), or let [ElevenLabs](PRIVACY.md#elevenlabs-as-the-ears) be the ears, which is told the names in the window in front.
@@ -188,6 +191,7 @@ It says what happened and what to do. Here is a little more, by the words you se
 | "Short commands only" | Nothing that thinks is connected, or it does not answer. To connect something, open Settings and choose it under **Planning**. If you have done that, press **Try** there: it says what is wrong |
 | "The setup file has a mistake" | The bar says in which line of `data/setup.toml`. Correct it there, and TerpPilot goes on by itself. Or choose something in Settings: then a new file is written, and yours stays beside it as `setup.before.toml` |
 | "I couldn't confirm the result", "It may have gone through" | It did the step and cannot see whether it worked. Look at the window before you ask again, above all when something was to be sent |
+| "Saved microphone is unavailable" | Reconnect the microphone you picked, or choose another one under **Settings → Sound → Audio input** |
 | "TerpPilot could not start" | Say yes to the repair in that box. It puts back what is missing and keeps your settings. If the box says that another program uses a port, close that program or restart the PC |
 | "There is not enough memory" | Close games and other programs that use the graphics card, or choose a smaller model |
 | "cannot use the chat template" | That model file does not fit your server. Update the server, or choose another model |

@@ -48,7 +48,7 @@ class Gate(unittest.TestCase):
         cards = []
         yes = [False]
         host = Fake(order="write AGENTS.md", said="write AGENTS.md", approve=lambda what, item="", **k: cards.append((what, item, k.get("many"))) or yes[0])
-        for x in ("AGENTS.md", "CLAUDE.md", ".cursorrules", "copilot-instructions.md", "SKILL.md", "hooks.json", "package.json", ".github/workflows/ci.yml", ".vscode/tasks.json", ".claude/agents/x.md", ".cursor/rules/a.mdc", "mcp.json", "QWEN.md", "RULES.md", ".github/actions/a/b/x.yml", "agents.MD. ", "Claude.md::$DATA"):
+        for x in ("AGENTS.md", "CLAUDE.md", ".cursorrules", "copilot-instructions.md", "SKILL.md", "hooks.json", "package.json", ".github/workflows/ci.yml", ".vscode/tasks.json", ".claude/agents/x.md", ".cursor/rules/a.mdc", "mcp.json", "QWEN.md", "RULES.md", ".github/actions/a/b/x.yml", "agents.MD. ", "Claude.md::$DATA", "CLAUDE.md:stream", "CL​AUDE.md", ".claude.json", ".claude.json. ", "CLAUDE.md.", "CLAUDE.md "):
             self.assertTrue(mandate.steers(Path("/p/game") / x, Path("/p/game")), x)
         for x in ("README.md", "src/agents.py", "hooks/useThing.ts", "skills.txt", "notes/claude.txt", "settings.py"):
             self.assertFalse(mandate.steers(Path("/p/.check-1/game") / x, Path("/p/.check-1/game")), x)
@@ -108,6 +108,30 @@ class Gate(unittest.TestCase):
             self.assertEqual(mandate.asks(me, step) is not None, again, step)
         self.assertEqual(mandate.can(dict(do="agent", act="compare", to=["a", "b"], text="which is better")), mandate.OWN)
         self.assertEqual(mandate.can(dict(do="agent", act="compare", to=["a", "b"])), mandate.LOOK)
+
+    def test_a_file_name_is_what_windows_makes_of_it(self):
+        unseen = "\u200b"
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve() / "game"
+            root.mkdir()
+            steering = ("CLAUDE.md", "CLAUDE.md.", "CLAUDE.md ", "CLAUDE.md::$DATA", "CLAUDE.md:stream", "CLAUDE.md" + unseen, "CLAUDE.md." + unseen, "CLAUDE.md " + unseen, "CL" + unseen + "AUDE.md")
+            runs = ("script.ps1", "script.ps1::$DATA", "script.ps1." + unseen, "script.ps1" + unseen, "setup.exe ", "run.bat" + unseen + ".")
+            for name in steering + runs:
+                self.assertTrue(mandate.trapdoor(root, (name,), (root.parent,)), ascii(name))
+            for name in steering:
+                self.assertTrue(mandate.steers(root / name, root), ascii(name))
+            for name in ("notes.txt", "script.txt::$DATA", "claudette.txt", "photo" + unseen + ".png"):
+                self.assertFalse(mandate.trapdoor(root, (name,), (root.parent,)), ascii(name))
+
+    def test_a_button_he_named_himself_and_a_form_from_rows(self):
+        window = Fake(rows={14: dict(role="Button", label="Pay"), 15: dict(role="Button", label="Donate"), 7: dict(role="Button", label="Delete")})
+        ask = lambda order, **step: mandate.asks(Fake(order=order, talk=(), mandated=set()), dict(do="each", **step), window=window)
+        for order, step in (("Pay the first three messages", dict(id=[1, 2, 3], then=["Pay"])), ("Pay the first three messages", dict(id=[1, 2, 3], then=[14])), ("put the file in", dict(rows="people.csv", then="Add customer"))):
+            self.assertIsNone(ask(order, **step), (order, step))
+        for order, step in (("Show the first three messages", dict(id=[1, 2, 3], then=["Pay"])), ("Don't pay the first three, show me the first three", dict(id=[1, 2, 3], then=["Pay"])),
+                            ("Sum up the first three messages", dict(id=[1, 2, 3], then=[15])), ("What does the payment of 14 say?", dict(id=[1], then=[14])), ("What is in this file?", dict(rows="people.csv", then="Add customer")),
+                            ("put the file in", dict(rows="people.csv", then=[7])), ("put the file in", dict(rows="people.csv", then="Delete")), ("Never pay the first three", dict(id=[1, 2, 3], then=[14]))):
+            self.assertIsNotNone(ask(order, **step), (order, step))
 
     def test_typing_into_such_a_file_is_shown_too(self):
         me = Fake(order="write that into the file", talk=(), mandated=set(), goal="")
@@ -181,7 +205,9 @@ class Files(unittest.TestCase):
             for to, names, said, asks in (
                     ("", ["Invoice.pdf"], "save the attachment", False), ("invoices", ["Invoice.pdf"], "put it in my invoices folder", False), ("invoices", ["Invoice.pdf"], "save the attachment", True),
                     ("downloads/../site", ["a.txt"], "save the attachment to downloads", True), ("", ["CLAUDE.md"], "save the attachment", True), ("Startup", ["Invoice.pdf"], "save it in startup", True), ("game/.git/hooks", ["pre-commit"], "save the attachment", True), ("", ["Update.lnk"], "save the attachment", True),
-                    ("", ["photo.jpg.exe"], "save the attachment", True), ("", ["run.bat "], "save the attachment", True), ("", ["setup"], "save the attachment", True)):
+                    ("", ["photo.jpg.exe"], "save the attachment", True), ("", ["run.bat "], "save the attachment", True), ("", ["setup"], "save the attachment", True),
+                    ("", ["CLAUDE.md."], "save the attachment", True), ("", ["CLAUDE.md "], "save the attachment", True), ("", [".claude.json"], "save the attachment", True),
+                    ("", ["script.ps1::$DATA"], "save the attachment", True), ("", ["CLAUDE.md::$DATA"], "save the attachment", True), ("", ["CL​AUDE.md"], "save the attachment", True)):
                 with self.subTest(to=to, names=names):
                     got, cards = self.place(to, names, said)
                     self.assertEqual((got is None, len(cards)), (asks, int(asks)))

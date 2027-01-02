@@ -2636,7 +2636,7 @@ def many_tabs_close_only_after_a_yes_to_the_list():      # and one that he went 
         closed, cards, on = [], [], [1]; tabs = lambda: [tab(i, i == on[0], " - Audio playing" * (i == 4)) for i in (1, 2, 3, 4) if i not in closed]
         page = Fake(at=dict(window_id=5), app="chrome.exe", glance=lambda: Fake(tabs=tabs()), doc=None, which=lambda: None, close_tab=lambda only: (closed.append(on[0]), on.__setitem__(0, 1)))
         def approve(what, item="", many=()): cards.append([x for x in many if x[:1].isdigit()]); on[0] = 3; return yes
-        host = Fake(approve=approve, terppilot=Fake(check=lambda: None, waited=0, report="", past=None)); s = surf.Surf(host); s.show = lambda p, t: on.__setitem__(0, t["id"]); s.there = lambda p: None
+        host = Fake(approve=approve, terppilot=Fake(check=lambda: None, waited=0, report="", past=None)); s = surf.Surf(host); s.show = lambda p, t, watch=True: on.__setitem__(0, t["id"]); s.there = lambda p: None
         c = manytabs.Closer(s, page); c.look = lambda t: (c.show(t), page.__dict__.update(doc=Fake(CurrentName=t["label"])), Fake(why="", url="https://www.youtube.com/watch?v=1"))[2]
         real = manytabs.privacy.names.shut, manytabs.sent.BOOK.shut; manytabs.privacy.names.shut = manytabs.sent.BOOK.shut = lambda *a: None
         try: c.run("youtube")
@@ -3387,6 +3387,11 @@ def sensitive_controls_wait_without_a_yes():
     from guards_test import cases, boundaries, decision
     return all(decision(case)[0] == case["want"] for case in (*cases(), *boundaries()))
 
+def windows_own_questions_and_money_that_goes_out_ask():
+    import unittest
+    from safety_speed_guards_test import MoneyGoesOut, WindowsAsks
+    return all(unittest.defaultTestLoader.loadTestsFromTestCase(x).run(unittest.TestResult()).wasSuccessful() for x in (WindowsAsks, MoneyGoesOut))
+
 def current_location_waits_for_a_card():
     from guards_test import Page, act_decision, decision
     for label in ("Use my location", "Use current location", "Your location", "Show your precise location", "Locate me",
@@ -3668,6 +3673,8 @@ TESTS += (editor_readback_cannot_approve_its_own_patch,)
 # The unpartitioned runner already starts these independent calls together. Share the
 # imports and their real-time observation windows once, not once per third.
 parallel = tuple(f for f in CALLS if f not in TIMED)
+TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
+TESTS += (windows_own_questions_and_money_that_goes_out_ask,)
 if HALF == "physical":
     TESTS = [power_and_money_need_a_physical_answer]
 elif HALF == "calls":

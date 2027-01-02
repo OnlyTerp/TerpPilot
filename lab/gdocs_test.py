@@ -202,12 +202,38 @@ def stopped_in_cell():
             push("\n" if key == "alt+enter" else key)
 
         w.held, w.chord = held, chord
-        messages = Fake(SendMessageTimeoutW=lambda hwnd, msg, unit, *_: push(chr(unit)))
+        messages = Fake(SendMessageTimeoutW=lambda hwnd, msg, unit, *_: msg != 0x102 or push(chr(unit)))
         stopped = False
         with patch.object(page, "u", messages), patch.object(page, "native", Fake(HANDS=range(5), FED={})):
             try: g.write(w, {cell: "First\nSecond"}, {cell: "Original"}, kept)
             except signal: stopped = True
         check(f"{signal.__name__} after {cut!r}: only escape follows", stopped and sent == [*cut, "escape"] and not kept, (sent, kept))
+
+
+def unwrite_stops():
+    """Undo of what was typed is one keypress a letter. He says stop in the middle of it: it ends there, not after the hundreds of letters still left."""
+    before, after, typed = ["One."], ["One.", "Every word of it."], 40
+    g = gdocs.Gdocs(Fake(terppilot=Fake(halted=False)))
+    terp = g.host.terppilot
+    def check_stop():
+        if terp.halted:
+            raise Halt()
+    terp.check = check_stop
+    w = Fake(at={"window_id": 1})
+    states = [Fake(lines=after), Fake(lines=before)]
+    g.whole = lambda *a, **k: states.pop(0) if states else Fake(lines=before)
+    g.here, at = lambda *a: None, object()
+    g.focus = lambda *a: at
+    pressed = []
+    def hit(window, on, keys, where):
+        pressed.append(keys)
+        if len(pressed) == 6:               # he says stop once the first letters are out
+            terp.halted = True
+    g.hit = hit
+    stopped = False
+    try: g.unwrite(w, dict(key=("document", "x")), before, after, typed, True)
+    except Halt: stopped = True
+    check("stop in the middle of undoing typed text: it ends there", stopped and len(pressed) <= 8, (stopped, len(pressed), typed))
 
 
 def invoice_table():
@@ -292,6 +318,7 @@ def plain_words():
     invoice_table()
     interrupted()
     stopped_in_cell()
+    unwrite_stops()
     document_copies()
     sheet_readback()
     at = "https://docs.google.com/"

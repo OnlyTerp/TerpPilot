@@ -1267,6 +1267,7 @@ over = ["(avsluta|stoppa) (provet|testet|quizet)", "inga fler frågor"]
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Jag kunde inte bekräfta resultatet"
 "Check Audio output in Settings" = "Kontrollera ljudutgången i inställningarna"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Den sparade mikrofonen är inte tillgänglig. Kontrollera ljudingången i inställningarna."
 "Switch it on there, then press Talk" = "Slå på det där och tryck sedan på Prata"
 "That did not start. Try once more" = "Det startade inte. Försök en gång till"
 "Your plan's voice is used up. Choose another one" = "Din plans röst är slut. Välj en annan"

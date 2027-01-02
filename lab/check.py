@@ -46,7 +46,7 @@ TESTS.append("shaped_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
 TESTS += ["rightperson_test.py words card orders", "rightperson_test.py several agents", "rightperson_test.py slow"]; STRICT.add("rightperson")          # with "table" every wording at every pause, about four minutes
-TESTS += ["recall_test.py meaning senders", "recall_test.py session", "recall_test.py name_first", *(f"recall_test.py pieces {n} 6" for n in range(6)), *(f"recall_test.py race {n} {n + 80}" for n in range(0, 320, 80))]; STRICT.add("recall")
+TESTS += ["recall_test.py meaning senders", "recall_test.py session", "recall_test.py name_first", "recall_test.py busy", *(f"recall_test.py pieces {n} 6" for n in range(6)), *(f"recall_test.py race {n} {n + 80}" for n in range(0, 320, 80))]; STRICT.add("recall")
 TESTS.append("latenot_test.py"); STRICT.add("latenot")
 TESTS.append("scrub_test.py")
 LANGUAGE_GROUPS = ("", " nl pl sv da no fi cs sk hu ro tr ru uk", " el bg hr id vi ca he", " ar hi ja zh ko th")
@@ -69,6 +69,7 @@ TESTS.append("knobs_test.py")
 TESTS.append("engine_test.py"); STRICT.add("engine")          # Godot by voice, against a stand-in for the helper inside it
 TESTS.append("engine_editors_test.py"); STRICT.add("engine_editors")
 TESTS.append("native_focus_test.py")
+TESTS.append("pageguards_test.py")
 TESTS.insert(23, "badpc_test.py")            # whole requests on a PC that is slow, moves its controls and loses a press
 TESTS += ["runs_test.py", "once_test.py", "course_test.py", "course_ui_test.py", "amend_test.py", "cues_test.py", "fields_test.py", "split_test.py", "tutor_test.py", "abroad_test.py", "runsafe_test.py", "runstress_test.py", "runsquiet_test.py", "runsfuzz_test.py"]          # routines by voice
 STRICT |= {"runs", "runsafe"}
@@ -81,7 +82,7 @@ TESTS.insert(9, "calendar_proof_test.py"); STRICT.add("calendar_proof")         
 TESTS.insert(9, "livetab_test.py"); STRICT.add("livetab")          # with "window" it opens a real Chrome
 TESTS.insert(17, "bulkrows_test.py")
 TESTS.insert(9, "sent_test.py"); STRICT.add("sent")
-TESTS[9:9] = ["driver_test.py", "bin_test.py", "letters_test.py"]; STRICT |= {"driver", "bin", "letters"}          # what the hands are told when the driver under them has changed, and that nothing is deleted past the Recycle Bin
+TESTS[9:9] = ["driver_test.py", "bin_test.py", "letters_test.py", "safety_speed_guards_test.py"]; STRICT |= {"driver", "bin", "letters", "safety_speed_guards"}          # what the hands are told when the driver under them has changed, and that nothing is deleted past the Recycle Bin
 ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Driver", "ears": "the speech model and clips from lab/voice/say.ps1", "flow": "Chrome and Cua Driver", "heldkeys": "Chrome and a hidden desktop", "follow": "Chrome and a hidden desktop", "guide": "Claude Code, Chrome and Cua Driver", "guide_words": "Chrome, and a PC that is not busy",
              "media": "ffmpeg", "strokes": "excalidraw.com in a Chrome", "app": "a hidden desktop", "bar": "a hidden desktop", "panel_look": "a hidden desktop", "film": "a hidden desktop", "asks_real": "Chrome and a hidden desktop", "envelope_real": "Chrome and a hidden desktop", "yes": "Chrome and a hidden desktop", "tidy": "a hidden desktop",
              "across": "Chrome and a hidden desktop", "alarm_bar": "a hidden desktop", "latecare_bar": "a hidden desktop", "gdocs": "Chrome and a hidden desktop", "bulk": "Chrome and a hidden desktop", "carry": "Chrome and a hidden desktop", "enter": "Chrome and a hidden desktop", "seeks": "Chrome and a hidden desktop", "firstlook": "Chrome and a hidden desktop", "cards": "Chrome and a hidden desktop", "settings": "Windows' own Settings and Cua Driver", "controls": "a hidden desktop", "electron": "Electron", "fresh": "Chrome and a hidden desktop", "round": "Chrome and a hidden desktop",
@@ -349,6 +350,7 @@ ELSEWHERE["rename"] = "a File Explorer window"
 ELSEWHERE["explorer"] = "a File Explorer window; GitHub runs it as a step of its own"
 TESTS.append("workers_test.py apart")
 TESTS.append("borrow_test.py")          # with "page" it opens excalidraw.com in a Chrome
+TESTS.append("stuckkeys_test.py"); STRICT.add("stuckkeys")          # fault-injection regressions for stuck keys, clipboard handover, Godot questions and attached input
 TESTS.append("grids_test.py")
 TESTS.append("scheduledeep_test.py")
 TESTS.append("asked_test.py")
@@ -379,6 +381,7 @@ TESTS.insert(1, "nearby_test.py")          # with "window" it clicks through the
 TESTS.append("ears_behind_test.py")          # a PC that reads more slowly than he talks
 TESTS.append("setup_questions_test.py")
 TESTS += ["barmic_test.py", "barmic_test.py nl pl sv da no fi cs sk hu", "barmic_test.py ro tr ru uk el bg hr id vi", "barmic_test.py ca he ar hi ja zh ko th"]          # the bar while the microphone is blocked, held or silent, in a Chrome without a window
+TESTS.append("barmic_input_test.py")          # choosing and testing microphones in Settings and the bar
 
 
 def name(test): return re.sub(r"_test$", "", Path(test.split()[0]).stem)
@@ -805,6 +808,28 @@ def gone(folder):
 def end(p): subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, creationflags=HIDE); p.wait()
 
 
+def out(argv, input=None, timeout=None, text=False, encoding=None, errors=None, env=None, cwd=None):
+    """subprocess.run with output captured, but no grandchild of it can hold it up: what it says goes to files, not to pipes a child of it can inherit and keep open, and when its time is up the whole tree ends, never the reading of an open pipe."""
+    tmp = Path(tempfile.mkdtemp(prefix="out-"))
+    with open(tmp / "o", "w+b") as o, open(tmp / "e", "w+b") as e:
+        p = subprocess.Popen(argv, stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL, stdout=o, stderr=e, env=env, cwd=cwd, creationflags=HIDE if os.name == "nt" else 0)
+        over = False
+        try:
+            if input is not None:
+                p.stdin.write(input.encode(encoding or "utf-8") if isinstance(input, str) else input)
+                p.stdin.close()
+            code = p.wait(timeout)
+        except subprocess.TimeoutExpired:
+            end(p); over, code = True, -1
+        o.seek(0); e.seek(0); got, err = o.read(), e.read()
+    shutil.rmtree(tmp, ignore_errors=True)
+    if text:
+        got, err = got.decode(encoding or "utf-8", errors or "strict"), err.decode(encoding or "utf-8", errors or "strict")
+    if over:
+        raise subprocess.TimeoutExpired(argv, timeout, output=got, stderr=err)
+    return subprocess.CompletedProcess(argv, code, got, err)
+
+
 class Processors:
     """How many of this PC's processors have nothing to do, whoever keeps the others busy."""
     def __init__(self): self.at, self.was = time.monotonic(), self.read()
@@ -902,7 +927,8 @@ TESTS.append("noask_test.py")          # 120 ordinary requests: which may bring 
 TESTS.append("spoken_files_test.py")
 TESTS.append("pictureproof_test.py")
 TESTS.append("ownway_test.py")
-TESTS.append("codetyped_test.py")
+TESTS += ["codeput_test.py", "termline_test.py"]
+TESTS += [f"lateread_test.py part {n} 4" for n in range(1, 5)]          # what he says behind a message that has not left, read late
 STRICT.add("agent_whole_request")
 TESTS.append("his_day_test.py")
 TESTS.append("codevalue_test.py")
@@ -999,7 +1025,11 @@ def main(words):
             picked = share(TESTS, *part) if part else longest(t for t in TESTS if not words or name(t) in words)          # shared out before anything is left out: every machine has to come to the same
             if part: print(f"Share {part[0]} of {part[1]}: {len(picked)} of {len(TESTS)} tests", flush=True)
             if not CHROME and "sheet_test.py startup" in picked: picked.remove("sheet_test.py startup"); print("LOOK  no Chrome here, so lab/sheet_test.py was left out")
-            if not CHROME and not os.environ.get("TERPPILOT_CHROMIUM") and {"barmic_test.py", "first_bar_test.py"} & {x.split()[0] for x in picked}: picked = [x for x in picked if x.split()[0] not in ("barmic_test.py", "first_bar_test.py")]; print("LOOK  no Chrome here, so lab/barmic_test.py and lab/first_bar_test.py were left out")
+            if not CHROME and not os.environ.get("TERPPILOT_CHROMIUM"):
+                skipped = {"barmic_test.py", "barmic_input_test.py", "first_bar_test.py"} & {x.split()[0] for x in picked}
+                if skipped:
+                    picked = [x for x in picked if x.split()[0] not in skipped]
+                    for test in sorted(skipped): print(f"LOOK  no Chrome here, so lab/{test} was left out")
             if not shutil.which("node") and "mate_test.py" in picked: picked.remove("mate_test.py"); print("LOOK  no Node.js here, so lab/mate_test.py was left out")
             if CI and "bell_test.py" in picked: picked.remove("bell_test.py"); print("LOOK  nobody has tried yet whether Windows keeps timers for programs on GitHub's machines, so lab/bell_test.py was left out")
             failed = tests(picked, tmp, once, [reading] * reads, cost)

@@ -114,7 +114,7 @@ def named(kind, name, order, talk=()):
     before = any(rule.search(t.casefold()) or calls(t) for t in earlier)
     if before and earlier[-1].rstrip().endswith("?") and len(words.clean(now)) < 8 and not OTHER.search(now.casefold()):
         return True                             # "the egg one", "both", "yes": an answer to what was asked about it
-    last, ending = before, False                # is such a thing what "it" means here; did the part before this one end something
+    last, ending, doubtful = before, False, False          # is such a thing what "it" means here; did the part before this one end something
     for part in JOINT.split(now.casefold().replace("\u2019", "'")):
         part = " ".join(part.split())
         if not part:
@@ -124,8 +124,10 @@ def named(kind, name, order, talk=()):
         is_kind = rule.search(part) or kind == "timer" and gone and RINGS.search(part)
         if not new and not (ASKS.match(part) and not GONE.search(re.sub(r"\b(?:done|finished|over)\b", " ", part))):
             ends = gone or kind != "session" and ALTERS.search(part) or ending and ALSO.match(part)
-            if ends and (is_kind or calls(part) and not OTHER.search(part) or POINTS.search(part) and not OTHER.search(part) and (last or kind == "session")):
+            if ends and (is_kind or calls(part) and not OTHER.search(part) or POINTS.search(part) and not OTHER.search(part) and last):
                 return True
+            if ends and kind == "session" and POINTS.search(part) and not OTHER.search(part):
+                doubtful = True                 # "stop it" can be his own words to TerpPilot as much as an agent nobody named
             if gone and last and kind == "session" and not OTHER.search(part):
                 return True                     # "Claude, stop what you're doing"
             # "Cancel the egg timer and the tea": that one goes with it
@@ -136,7 +138,7 @@ def named(kind, name, order, talk=()):
             last = True
         elif len(part.split()) > 2:
             last = False
-    return False
+    return None if doubtful else False
 
 
 def surely(chosen, rows, kind, order, talk=()):
@@ -360,7 +362,10 @@ def judge(step, order, talk=()):
         return step["do"] == "timer"            # only another time for it: the step gets as far as the question that it always had, see TerpPilot.wanted
     of, sure = language(order.partition(" user: ")[0])
     if of == "en":
-        return named(kind, name, order, talk) or (False if sure else tongue.code != "en" and taken(kind, name, order, talk, tongue.code) or None)          # with the program in English, a sentence in no language it knows is not certain either
+        got = named(kind, name, order, talk)
+        if got is True or got is None:
+            return got
+        return False if sure else tongue.code != "en" and taken(kind, name, order, talk, tongue.code) or None          # with the program in English, a sentence in no language it knows is not certain either
     if kind != "session" and (said := tongue.en(order)) != order and named(kind, name, said, talk):
         return True                             # one of the short commands of his language
     return taken(kind, name, order, talk, of) or None

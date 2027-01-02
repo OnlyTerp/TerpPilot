@@ -264,6 +264,7 @@ def held_keys():
     return any([native.since(k, "typing") for k in range(1, 255)])
 
 
+NO_KEY = 0xE8           # Windows has given this number to no key
 HERS = set()            # windows in the background whose page got the cursor by a press from here. It has it until he brings that window to the front
 
 
@@ -276,6 +277,12 @@ def carried(f, proves=True):
         with self.goes_on(more.get("box") or next((x for x in given[:1] if isinstance(x, dict)), None) or self.cursor(), proves):
             return f(self, *given, **more)
     return go
+
+
+def catch_up(hwnd):
+    """A browser still waits for the end of the last key he pressed there, if he let go of it in another window: alt+tab, or the ctrl+alt+K of our bar. When a page has kept that key for itself, as VS Code
+    does with alt, the next letter goes with it: "git status" arrived as "it status". So a key goes up that no keyboard has."""
+    u.SendMessageTimeoutW(w.HWND(hwnd), 0x101, NO_KEY, 1 | 3 << 30, 2, 800, c.byref(c.c_size_t()))
 
 
 class Astray(Stop):
@@ -1991,10 +1998,11 @@ class Page(Window):
                 break
         return "\n".join(lines + body) + self.about_painted()
 
-    def signature(self, step):
-        """What a yes covers here: this page, this control, and what has been typed. Not the video playing next to it."""
+    def signature(self, step, console=False):
+        """What a yes covers here: this page, this control, and what has been typed. Not the video playing next to it.
+        console: the cursor is in the terminal of VS Code, and its line is known from there. The box behind it empties itself as soon as he looks at the card, and every Enter was dropped for that."""
         r = self.rows.get(step.get("id")) or {}
-        return json.dumps([self.url, r.get("label"), r.get("role"), [(x["label"], x["value"]) for x in self.body if x["role"] == "Edit"]])
+        return json.dumps([self.url, r.get("label"), r.get("role"), [(x["label"], x["value"]) for x in self.body if x["role"] == "Edit" and not (console and x["focused"])]])
 
     @staticmethod
     def his(r):
@@ -2376,8 +2384,8 @@ class Page(Window):
         if not self.editor_spot(r, x, y):
             raise Stop(f"something lies over {r['label'][:60]!r}")
 
-    def reach(self, r, clear=True):
-        """Where to press so that it arrives at this control. A cookie notice or a popup that lies over it is turned down first."""
+    def reach(self, r, clear=True, *, strict=False):
+        """Where to press so that it arrives at this control. A cookie notice or a popup that lies over it is turned down first. strict: no answer counts as proof that it is still there."""
         x, y = self.first_line(r) or self.point(r)
         self.left = self.url, self.loading(), overlay.waiting(self.body)
         if not r.get("web"):
@@ -2414,7 +2422,7 @@ class Page(Window):
                 if knobs.clear_view(self, *near) and self.lands(box, *near) is True and self.owns(r, box):       # a bubble that the pointer had brought up
                     return near
                 if clear and self.middle(y, r["el"]):    # it may only float there
-                    return self.reach(r, False)
+                    return self.reach(r, False, strict=strict)
                 self.lands(box, *near)
                 what = next((said for h in self.hits if (said := (h.accName(0) or "").strip()) and said != r["label"].strip()), "")
                 raise Stop(f"something lies over {r['label'][:60]!r}" + (f": {what[:120]!r}" if what else ""))
@@ -2432,15 +2440,17 @@ class Page(Window):
             if self.lands(box, x, y) is True:
                 return x, y
         except (comtypes.COMError, OSError, ValueError, AttributeError, TypeError):
+            if strict:
+                return None                     # no answer is no proof that it is still there
             return x, y                         # it cannot be told here, so it is pressed as ever
         big = risky(r["label"])                 # "Buy now" under "The price has changed": only a cookie notice is taken away there
         if clear and self.tabs and self.clear_way(over, not big):
             now = self.steady().rows.get(r["id"]) or r
             if wording(now) != wording(r):
                 raise Stop(f"that control now says {now['label'][:60]!r}")
-            return self.reach(now, False)
+            return self.reach(now, False, strict=strict)
         if clear and over[3] - over[1] < .45 * (box_of(self.doc)[3] - box_of(self.doc)[1]) and self.middle(y, r["el"]):
-            return self.reach(r, False)         # a bar at the edge
+            return self.reach(r, False, strict=strict)         # a bar at the edge
         words = self.lying(over)
         notice = overlay.notice(self.body, self.url) or {}
         no = notice.get("no")
@@ -2703,7 +2713,7 @@ class Page(Window):
 
     def default(self, r, x, y, *, switch=False):
         """What presses this control without the mouse, or nothing if it has no such thing. If it is not at this spot any more, something else can be, so then the mouse may not go there either."""
-        if self.takes_it(r, x, y) or not switch and self.reach(r, False) == (x, y):       # the second: of a tick box often only the drawn part shows
+        if self.takes_it(r, x, y) or not switch and self.reach(r, False, strict=True) == (x, y):       # the second: of a tick box often only the drawn part shows
             with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
                 el, way = r["el"], lambda n, kind: (p := r["el"].GetCurrentPattern(n)) and p.QueryInterface(kind)
                 lists = el.GetCurrentPropertyValue(30028)
@@ -2760,17 +2770,24 @@ class Page(Window):
         if fox(hwnd):
             gecko.wake(hwnd)
             self.ripe()
+            corner = w.POINT(*box_of(self.doc)[:2]) if still else None
             for message, keys in ((0x200, 0), (0x201, 1), (0x202, 0)):
                 if keys and not top and self.other_tab():       # both of these take a moment
                     raise Moved("you went to another tab, so nothing was pressed there")
                 if keys and stay:
                     stay()
+                elsewhere = message == 0x202 and still and not self.sure_of(still)
+                if elsewhere:
+                    u.ScreenToClient(hwnd, c.byref(corner))
                 try:
-                    self.tell(hwnd, message, keys, spot)
+                    where = ((corner.y + 1 & 0xFFFF) << 16 | corner.x + 1 & 0xFFFF) if elsewhere else spot
+                    self.tell(hwnd, message, keys, where)
                 except Stop:
                     if keys:                    # once it answers again it must not believe that the button is still down
                         u.PostMessageW(hwnd, 0x202, 0, spot)
                     raise
+                if elsewhere:
+                    raise Slid("the page moved while I was pressing, so nothing was pressed; look again")
                 letgo.pause(pause)
             return
         (HERS.discard if self.in_front() else HERS.add)(self.at["window_id"])
@@ -2779,14 +2796,19 @@ class Page(Window):
                 u.GetKeyboardState(was)
                 held = [k for k in native.HANDS if was[k] & 0x80]
                 if held:                # he holds ctrl, or the browser never saw him let go of it: a link would open in a new tab
+                    corner = w.POINT(*box_of(self.doc)[:2]) if still else None
                     free = (c.c_ubyte * 256)(*was)
                     for k in held:
                         free[k] = 0
                     u.SetKeyboardState(free)
                     try:
                         for message, keys in ((0x200, 0), (0x201, 1), (0x202, 0)):
-                            if keys and stay:
+                            if keys and stay:   # recheck just before button down, never suppress its matching release
                                 stay()
+                            if message == 0x202 and still and not self.sure_of(still):
+                                u.ScreenToClient(hwnd, c.byref(corner))
+                                u.SendMessageTimeoutW(hwnd, message, 0, (corner.y + 1 & 0xFFFF) << 16 | corner.x + 1 & 0xFFFF, 2, 800, c.byref(out))
+                                raise Slid("the page moved while I was pressing, so nothing was pressed; look again")
                             u.SendMessageTimeoutW(hwnd, message, keys, spot, 2, 800, c.byref(out))
                     finally:
                         u.SetKeyboardState(native.as_held(was))
@@ -3136,6 +3158,9 @@ class Page(Window):
                 for k in native.HANDS:
                     now[k] = 0x80 if k in keys else 0
                 u.SetKeyboardState(now)
+                if keys and not self.fox:       # with the first key that it looks at, it takes over what his keyboard did while it was not in front, and forgets ctrl: ctrl+c after a card wrote a "c"
+                    catch_up(self.at["window_id"])
+                    u.SetKeyboardState(now)
                 yield clear                     # it believed that already
             finally:
                 now[0x14] = caps
@@ -3206,8 +3231,7 @@ class Page(Window):
                         if not u.IsWindow(hwnd):    # the key closed it
                             return
                         took, last = takes((0, 0, 0), 200), m is left[-1]
-                        if took or n:
-                            u.PostMessageW(hwnd, *left[-1])         # no key stays down
+                        u.PostMessageW(hwnd, *left[-1])             # whether it was taken cannot be told now, but no key stays down
                         if last or took and (not u.IsWindowEnabled(hwnd) or u.GetLastActivePopup(hwnd) not in (None, 0, self.at["window_id"])):        # the key did arrive: it opened a question, and that keeps the window busy
                             return
                         raise Deaf("the window was busy just then, so perhaps that key did not arrive" if took else "the window stopped answering, so perhaps that key did not arrive")       # what it does not take in that time is dropped
@@ -3397,9 +3421,32 @@ class Page(Window):
                 return away
             time.sleep(.03)
 
+    def remade(self, box, e):
+        """Is this editable element the same box, made anew in its place? Its height can have grown with what is typed; what kind it is, its name, sides and secret nature do not change."""
+        try:
+            was = box.get("at") or ()
+            if len(was) != 4 or e.CurrentControlType != box["el"].CachedControlType:
+                return False
+            if bool(e.CurrentIsPassword) != bool(box.get("is_password")) or not e.CurrentIsEnabled or e.GetCurrentPropertyValue(READONLY) is True:
+                return False
+            kind = e.CurrentControlType
+            if not (kind in (50003, 50004) or editor(e)):
+                return False
+            label = (e.CurrentName or "").strip()
+            if label != (box.get("label") or "").strip():
+                return False
+            now = box_of(e)
+            if not inside(was, now) or abs(now[0] - was[0]) > 3 or abs(now[2] - was[2]) > 3:
+                return False
+            if not label and (abs(now[1] - was[1]) > 3 or abs((now[2] - now[0]) - (was[2] - was[0])) > 3):
+                return False                    # without a name the place itself is the whole proof, so it is asked closely
+            return True
+        except (comtypes.COMError, AttributeError, TypeError):
+            return False
+
     def gone_from(self, box):
         """The same before what is typed, where only another box counts, or the address field: a page can put a new box in the place of this one while it is written in."""
-        try:
+        def answer():
             if self.up_there():
                 return True
             if self.fox:                        # each key goes to whatever has the cursor there
@@ -3418,8 +3465,27 @@ class Page(Window):
                 self.was_in = True
                 return False
             return bool(e) and self.astray(box)
+
+        try:
+            return answer()
         except comtypes.COMError:
+            time.sleep(.02)                     # a busy browser can lose one answer; only this path waits and asks once more
+            try:
+                return answer()
+            except comtypes.COMError:
+                pass
+        if self.up_there():
+            return True
+        e = self.writes_in()
+        if e and self.remade(box, e):
+            try:
+                e = e.BuildUpdatedCache(client().wanted)
+            except comtypes.COMError:
+                return True
+            box["el"] = e                       # the row is shared with the reading and the draft: all of them now point at the living element, with the cached answers readers use
+            self.was_in = True
             return False
+        return True
 
     def got_it(self, box):
         """Does this box, or a part of it, say that it has the cursor? Some never say it."""
@@ -3923,6 +3989,8 @@ class Page(Window):
         sure or self.aimed()
         self.stir()
         hwnd, out, taken, over, his = w.HWND(self.at["window_id"]), c.c_size_t(), self.hears(), self.had_stop(), self.fox
+        if taken and not his:
+            catch_up(self.at["window_id"])
         some, clear, n = 1 if his or stay or between or delivered else 8, False, 0
         while n < len(text):
             if self.quit() and not over:

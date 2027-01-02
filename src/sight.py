@@ -81,7 +81,10 @@ def capture(window):
         if not r["ok"] or not r["image"]:
             raise OSError(r["text"][:200])
         image, box = cv2.imdecode(np.frombuffer(base64.b64decode(r["image"]), np.uint8), 1), w.RECT()
-        c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(hwnd), 9, c.byref(box), c.sizeof(box))
+        if image is None:
+            raise OSError("Windows gave a picture I cannot read")
+        if c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(hwnd), 9, c.byref(box), c.sizeof(box)):
+            raise OSError("Windows does not say where that window is")
         corner = box.left, box.top
         if stretch > 1.01:
             lost = native.missing(hwnd, stretch)
@@ -842,7 +845,9 @@ class Sight(Kept):
             if not at or self.k != 1:
                 return now, at, now
             x, y, wide, high = at
-            here = (slice(max(0, y), y + high), slice(max(0, x), x + wide + 1))
+            y0, y1 = max(0, y), min(now.shape[0], y + high)
+            x0, x1 = max(0, x), min(now.shape[1], x + wide + 1)
+            here = (slice(y0, max(y0, y1)), slice(x0, max(x0, x1)))
             page = now.copy()
             page[here] = np.median(now.reshape(-1, 3)[::97], axis=0)
             if not more or not np.array_equal(page, now):

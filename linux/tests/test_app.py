@@ -2769,3 +2769,147 @@ def test_the_log_and_its_folder(monkeypatch, tmp_path):
         for handler in wiring.log.handlers[:]:
             wiring.log.removeHandler(handler)
             handler.close()
+
+
+# ---- a word on its way in beats a press on its way out ----
+
+def _emitting(armed, sent, release=None, gate=lambda: True):
+    """A job that does its strict effect once the test lets it, as the pilot's press would.
+    Where the guard does not exist yet, the same emission leaves directly: the race shows."""
+    def go(p, goal):
+        armed.set()
+        if release is not None:
+            release.wait(4)
+        if gate():
+            emit = lambda: sent.append(time.monotonic())
+            d = sys.modules.get("terp.dispatch")
+            if d is None:                       # before the guard: it leaves directly, and the race shows
+                emit()
+            else:
+                d.submit(emit)
+        return Outcome("done", "Done")
+    return go
+
+
+def test_correction_beats_a_press_that_leaves_as_it_arrives(terp):
+    """The strict effect is let out in the same moment as the correction is typed. It must not leave."""
+    armed, sent, release = threading.Event(), [], threading.Event()
+    stall, entered = threading.Event(), threading.Event()
+    read = terp._request
+
+    def slow_request(n) -> None:
+        if "other" in n.goal.lower():
+            entered.set()
+            stall.wait(4)
+        read(n)
+    terp._request = slow_request
+    terp.pilot.does["save the form"] = _emitting(armed, sent, release)
+    terp.said("save the form")
+    assert until(lambda: terp.pilot.ran)
+    assert armed.wait(2)
+    terp.said("no, the other button")
+    assert entered.wait(2)                                  # the correction is being read now: its ticket existed since it was typed
+    release.set()                                           # the press is let out in this very moment
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline and not sent:
+        time.sleep(.01)
+    assert not sent                                         # while the correction is unread, nothing leaves
+    stall.set()
+    assert until(lambda: len(terp.pilot.ran) >= 2, 3)       # the job ends and the correction begins one of its own
+    assert not sent
+
+
+def test_stop_beats_a_press_that_leaves_as_it_arrives(terp):
+    """The same for stop(): typed or not, it is on its way in before the loop reads it."""
+    armed, sent, release = threading.Event(), [], threading.Event()
+    stall, entered = threading.Event(), threading.Event()
+    stop = terp._stop
+
+    def slow_stop(**kw) -> None:
+        entered.set()
+        stall.wait(4)
+        stop(**kw)
+    terp._stop = slow_stop
+    terp.pilot.does["send the message"] = _emitting(armed, sent, release)
+    terp.said("send the message")
+    assert until(lambda: terp.pilot.ran)
+    assert armed.wait(2)
+    terp.stop()
+    assert entered.wait(2)
+    release.set()
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline and not sent:
+        time.sleep(.01)
+    assert not sent
+    stall.set()
+    assert idle(terp)
+    assert not sent
+
+
+@pytest.mark.parametrize("order", ["what is the time", "open firefox", "note that down"])
+def test_an_unrelated_order_does_not_stop_the_job(terp, order):
+    """It waits its turn, and the strict effect of the running job leaves once the order has been read."""
+    armed, sent, release, finish = threading.Event(), [], threading.Event(), threading.Event()
+
+    def go(p, goal):
+        armed.set()
+        release.wait(4)
+        emit = lambda: sent.append(time.monotonic())
+        d = sys.modules.get("terp.dispatch")
+        if d is None:
+            emit()
+        else:
+            d.submit(emit)
+        finish.wait(4)
+        return Outcome("done", "Form saved")
+    terp.pilot.does["save the form"] = go
+    terp.said("save the form")
+    assert until(lambda: terp.pilot.ran)
+    assert armed.wait(2)
+    terp.said(order)                                        # nothing in it corrects the job: the ticket is there now
+    release.set()                                           # the press is let out while the order is being read
+    assert until(lambda: sent, 2), f"the press of the running job was held back by {order!r}"
+    finish.set()
+    assert until(lambda: not terp.job, 3)
+    assert until(lambda: len(terp.pilot.ran) >= 2 or order in str(terp.state().get("next", "")), 3)   # the order is not lost: it runs or waits its turn
+    assert sent
+
+
+def test_voice_and_typing_meet_the_same_gate(terp):
+    """A spoken correction beats the press just like a typed one: both are tickets before they are read."""
+    armed, sent, release = threading.Event(), [], threading.Event()
+    stall, entered = threading.Event(), threading.Event()
+    read = terp._request
+
+    def slow_request(n) -> None:
+        if "other" in n.goal.lower():
+            entered.set()
+            stall.wait(4)
+        read(n)
+    terp._request = slow_request
+    terp.pilot.does["save the form"] = _emitting(armed, sent, release)
+    call(terp)                                              # the voice hears only while TerpPilot is open
+    terp.said("save the form")
+    assert until(lambda: terp.pilot.ran)
+    assert armed.wait(2)
+    say(terp, "no, the other one")                          # as the voice brings it: hearing events, then the final read
+    assert entered.wait(2)
+    release.set()
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline and not sent:
+        time.sleep(.01)
+    assert not sent
+    stall.set()
+    assert until(lambda: len(terp.pilot.ran) >= 2, 3)
+    assert not sent
+
+
+def test_the_press_of_a_finished_or_answered_job_is_not_held_back(terp):
+    """Without anything on its way in, the strict effect leaves at once: the guard costs no time in the ordinary case."""
+    sent = []
+    began = time.monotonic()
+    terp.pilot.does["save the form"] = _emitting(threading.Event(), sent, gate=lambda: True)
+    terp.said("save the form")
+    assert until(lambda: sent, 2)
+    assert time.monotonic() - began < 2
+    assert idle(terp)

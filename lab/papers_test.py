@@ -61,6 +61,10 @@ class Host:
 
 def plain():
     ask = lambda t, title="": (lambda r: r and r["do"])(H.papers.quick(reflex.plain(t), F(title=title))); H = Host()
+    rows = [(n, "txt", 1, 0, 1) for n in (".env", ".env.local", "id_rsa", "id_ed25519", "Token economy.txt", "Secretary.txt")]
+    files = F(roots=[str(D)], all=lambda: ([(str(D / "Documents"), rows)], False)); system = F(files=files); host = F(data=ROOT / "unit", system=system, addons={"system": system})
+    one = object.__new__(papers.Papers); one.host = host; there = one.there()
+    check("exact key files are private through the folder scan itself, and lookalike titles are not", lambda: not any(str(D / "Documents" / n) in there for n in (".env", ".env.local", "id_rsa", "id_ed25519")) and str(D / "Documents/Token economy.txt") in there and str(D / "Documents/Secretary.txt") in there)
     for text in ("What does my lease say about pets?", "Hey Terp, what does my rental agreement say about subletting?", "Does my car insurance cover a rental car?", "How much is the deposit in my lease?", "According to my contract, how many vacation days do I get?", "How much notice do I have to give according to my lease?",
                  "Look in my documents and tell me when the lease ends", "Do my documents say anything about the boiler?", "Does my policy cover burst pipes", "When does it end according to my work contract?", "Search my files to find out who fixed the roof"):
         check(f"{text} -> papers", lambda: ask(text) == "papers")
@@ -129,6 +133,8 @@ def plain():
     for raw in ("://:x@", "Authorization: Basic abcdefgh", "xoxb-abcdefghij", "123-45-6789", card):
         expected = privacy.KEYS.sub(privacy.GONE, raw) if raw not in (card, "123-45-6789") else privacy.GONE
         check("short credentials and spaced numbers are still hidden", lambda: expected != raw and papers.safe(raw) == expected)
+    for raw in ("DB_PASSWORD=hunter22", "apiKey: 'hunter22'", "TOKEN=hunter22"):
+        check("a credential written as a setting is neither kept nor sent", lambda: "hunter22" not in papers.safe(raw) and privacy.GONE in papers.safe(raw))
     check("also when a card number crosses the cut", lambda: all("4111" not in t and "1111" not in t for _, t in papers.bits([("", "word " * (papers.BIT // 5 - 2) + card + " paid", "")])))
     key, cut = "sk-" + "a1B2c3D4" * 5, "word " * (papers.BIT // 5 - 2)
     check("nor a key: in a long text, at a cut, in a short row, or put together from two rows", lambda: not any(key in t for rows in ([("", cut * 3 + key + " paid", "")], [("", cut + "bearer " + key[3:], "")], [("", key, ""), ("", cut + "a", "")],
@@ -376,14 +382,60 @@ def plain():
     h = pc.patient(alone)          # a virus scanner can still have a file open that was written just now
     check("a file another program holds is not lost, and does not stop the rest", lambda: "is tall" not in gets("giraffe") and "One cat" in gets("cat")); h.close(); check("and read as soon as it is free", lambda: "is tall" in gets("giraffe"))
     put("Documents/scan of passport letter.pdf", pdf([[], []])); put("Documents/broken.docx", b"PK rubbish"); put("Documents/Passwords.txt", "The parrot says hunter2"); put("Documents/code/package.json", "{}"); put("Documents/code/README.md", "The badger runs the build"); put("Documents/code/docs/more.md", "The badger again"); put("Documents/empty.txt", " "); put("Documents/Passwords/mail.txt", "The parrot says letmein")
+    put("Documents/.ssh/config.txt", "The heron is hidden"); put("Documents/credentials/prod.txt", "The osprey is hidden"); put("Documents/secrets/notes.txt", "The falcon is hidden")
+    put("Documents/Token economy.pdf", pdf([["The pelican is readable."]])); made.docx(D / "Documents/Secretary.docx", [["The otter is readable."]])
     check("a scan and a broken file are named", lambda: (lambda t: "scan of passport letter I could not read, because it is a scan" in t or print(t))(H.ask("What does the scan of the passport letter say?", papers.NOTHING, papers.NOTHING)) and refuses(lambda: H.papers.serve(dict(do="papers", file="broken", ask="what is it"), None), "damaged"))
     check("a file called after passwords is not read, nor what belongs to a program", lambda: not any(x in gets("parrot") for x in ("hunter2", "letmein")) and "badger" not in gets("badger").replace("the badger?", "") and not any(x in p for p in H.papers.shelf.files() for x in ("Passwords", "code")))
+    def shelf_text():
+        gets("heron"); until(lambda: H.papers.reading is None)
+        return list(H.papers.shelf.files()), "\n".join(b.text for p in H.papers.shelf.files() for b in H.papers.shelf.of(p))
+    paths, text = shelf_text(); check("key folders are not indexed, while titles that only use their words stay readable", lambda: not any(x in p for p in paths for x in (".ssh", "credentials", "secrets")) and all(x not in text for x in ("heron", "osprey", "falcon")) and "pelican" in text and "otter" in text)
     path, privacy.names.path = privacy.names.path, ROOT / "data/private.txt"; hide = lambda name: (ROOT / "data/private.txt").write_text(name)
     hide("Loan"); check("what he put on his private list later goes from the copy", lambda: "3.9 percent" not in gets("interest") and not any("Loan" in p for p in H.papers.shelf.files()))
     raw = (ROOT / "data/papers.db").read_bytes(); check("and nothing of it is left in the copy", lambda: b"3.9 percent" not in raw and b"One cat" in raw)
-    put("Documents/Chase/may.txt", "The ibex costs 9 dollars"); check("a folder of a bank he did not hide is read", lambda: until(lambda: "costs 9 dollars" in gets("ibex"))); hide("Chase"); check("and once it is on the list, the whole folder is not", lambda: "costs 9 dollars" not in gets("ibex")); privacy.names.path = path
+    put("Documents/Chase/may.txt", "The ibex costs 9 dollars"); put("Documents/chase_statement.txt", "The impala costs 11 dollars"); check("a folder of a bank he did not hide is read", lambda: until(lambda: "costs 9 dollars" in gets("ibex"))); hide("Chase"); check("and once it is on the list, the whole folder and a file named with underscores are not", lambda: "costs 9 dollars" not in gets("ibex") and "costs 11 dollars" not in gets("impala") and not any("chase_statement" in p for p in H.papers.shelf.files())); privacy.names.path = path
     H.system.found = [str(D / "Documents/Passwords.txt")]; H.said = "read the first file"; check("not even as a found file", lambda: refuses(lambda: H.papers.serve(dict(do="papers", n=1), None), "private"))
     H.papers.shelf.close(); (ROOT / "data/papers.db").write_bytes(b"rubbish" * 999); check("a damaged copy is made again", lambda: "One cat" in gets("cat"))
+    def written_after_wipe():
+        data = ROOT / "race-data"; shutil.rmtree(data, True); data.mkdir()
+        R = Host(data); path = put("Documents/latent.txt", "The hidden heron wears a yellow scarf.", 0); R.system.files.dirty.add(str(D / "Documents")); new_path = None
+        real_module, real_thread, real_take = papers.threading, threading.Thread, papers.Shelf.take
+        entered, release, failed = threading.Event(), threading.Event(), []
+        class Quick(real_thread):
+            def join(self, timeout=None): super().join(0 if timeout == 10 else timeout)
+            def run(self):
+                try: super().run()
+                except BaseException as e: failed.append(e); raise
+        class Only:
+            Thread = Quick
+            def __getattr__(self, name): return getattr(real_module, name)
+        def held(self, *args, **kwargs):
+            entered.set()
+            if not release.wait(5): raise AssertionError("the test did not let the reading go on")
+            return real_take(self, *args, **kwargs)
+        def begin():
+            entered.clear(); R.papers.look_round([], R.papers.turn, 0); worker = R.papers.reading
+            if not worker or not entered.wait(5): raise AssertionError("the reading did not begin")
+            return worker
+        worker = replacement = None; papers.threading, papers.Shelf.take = Only(), held
+        try:
+            worker = begin(); R.papers.forget(); release.set(); real_thread.join(worker, 5)
+            if failed: raise failed[0]
+            if worker.is_alive() or list(data.glob("papers.db*")): return False
+            release = threading.Event(); worker = begin(); R.papers.forget()
+            new_path = put("Documents/replacement.txt", "The replacement otter finds the new page.", 0); R.system.files.dirty.add(str(D / "Documents"))
+            R.papers.look_round([], R.papers.turn, 0); replacement = R.papers.reading; started = replacement is not None and replacement is not worker
+            release.set(); real_thread.join(worker, 5)
+            if started: real_thread.join(replacement, 5)
+            if failed: raise failed[0]
+            found = any("replacement otter" in b.text for b in R.papers.shelf.search(["replacement", "otter"]))
+            return started and found
+        finally:
+            release.set(); papers.threading, papers.Shelf.take = real_module, real_take
+            for t in {x for x in (worker, replacement) if x}:
+                if t.is_alive(): real_thread.join(t, 5)
+            R.papers.close(); R.system.close(); path.unlink(missing_ok=True); new_path and new_path.unlink(missing_ok=True)
+    check("a slow reader cannot write the copy back after it is wiped", written_after_wipe)
     [put(f"Documents/more/{i}.txt", "word " * 90_000) for i in range(9)]; H.system.files.dirty.add(str(D / "Documents")); threading.Thread(target=lambda: H.papers.look_round([], H.papers.turn, 0)).start(); time.sleep(.3); check("wiped: the copy is gone from the disk", lambda: (H.papers.forget(), not list((ROOT / "data").glob("papers.db*")))[1]); check("and comes back when he asks again", lambda: "One cat" in gets("cat"))
     check("nothing went wrong unseen", lambda: not H.notes or print(H.notes)); H.close()
     app_way(cat)

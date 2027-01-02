@@ -198,6 +198,23 @@ def words_alone():
     across_screens(d, screens, sent)
 
 
+def page_asks_in_between():
+    """The page that draws them says it is there again just while the numbers change or go. What he sees in the end is the last word."""
+    one, two = ({0: dict(size=12, marks=[[n, 1, 1]], lines=[])} for n in (1, 2))
+    for when in ("before it goes out", "after it was looked up"):
+        for name, then in (("gone", {}), ("others", two)):
+            glass, asks = [], [True]
+            d = digits.Digits(types.SimpleNamespace(said="", screens=lambda: [dict(id=0, x=0, y=0, w=99, h=99, xy=(0, 0), scale=1)], shell=lambda *a, **k: None, push=lambda **m: push(**m)))
+            change = lambda: d.push({i: m["marks"] for i, m in then.items()}, [], [dict(id=0, x=0, y=0, xy=(0, 0))])
+            def push(**m):
+                if asks and asks.pop():
+                    change() if when.startswith("after") else d.clicked(dict(t="draw ready", screen=0))         # the other one comes in between, and goes out first
+                glass.append([x[0] for x in m["marks"]])
+            d.sent = dict(one); d.clicked(dict(t="draw ready", screen=0)) if when.startswith("after") else change()
+            check(f"the page asks while they change, {when}: {name}", glass[-1] == [x[0] for m in then.values() for x in m["marks"]], glass)
+    d.sent, was = dict(one), len(glass); d.clicked(dict(t="draw empty", screen=0)); check("that nothing is left is no question", len(glass) == was, glass)
+
+
 def across_screens(d, screens, sent):
     # One button on either side and one centred exactly on the join.
     targets = {123: (7, 200, 37, 230), 456: (-37, 200, -7, 230), 789: (-15, 300, 15, 330)}
@@ -473,11 +490,12 @@ def windows_too(only):
         r = go(f"click {n['sort']}", g); check("a drop-down says what it has", "Say: set" in r["say"] and site.js("sort.value") == "Name", see(r)); r = go(f"set {n['sort']} to price", g); check("and takes one of it", site.js("sort.value") == "Price", see(r))
         r = go(f"tick {n['c9']}", g); r = go(f"tick {n['c9']}", g); check("tick twice is still ticked", site.js("c9.checked") is True and site.js("did").count("c9") == 1, see(r))
         yes[0] = False; site.js("did.length=0"); r = go(f"click {n['i7']}", g); check("one without a name asks", len(asked) == 1 and "without a name" in asked[0] and not did() and r["status"] == "declined", see(r, asked)); yes[0] = True; r = go(f"click {n['i7']}", g); check("and is pressed after a yes", did() == ["i7"], see(r, did()))
-        site.js("document.body.style.height='4000px';e8.textContent='Delete part'"); time.sleep(2); yes[0] = False; site.js("did.length=0"); r = go(f"click {n['e8']}", g); check("a risky one asks", asked and "Delete" in asked[0] and not did(), see(r, asked)); yes[0] = True
+        site.js("document.body.style.height='4000px';e8.textContent='Delete part'"); time.sleep(2); yes[0] = False; site.js("did.length=0"); r = go(f"click {n['e8']}", g); check("its words became risky ones: refused or asked about, as the numbers have read it again or not", not did() and (r["status"] == "fail" or asked and "Delete" in asked[0]), see(r, asked))
+        go("Show numbers", g); n = {m["hint"]: n for n, m in d.shown.marks.items()}; r = go(f"click {n['e8']}", g); check("a risky one asks", asked and "Delete" in asked[0] and not did(), see(r, asked)); yes[0] = True
         was = d.shown.marks[n["e30"]]["at"]; site.js("scrollTo(0,60)"); check("scrolled: off, and back in place", wait(lambda: (y := on_glass().get(n["e30"])) and (m := d.shown.marks.get(n["e30"])) and m["at"] != was and abs(y[1] - m["at"][3]) < 30)); r = go(f"click {n['e30']}", g); check("and right", did() == ["e30"], see(r, did()))
         desk.front = 1; check("another window in front: gone", wait(lambda: not d.shown and not on_glass())); r = go("click 14", g); check("and a number from before is refused", r["status"] == "fail" and "say show numbers again" in r["say"], see(r))
         go("Show numbers", g); site.tab.call("Page.navigate", url=lab.AT + "long.html"); check("another page: gone", wait(lambda: not d.shown and not on_glass(), 4))
-        g = site.show("numbers.html"); go("Show numbers", g); d.stop(); check("stop takes them away", wait(lambda: not on_glass()) and not d.shown); r = go("hide numbers", g); check("nothing to hide is said", "no numbers" in r["say"].casefold(), see(r))
+        g = site.show("numbers.html"); go("Show numbers", g); d.stop(); check("stop takes them away", wait(lambda: not on_glass()) and not d.shown, f"glass {len(on_glass())}, sent {[len(x['marks']) for x in d.sent.values()]}, shown {d.shown}, held {d.lock}, last {[(m.get('seq'), len(m.get('marks') or ())) for _, m in stand.pushed[-4:] if m.get('op') == 'digits']}, {[x[1] if isinstance(x[0], float) else x[0] for x in stand.logs[-3:]]}"[:700]); r = go("hide numbers", g); check("nothing to hide is said", "no numbers" in r["say"].casefold(), see(r))
         slow = digits.Digits.sight; digits.Digits.sight = lambda me, *a: (slow(me, *a), setattr(L, "halted", True), me.stop())[0]
         r = go("Show numbers", g); digits.Digits.sight = slow; time.sleep(.2); check("stop while the window is read: none come up", r["status"] == "stopped" and not d.shown and not on_glass(), see(r))
         r = go("Show numbers", g); chrome = [m for m in d.shown.marks.values() if not m["web"]]; check("the browser's own buttons have some too, after the page's", {"TabItem"} < {m["role"] for m in chrome} & {"TabItem", "Edit", "ComboBox"} and min(k for k, m in d.shown.marks.items() if not m["web"]) > max(k for k, m in d.shown.marks.items() if m["web"]), [m["label"][:20] for m in chrome]); go("hide numbers", g)
@@ -512,5 +530,5 @@ def windows_too(only):
 
 
 if __name__ == "__main__":
-    windows_too(set(sys.argv[2:])) if sys.argv[1:2] == ["window"] else (words_alone(), by_hand(), which_ones())
+    windows_too(set(sys.argv[2:])) if sys.argv[1:2] == ["window"] else (words_alone(), page_asks_in_between(), by_hand(), which_ones())
     print("all good" if not bad else f"{len(bad)} failed: {bad}"); os._exit(bool(bad))

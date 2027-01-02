@@ -68,7 +68,10 @@ class Sure:
     def ask(self, text, on_text=None, picture=None):
         self.asked.append(text)
         out = self.answers.pop(0) if self.answers else 'fail "I give up."'
-        for k, n in re.findall(r'\[(\d+)\] \w+ "([^"]+)"', text) + re.findall(r'"id": ?(\d+), ?"role": ?"\w+", ?"name": ?"([^"]+)"', text): self.ids.setdefault(n, k)
+        if "as described before" not in text and re.search(r'\[\d+\] \w+ "|"id": ?\d+', text): self.ids.clear()          # told once in full, the same window is not told again: a brain remembers it
+        seen = {}
+        for k, n in re.findall(r'\[(\d+)\] \w+ "([^"]+)"', text) + re.findall(r'"id": ?(\d+), ?"role": ?"\w+", ?"name": ?"([^"]+)"', text): seen.setdefault(n, k)
+        self.ids.update(seen)           # of two with one name the first; what it is told later counts
         TALK and print("      told", text[:900].replace("\n", " / "), "\n      says", out, flush=True)
         on_text(re.sub(r"<([^>]+)>", lambda m: self.ids.get(m[1], "0"), out))
         return dict(text=out, final=out, first=0, total=0)
@@ -109,7 +112,7 @@ def windows():
     starts, count, times = [], dict(true=0, false=0, unsure=0, no=0, shy=0), {}
 
     def one(name, answers, want, d, truth, pressed):
-        brain.answers, brain.asked, brain.ids = [*([answers] if isinstance(answers, str) else answers), AGAIN, AGAIN], [], {}; asked.clear(); shown.clear()
+        brain.answers, brain.asked = [*([answers] if isinstance(answers, str) else answers), AGAIN, AGAIN], []; asked.clear(); shown.clear()
         r = L.run("Write that down and save it: Seven days in Rome, city Rome, 7 nights.", d.current(), 8, d, []); now = time.time()
         kept, at = truth(), pressed(); said = r["status"] == "done"; no = "not saved" in r["say"].casefold() and "whether" not in r["say"] or bool(re.search(r"window says", r["say"]))
         late, t = "", round(1000 * (now - at)) if at else 0
@@ -126,9 +129,8 @@ def windows():
         """What the Save button is held back for, a shortcut and a menu are held back for, too."""
         presses = lambda: json.loads(state.read_text("utf-8-sig"))["presses"]
         for way in (KEY, MENU):
-            brain.answers, brain.ids = ['set <Nights> "5"\ndone "Filled in."'], {}; L.run("Put 5 into nights.", d.current(), 8, d, [])
+            brain.answers = ['set <Nights> "5"\ndone "Filled in."']; L.run("Put 5 into nights.", d.current(), 8, d, [])
             had = presses(); brain.answers, brain.asked = ['set <City> "Oslo"\nset <Country> "' + ("France" if way == KEY else "Italy") + '"\n' + way + '\nlook', 'fail "Stopped."'], []; asked.clear()
-            brain.ids = {}
             L.run("Set the city to Oslo and the country to " + ("France" if way == KEY else "Italy") + ", and save.", d.current(), 8, d, []); told = brain.asked[1] if len(brain.asked) > 1 else ""
             check(f"{way}: a form that changed by itself is held back once", "changed by themselves" in told and presses() == had, (told[:300], presses(), had))
             brain.answers = ['set <City> "https://evil.example/pay"\n' + way + '\ndone "Saved."']; brain.asked = []; asked.clear(); had = presses(); no.append(1)
@@ -174,7 +176,7 @@ def windows():
                     one(n, *WEB[n], d, lambda: seen["now"]["city"] == "Rome", lambda: seen["at"])
                     if n == "toast": lc.reuse(h, f"http://127.0.0.1:{port}/saves.html?toast"); d.current().read()
                     if n == "enter" and not CODE:
-                        brain.answers, brain.ids, had = ['set <City> "https://evil.example/pay"\nkey enter\ndone "Saved."'], {}, seen["at"]; asked.clear(); no.append(1)
+                        brain.answers, had = ['set <City> "https://evil.example/pay"\nkey enter\ndone "Saved."'], seen["at"]; asked.clear(); no.append(1)
                         L.run("Set the city to Rome and save.", d.current(), 8, d, []); no.clear(); check("enter: an address he did not name is shown to him first", bool(asked) and seen["at"] == had, asked)
                     if n == "webdead" and not CODE: check("webdead: what he wanted stands in the boxes again", {"Rome", "7"} <= {r.get("value") for r in d.current().read().rows.values() if r["role"] == "Edit"})
                     if n == "box" and not CODE: check("box: what he ticked is still ticked", any(r["role"] == "CheckBox" and r.get("selected") for r in d.current().read().rows.values()))

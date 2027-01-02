@@ -149,7 +149,7 @@ b = tube(); was = b.close_tab; b.close_tab = lambda only: (was(only), setattr(b,
 b = tube(); b.close_tab = lambda only: (_ for _ in ()).throw(page.Stop("the page may be asking something first")); r = run(b, "youtube"); check("one that does not close ends it, and nothing is claimed", len(b.open) == 5 and r.said.startswith("I closed no tab. I stopped there") and not r.me.past.done, r.said)
 b = tube(); was = b.close_tab; b.close_tab = lambda only: (was(only), (_ for _ in ()).throw(page.Stop("the tab is still open")))[0]; r = run(b, "youtube"); check("one that went after all, only late, is counted and can come back", r.said.startswith("Closed 2 tabs") and undo.take(r.me, {})[0] and len(b.open) == 5, (r.said, len(b.open)))
 b = tube(); was = b.close_tab; b.close_tab = lambda only: (setattr(b, "on", b.open[0]), was(only))[1]; r = run(b, "youtube"); check("he goes to another tab in the very moment before the press: his is not closed", len(b.open) == 5 and "you went to another tab" in r.said, (r.said, r.left))
-b = Browser(T("News", B), T("Lamp", A), T("Lamp", A)); b.of = (b.open[1].id,); b.open[2].rows = b.open[1].rows; c = manytabs.Closer(Fake(host=None, check=lambda: None, show=lambda p, t: p.click(t), there=lambda p: None), b); c.at = b.on.id
+b = Browser(T("News", B), T("Lamp", A), T("Lamp", A)); b.of = (b.open[1].id,); b.open[2].rows = b.open[1].rows; c = manytabs.Closer(Fake(host=None, check=lambda: None, show=lambda p, t, watch=True: p.click(t), there=lambda p: None), b); c.at = b.on.id
 c.docs = {b.open[1].id: b.of}; b.lag = 1; seen = c.look(b.tabs[2]); check("the page of the tab before is still up: it is waited for", not seen.why and b.of == (b.open[2].id,), seen)
 b.lag = 10 ** 9; b.of = (b.open[1].id,); seen = c.look(b.tabs[2]); check("  and when its own does not come, it stays", seen.why == "I could not read it", seen)
 def halt(b, n=2):
@@ -158,7 +158,7 @@ def halt(b, n=2):
 b = tube(); asked = []; me = Fake(check=lambda: None, waited=0, report="", past=undo.Past()); b.me = me; halt(b); s = surf.Surf(Fake(terppilot=me, approve=lambda *a, **k: True, desktop=None)); s.there = lambda _: None
 try: s.serve(dict(do="web", act="close tabs", of="youtube"), b); ended = False
 except pilot.Halt: ended = True
-check("stop in the middle: the rest stays, and it says how far it came", ended and len(b.open) == 4 and me.report == "Closed 1 tab." and len(me.past.done) == 1, (ended, me.report, len(b.open)))
+check("stop in the middle: the rest stays, and it says how far it came", ended and len(b.open) == 4 and me.report == "Closed 1 tab." and len(me.past.done) == 1 and b.on.name == "News", (ended, me.report, len(b.open), b.on.name))
 
 # undo, private windows, other browsers
 b = tube(); r = run(b, "youtube"); b.open.pop(1); check("he closed one himself since: they are opened by their addresses, and his stays closed", undo.take(r.me, {})[0] and sorted(b.went) == [V + "1", V + "2"] and "How I left YouTube" not in [t.name for t in b.open], b.went)

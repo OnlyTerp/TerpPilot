@@ -47,7 +47,7 @@ EXACT = {"game": "run", "save": "save", "export": "export", "key": "key", "notes
 
 CAN = {
     # ---- steps of this program itself
-    **dict.fromkeys(("answer", "ask", "done", "fail", "look", "more", "think", "wait", "scroll", "window", "tab", "open", "go", "search", "review", "hands"), {"*": LOOK}),
+    **dict.fromkeys(("answer", "ask", "done", "fail", "look", "more", "think", "wait", "scroll", "window", "tab", "open", "go", "search", "review", "hands", "tell"), {"*": LOOK}),
     "pc": {"set": "volume louder quieter mute unmute", "play": "play pause next previous", "close": "close", "view": "back forward reload maximize minimize restore full_screen move keep_scrolling stop_scrolling", "*": "set"},
     # asks: read in each part, and lab/mandate_test.py keeps the place where it asks: always, or as soon as his own words of this request do not order just that
     "timer": {"*": OWN}, "remember": {"*": OWN}, "forget": {"*": OWN}, "feedback": {"*": OWN},
@@ -506,6 +506,12 @@ def named(one, window):
     return out
 
 
+DENIES = re.compile(rf"(?i)\b(?:not|never|no|without|don['\u2019]?t|doesn['\u2019]?t|won['\u2019]?t|can['\u2019]?t|avoid|skip|except|but|stop|cancel|nicht|nie|niemals|ausser|au\u00dfer|kein\w*|ohne|nein|sin|nunca)\b|{NOT.pattern}")
+
+
+plain = lambda x: " ".join(re.findall(r"[^\W_]+", tongue.fold(str(x))))
+
+
 def asks(me, step, part=None, window=None):
     """What to ask him before this step of a brain, or nothing."""
     if not said(me)[0] or unasked.about(step):
@@ -522,9 +528,15 @@ def asks(me, step, part=None, window=None):
         if what == "send" and isinstance(step, door.Given):
             step.doubt = hisorder.sends(order) is False         # a message to another agent is shown with all its words once set, see agents.py
         if what == "press":
-            labels = [x for x in (flat(one.get(k)) for k in ("then", "press", "target")) if x]
+            rows, several = getattr(window, "rows", None) or {}, lambda x: x if isinstance(x, (list, tuple)) else [x]
+            labels = [str((rows.get(x) or {}).get("label") or x) if type(x) is int else flat(x) for k in ("then", "press", "target") for x in several(one.get(k)) if x not in (None, "")]        # a number is the button with that number
             deed = next((d for x in labels if (d := effects.effect(x) or effects.settles(x))), None)
             what = {"send": "send", "post": "send", "delete": "delete"}.get(deed, "press")
+            if what == "press" and one.get("do") == "each":          # its own card shows every item or row before the first press
+                if labels and not DENIES.search(order) and all(re.search(r"[^\W\d_]", x) and f" {plain(x)} " in f" {plain(order)} " for x in labels):
+                    continue                    # "pay the first three", and the button is called Pay
+                if one.get("rows"):
+                    what = "edit"               # a form is filled in, whatever the button is called that saves it
         if his_kind(me, what, kinds):
             if not stranger(what, one, his):
                 continue
@@ -598,6 +610,11 @@ STEERS = re.compile(r"(?i)(?:claude|agents?|gemini|copilot(?:-instructions)?|ski
 STARTS = re.compile(r"(?i)[\\/](?:\.[\w-]+|startup|autostart|xlstart|tasks|cron\w*|(?:windows)?powershell|plug-?ins?|add-?ons?|add-?ins?|extensions?|modules|site-packages|node_modules|scripts|hooks|bin)(?=[\\/]|$)")
 
 
+def written(name):
+    """What Windows calls a file of this name: signs that nobody sees are out, a colon begins a stream of the same file, and dots and blanks at the end are dropped."""
+    return re.sub(r"[\xad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]", "", str(name)).split(":")[0].rstrip(". ")
+
+
 def trapdoor(folder, names=(), homes=()):
     """Would something run by itself there, or at a double click? homes: his own folders. What the way to them is called says nothing."""
     import tidy                                 # it needs page, which needs pilot, which needs this
@@ -606,7 +623,7 @@ def trapdoor(folder, names=(), homes=()):
     below = real[len(max(tops, key=len)):] if tops else real
     paths = {os.path.normcase(os.path.realpath(p)) for p in os.environ.get("PATH", "").split(os.pathsep) if p.strip()}
     return bool(STARTS.search(below) or not tops and STARTS.search(str(folder)) or real in paths or tidy.windows_own(folder)
-                or any(STEERS.fullmatch(str(n)) or os.path.splitext(str(n).rstrip(". "))[1].casefold() in RUNS or not os.path.splitext(str(n).rstrip(". "))[1] for n in names))
+                or any(STEERS.fullmatch(x) or os.path.splitext(x)[1].casefold() in RUNS or not os.path.splitext(x)[1] for x in map(written, names)))
 
 
 def place(host, to, names):
@@ -635,7 +652,7 @@ def steers(path, root=None):
 def _steers(path, root):
     top = next((r for r in (root, Path.home()) if r and path.is_relative_to(r)), None)
     way = path.relative_to(top).parts[:-1] if top else path.parts[:-1]
-    name = path.name.split(":")[0].rstrip(". ")               # Windows drops these at the end
+    name = written(path.name)
     return bool(STEERS.fullmatch(name) or any(AGENTS_OWN.fullmatch(x) or top and re.match(r"\.[A-Za-z]", x) for x in way))
 
 

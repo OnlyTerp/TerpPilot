@@ -25,6 +25,7 @@ from pathlib import Path
 import queue
 import re
 import threading
+import unicodedata
 import urllib.parse
 import weakref
 from urllib.parse import parse_qsl, quote, unquote
@@ -39,6 +40,7 @@ import byname
 import disguise
 import door
 import checkout
+import codeput
 import codetyped
 import mandate
 import course
@@ -99,6 +101,7 @@ import signals
 import small
 import tastes
 import terminal
+import termline
 import tongue
 import truth
 import unasked
@@ -158,17 +161,19 @@ Rules:
 # Added when the brain can see the whole desktop, not just one window.
 DESK = """
 
-You run the user's whole PC. The open windows, their browser tabs, what is playing, timers and what you know about the user are listed after the current window. In browsers and modern apps each control is one line: [id] kind "name" = "what is in it". Lines without a number are plain text. Only what is visible right now is listed; scroll for more.
+You run the user's whole PC. After the current window come open windows, tabs, playback, timers and user notes. Browsers and modern apps list visible controls as [id] kind "name" = "value". Unnumbered lines are plain text. Scroll for more.
 
 ⟦More steps:
-{"do":"scroll","way":"down"}  down, up, top or bottom; "id":12 for the list control 12 is in. Look after it only if you need to read what came up.
-{"do":"scroll","to":"release-notes"}  to a name or words you do not see, anywhere in this window. Then look.
-{"do":"type","text":"..."}  type where the cursor already is, for dictation.¦More steps. Those written in braces are JSON objects, one per line, exactly as shown:
-scroll down  down, up, top or bottom; scroll down at 12 for the list control 12 is in. Look after it only if you need to read what came up.
-scroll to "release-notes"  to a name or words you do not see, anywhere in this window. Then look.
-type "..."  type where the cursor already is, for dictation.
-add 5 "..."  keep what is in field 5 and write after it.⟧
-{"do":"pc","act":"volume","to":30}  also without "to": louder, quieter, mute, unmute. These change the video in front if there is one, else the PC; add "of":"pc" when they mean the whole computer. Also play, pause, next, previous (whatever is playing), minimize, maximize, restore, close (the current window), close tab (the tab that is showing), back, forward, reload (the page that is showing), move with "to": main, other, left or right (puts the current window on that screen), keep scrolling with "to": down or up (the page moves by itself until they say stop), stop scrolling
+{"do":"scroll","way":"down"}  down, up, top or bottom. Add "id":12 for the list containing control 12. Look only to read new content.
+{"do":"scroll","to":"release-notes"}  find hidden words in this window, then look.
+{"do":"type","text":"..."}  dictate at the cursor.
+{"do":"tell","say":"..."}¦More steps. Write JSON objects in braces, one per line:
+scroll down  down, up, top or bottom. Use scroll down at 12 for the list containing control 12. Look only to read new content.
+scroll to "release-notes"  find hidden words in this window, then look.
+type "..."  dictate at the cursor.
+add 5 "..."  append to field 5.
+tell "..."⟧  speak a brief finding before the next part. Include facts and verified actions in the final answer.
+{"do":"pc","act":"volume","to":30}  or without "to": louder, quieter, mute, unmute. Affects the video in front if any, else the PC. Add "of":"pc" for system sound. Also play, pause, next, previous (current media), minimize, maximize, restore, close (current window), close tab, back, forward, reload (current page), move with "to": main, other, left or right (move this window to that screen), keep scrolling with "to": down or up (until they say stop), stop scrolling
 {"do":"timer","minutes":10,"for":"pasta"}  a timer or reminder; "seconds" works too. Clock time: "at":"06:30", "on":"2026-12-24" or "days":"daily" (or weekdays, ["mon"]) or "every":60 minutes; "alarm":true wakes them. {"do":"timer","cancel":"pasta"} drops one.
 {"do":"undo"}  takes back all you did for his last request. With "n":3 for the last three, or "all". For his own typing use the app's ctrl+z.
 {"do":"remember","note":"..."}  keep a lasting fact about the user or how they want things done. {"do":"forget","note":"the exact old note"} drops one. To change one, forget and remember.
@@ -1046,6 +1051,7 @@ def runs(window, row=None):
     return bool(SHELL_WINDOW.search(native.kind(window.at["window_id"])) or SHELL_APP.search(window.app) or SHELL_BOX.search(words.plain((row or {}).get("label"))))
 
 
+ENTERS = re.compile(r"(?i)enter|return|ctrl\+[mj]")
 RIGHT = "in a terminal a right click can paste what is on the clipboard, and that runs. Use {\"do\":\"sys\",\"act\":\"paste\"}, where he sees it first"
 def takes_lines(window):
     """Is there a text in this window where enter only begins a new line? A page inside a usual window counts as a document as well, as in WhatsApp, and there enter sends:
@@ -1960,6 +1966,20 @@ AGAIN = 30000       # characters of changes and talk after which a brain gets th
 PARTS = 8                      # after this many changes a quick brain gets the whole window again
 
 
+UNSEEN = re.compile(r"[\u202a-\u202e\u2066-\u2069]")         # marks nobody reads aloud: Firefox puts \u2068\u2069 round every name it fills into its own buttons, a chat carries \u202a and \u202c
+
+
+def turned_ask(label):
+    """Only the two signs that force a direction always ask: what the name shows is the reverse of what it says. The others are ordinary, and simply come out before the label is judged."""
+    return f'"{whole(str(label), 100)}": a name written with signs that turn text round or shut it in is never pressed without asking' if re.search(r"[\u202d\u202e]", str(label)) else None
+
+
+def plainly(label):
+    """A label without the marks nobody reads, in two ways: as it is written, and without its accents. 'Konto löschen' is judged as it stands, for the words of danger are written with their accents; only where that says nothing, 'Páy' is also 'Pay'."""
+    label = UNSEEN.sub("", str(label))
+    return label, "".join(c for c in unicodedata.normalize("NFKD", label) if unicodedata.category(c) != "Mn")
+
+
 def opened_app(result, window, still):
     """A single successful local open. Never match a title, a browser or a planner's guess."""
     steps = result.get("steps") or ()
@@ -2218,6 +2238,8 @@ class TerpPilot:
     offers = ()                             # what is in the menu that the last step opened, as paths; see menuing.py
     unseen = False                          # see run(); a single step can be done without one
     shy, rest = False, None                 # the same
+    line = None                             # what was typed into a terminal and seen there, until Enter; see termline.py
+    unrun = ""                              # for him: the last of several lines that stands in a terminal and has not run
     been = []                               # the addresses that were open in his browser during this call, as the host itself saw them
     anew = {}                               # numbers of controls that a page drew anew, and the ones they have now
     opened, leads, sound = 0, None, (0, 0, 0)           # how many presses led to another address; the latest one, while nobody knows that yet; how many steps, how many of those that were served and how many parts of the request the quick way has seen work itself. See arrived()
@@ -2470,13 +2492,29 @@ class TerpPilot:
         # A generic guest/native-dialog question must not turn a person-only
         # control into something the assistant can press after a yes.
         row = window.rows.get(step.get("id"))
+        for label in (str((row or {}).get("label") or ""), str(step.get("target") or ""), str(step["path"][-1] if do == "menu" and step.get("path") and not isinstance(step.get("path"), str) else "")):
+            if what := turned_ask(label):
+                return what
+
+        def sensitive_as(r, **k):
+            """The label as it is written first; only where that says nothing, the one without accents as well."""
+            if not r:
+                return None
+            label, plain = plainly(r.get("label") or "")
+            if label != str(r.get("label") or ""):
+                r = dict(r, label=label)
+            if what := self.sensitive(r, window, **k):
+                return what
+            return self.sensitive(dict(r, label=plain), window, **k) if plain != label else None
         if do == "click" or do == "set" and row and row["role"] in ("CheckBox", "RadioButton", "Slider"):
-            if row and (what := self.sensitive(row, window, click=do == "click")):
+            if row and (what := sensitive_as(row, click=do == "click")):
                 return what
         if do == "key" and key_name(step["keys"], page) in ("enter", "space"):
             focused = window.read().cursor() if page else None
             if focused and focused["role"] not in ("Edit", "ComboBox"):
-                if what := self.sensitive(focused, window):
+                if what := turned_ask(str(focused.get("label") or "")):
+                    return what
+                if what := sensitive_as(focused):
                     return what
             elif effects.UNSAFE_PAGE.search(getattr(window, "text", "")):
                 raise His("other", effects.SENSITIVE_WHY["unsafe"])
@@ -2486,16 +2524,25 @@ class TerpPilot:
             raise His("other", effects.SENSITIVE_WHY["shield"])
         if do in ("point", "drag", "draw") and not page and knobs.windows_security(window):       # in a picture nobody can tell whether a switch goes on or off
             raise His("other", effects.SENSITIVE_WHY["shield"])
+        if do in ("click", "point", "key", "type") and not page:       # after what only he may do, so that nothing of that becomes a question
+            box = row if do == "click" else next((r for r in window.rows.values() if r.get("focused")), None) if do == "type" else None
+            if not (box and box["role"] in ("Edit", "ComboBox")) and (what := effects.security_prompt(window, called(row) if do == "click" else str(step.get("target") or ""), key_name(step["keys"], False) if do == "key" else str(step["text"])[:60] if do == "type" else "")):
+                return what
         if do == "point":
             seen = (getattr(window, "painted", None) or {}).get(step.get("id")) or {}
-            if what := self.sensitive(dict(role="Button", label=read_as(seen) or str(step["target"]), id=step.get("id")), window):
+            label = read_as(seen) or str(step["target"])
+            if what := turned_ask(label):
+                return what
+            if what := sensitive_as(dict(role="Button", label=label, id=step.get("id"))):
                 return what
         if do == "menu" and step["path"] and not isinstance(step["path"], str) and step.get("id") is None and knobs.flat(step["path"][0]) == "format" and native.kind(window.at["window_id"]) == "SALFRAME":
             return self.risk(dict(step, path=step["path"][1:]), window) if step["path"][1:] else None        # the menu for bold and italic, not a disk
         if do == "menu" and step["path"]:
             path = step["path"]
             label = path if isinstance(path, str) else str(path[-1])
-            if what := self.sensitive(dict(role="MenuItem", label=label, id=step.get("id")), window):
+            if what := turned_ask(label):
+                return what
+            if what := sensitive_as(dict(role="MenuItem", label=label, id=step.get("id"))):
                 return what
         if not page and (what := self.gives_away(step, window)):
             return what
@@ -2525,12 +2572,13 @@ class TerpPilot:
                 raise His()
             box = words.plain((at or {}).get("label"))
             if runs(window, at):
-                if why := terminal.refused(step, window):
+                shows = termline.view(window) or window
+                if why := terminal.refused(step, shows):
                     raise Stop(why)
                 if terminal_check and not self.guest:
                     terminal_check()
                     return None
-                return terminal.question(step, window)
+                return terminal.question(step, shows)
             if (do != "key" or letters(step)) and (what := formula(self, step, window, at)):
                 return what
             if do in ("set", "type") and "\n" in typed and getattr(window, "painted", None) and not page:
@@ -2874,6 +2922,7 @@ class TerpPilot:
             row = dict(row, role="Button", label=read_as(row) if row["role"] == "Edit" else row["label"])
         role, to = row["role"], str(row.get("value") or "")
         names = {called(row), str(row.get("label") or "")}      # as it is read, and as it is written
+        names |= {plainly(x)[1] for x in names if effects.PRICED.search(x)}         # "Páy $49" is a payment. Only with a price: in most languages a word without its accents is another word
         name, some = whole(called(row), 160), lambda test: any(test(x) for x in names)      # so that a very long one cannot push the question off the card
         if row.get("seen"):
             names |= {read_as(row)}
@@ -3599,6 +3648,9 @@ class TerpPilot:
             step = self.ready(step, window, meant, self.names.rows if meant and not anew and "called" not in step and self.names and self.names.at == window.at["window_id"] else None, fresh=bool(anew))
             if gate and step["id"] != gate.step.get("id"):      # the numbers moved: this is the one that was meant
                 gate.begin(window, dict(gate.step, id=step["id"]))
+        if hasattr(window, "tap") and (do == "type" or do == "key" and ENTERS.fullmatch(step["keys"])):
+            if why := termline.arrives(self, window, self.box_then[0] == (window.at["window_id"], len(self.steps))):
+                raise Stop(why)
         flow = step.get(dict(set="value", type="text").get(do))         # a long text that is still being written
         if isinstance(flow, Flow):
             if not self.pours(step, window):
@@ -3710,7 +3762,8 @@ class TerpPilot:
             if do == "type" and codetyped.fits(window):
                 return codetyped.Seen(window)
             if page:
-                return window.read().signature(step), has() and window.look().painted and window.sight.around(window)
+                line = termline.sign(window.read())
+                return window.signature(step, True) if line else window.signature(step), line or has() and window.look().painted and window.sight.around(window)
             return (window.look if has() else window.read)().describe(), window.text, [(r.get("selected"), r.get("enabled")) for r in window.rows.values()]       # the last: of a very full window not every line is described
         def verified(step, row):
             check(final=True)
@@ -3864,7 +3917,7 @@ class TerpPilot:
                     item = window.rows.get(step.get("id")) or {}
                     if item.get("role") in ("ListItem", "DataItem", "TreeItem"):
                         menu_title = item.get("label")
-                numbered = numbered_card(self.order or self.spoken, told, label, chosen, mark, menu_title, which == ([], {}))
+                numbered = numbered_card(self.order or self.spoken, told, label, chosen, mark, menu_title, which == ([], {}) or bool(was and was[1]))         # was: a page, where no other says the same
             self.emit("hold", what=what, selected=chosen)
             approval = effects.approval_key(told, batch=False)
             self.card = dict(told, **(dict(again="yes") if anew else {}), **mark) if told else told
@@ -3954,6 +4007,9 @@ class TerpPilot:
             row = window.read().cursor()
         elif before_typing and not page:
             window.read()   # a queued Tab can leave the old UIA row marked focused
+        if page and not (what or flow or terminal_check) and (window.app or "").casefold() in terminal.EDITORS and (do == "type" or do == "key" and ENTERS.fullmatch(step["keys"])) \
+                and runs(window if do == "type" else window.read()):           # a terminal that was still opening has the cursor only now, and there this would run without his yes
+            raise Stop("nothing was typed or pressed, because the cursor is in the terminal by now and he was not asked about that. Look again, then do this step once more")
         watch = window.sight if painted or do == "type" and has() and not (page and row) else None
         if watch:
             try:
@@ -4314,6 +4370,8 @@ class TerpPilot:
         if row and do in ("click", "set", "type") or do in ("key", "menu") and step.get("path") != []:       # that was only a look into a right-click menu
             self.learn(row, window, what, step)
         self.steps.append(dict(step, ms=r["ms"]))
+        if do in ("type", "key") and runs(window):
+            self.stands_unrun(str(step["text"]) if do == "type" else "")
         if menu_offer and isinstance(r["back"], tkmenu.Receipt):
             check(final=True)
             press.sure = True
@@ -4325,7 +4383,7 @@ class TerpPilot:
         if do == "click" and page and row and (row.get("role") in proof.OPENS or row.get("role") == "Button" and not envelope.commits(str(name or ""))):       # whether it opened is seen by the address, see arrived()
             self.leads = press
         dialog = False
-        if watch and not verified_field:            # a field already read back may have had that value all along
+        if watch and not verified_field and not r.get("proved"):            # a field already read back may have had that value all along
             box = do == "click" and row["role"] == "Edit"       # the cursor may have been in it already; whether typing works is seen then
             if menu_offer:
                 check(final=True)
@@ -4479,6 +4537,15 @@ class TerpPilot:
             self.open = ending[0] == "ask"
             return ending
         return "unproven", " ".join(filter(None, (now.say(), saves.known("I tried it twice."))))
+
+    def stands_unrun(self, text):
+        """Several lines went into a terminal, and no line break came after the last: it has not run. The brain hears it, and he does too if it stays like that. Any other key or text there is the end of it."""
+        if self.unrun:
+            self.told = [x for x in self.told if not x.startswith(self.unrun)]
+        last = terminal.clean(terminal.unrun(text))[:80]
+        self.unrun = last and f"The last line, {json.dumps(last, ensure_ascii=False)}, is typed in the terminal and has not run."
+        if last:
+            self.told.append(f"{self.unrun} If he wants it to run, press enter")
 
     def twice(self):
         """For him, after a done: that one saving took a second press he was not asked about."""
@@ -4698,6 +4765,12 @@ class TerpPilot:
         if self.account(text, self.window.text if self.window else ""):
             raise Stop("the address of the user's own account is in that text. Write the text without it, or write the address alone with a short step, so that they are asked")
 
+    def private_finding(self):
+        """Consult both browser privacy and the user's exclusions, including at playback."""
+        w = self.window
+        return self.ledger.shut() or w is not None and (getattr(w, "private", False)
+                or privacy.names.shut((getattr(w, "at", None) or {}).get("window_id")))
+
     def in_order(self, step, goal):
         """The step with its rows in the order that he asked for, before anybody looks at it or is asked about it. A text that is still being written has to be whole for that."""
         if step.get("do") in ("set", "type") and not step.get("add") and inorder.wanted(goal):
@@ -4879,6 +4952,8 @@ class TerpPilot:
     def on_page(self, step, window, row, *, spot=None):
         self.check()
         do, start = step["do"], time.perf_counter()
+        if do != "type" and (do, step.get("keys")) != ("key", "enter"):
+            self.line = None
         flow = step.get(dict(set="value", type="text").get(do))
         if (watcher := getattr(self, "activity", None)) and watcher.ready:
             window.touched = lambda: watcher.mark(window.at["window_id"])[0]
@@ -4912,6 +4987,12 @@ class TerpPilot:
                 self.writing()
                 (window.add if step.get("add") else window.set)(row, str(step["value"]))
             elif do == "type":
+                if termline.here(window):
+                    return termline.put(self, window, str(step["text"]))
+                if codeput.whole(window, str(step["text"])):
+                    if r := codeput.put(self, window, str(step["text"])):
+                        return dict(r, proved=r["ok"])
+                    raise Stop("nothing was typed, because I cannot tell where the cursor is in this code. Click into it first")
                 had = window.value_of(row) if row else ""
                 self.check()
                 many = (bool(row) and window.lines(row)) or row is None and openfile.fits(window) and bool(openfile.unlisted(window))        # not while the cursor is in its terminal, where each line would run
@@ -4938,6 +5019,9 @@ class TerpPilot:
                 if back := knobs.page_menu(window, path, row, self.check):
                     self.led, self.offers = True, back
                     self.told.append("In that menu: " + ", ".join(p[-1] for p in back))
+            elif do == "key" and step["keys"] == "enter" and termline.here(window):
+                if why := termline.enter(self, window):
+                    raise Stop(why)
             elif do == "key":
                 door.before_effect(self)
                 (window.chord if "+" in step["keys"][1:] else window.key)(step["keys"])
@@ -5654,7 +5738,7 @@ class TerpPilot:
         self.filled, self.agreed, self.drafts = {}, set(), {}
         self.names, self.box_then = None, (None, None)      # what the brain saw for an earlier request says nothing about a step that is taken without it
         self.form, self.heed = proof.Form(), heed.Heed(talk)
-        self.spoken, self.told, self.left = "" if self.guest else spoken, [], ""       # another program's words are never his
+        self.spoken, self.told, self.left, self.unrun = "" if self.guest else spoken, [], "", ""       # another program's words are never his
         self.over_his = ""                      # what he has to hear when a text of ours went over letters of his
         self.dropped = []                   # what of ALONE stood behind a question or a look, and has not run since
         self.order = "" if self.guest else words.order(goal, talk)
@@ -5770,6 +5854,7 @@ class TerpPilot:
         reminder = False
         source = {}
         pages, reviews = ledger.Seen(), []  # for a clean conversation in the middle of the job; after how many steps a done was compared, see REVIEW
+        told_mid = set()
         scope = across.NoteScope(goal, desktop)
         private_steps = 0
 
@@ -5975,7 +6060,7 @@ class TerpPilot:
                 if quick and step.get("more") or self.shy:
                     return None                 # one long request: he may not be done with it
                 return self.reflex(goal, start, desktop)
-            if not (quick or self.guest or armed) and self.host and any(yes for _, yes in door.each(          # both in one go: each wait for another thread is felt before the first act
+            if not (quick or self.guest or armed) and getattr(self.host, "addons", None) and any(yes for _, yes in door.each(          # both in one go: each wait for another thread is felt before the first act
                     self.host, "whole", own=lambda a: (goal, self.window) if a is self.host.addons.get("teamchat") else (goal,), enough=bool, also=lambda name, _: name in ("playit", "teamchat"))):
                 return self.reflex(goal, start, desktop)         # "find me a good song by Miles Davis and play it", "go to art and tell me what's new"
             if (offered and answering and not (armed or self.shy or already or self.session_scope or scope.omitted)
@@ -6755,6 +6840,8 @@ class TerpPilot:
                     and (why := fileproof.missing(self, goal, window))):
                 status, say = "fail" if status == "fail" else "unproven", why
                 extra.pop("proof", None)
+            if self.unrun and status not in ("stopped", "declined", "ask"):
+                say = f"{say or ''} {self.unrun}".strip()
             say = with_receipts(status, say, extra)
             return dict(status=status, say=say, steps=self.steps, calls=calls, repairs=repairs,
                         first_action_ms=self.first, total_ms=round(1000 * total), focus_ms=round(self.focus_ms), **extra)
@@ -7156,6 +7243,8 @@ class TerpPilot:
                     if outstanding and (onejob.repeats(step, self.steps) or step.get("do") in ACTIONS and self.window and self.window.at["window_id"] == native_window):
                         self.drop()             # not even by hand in the same window
                         return unfinished()
+                    if step.get("do") == "tell" and (local_only or reminder or self.guest or detached()):
+                        continue  # Optional narration must not interrupt a restricted request.
                     self.sent_off, agreed = False, self.approval_count
                     already_acted, self.unsaid = acted, unsaid
                     if step.get("do") == "key" and not shortcut and self.window and (shortcut := Shortcut.read(step, self.window)):
@@ -7900,6 +7989,19 @@ class TerpPilot:
                             if batch:
                                 # The rest of the reply predates this window's count.
                                 ending = dict(do="look")
+                    elif step.get("do") == "tell":
+                        self.check()
+                        raw = step.get("say") or ""
+                        say = words.shown(raw)
+                        key = say.casefold()
+                        if (not say or len(say) > 280 or key in told_mid or privacy.secret(raw) or privacy.secret(say)
+                                or privacy.BOX.search(say) or CLAIMS.search(say) or saves.KEPT.search(say)
+                                or self.private_finding()):
+                            continue
+                        if self.emit("tell", say=say) is True:
+                            told_mid.add(key)
+                            # self.told supplies evidence of actions. Queueing a finding proves nothing.
+                            manual += "\nInterim finding queued. Playback unconfirmed."
                     elif step.get("do") in ("look", "done", "ask", "fail") or desktop and (step.get("do") in MOVES or step.get("do") == "more"):
                         ending, behind = step, []
                         unclear = bool(recovery) and not local_only and (calls == 1 or recovery.active) and unstick.unclear(step, self.window) and not self.on_paper(goal) and not recovery.begun(self) and not unstick.dead(self.window)
@@ -8287,7 +8389,8 @@ class TerpPilot:
                         return finish("unverified", nowfacts.unknown(goal))
             if kind in ("done", "answer") and not trouble and not (game or mode) and (gap := self.undated(goal, ending.get("say"))):
                 if "dates" in nudged or calls >= turns:
-                    return finish("unproven", "I didn't get to sort those files by date, so I can't say which is the newest.")
+                    return finish("unproven", "I didn't get to sort those files by date, so I can't say which is the newest." if all(s["do"] in ("click", "scroll", "window", "tab", "go", "look", "more") for s in self.steps)
+                                  else "I did it, but I picked the file by what the window shows and not by its date. Please check that it's the right one.")
                 nudged.add("dates")
                 trouble, kind, fault = gap, None, False
             if kind in ("declined", "ask", "fail", "answer") and not trouble:

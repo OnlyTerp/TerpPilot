@@ -188,6 +188,7 @@ def menu_checks(t, L, run, where):
     before, count = where(), t.state()["menu_calls"]
     closed = lambda: not any(native.kind(h) == tk.knobs.POPUP for h in tk.knobs.tops(t.p.pid))
     def select(word="Slow", goal=None, **kwargs):
+        L.ledger.orders.forget()          # each of these is the first order of a talk: what belongs to an older one is earlier_test.py's matter
         plan = json.dumps({"do": "menu", "path": ["Options", word]})
         # This trailing press was planned without knowing what the menu
         # contained. It must be drained even if we later approve the choice.

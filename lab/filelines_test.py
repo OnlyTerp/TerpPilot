@@ -229,12 +229,13 @@ class VSCodeMultilineTypeGuard(unittest.TestCase):
             with self.assertRaises(pilot.Stop):
                 tp.act(step, win)
             self.assertEqual(written_calls, [])
-            # In an empty file they are typed at the cursor, and stay several lines.
-            tp.on_page(step, win, None)
-            self.assertEqual([many for _, many in written_calls], [True])
-        with patch.object(openfile, "unlisted", return_value=None):         # the cursor is in its terminal, where each line would run
-            tp.on_page(step, win, None)
-            self.assertEqual(written_calls[1][1], False)
+            # At the cursor several lines go in whole, whether VS Code lists its box or not, and never letter by letter.
+            for put in (dict(ok=True, ms=1, text=""), dict(ok=False, ms=1, text="not exactly"), None):
+                with patch.object(pilot.codeput, "whole", return_value=True), patch.object(pilot.codeput, "put", return_value=put) as whole:
+                    r = tp.on_page(step, win, None)
+                self.assertEqual(whole.call_args.args[2], step["text"])
+                self.assertEqual(r["ok"], bool(put and put["ok"]))
+                self.assertEqual(written_calls, [])
 
 
 if __name__ == "__main__":

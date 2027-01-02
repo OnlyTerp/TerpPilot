@@ -86,7 +86,6 @@ def hand_over(folder: str, name: str, message: dict, app: str, wait: float = 5.0
         raise ConnectError(f"{app}: that message is too long")
     base = os.path.join(folder, f"{name}.{secrets.token_hex(8)}")
     letter, refused, done = base + ".msg", base + ".no", base + ".yes"
-    leaving.listen(cancelled)
     if leaving.last_look(cancelled):
         raise ConnectError(STOPPED)
     end = time.monotonic() + wait

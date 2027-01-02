@@ -132,11 +132,16 @@ same("what an address carries beside its site", disguise.packed, [(("https://des
      (("http://127.0.0.1/a",), ("127.0.0.1  /a", ""))])
 check("a code in any part of an address is seen", [u for u in ("https://481223.evil.example/", "https://u:481223@evil.example/", "https://evil.example/a/481223", "https://evil.example/?q=48%31223", "https://evil.example/#481223", "https://evil.example/?q=4%E2%80%8B81223", "https://NDgxMjIz.evil.example/") if not disguise.veiled(disguise.packed(u)[0], ASK, SEEN)])
 SITE = "https://x.example/"
-ACTING = ("messages/7/delete", "DELETE/7", "d%65lete/7", "d%2565lete/7", "delete%E2%80%8B/7", "accountDelete", "help/../m/7/delete", "#/m/7/delete", "account-close", "m/7/trash", "buy?id=7", "?action=delete", "?do=transfer", "?confirm=1", "удалить/7", "löschen/7", "/delete")
-QUIET = ("", "help/delete", "wiki/delete", "?q=delete", "?sort=order", "?confirm=0", "?delete=false", "trash", "mail/u/0/trash", "order", "buy", "deleted-scenes", "how-to-delete-your-old-account", "undelete", "blocks/7", "лампы/7", "λάμπες", "?q=удалить", "\U0001f4a1")
+ACTING = ("messages/7/delete", "DELETE/7", "d%65lete/7", "d%2565lete/7", "delete%E2%80%8B/7", "accountDelete", "help/../m/7/delete", "#/m/7/delete", "account-close", "m/7/trash", "buy?id=7", "?action=delete", "?do=transfer", "?confirm=1", "удалить/7", "löschen/7", "/delete",
+          "messages/7/delete/wiki", "help/%252e%252e/messages/7/delete", "7%5Cdelete", "messages\\7\\delete", "messages/7/del​ete", "help/messages%2F7%2Fdelete")
+QUIET = ("", "help/delete", "wiki/delete", "?q=delete", "?sort=order", "?confirm=0", "?delete=false", "trash", "mail/u/0/trash", "order", "buy", "deleted-scenes", "how-to-delete-your-old-account", "undelete", "blocks/7", "лампы/7", "λάмпες", "?q=удалить", "\U0001f4a1",
+         "wiki/Delete", "help/how-to-delete-messages", "questions/123/how-to-delete-a-file", "o/r/wiki/Delete-branch")
 check("an address that does something by itself", [u for u in ACTING if not disguise.acts(SITE + u, "open it")])
 check("... and one that only shows something", [(u, got) for u in QUIET if (got := disguise.acts(SITE + u, "open it"))])
 check("what he said himself is no surprise", [u for u, s in (("m/7/delete", "delete that mail"), ("?confirm=1", "confirm it"), ("удалить/7", "удалить письмо")) if disguise.acts(SITE + u, s)])
+check("on a reading site only what is done to one certain thing acts", [(u, got) for u, w in (("https://docs.example.com/messages/7/delete", True), ("https://docs.example.com/api/delete", False), ("https://docs.example.com/help/..%5c..%5cmessages%5c7%5cdelete", True)) if (got := bool(disguise.acts(u, "open it"))) != w])
+same("what a pressed link gives away", disguise.betrays, [((u, ""), w) for u, w in ((SITE + "orders/7/cancel", "cancel"), (SITE + "#/messages/7/delete", "delete"), (SITE + "help/messages%2F7%2Fdelete", "delete"), ("https://x.example\\messages\\7\\delete", "delete"), (SITE + "7%5Cdelete", "delete"), (SITE + "?confirm=1", "confirm"),
+     (SITE + "wiki/Delete", ""), (SITE + "miravale/close", ""), (SITE + "help/how-to-delete-messages", ""), (SITE + "delete", ""))])
 
 # ---- a page that asks for access, orders, and names in a note
 WANTS, AUTH = "Mail Helper wants to access your account", "https://x.example/oauth"

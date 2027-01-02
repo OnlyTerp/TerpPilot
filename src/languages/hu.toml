@@ -1344,6 +1344,7 @@ over = ["fejezd be (a tesztet|a kvízt)", "nincs több kérdés", "elég a kérd
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Nem tudtam ellenőrizni az eredményt"
 "Check Audio output in Settings" = "Ellenőrizze a hangkimenetet a beállításokban"
+"Saved microphone is unavailable. Check Audio input in Settings." = "A mentett mikrofon nem érhető el. Ellenőrizze a hangbemenetet a beállításokban."
 "Switch it on there, then press Talk" = "Kapcsold be ott, aztán nyomd meg: Beszéd"
 "That did not start. Try once more" = "Ez nem indult el. Próbáld meg még egyszer"
 "Your plan's voice is used up. Choose another one" = "A csomagod hangja elfogyott. Válassz másikat"

@@ -96,6 +96,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- **"Press the second one" on a web page.** After it read out the buttons, a risky one was answered with a question for its title. Now it asks about that button by its name.
+- **Numbers on the screen.** They could come back after "stop" when the screen changed at that very moment.
+- **Moving an event.** "Move the 3 o'clock to 5" could mean 5 in the morning on the card, depending on the time you said it. Now the event decides: 3 in the afternoon goes to 5 in the afternoon.
+- **Export sets.** A virus scanner that looked into the new folder could stop a finished set at the last step.
 - A form that empties itself after Save and never says that it saved still gets every row of your list. You hear that they were sent off without a sign from the form, not that they are done.
 - Press Talk after a long call. TerpPilot looks back only at the end of the conversation, without making you wait while it reads the whole call. Your saved history stays as it was.
 - A missing Git branch gets Git's own explanation and nearby names, not a warning about paying. A branch called `fix-checkout` isn't a purchase.
@@ -144,6 +148,22 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - A new file for a company drive, a stick, a shared cloud folder or the Public folder asks with the whole path, unless you named that folder. The same when it presses Save in a file window, except in the folder that the window came up with.
 - The shopping list is no longer mistaken for a folder. Try this: "In the City box put Rome, then move report.pdf to my desktop and add milk to my shopping list."
 
+- What you copied comes back after TerpPilot borrowed the clipboard, also when one part of it can't. Nothing half done is ever left there.
+- No key stays down when a shortcut breaks off in the middle.
+- When a page swaps the box it is typing in, it goes on only if the new box is surely the same one. If it has turned into a password box or is locked, it stops and says so.
+- "Stop" is heard while it looks through your browser tabs, while it empties the Recycle Bin and while it waits for File Explorer. What it did until then can still be undone.
+- "Stop it" no longer ends a coding agent that you did not mention. It asks first.
+- Your browser's password page is private from the start, also when your private list is empty. A name on that list now covers `chase_statement.pdf` as well as "Chase statement".
+- When your model wants a picture of a window to work in it, a private window gives none.
+- Questions about your documents leave out `.env`, key files and folders such as `.ssh`, and passwords written in settings. What was read before is taken out again.
+- Tools you connected ask first when leaving something out would delete things, for example "deletes everything if empty".
+- If a mail may have gone out but the answer can't be checked, it no longer treats that as a no. It warns you before a second try.
+- Undo in a PDF form puts the old file back as a whole, also if the PC goes off in that moment.
+- Call notes that you had forgotten or deleted don't come back from a part that was still being written down. If one can't be removed, you are told which.
+- A button whose name is turned round or written with odd accents to hide what it does ("Páy $49") asks like the plain one.
+- Add-ons can no longer get out of their folder through a link, or write files without having said that they need to.
+- On Linux it looks once more at what is under the pointer before it clicks.
+
 ### Known gaps
 
 - Jobs from Blender into Godot were tried in practice projects on Linux, without your windows in front.
@@ -167,6 +187,50 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - [prmcc](https://github.com/prmcc) for the Mac app finding `agy` in its own folder, and for switching to a Mission Control Space by its name.
 - [robby-seventeen](https://github.com/robby-seventeen) for twelve Linux jobs kept out of tuning, and their scores with three models.
+
+## 0.5.4.2
+
+A small release: a correction counts in time, and what is typed into VS Code is what was meant.
+
+### Fixed
+
+- **"No, wait" counts on a busy PC too.** What you say before a message to Hermes, OMP or T3 Code has gone out stops it or moves it, however long your PC needs to make out the words. The same goes for a yes you clicked while you were saying something. Try this: "Hey Hermes, draft a test plan." Then at once: "No, wait."
+- **Commands arrive whole in the terminal of VS Code.** The first letter could go missing. Now you see the line in the question, and it only runs while it stands there as it was typed. If a program asks something after one line, the next one is not typed as the answer. While a new terminal is still opening, nothing goes into it without the question. Try this: "Run git status in the terminal."
+- **Several lines in VS Code keep their lines, indents and brackets.** VS Code put in some of its own before. What you had copied comes back.
+- If the last of several lines for a terminal is only typed and not run, the question says so, and so does the answer.
+- On the Mac, whose app comes out on its own: fewer needless questions, and a yes before a Finder file that can run a program is opened.
+
+### Known gaps
+
+- In the terminals of Cursor, Windsurf, WSL and remote windows this was not tried. Where it cannot read the line, the question says so, and Enter asks again.
+- "Ask Hermes and OMP to check the build" still reaches only the first of the two. And somebody else in the room who says "No, ask Hermes instead" can still move your message.
+
+## 0.5.4.1
+
+A small release: one new request, three things in the settings, and many repairs.
+
+### New
+
+- **Show me the newest files.** File Explorer opens that folder with the newest on top. Without a folder it looks in all your usual ones and tells you. It goes by when a file was last changed. Try this: "Show me the newest files in Downloads."
+- **Choose the microphone TerpPilot listens to on Windows.** Other apps keep their own. If you unplug it, TerpPilot stops listening until you reconnect it or choose another one; it never switches to a different microphone by itself. Try this: "In Settings under Sound, choose your microphone in Audio input and press Test mic."
+- **Talkback in three steps on Windows.** Off tells you only what came of it, Minimal speaks summaries and findings as it works, Full says every step. Try this: "Talkback to full."
+- **Settings shows at once what becomes of a model choice on Windows.** Under What it runs on, picking another model tries it once first: the row says Checking, then In use, or Check failed and the one that works stays. Try this: "In Settings under What it runs on, choose another model for Planning."
+
+### Fixed
+
+- A piece of what you said no longer ends up as the name of a file, and a file you want copied into another folder is copied: it could be moved. If a code file has more changes after saving than the one you asked for, you hear it, and nothing is put back over your work.
+- On a page that sends money out, a button without a name, or one that only says "Execute", asks first. So does anything but a no to Windows' own security questions. One yes to a payment is one press: it could be a double click.
+- What you change yourself meanwhile in a filled-in PDF form stays. In Google Sheets, 3:30 in the morning no longer counts as 3:30 in the afternoon, and in a filtered Excel table a lost formula is noticed.
+- If you correct yourself, the part of your sentence that has not begun yet is dropped. When it cannot tell whether a learned step went through, it stops and does not press twice.
+
+### Known gaps
+
+- Test mic listens for three seconds and shows how loud you are, but does not play your voice back.
+- Who had Say every step out loud off now has Talkback Minimal and hears summaries and findings. Choose Off under Settings, What it can do, Talkback to hear only what came of it.
+
+### Thanks
+
+- [giBiLatoR](https://github.com/giBiLatoR) for more than forty fixes for Windows and the Android preview, and for the choice of microphone, Talkback and the model check in the settings.
 
 ## 0.5.4
 

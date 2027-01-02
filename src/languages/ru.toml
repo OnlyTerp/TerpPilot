@@ -1485,6 +1485,7 @@ over = ["(закончи|заверши) (тест|викторину)", "хва
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Не удалось проверить результат"
 "Check Audio output in Settings" = "Проверьте вывод звука в настройках"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Сохранённый микрофон недоступен. Проверьте ввод звука в настройках."
 "Switch it on there, then press Talk" = "Включи его там, потом нажми «Говорить»"
 "That did not start. Try once more" = "Не запустилось. Попробуй ещё раз"
 "Your plan's voice is used up. Choose another one" = "Голос твоего тарифа израсходован. Выбери другой"

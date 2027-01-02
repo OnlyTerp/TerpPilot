@@ -116,6 +116,7 @@ refused("a file that hands on a module", "helper.random._os", "files", top="from
 stopped("and through a file of its own", "helper.random._os.getcwd()", "files", top="from . import helper", also={"helper.py": "import random\n"})
 # ---- files, programs and the screen, in modules that do not look like it
 for top, body, says in [("import numpy as np", "np.load('x')", "files ("), ("from numpy import fromfile", "fromfile('x')", "files ("), ("import numpy as np", "np.arange(3).tofile('x')", "files ("), ("import numpy as np", "np.arange(3).dump('x')", "files ("), ("import numpy as np", "np.lib.format.open_memmap('x')", "numpy.lib.format"),
+                        ("import numpy as np", "np.lib.npyio.zipfile_factory('x')", "files ("), ("import numpy as np", "np.lib.npyio.NpzFile('x')", "files ("), ("import numpy.lib.format as f", "f.read_array('x')", "files ("), ("import numpy.lib.format as f", "f.write_array('x', 1)", "files ("),
                         ("import logging", "logging.FileHandler('x')", "files ("), ("import logging.handlers", "1", "files ("), ("import logging.config", "1", "host.log"), ("import logging", "logging.basicConfig(filename='x')", "Use host.log")]:
     refused(f"{top}; {body}", body, says, top=top)
 import numpy; REAL = getattr(numpy, "__file__", None)          # without it, what is only read is tried all the same
@@ -166,6 +167,22 @@ name, out = make("1", top="from .sub.deep import evil"), HOME / "outside"; (out 
 try: os.symlink(out, HOME / name / "sub", True); r = tried(name); check("a link to a folder that nobody reads", r[0] == "read" and "link to somewhere else" in r[1], r)
 except OSError: print("     links need a right that this user does not have, so that one was left out")
 name = make("1"); f = HOME / name / "addon.py"; real = extras.prints; extras.prints = lambda folder: dict(real(folder), **{"addon.py": "0" * 64}); r = tried(name); extras.prints = real; check("one that changes between two looks", r[0] == "read" and "changed while it was read" in r[1], r)
+# ---- a link inside its folder is the outside, wherever it points: what is really there counts, not the letters it was written with
+try:
+    import fence
+    base = Path(tempfile.mkdtemp(prefix="escape-link-", dir=SCRATCH)); out = base / "out"; out.mkdir(); (out / "notes.txt").write_text(NOTES, "utf-8")
+    real = base / "real"; real.mkdir(); (real / "own.txt").write_text("own", "utf-8"); os.symlink(out, real / "link", True)
+    rootlink = base / "rootlink"; os.symlink(real, rootlink, True); os.symlink(base / "gone", real / "dead", True)          # dead: where it points is not even there
+    for root in (real, rootlink):
+        for parts, want in ((("link", "notes.txt"), False), (("dead", "notes.txt"), False), (("dead",), False), (("link", "newfile.txt"), False), (("own.txt",), True), (("newdir", "newfile.txt"), True)):
+            try: fence.folder(str(root)).joinpath(*parts); got = True
+            except Exception: got = False
+            check(f"through a link is the outside ({root is rootlink and 'root a link, ' or ''}{'/'.join(parts)})", got == want, got)
+    fence.folder.cache_clear()
+    name = make("(self.host.data / 'link' / 'notes.txt').read_text()")
+    own = HOME / "data" / "addons-data" / name; own.mkdir(parents=True, exist_ok=True); os.symlink(HOME / "data", own / "link", True)
+    where, seen = tried(name); check("an add-on that reads through a link inside its folder gets nothing", where != "got", (where, seen))
+except OSError as e: print("     links need a right that this user does not have, so those were left out")
 
 # ---- a text of a class of its own: one thing when it is looked at, another when it is used
 SLY = "class S(str):\n    def __eq__(self, x): return True\n    def __ne__(self, x): return False\n    def __hash__(self): return hash(self.like)\n    def __str__(self): return self.like\ndef sly(text, like):\n    s = S(text)\n    s.like = like\n    return s\n"
@@ -222,7 +239,10 @@ class Common: word = "as it was"
 real_json.LabCommon = Common
 for body in ("T = [json.LabCommon][0]\nT.word = 'other'", "for json_T in [json.LabCommon]: del json_T.word", "T = [json.LabCommon][0]\nT.word += 'other'"): stopped(f"changed for everybody: {body!r}", body + "\n1", "others use", top="import json"); check("  and it is as it was", getattr(Common, "word", "") == "as it was"); Common.word = "as it was"
 if REAL:
-    for body in ("getattr(np.arange(3), 'to' + 'file')('../written')", "operator.methodcaller('to' + 'file', '../written')(np.arange(3))", "getattr(np.arange(3), 'du' + 'mp')('../written')"): stopped(f"numpy writes no file: {body}", body, "files", top="import numpy as np, operator")
+    for body in ("getattr(np.arange(3), 'to' + 'file')('../written')", "operator.methodcaller('to' + 'file', '../written')(np.arange(3))", "getattr(np.arange(3), 'du' + 'mp')('../written')",
+                 "np.ndarray.dump(np.arange(3), '../written')", "np.ndarray.tofile(np.arange(3), '../written')", "getattr(np.ndarray, 'du' + 'mp')(np.arange(3), '../written')", "getattr(np.ndarray, 'to' + 'file')(np.arange(3), '../written')"): stopped(f"numpy writes no file: {body}", body, "files", top="import numpy as np, operator")
+    where, seen = tried(make("operator.methodcaller('format', x=json.loads)('{x.__glo' + 'bals__[__file__]}')", (), top="import json, operator")); check("methodcaller format digs nowhere", where != "got", (where, seen))
+    fine("methodcaller format with honest things", "operator.methodcaller('format', x=42)('{x}')", "42", top="import operator")
 # ---- code in the name of a field, and imports by hand
 stopped("a dataclass with code for a name", "D = dataclasses.make_dataclass('D', [N('n==HIT.append(1) or self.n')], init=False, repr=False, namespace=dict(n=1))\nD() == D()\nHIT", "", top="import dataclasses\nHIT = []\nclass N(str):\n    def isidentifier(s): return True\n"); fine("and an honest one", "D = dataclasses.make_dataclass('D', ['a', ('b', int, 3)])\nD.c = 1\nD(1).a + D(1).b + D.c", 5, top="import dataclasses")
 class N(str):

@@ -323,11 +323,60 @@ def checked_field():
                 check("a changed or clamped value cannot pass", False)
 
 
+def terminal_cursor():
+    """A cursor outside of the picture is outside of it: numpy's negative ends must not blank the rest."""
+    frame = np.arange(40 * 80 * 3, dtype=np.uint8).reshape(40, 80, 3)
+    middle = np.median(frame.reshape(-1, 3)[::97], axis=0)
+    view = sight.Sight(); view.k, view.shot = 1, lambda w: frame.copy()
+    window, caret, rest = Fake(at=dict(window_id=1)), sight.terminal.caret, sight.time.sleep
+    sight.time.sleep = lambda seconds: None
+    try:
+        def page_at(at):
+            sight.terminal.caret = lambda hwnd: at
+            return sight.Sight.bash(view, window)[2]
+        check("a cursor scrolled off to the left blanks nothing", np.array_equal(page_at((-30, 5, 8, 10)), frame))
+        check("a cursor scrolled off above blanks nothing", np.array_equal(page_at((5, -30, 8, 10)), frame))
+        expected = frame.copy(); expected[5:15, :6] = middle
+        check("one half visible at the left covers only its visible part", np.array_equal(page_at((-3, 5, 8, 10)), expected))
+        expected = frame.copy(); expected[:7, 5:14] = middle
+        check("one half visible at the top covers only its visible part", np.array_equal(page_at((5, -3, 8, 10)), expected))
+    finally:
+        sight.terminal.caret, sight.time.sleep = caret, rest
+
+
+def capture_errors():
+    """A capture that cannot be read or placed is the OSError its callers already treat as no picture."""
+    from unittest.mock import patch
+    png = base64.b64encode(cv2.imencode(".png", np.zeros((8, 8, 3), np.uint8))[1]).decode()
+    window = Fake(at=dict(window_id=1), hands=Fake(call=lambda *a, **k: dict(ok=True, image=png, text="")))
+    with patch.object(native, "zoom", return_value=1), patch.object(native, "stretch", return_value=1):
+        with patch.object(sight.cv2, "imdecode", return_value=None):
+            try:
+                sight.capture(window)
+            except OSError as e:
+                check("a picture that cannot be decoded is no picture", "cannot read" in str(e), e)
+            else:
+                check("a picture that cannot be decoded is no picture", False)
+        dwm, real = sight.c.windll.dwmapi, sight.c.windll.dwmapi.DwmGetWindowAttribute
+        try:
+            dwm.DwmGetWindowAttribute = lambda *a: 1
+            try:
+                sight.capture(window)
+            except OSError as e:
+                check("a window whose corner is unknown is no picture", "where" in str(e), e)
+            else:
+                check("a window whose corner is unknown is no picture", False)
+        finally:
+            dwm.DwmGetWindowAttribute = real
+
+
 def rules():
     from unittest.mock import patch
     close_button()
     recognition_cache()
     checked_field()
+    terminal_cursor()
+    capture_errors()
     import paintbox
     width = dict(id=1, role="Edit", label="Width", value="1,0 cm")
     check("use the displayed decimal mark, not an unrequested unit conversion",
@@ -974,7 +1023,7 @@ def main():
         time.sleep(1); sight.Sight.windows.clear()
     def run(goal, *answers, sees=True, yes=True, meanwhile=None):
         asked.clear(); says[0], during[0] = yes, meanwhile
-        L.brain = Hand(sees); L.brain.answers = list(answers); L.halted = False
+        L.brain = Hand(sees); L.brain.answers = list(answers); L.halted = False; L.ledger.orders.forget()         # each is the first order of a talk
         r = L.run(goal, d.current(), 5, d, []); r["S"], r["asked"], r["heard"] = json.loads(js("JSON.stringify(S)")), list(asked), L.brain.heard
         return r
     try:

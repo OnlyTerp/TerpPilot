@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..core import Trouble, quote
+from .. import dispatch
 from ..desktops import x11 as desk
 from . import combo as keys_
 
@@ -34,6 +35,7 @@ class X11Hands:
         self._lock, self._d = threading.RLock(), None
         self._timer: threading.Timer | None = None
         self._helper: subprocess.Popen | None = None
+        self._filling = False                       # inside _write(): characters fill a box, so they never wait for unrelated words
         self._start()
 
     @staticmethod
@@ -85,16 +87,26 @@ class X11Hands:
 
     # ---- the smallest parts ----
 
-    def _fake(self, what: str, n: int, on: bool) -> None:
+    def _fake(self, what: str, n: int, on: bool, free: bool = False) -> None:
+        """`free`: the wheel, which commits nothing, so it is never held back. What comes up again is never held back either."""
         from Xlib import X
-        if on:
-            self._note(f"+{what}{n}")
-            self._down.append((what, n))
-        self._d.xtest_fake_input({"k": (X.KeyRelease, X.KeyPress), "b": (X.ButtonRelease, X.ButtonPress)}[what][on], n)
-        if not on:
-            with contextlib.suppress(ValueError):
-                self._down.remove((what, n))
-            self._note(f"-{what}{n}")
+        kind = {"k": (X.KeyRelease, X.KeyPress), "b": (X.ButtonRelease, X.ButtonPress)}[what]
+
+        def emit() -> None:
+            if on:
+                self._note(f"+{what}{n}")
+                self._down.append((what, n))
+            self._d.xtest_fake_input(kind[on], n)
+            if not on:
+                with contextlib.suppress(ValueError):
+                    self._down.remove((what, n))
+                self._note(f"-{what}{n}")
+        if not on or free:
+            emit()
+        elif self._filling and what == "k":
+            dispatch.fill(emit)
+        else:
+            dispatch.submit(emit)
 
     def _go(self, x: float, y: float) -> None:
         from Xlib import X
@@ -428,6 +440,7 @@ class X11Hands:
         try:
             for c in text:
                 code, level = (enter, 0) if c == "\n" else (tab, 0) if c == "\t" else (got[syms[c]], 0) if c in syms else self._chars[c]
+                self._filling = c not in "\n\t"             # enter and tab can commit; the characters fill a box
                 if level != held:
                     for bit, k in ((1, shift), (2, self._third)):
                         if (level ^ held) & bit:
@@ -450,6 +463,7 @@ class X11Hands:
                     self._d.flush()
                     time.sleep(.001)
         finally:
+            self._filling = False
             self._let_go()
         self._read(.5, sure=False)
         now = time.monotonic()
@@ -540,7 +554,7 @@ class X11Hands:
             self._to(x, y)
         try:
             for _ in range(max(1, min(100, int(clicks)))):
-                self._fake("b", BUTTONS[way], True)
+                self._fake("b", BUTTONS[way], True, free=True)
                 self._fake("b", BUTTONS[way], False)
                 self._rest(.006)
         finally:

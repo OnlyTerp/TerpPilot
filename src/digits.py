@@ -937,16 +937,16 @@ class Digits:
                 now[z["id"]] = dict(size=round(size, 1), marks=[[n, round(x - z["x"], 1), round(y - z["y"], 1)] for n, x, y in mine],
                                     lines=[[round(v - z["xy"[i % 2]], 1) for i, v in enumerate(q)] for q in lines])
         self.acks, waits = {}, []
-        for id in {*now, *self.sent}:
+        was, self.sent = self.sent, now         # before anything goes out: a page that asks meanwhile must not get the ones that are on their way out
+        for id in {*now, *was}:
             m = now.get(id)
-            if m == self.sent.get(id) and not wait:
+            if m == was.get(id) and not wait:
                 continue
             self.seq += 1
             if m:
                 self.host.shell("show-overlay", screen=id)
                 waits.append(self.acks.setdefault(self.seq, threading.Event()))
             self.host.push(t="draw", op="digits", screen=id, seq=self.seq, **(m or dict(marks=[], lines=[])))
-        self.sent = now
         return not wait or bool(waits) and all(x.wait(2) for x in waits)
 
     def clicked(self, d):
@@ -954,8 +954,10 @@ class Digits:
         if d["t"] == "digits done":
             if d.get("seq") in self.acks:
                 self.acks[d["seq"]].set()
-        elif self.sent.get(d.get("screen")):    # it was opened again
-            self.host.push(t="draw", op="digits", screen=d["screen"], seq=0, **self.sent[d["screen"]])
+        elif d["t"] == "draw ready" and (m := self.sent.get(d.get("screen"))):           # it was opened again
+            self.host.push(t="draw", op="digits", screen=d["screen"], seq=0, **m)
+            if (now := self.sent.get(d["screen"])) is not m:          # others, or none, by the time this went out: the last word is what counts
+                self.host.push(t="draw", op="digits", screen=d["screen"], seq=0, **(now or dict(marks=[], lines=[])))
 
     # ---- as long as they are up -------------------------------------------
     def watch(self, s):

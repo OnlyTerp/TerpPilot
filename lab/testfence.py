@@ -69,6 +69,10 @@ def environment(own, test, timeout=None):
         import _winapi
         (local / 'Programs').mkdir()
         _winapi.CreateJunction(str(driver), str(local / 'Programs/Cua'))
+    # The same tests may hear: the speech model is files that anybody can fetch. Only that folder, for a token lies beside it, and nothing is fetched here.
+    hub = os.environ.get('HF_HUB_CACHE') or os.environ.get('HF_HOME') and os.path.join(os.environ['HF_HOME'], 'hub')
+    if hub and not timeout and testpc.marked() and not inside(normal(hub), previous):
+        env.update(HF_HUB_CACHE=hub, HF_HUB_OFFLINE='1')
     env['PATH'] = os.pathsep.join(p for p in os.get_exec_path() if p and not inside(normal(p), previous))
     late = own / 'late'
     late.mkdir()
@@ -102,8 +106,8 @@ def standalone():
 # Offline cases exercise the application's actual connection failure paths.
 # These particular lookups must fail *without* even sending a DNS packet.
 OFFLINE = {
-    'api.anthropic.com': {'pc_low', 'pc_net', 'first', 'oddpcs', 'pc_admin', 'soak'},
-    'chatgpt.com': {'pc_low', 'meter', 'oddpcs', 'pc_admin'},
+    'api.anthropic.com': {'pc_low', 'pc_net', 'first', 'oddpcs', 'pc_admin', 'soak', 'app'},
+    'chatgpt.com': {'app', 'pc_low', 'meter', 'oddpcs', 'pc_admin'},
     'www.youtube.com': {'listen'}, 'example.com': {'settingsdeep'},
     'tower': {'doctor'}, 'bad': {'key'}, 'no-such-pc.invalid': {'nearby'},
     'nowhere.invalid': {'soak'}, '192.0.2.1': {'soak', 'phones', 'pc_net'}, '2001:db8::1': {'soak'},
@@ -146,7 +150,7 @@ def install(folder, previous, test):
             stop(value)
         if p.startswith(own + os.sep) or p == own:
             return
-        if p.startswith(root + os.sep) and not inside(p, nested):
+        if (p == root or p.startswith(root + os.sep)) and not inside(p, nested):
             return
         if (p.startswith(protected) or p in previous) and not inside(p, permitted):
             stop(value)
@@ -158,6 +162,8 @@ def install(folder, previous, test):
                 text = os.fsdecode(value)
                 # Linux' realpath looks at each part of a path. That the tree has a data folder is no secret.
                 if text.startswith((rf'\\.\pipe\python-pipe-{os.getpid()}-', rf'\\.\pipe\pyc-{os.getpid()}-')):          # Python 3.11 looks whether the name for a pair of its own is free
+                    return func(value, *args, **kwargs)
+                if os.name != 'nt' and root.startswith(normal(text) + os.sep):          # the same look at the folders this tree lies in: a runner keeps it in his home. Only whether they are there, never what is in them
                     return func(value, *args, **kwargs)
                 if ('..' in text or text.startswith('\\\\') or os.path.normcase(text).startswith(previous)) and normal(text) != data:
                     path(text)
@@ -241,6 +247,8 @@ def install(folder, previous, test):
         elif event == 'subprocess.Popen':
             program(*args[:2])
         elif event == 'os.startfile':
+            if name == 'yours_real' and args[0] == 'windowsdefender://threatsettings' and desktop():
+                return                    # what it is about, and it is pressed on a Windows that is thrown away
             if not desktop() or not inside(normal(os.path.realpath(args[0])), (own,)):
                 stop(args[0])
         elif event in ('os.system', 'webbrowser.open', 'os.exec', 'os.spawn'):
@@ -409,7 +417,7 @@ def fixtures(path, stop, desktop):
                     self.__dict__.update(raw=raw, redirected=False)
 
                 def __getattr__(self, key):
-                    if key.lower().startswith('speak') and not self.redirected:
+                    if key.lower().startswith('speak') and not self.redirected and not desktop():
                         stop('SAPI.SpVoice.' + key)
                     return getattr(self.raw, key)
 

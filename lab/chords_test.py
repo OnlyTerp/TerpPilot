@@ -110,7 +110,7 @@ def names():
         out, state = [], {}
         def get(buf): buf[17] = buf[0xA2] = 0x80; return 1          # ctrl hangs there from when he left the window
         def take(h, m, a, *_):
-            if m:
+            if m and a != page.NO_KEY:
                 out.append((m, a, dict(state)))
             return 1
         page.u = keyboard(DE, GetKeyboardState=get, SetKeyboardState=lambda buf: state.update(ctrl=buf[17], left=buf[0xA2], shift=buf[16]), SendMessageTimeoutW=take, SendNotifyMessageW=take)
@@ -176,7 +176,7 @@ def words():
 
 
 def editor(h):
-    d = Desk("editor"); b = Bench(h, Window(h, d.p.pid, d.hwnd), d.state); did = lambda *all_: lambda s: s["did"][-len(all_):] == list(all_) and s["text"] == "hello"
+    d = Desk("editor"); b = Bench(h, Window(h, d.p.pid, d.hwnd), d.state); b.L.order = "Save it"; did = lambda *all_: lambda s: s["did"][-len(all_):] == list(all_) and s["text"] == "hello"
     try:
         knobs.send(d.box, 0xB1, 5, 5); u = native.u
         b.do("ctrl+s: the menu command", "key ctrl+s", did("Save"), asks=False)
@@ -218,7 +218,7 @@ def editor(h):
 
 
 def german(h):
-    d = Desk("german"); b = Bench(h, Window(h, d.p.pid, d.hwnd), d.state)
+    d = Desk("german"); b = Bench(h, Window(h, d.p.pid, d.hwnd), d.state); b.L.order = "Save it"          # only what he asked to be saved is
     try:
         b.do("Strg+S in a German menu", "key ctrl+s", lambda s: s["did"] == ["Speichern"], asks=False); b.do("Strg+Umschalt+S", "key ctrl+shift+s", lambda s: s["did"][-1] == "Speichern unter")
         b.yes = False; b.do("Löschen is asked about", "key ctrl+d", lambda s: len(s["did"]) == 2, refuses="Löschen", asks=True)
@@ -258,7 +258,7 @@ def away(h):
 
 def frames(h):
     for kind, more in (("forms", [("ctrl+shift+n", "New folder"), ("ctrl+g", "Go to")]), ("wpf", [("ctrl+o", "Open")])):
-        path = SCRATCH / f"chords-{os.getpid()}-{kind}.json"; p = subprocess.Popen(["pwsh", "-NoProfile", "-STA", "-File", str(HERE / "chords.ps1"), "-State", str(path), "-Kind", kind], creationflags=0x08000000)
+        path = SCRATCH / f"chords-{os.getpid()}-{kind}.json"; p = subprocess.Popen([shutil.which("pwsh") or "powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", str(HERE / "chords.ps1"), "-State", str(path), "-Kind", kind], creationflags=0x08000000)
         def state():
             for _ in range(40):
                 try: return json.loads(path.read_text("utf-8-sig"))

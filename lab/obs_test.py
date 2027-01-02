@@ -205,7 +205,7 @@ def session():
 def cards(): return [m for m in soak.seen if m["t"] == "hold"]
 def asked(s, text, yes, before=lambda: None):
     """A request that asks, and his click. Gives the card, and what came of it."""
-    soak.seen.clear(); r = later(s, text); until(lambda: s.pending, 10); card = cards(); before(); s.answer(yes, "click"); return card and (card[0]["what"], card[0]["item"]), r(40)
+    soak.seen.clear(); r = later(s, text); until(lambda: s.pending and cards(), 10); card = cards(); before(); s.answer(yes, "click"); return card and (card[0]["what"], card[0]["item"]), r(40)
 
 
 def way():
@@ -256,7 +256,7 @@ def way():
     s.host.addons.pop("veil").close()
 
     # what a page can make the brain write
-    def page_wants(step, text, yes=False): o.got.clear(); how(steps=[dict(step, do="obs"), dict(do="answer", say="ok")]); soak.seen.clear(); r = later(s, text); until(lambda: s.pending or r(0.01), 10); card = cards(); s.answer(yes, "click") if s.pending else None; r(40); return card and card[0]["what"]
+    def page_wants(step, text, yes=False): o.got.clear(); how(steps=[dict(step, do="obs"), dict(do="answer", say="ok")]); soak.seen.clear(); r = later(s, text); until(lambda: s.pending and cards() or r(0.01), 10); card = cards(); s.answer(yes, "click") if s.pending else None; r(40); return card and card[0]["what"]
     said("unmute my mic in obs"); said("mute my mic in obs"); check("he unmuted a while ago; now a page wants it: asks", page_wants(dict(act="unmute"), "go through this page about my mic on obs and get it done") == "Unmute your microphone in OBS" and not o.got, o.got)
     check("the music is not the microphone: asks", page_wants(dict(act="unmute"), "put the music louder again in obs, the page says how") == "Unmute your microphone in OBS" and not o.got, o.got)
     check("a scene he did not name: asks", page_wants(dict(act="scene", to="Fin 🎬"), "go through this page about my stream and show me the tips") == "Switch OBS to Fin 🎬" and not o.got, o.got)

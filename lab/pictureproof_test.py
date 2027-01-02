@@ -34,7 +34,7 @@ class Pictures(unittest.TestCase):
 
     def show(self, goal, name, app='Photos.exe', caption=None, how='show', foreground=False):
         self.host.said = self.host.terppilot.goal = goal
-        self.host.terppilot.steps = [dict(do='sys', act='find')]            # the list is from this very request
+        self.host.terppilot.steps = [dict(do='sys', act='find')]      # that is where the list comes from. For the newest one no older list is taken, see changed_files_test.py
         path = self.root / name
         path.write_bytes(b'fixture')
         self.s.found = [str(path)]

@@ -10,7 +10,6 @@ import json
 import os
 import re
 import stat
-import tempfile
 import threading
 import time
 from ctypes import wintypes as w
@@ -145,7 +144,33 @@ VAULTS = re.compile(r"(?i)^(?:chrome|edge|brave|vivaldi|opera)://(?:password-man
 # Behind these stand many sites, or the word is in every second title: outlook.live.com is Outlook, and not all that is live
 SHARED = {"google", "live", "office", "cloud", "web", "pages", "github", "substack", "blogspot", "wordpress", "tumblr", "notion", "slack", "atlassian", "sharepoint"}
 u.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, c.c_int]
-flat = lambda text: " ".join(re.sub(r"[^\w]+", " ", words.pluses(re.sub(r"(?i)\.exe$", "", str(text or "")))).casefold().split())
+flat = lambda text: " ".join(re.sub(r"[\W_]+", " ", words.pluses(re.sub(r"(?i)\.exe$", "", str(text or "")))).casefold().split())
+
+
+def stores(url):
+    """The names that mean this password store itself, flattened and without blanks: the whole host, and the site's own word where the site is the store's own.
+    On a site that many share only the way up to it names it: "passwords.google.com" is freed by "not passwords.google.com", never by "not google"."""
+    if re.match(r"(?i)^about:", str(url)):                                   # about:logins is one whole address: no part of it is a name by itself, "about" least of all
+        return {"passwordmanager", flat(url).replace(" ", "")} - {""}
+    bare = "//" not in str(url)                                              # a browser often shows the address without its scheme: "passwords.google.com/options" is the same site
+    parts = urlsplit("//" + str(url) if bare else str(url))
+    host = (parts.hostname or "").casefold().rstrip(".")                     # a final dot is the same site: "passwords.google.com." is passwords.google.com
+    if parts.scheme and parts.scheme not in ("http", "https"):               # a scheme of its own is a store inside the browser; none at all is a web address: what counts is the host, never a bit of its way
+        text = f"{host} {parts.path}" if host else parts.path                # a store inside the browser: "password manager", "chrome passwords" or its address lift it — the browser's own name never does
+        bits = flat(text).split()
+        names = {"passwordmanager", flat(text).replace(" ", ""), flat(url).replace(" ", "")} - {""}        # whatever its address calls it: this is the browser's password manager
+        names |= {"".join(bits[i:i + n]) for i in range(len(bits)) for n in (1, 2, 3) if "password" in bits[i]}
+        names |= {parts.scheme + x for x in list(names) if x.startswith("password")}      # "chrome passwords", never "chrome"
+        return names
+    names = {flat(host).replace(" ", "")} - {""}
+    labels = host.split(".")
+    if len(labels) > 1:
+        if labels[-2] in SHARED:
+            names.add(flat(".".join(labels[:-1])).replace(" ", ""))                      # "passwordsgoogle"
+        else:
+            names.add(flat(labels[-2]).replace(" ", ""))                                 # "1password"
+            names.add("".join(labels[-2:]))                                              # "1passwordcom"
+    return names - {""}
 
 
 class Names:
@@ -184,7 +209,7 @@ class Names:
             self.list, self.free, self.tests = self.UNREAD, set(), [("everything", "", re.compile(""), "", "everything")]
             return self.list
         self.list = [x for x in lines if x and not x.startswith("#") and not x.casefold().startswith("not ")]
-        self.free = {flat(x[4:]) for x in lines if x.casefold().startswith("not ")}
+        self.free = {f for x in lines if x.casefold().startswith("not ") if (f := flat(x[4:]))}         # "not #" is nothing: an empty one would free them all, because nothing is in every address
         self.tests, self.stamp = [(n, *self.test(n)) for n in self.list], stamp
         return self.list
 
@@ -225,7 +250,10 @@ class Names:
     def _match(app, title, url, free, tests):
         if (m := MANAGERS.search(str(app or ""))) and flat(m[0]) not in free:
             return m[0]
-        if VAULTS.search(url or "") and not any(f.replace(" ", "") in url.casefold() for f in free):
+        vault = str(url or "").strip()                                                                  # blanks around what the address bar shows are no part of it
+        vault = "//" + vault if vault and not vault.startswith("//") and not re.match(r"(?i)^[a-z][\w+.-]*:", vault) else vault          # what the address bar shows has no scheme: it is the same site
+        vault = re.sub(r"(?i)^([a-z][\w+.-]*:)?//[^/@\s]*@", lambda m: (m[1] or "") + "//", vault)        # and a name and a password before the site are no part of it either
+        if VAULTS.search(vault) and not {f.replace(" ", "") for f in free} & stores(vault):
             return "a password manager"
         if not tests:
             return None
@@ -250,9 +278,8 @@ class Names:
             self.sites[hwnd] = title.value, url
         old = self.sites.get(hwnd, ("", ""))
         if old[1] and old[0] != title.value:    # another title: the same site or another one? Only the address says it
-            if self.list or self.hides("", old[0], old[1]):
-                import page                     # here, because it needs this file
-                self.sites[hwnd] = old = title.value, page.address(hwnd) or old[1]
+            import page                         # here, because it needs this file. Also with an empty list: a password store is private for everybody
+            self.sites[hwnd] = old = title.value, page.address(hwnd) or old[1]
         app = self.programs.get((hwnd, pid.value))
         if app is None:
             self.programs[hwnd, pid.value] = app = program(pid.value)
@@ -334,7 +361,7 @@ def discard(paths, since):
 
 def copies(data, since):
     """A failed save or a power cut can leave a second copy. Only our own names, even when the part is switched off."""
-    paths = [data / name for name in ("agents_open.new", "habits.new", "agents.cut", "agents.old.cut", "feedback.cut")]
+    paths = [data / name for name in ("agents_open.new", "habits.new", "agents.cut", "agents.old.cut", "feedback.cut", "agents.jsonl.cut", "agents.old.jsonl.cut", "feedback.md.cut")]
     paths += [data / f"{name}.new" for name, _, goes in FILES if goes and (not since or "." in name)]
     return paths
 
@@ -396,26 +423,40 @@ def journals(logs):
 
 def cut(path, stays):
     """Rewrite a file with only the lines that stay. Gives how many went."""
-    try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            lines = f.readlines()               # not splitlines: that also cuts at U+2028 and U+0085, which stand in JSON as they are, and half a line has no time of its own and would go
-    except FileNotFoundError:
-        return 0
-    left = [x for x in lines if stays(x)]
-    if len(left) == 1 and len(lines) > 1 and left[0] == journal_head(path):
-        left.clear()
-    if left and len(left) < len(lines):
-        out = tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, suffix=".cut", delete=False)
-        new = Path(out.name)
+    with pc.writing(path):
         try:
-            with out:
-                out.writelines(left)
-            pc.patient(lambda: new.replace(path))
-        finally:
-            new.unlink(missing_ok=True)
-    elif lines and not left:
-        path.unlink()
-    return len(lines) - len(left)
+            with open(path, encoding="utf-8", errors="replace") as f:
+                lines = f.readlines()           # not splitlines: that also cuts at U+2028 and U+0085, which stand in JSON as they are, and half a line has no time of its own and would go
+        except FileNotFoundError:
+            return 0
+        left = [x for x in lines if stays(x)]
+        if len(left) == 1 and len(lines) > 1 and left[0] == journal_head(path):
+            left.clear()
+        if left and len(left) < len(lines):
+            new = path.with_name(path.name + ".cut")
+            made = False
+            try:
+                flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+                for again in (False, True):
+                    try:
+                        fd = os.open(new, flags, 0o600)
+                        made = True
+                        break
+                    except FileExistsError:
+                        if again:
+                            raise
+                        new.unlink()            # only the copy of this very log that cut itself can leave has this name
+                with os.fdopen(fd, "w", encoding="utf-8") as out:
+                    out.writelines(left)
+                    out.flush()
+                    os.fsync(out.fileno())
+                pc.patient(lambda: new.replace(path))
+            finally:
+                if made:
+                    new.unlink(missing_ok=True)
+        elif lines and not left:
+            path.unlink()
+        return len(lines) - len(left)
 
 
 HALF = re.compile(r'\{"at": ?(\d+(?:\.\d+)?),')

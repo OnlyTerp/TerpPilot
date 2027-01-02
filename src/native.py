@@ -266,7 +266,9 @@ def scale_at(box):
 def photo(hands, at, most=1500):
     """The whole window for a brain that sees, base64, or nothing. An app that ignores display scaling can be captured small, in the corner of an
     empty picture: that part is cut off, because the brain gives places as parts of the picture and would point far beside what it means."""
-    import openfile
+    import openfile, privacy
+    if privacy.names.shut(at["window_id"]):     # every picture of a window for a model comes through here
+        return None
     caption = title(at["window_id"])
     # A picture includes every split pane, not just the file named by the title.
     if openfile.shows_private(caption) or re.search(r" - (?:Visual Studio Code|Microsoft Visual Studio|Notepad\+\+|Cursor|Grok Build|Windsurf|Antigravity(?: IDE)?|VSCodium)(?: - .*)?$", caption or "") or (caption or "").startswith("Antigravity IDE - "):

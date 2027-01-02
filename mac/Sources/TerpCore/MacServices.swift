@@ -46,7 +46,15 @@ public final class MacServices: Services, ProjectRunning, @unchecked Sendable {
         return s
     }
 
-    public func ready(_ step: Step, _ screen: Screen?, heard: Bool) throws -> Step { try Knacks.of(step.act)?.ready(step, moment(screen), heard: heard) ?? step }
+    public func ready(_ step: Step, _ screen: Screen?, heard: Bool) throws -> Step {
+        if step.act == "run" {
+            // Never from the brain: the question names the folder, and the command runs there or not at all.
+            var raw = step.raw
+            raw["in"] = screen.flatMap { $0.bundle == "com.apple.Terminal" ? Project.directory($0)?.url.path : nil }
+            return Step(raw)
+        }
+        return try Knacks.of(step.act)?.ready(step, moment(screen), heard: heard) ?? step
+    }
     public func serve(_ step: Step, _ screen: Screen?) throws -> String {
         let back = try carry(step, screen)
         if ["timer", "routine", "private"].contains(step.act), lock.withLock({ unsaved }) { throw Trouble("that could not be saved on this Mac. Is the disk full?") }
@@ -86,7 +94,10 @@ public final class MacServices: Services, ProjectRunning, @unchecked Sendable {
             put(made); keep { [weak self] in if let old { self?.put(old) } else { self?.lock.withLock { self?.routines.removeAll { $0.name == name } }; self?.save() } }
             return ""
         case "private": return try hush(step, screen)
-        case "run": if practice { throw Trouble("run is not available here") }; return try run(step.string("command") ?? "")
+        case "run": if practice { throw Trouble("run is not available here") }; 
+            let at = step.string("in")
+            if let at { guard let screen, Project.directory(screen)?.url.path == at else { throw Trouble("the folder in Terminal changed, so I did not run it") } }
+            return try run(step.string("command") ?? "", in: at)
         case "find": if practice { throw Trouble("find is not available here") }; return try find(step)
         default:
             guard let k = Knacks.of(step.act) else { throw Trouble("\(step.act) is not available here") }
@@ -259,14 +270,14 @@ public final class MacServices: Services, ProjectRunning, @unchecked Sendable {
     private static let groups = OSAllocatedUnfairLock<Set<pid_t>>(initialState: [])
     /// The app is quit: a command that still runs ends with it.
     public static func endCommands() { for g in groups.withLock({ $0 }) { kill(-g, SIGKILL) } }
-    func run(_ command: String, _ most: Double = 180) throws -> String {
+    func run(_ command: String, _ most: Double = 180, in folder: String? = nil) throws -> String {
         let c = command.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !c.isEmpty else { throw Trouble("there is no command") }
         guard !Rule(#"(?:^|[\s;&|(`/\\'"$={])sudo\b|with administrator privileges"#, .caseInsensitive).has(c) else { throw Trouble("I don't run commands as the administrator") }
         // The question shows it whole. What cannot be shown is not run.
         guard c.count <= 3000 else { throw Trouble("that command is too long to show. Make it shorter") }
         guard !c.unicodeScalars.contains(where: { $0 != "\n" && $0 != "\t" && [.control, .format, .lineSeparator, .paragraphSeparator].contains($0.properties.generalCategory) }) else { throw Trouble("that command has characters in it that nobody can see") }
-        return try launch(["/bin/zsh", "-c", c], in: FileManager.default.homeDirectoryForCurrentUser, most: most)
+        return try launch(["/bin/zsh", "-c", c], in: folder.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.homeDirectoryForCurrentUser, most: most)
     }
     func runProject(_ command: Project.Command, in directory: URL) throws -> String {
         guard !practice else { throw Trouble("project commands are not available here") }
@@ -424,7 +435,7 @@ public final class MacServices: Services, ProjectRunning, @unchecked Sendable {
             return tongue == .de ? "Der Screenshot liegt auf dem Schreibtisch." : "The screenshot is on the desktop."
         case "lock":
             for down in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: Keys.code("q") ?? 12, keyDown: down); e?.flags = [.maskCommand, .maskControl]; e?.post(tap: .cghidEventTap) }
-        default: throw Trouble("I don't know how to do \(act.json)")
+        default: throw News(description: "there is no pc step \(act.json), so nothing was done. Use a control, a menu or a key")          // no failed action: nothing was tried
         }
         return ""
     }

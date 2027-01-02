@@ -1,6 +1,6 @@
 """Calendar files, deeper than agenda_test: thousands of repeating entries against a second, slow and simple reading of the standard, clocks that change, long lines cut anywhere, and files that are broken or made by somebody hostile.
 
-    python lab/icsdeep_test.py [part ...]       parts: rules clocks lines entries broken
+    python lab/icsdeep_test.py [part ...]       parts: rules clocks lines entries broken windows
 
 No window, no internet, no zone that Windows has to know: the places are described in the files. The dice always fall the same way.
 """
@@ -290,6 +290,56 @@ def entries():
     check("150 small windows show what the big one has at that time, in the same order", len(big) > 150 and not wrong, (len(big), wrong[:3]))
 
 
+# ---- Windows' zone library, with a stand-in ---------------------------------------------------
+def windows():
+    class F:
+        def __init__(self, do): self.do, self.restype, self.argtypes = do, None, None
+        def __call__(self, *args): return self.do(*args)
+    class ICU:
+        def __init__(self, handle, status=0):
+            self.handle, self.status, self.closed, self.opened = handle, status, [], []
+            self.ucal_getTimeZoneIDForWindowsID = F(self.windows_id)
+            self.ucal_getCanonicalTimeZoneID = F(self.canonical)
+            self.ucal_open = F(self.open)
+            self.ucal_close = F(self.close)
+            self.ucal_setMillis = F(self.set_millis)
+            self.ucal_get = F(self.get)
+        def windows_id(self, name, length, region, out, capacity, wrong):
+            wrong._obj.value = 0
+            return 0                         # already an IANA name, no Windows name to translate
+        def canonical(self, name, length, out, capacity, real, wrong):
+            out.value = name.value if hasattr(name, "value") else name
+            real._obj.value, wrong._obj.value = 1, 0
+            return len(out.value)
+        def open(self, name, length, locale, kind, wrong):
+            self.opened.append(name.value if hasattr(name, "value") else name)
+            wrong._obj.value = self.status
+            return self.handle
+        def close(self, handle): self.closed.append(handle)
+        def set_millis(self, handle, millis, wrong): wrong._obj.value = 0
+        def get(self, handle, field, wrong): wrong._obj.value = 0; return 0
+    def use(handle, status=0):
+        fake = ICU(handle, status)
+        ics.Windows.dll = None
+        ics.c.WinDLL = lambda name: fake
+        return fake
+    had = hasattr(ics.c, "WinDLL"); real_dll = getattr(ics.c, "WinDLL", None); was = ics.Windows.dll
+    try:
+        high = 9876543210                    # beyond 32 bits: a cut pointer is another one
+        fake = use(high); z = ics.Windows("Europe/Berlin")
+        check("ICU's calendar handle is asked for as a whole pointer", z.at == high and fake.ucal_open.restype is ics.c.c_void_p, (z.at, fake.ucal_open.restype))
+        for handle, status, what in ((None, 0, "no handle"), (123456789, 4, "an error")):
+            fake = use(handle, status)
+            try: z, outcome = ics.Windows("Europe/Berlin"), "made"
+            except LookupError: z, outcome = None, "lookup"
+            check(f"ICU gives {what}: no empty calendar handle is kept", outcome == "lookup", (outcome, getattr(z, "at", None)))
+        check("a handle whose opening ends in an error is closed again", fake.closed == [123456789], fake.closed)
+    finally:
+        if had: ics.c.WinDLL = real_dll
+        elif hasattr(ics.c, "WinDLL"): del ics.c.WinDLL
+        ics.Windows.dll = was
+
+
 # ---- broken ------------------------------------------------------------------------------------------------------------------
 def broken():
     raw = cal(E + "20261220T100000\nRRULE:FREQ=DAILY;COUNT=5\nEXDATE;TZID=Lab East:20261221T100000", "DTSTART;VALUE=DATE:20261220\nDTEND;VALUE=DATE:20261222", W + "20261222T090000\nDURATION:PT1H", *same("RECURRENCE-ID:20261223T090000Z\n" + E + "20261223T120000"))
@@ -339,7 +389,7 @@ def refused(raw):
     except ics.NoCalendar: return True
 
 
-for name, part in dict(rules=rules, clocks=clocks, lines=lines, entries=entries, broken=broken).items():
+for name, part in dict(rules=rules, clocks=clocks, lines=lines, entries=entries, broken=broken, windows=windows).items():
     if sys.argv[1:] and name not in sys.argv[1:]: continue
     try: part()
     except Exception as e: traceback.print_exc(); check(f"{name} ran", False, repr(e))

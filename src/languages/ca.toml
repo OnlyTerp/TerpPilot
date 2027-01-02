@@ -1280,6 +1280,7 @@ over = ["(acaba|atura) (el test|la prova)", "prou preguntes", "no més preguntes
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "No he pogut verificar el resultat"
 "Check Audio output in Settings" = "Comprova la sortida d’àudio a la configuració"
+"Saved microphone is unavailable. Check Audio input in Settings." = "El micròfon desat no està disponible. Comprova l’entrada d’àudio a la configuració."
 "Switch it on there, then press Talk" = "Activa'l allà i després prem Parla"
 "That did not start. Try once more" = "No s'ha iniciat. Torna-ho a provar"
 "Your plan's voice is used up. Choose another one" = "La veu del teu pla s'ha esgotat. Tria'n una altra"

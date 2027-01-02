@@ -13,6 +13,7 @@ import platform
 import shutil
 import stat
 import sys
+import tempfile
 import time
 import zlib
 from ctypes import wintypes as w
@@ -408,18 +409,24 @@ def behind(plan, r):
 
 def write(path, d):
     """The old file or the new one, never half of one."""
-    new = path.with_suffix(".new")
-    with open(new, "w", encoding="utf-8") as f:
-        f.write(json.dumps(d))                  # as plain letters: half an emoji in a name could not be written, and the backup would stop there
-        f.flush()
-        os.fsync(f.fileno())                    # on the disk, and not only on its way there: else a power cut leaves the new name with nothing in it
-    for again in range(10):
-        try:
-            return os.replace(new, path)
-        except PermissionError:                 # somebody is reading it
-            if again == 9:
-                raise
-            time.sleep(.1)
+    new = None
+    try:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, prefix=path.name + ".", suffix=".new", delete=False) as f:
+            new = Path(f.name)
+            f.write(json.dumps(d))              # as plain letters: half an emoji in a name could not be written, and the backup would stop there
+            f.flush()
+            os.fsync(f.fileno())                # on the disk, and not only on its way there: else a power cut leaves the new name with nothing in it
+        for again in range(10):
+            try:
+                return os.replace(new, path)
+            except PermissionError:             # somebody is reading it
+                if again == 9:
+                    raise
+                time.sleep(.1)
+    finally:
+        if new:
+            with contextlib.suppress(OSError):
+                new.unlink(missing_ok=True)
 
 
 def main(file):

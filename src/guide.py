@@ -861,7 +861,7 @@ class Lesson:
             self.n += 1
             self.host.log("guide", do="ahead", n=self.n - 1)
             s = self.ahead.get(self.n)
-        if s and s.end and s.born >= self.n - 1 and self.past and self.past[-1].proved:
+        if s and s.end and s.born >= self.n - 1 and (self.video or self.past and self.past[-1].proved):         # the steps of a video are one each, and his press is the proof: the video waits for that
             return self.finish(s.end, True)
         if s and s.end:                         # foreseen from too far away, or nothing has shown it: it once said "Done" with the form not saved yet. The brain looks first
             end = self.ahead.pop(self.n).end
@@ -1107,7 +1107,7 @@ class Lesson:
             if self.early != self.n and GO_ON.search(line_of(raw["end"])):        # "You're on the right tab. Click Add to continue."
                 self.early = self.n
                 return self.ask(f"{self.what} You ended with {json.dumps(line_of(raw['end']), ensure_ascii=False)}, but in that there is still something to press. Give it as the next step. End only once the goal is reached.", self.sight.blind)
-            if self.past and not self.past[-1].proved and not self.sight.blind and key[-2] in ("text", "controls") and self.checked != self.n and self.sees():
+            if not self.video and self.past and not self.past[-1].proved and not self.sight.blind and key[-2] in ("text", "controls") and self.checked != self.n and self.sees():
                 self.checked = self.n           # a list of controls does not tell what is in the cells of a table: it said "the duplicates are gone", and they were all there
                 return self.ask(f"{self.what} Somebody says of it: {json.dumps(line_of(raw['end']), ensure_ascii=False)}. See in the picture whether that is so. If it is not, give the step that is missing.", True)
             if self.checked == self.n and key[-2] == "text" and self.sees():

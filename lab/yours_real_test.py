@@ -26,9 +26,10 @@ def check(name, good, more=""):
 
 class Script:
     """Presses the control with this name, and gives up after that."""
-    long, name, press, steps, first = 10 ** 9, "script", None, (), ""
+    long, name, press, steps, first, known = 10 ** 9, "script", None, (), "", ""
     kill = drop = staticmethod(lambda *a: True)
     def ask(self, text, on_text=None, picture=None):
+        self.known = text = text if re.search(r"(?m)^Window: ", text) else self.known + "\n" + text          # a model remembers the window, which is told once and then only what is new
         self.told = text; self.first = text if self.press or self.steps else self.first; self.last = text; ids = re.findall(rf"\[(\d+)\] \w+ {re.escape(json.dumps(self.press)[:-1])}", text) + re.findall(rf'{{"id":(\d+),"role":"(?:Button|CheckBox)","name":{re.escape(json.dumps(self.press))}', text) if self.press else []; self.press = None
         on_text("".join(json.dumps(s) + "\n" for s in (list(self.steps) or ([dict(do="click", id=int(ids[-1])), dict(do="look")] if ids else [dict(do="fail", say="I can't do that.")])))); self.steps = ()
 
@@ -40,7 +41,9 @@ it = pilot.TerpPilot(hands, Script(), lambda what, chosen=(): asked.append(what)
 def run(window, said, press):
     asked.clear(); it.brain.press, it.steps = press, []
     d = Fake(front=window.at["window_id"], seen={}, numbers={}, elsewhere=lambda *a, **k: None, has=lambda n: False, running=lambda n: None, describe=lambda w: "", rolling=lambda: False, windows=lambda *a, **k: [], at=lambda x: None, current=lambda: window, known=lambda n: window)
-    return it.run(said, window, pilot.LOCAL_TURNS, d) or {}
+    r = it.run(said, window, pilot.LOCAL_TURNS, d) or {}
+    if r.get("status") == "fail": print("      the script was shown:", it.brain.first[-1800:], flush=True)
+    return r
 
 
 def web():

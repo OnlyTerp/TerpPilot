@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from .. import dispatch
 from ..core import Rect, Trouble, Unsure, WindowInfo, flat
 from ..hands import combo
 from ..hands.base import KeyHands
@@ -482,7 +483,10 @@ class GnomeHands(KeyHands):
     def _tap(self, code: int, mods: tuple[int, ...] = (), sym: int = 0) -> None:
         """All of it in one message."""
         keys = [*mods, code]
-        door.call("Keys", "(a(ub))", [(k, True) for k in keys] + [(k, False) for k in reversed(keys)], acts=True)
+
+        def emit() -> None:
+            door.call("Keys", "(a(ub))", [(k, True) for k in keys] + [(k, False) for k in reversed(keys)], acts=True)
+        dispatch.fill(emit) if self._filling else dispatch.submit(emit)
 
     def _move(self, x: float, y: float) -> None:
         door.call("Point", "(dd)", float(x), float(y), acts=True)
@@ -515,7 +519,7 @@ class GnomeHands(KeyHands):
             if part in "\n\t":
                 self.key("enter" if part == "\n" else "tab")
             elif part := "".join(c for c in part if c >= " " and c != "\x7f"):
-                if not door.call("Commit", "(s)", part, acts=True).unpack()[0]:
+                if not dispatch.fill(lambda: door.call("Commit", "(s)", part, acts=True).unpack()[0]):
                     super().type(part)          # the last Tab went to something that takes only keys
 
 

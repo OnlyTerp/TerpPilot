@@ -27,7 +27,7 @@ def check(name, ok, seen=""):
 file = Path(tempfile.mkdtemp()) / "points.html"; file.write_text(PAGE, "utf-8"); h = Hands("newpointlab")
 try:
     pid, hwnd = lc.reuse(h, file.as_uri()); time.sleep(1); tab = lc.Tab(next(p for p in lc.pages() if "points.html" in p["url"])["webSocketDebuggerUrl"]); P = page.Page(h, pid, hwnd)
-    me = types.SimpleNamespace(goal=GOAL, in_code=pilot.TerpPilot.in_code, remark_in=pilot.TerpPilot.remark_in, stray="", block=pilot.TerpPilot.block.__get__(types.SimpleNamespace(in_code=pilot.TerpPilot.in_code)), listy=lambda *a: pilot.TerpPilot.listy(me, *a), check=lambda **k: None, told=[], began=0, waited=0, first=0)
+    me = types.SimpleNamespace(goal=GOAL, in_code=pilot.TerpPilot.in_code, remark_in=pilot.TerpPilot.remark_in, stray="", block=pilot.TerpPilot.block.__get__(types.SimpleNamespace(in_code=pilot.TerpPilot.in_code)), listy=lambda *a: pilot.TerpPilot.listy(me, *a), check=lambda **k: None, writing=lambda: None, told=[], began=0, waited=0, first=0)
     row = lambda name: next(r for r in P.read().body if r["role"] == "Edit" and r["label"] == name)
     def does(name, goal=GOAL, **step):
         me.goal, r = goal, row(name)

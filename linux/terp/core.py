@@ -26,6 +26,10 @@ class Trouble(Exception):
     """A step did not run. The text goes back to the brain once, then to the user."""
 
 
+class Unsent(Trouble):
+    """It did not run and nothing of it left: newer words of the user were still being read, so the press or write was held back."""
+
+
 class Failed(Exception):
     """It ran and ended with an error, so part of it may be done. What it printed is data, and never part of the reason."""
     def __init__(self, why: str, printed: str = ""):

@@ -15,7 +15,7 @@ from concurrent.futures import Future, TimeoutError as FutureTimeout
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
-from . import chess_game, core
+from . import chess_game, core, dispatch
 from .core import Halt, Outcome, Step, Trouble, cut, flat
 
 log = logging.getLogger("terp")
@@ -157,6 +157,7 @@ class Assistant:
         self.writer: threading.Thread | None = None
         self.shortcut = self.shortcut_note = self.voice_note = ""
         # the loop
+        self._admission = dispatch.Admission()
         self._line: queue.SimpleQueue = queue.SimpleQueue()
         self._watchers: list[Callable[[], None]] = []
         self._events: list[Callable[[str, dict], None]] = []
@@ -422,11 +423,11 @@ class Assistant:
 
     def stop(self) -> None:
         self._cancel_sound_check()
-        self._do(self._stop)
+        self._admission.arrive(self._do, self._stop)
 
     def escape(self) -> None:
         """An Escape that the user pressed, in any app. The second one within a moment ends everything."""
-        self._do(self._escape)
+        self._admission.arrive(self._do, self._escape)
 
     def undo(self) -> None:
         self._do(lambda: None if self.job or self.busy else self._begin(Next("undo that")))
@@ -434,13 +435,16 @@ class Assistant:
     def said(self, text: str) -> None:
         """Typed by the user in TerpPilot's own box. It may also be an answer, or "stop"."""
         at = time.time()
-        self._do(lambda: self._said(text, at, typed=True))
+        self._admission.arrive(self._do, lambda: self._said(text, at, typed=True))
 
     def request(self, text: str, source: str = "you", told: Callable[[str, dict], None] | None = None, done: Callable[[Outcome], None] | None = None,
                 enter: Callable[[Any], Outcome | None] | None = None, work: Callable[[Any], Outcome] | None = None) -> Next:
         """Always a new request. It never answers a question, and is never written down as dictation."""
         n = Next(flat(text)[:4000] if source != "you" else text.strip()[:20000], source=source, told=told, done=done, enter=enter, work=work)
-        self._do(self._request, n)
+        if source == "you":
+            self._admission.arrive(self._do, self._request, n)
+        else:
+            self._do(self._request, n)
         return n
 
     def cancel(self, n: Next) -> None:
@@ -455,12 +459,12 @@ class Assistant:
                 self._halt()
             elif self.job is n:
                 self._stop()
-        self._do(go)
+        self._admission.arrive(self._do, go)
 
     def answer(self, yes: bool, asked: float | None = None) -> None:
         """By the mouse or the keyboard. `asked`: when the question came up that was shown. Another one may have taken its place."""
         at = time.time()
-        self._do(self._answer, yes, asked, at)
+        self._admission.arrive(self._do, self._answer, yes, asked, at)
 
     def _answer(self, yes: bool, asked: float | None, at: float) -> None:
         if (yes or asked is not None) and asked != self.asked_at:
@@ -518,7 +522,7 @@ class Assistant:
 
     def quit(self) -> None:
         self._cancel_sound_check()
-        self._do(self._quit)
+        self._admission.arrive(self._do, self._quit)
 
     def _quit(self) -> None:
         if self.closing:
@@ -752,11 +756,11 @@ class Assistant:
     # ---- hearing: these come from the voice's own threads ----
 
     def heard(self, text: str, final: bool = False) -> None:
-        self._do(self._heard, text, final, 0.0)     # only an earlier hearing event can date these words
+        self._admission.arrive(self._do, self._heard, text, final, 0.0)     # only an earlier hearing event can date these words
 
     def captured(self, text: str, final: bool, began: float) -> None:
         """One microphone phrase. Its first speech window dates every preview and the final read."""
-        self._do(self._captured, text, final, began)
+        self._admission.arrive(self._do, self._captured, text, final, began)
 
     def _retire_reply(self) -> None:
         # The recognizer may still deliver a preview and a final for the old
@@ -836,7 +840,7 @@ class Assistant:
         self.cut_off = True
 
     def half(self, text: str) -> None:
-        self._do(self._half, text)
+        self._admission.arrive(self._do, self._half, text)
 
     def _voice_is(self, s: str, at: float) -> None:
         was, self.voice_state = self.voice_state, s
@@ -1243,6 +1247,7 @@ class Assistant:
 
     def _work(self, n: Next, quick: bool, more: bool, talk: tuple, pen: threading.Thread | None) -> None:
         """On a thread of its own."""
+        dispatch.enter(self, n, self._admission)
         app, private, o = "", False, None
         started = time.monotonic()
         try:
@@ -1287,6 +1292,7 @@ class Assistant:
         self._do(self._ended, n, o, quick, app, private)
 
     def _ended(self, n: Next, o: Outcome | None, quick: bool, app: str, private: bool) -> None:
+        self._admission.ended(n)
         if self.job is not n:
             return
         self._sync_conversation()
@@ -1436,6 +1442,7 @@ class Assistant:
 
     def _halt(self) -> None:
         self.halting = True
+        self._admission.revoke(self.job)
         self._voice("hush")
         p = self.parts.pilot
         if p:

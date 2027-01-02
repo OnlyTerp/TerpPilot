@@ -1,10 +1,16 @@
-"""Which native editors need the whole text before typing, and what a yes covers."""
+"""Which native editors need the whole text before typing, and what a yes covers. And is this the code of VS Code? What is typed into that goes through codeput.py."""
 import collections
 import re
 
 import deaf
+import openfile
 
 PROGRAMS = re.compile(r"(?i)(?:godot.*|robloxstudio.*|zed|sublime_text|devenv|(?:rider|idea|webstorm|clion|goland|rustrover|studio)(?:64)?)\.exe")           # not PyCharm: it moves the indent, and in Python that is the code
+
+
+def code(window, row):
+    """Is this the box of the code in VS Code or an editor made from it?"""
+    return bool(row) and openfile.fits(window) and window.monaco(row)
 
 
 def fits(window):

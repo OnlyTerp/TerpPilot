@@ -207,7 +207,14 @@ def pipe(s):
         raise AssertionError(data.getvalue())
 
 
+def not_that():
+    """Which bare "not" holds a message that has not left."""
+    for text in ("Not Alex.", "Nicht Alex.", "Not Hermes", "Not now."): assert recall._NOT_THAT.fullmatch(text), text
+    for text in ("Not a problem.", "Not bad!", "Not yet", "Not that bad.", "Nicht schlimm.", "No rush, I need coffee.", "Nothing else"): assert not recall._NOT_THAT.fullmatch(text), text
+
+
 def main():
+    not_that()
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 2
     if n >= 100 or "ordinary" in sys.argv:
         requests(25)

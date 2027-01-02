@@ -54,8 +54,13 @@ class Clip:                                         # never the real one: it is 
     def close(s): pass
 
 
+TOLD = []
+
+
 def number(text, name, role=""):
-    """The number a control has in what the planner was told."""
+    """The number a control has in what the planner was told, now or before: what stays as described is not told twice, and a planner remembers it."""
+    if "as described before" not in text and re.search(r'\[\d+\] \w+ "|"id":\d+', text): TOLD.clear()
+    TOLD[:0] = [text] * (text not in TOLD[:1]); text = "\n".join(TOLD)
     got = re.search(rf'\[(\d+)\] {role or "[a-z ]+"} "{re.escape(name)}', text) or re.search(rf'"id":(\d+),"role":"{role or "[A-Za-z]+"}","name":"{re.escape(name)}', text)
     if not got: raise RuntimeError(f"the planner was not told about {name!r}: {text[:1500]}")
     return int(got[1])
@@ -131,7 +136,7 @@ def main():
             try: quick = s.host.shaped("where is the actions button"), s.host.shaped("where is my order"), len(read)
             finally: type(d.current()).read = was
             check(say("while he still speaks nothing is read for that"), quick == (True, False, 0), quick)
-            r = go("where is the teapot button", [dict(do="answer", say="There is none.")]); check(say("a button that is not there is a question for the brain"), "There is none" in r["say"] and not r["left"], r)
+            r = go("where is the teapot button", [dict(do="answer", say="There is none.")]); check(say("a button that is not there is the guide's: it looks for it, and says so itself when there is none"), r["status"] == "done" and [x["do"] for x in r["steps"]] == ["guide"], r)
             r = go("where is the actions button"); check(say("where is that button: it is pointed at"), r["status"] in ("done", "answer") and "not" not in r["say"], r)
         bad = [m for m in pushed if m.get("t") == "note" or m.get("t") == "failed"]; print("notes:", *(str(m)[:200] for m in bad), sep="\n   ")
     finally:

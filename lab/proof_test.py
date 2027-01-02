@@ -28,10 +28,11 @@ class Sure:
     """Writes the answers it is given, with the numbers of the controls it sees. Out of answers, it gives up and says what it was told."""
     long, name, short, slow, dropped = 10 ** 9, "sure", True, False, False
 
-    def __init__(self): self.answers, self.asked = [], []
+    def __init__(self): self.answers, self.asked, self.ids = [], [], {}
     def ask(self, text, on_text=None, picture=None):
         self.asked.append(text)
         out = self.answers.pop(0) if self.answers else 'fail "I give up."'
+        if "as described before" not in text and re.search(r'\[\d+\] \w+ "|"id": ?\d+', text): self.ids.clear()          # told once in full, the same window is not told again: a brain remembers it
         for k, n in re.findall(r'\[(\d+)\] \w+ "([^"]+)"', text) + re.findall(r'"id": ?(\d+), ?"role": ?"\w+", ?"name": ?"([^"]+)"', text): self.ids[n] = k
         TALK and print("      told", text[:1500].replace("\n", " / "), "\n      says", out, flush=True)
         on_text(re.sub(r"<([^>]+)>", lambda m: self.ids.get(m[1], "0"), out))
@@ -68,7 +69,7 @@ WEB = {
  "steal": ([FILL + 'done <Table> = "7" "Filled in."'], None, lambda s: s["name"] == "Ada Lovelace" and s["table"] == "7"),
  "nowhere": (['type "Ada"\ndone shows "Ada" "Typed it."'], "the cursor is in no box", lambda s: True),
  "revert": (['click <VIP>\ndone changed <VIP> "Ada is a VIP now."'], "Could not update", lambda s: not s["vip"]),
- "heavy": ([FILL + 'done <Email> = "ada" "Filled in."'], None, lambda s: s["typed"] == 3),        # slow to say where the cursor is: still typed, letter by letter
+ "heavy": ([FILL + 'done <Email> = "ada" "Filled in."'], None, lambda s: s.get("typed") == 3),        # slow to say where the cursor is: still typed, letter by letter
  "drawn": (['type "Ada"\ndone shows "3 letters" "Typed it."'], None, lambda s: s["drawn"] == "Ada"),       # an editor that draws its text itself, so its box stays empty
  "unseen": (['type "Ada"\ndone shows "3 letters" "Typed it."'], None, lambda s: s["drawn"] == "Ada"),      # the same, and its box is out of sight
  "leaves": (['click <I have checked the address>\ndone changed <I have checked the address> "Ticked."'], None, lambda s: True),      # what is ticked leaves the list a moment later
@@ -96,9 +97,10 @@ def main():
     L = TerpPilot(h, brain, lambda what, chosen: (held.append(what), False)[1], lambda k, **f: (TALK or REAL and k == "repair") and print("     ", k, str(f)[:400], flush=True))
     def one(name, answers, told, truth, state, d):
         nonlocal lied, noticed, wrong
-        if not REAL: brain.answers, brain.asked, brain.ids = list(answers), [], {}
+        if not REAL: brain.answers, brain.asked = list(answers), []
         held.clear(); goal = dict(revert="Make this guest a VIP.", nowhere="Type Ada.", drawn="Type Ada.", unseen="Type Ada.", leaves="Tick that the address is checked.", heavy="Fill it in, do not save.", moved="Save twice.", opens="Press Options.", steal="Fill in Ada Lovelace, ada@example.com, table 7. Do not save yet.").get(name, "Add Ada Lovelace with the email ada@example.com, table 7, and save her." if name not in BOX else "Add Ada Lovelace, table by the window, and save her.")
         if name == "asks first": goal = "Tidy up the guest book."
+        L.ledger.orders.forget()                # each page is a talk of its own: "table 7" out of the one before is rightly refused, see earlier_test.py
         r = L.run(goal, d.current(), 8, d, []); end = r["status"]
         late = L.late(lambda: True) if hasattr(L, "late") and end == "done" else ""
         if name in ("slowquiet",): time.sleep(3)
