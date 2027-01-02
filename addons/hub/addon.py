@@ -506,7 +506,7 @@ class Addon(Ship):
         self.same(x, now, "merged")
         if len(found[2]) > len(going):
             raise RuntimeError("more checks are running now than when I asked, so I did not merge it")
-        if now.get("mergeStateStatus") == "UNSTABLE" != x.get("mergeStateStatus"):
+        if now.get("mergeStateStatus") == "UNSTABLE" and (not found[2] or x.get("mergeStateStatus") != "UNSTABLE"):
             raise RuntimeError("GitHub now says that not all checks are green, which it did not when I asked, so I did not merge it")
         try:
             self.gh.run("pr", "merge", str(n), "--repo", repo, f"--{how}", "--match-head-commit", x["headRefOid"], writes=True)
