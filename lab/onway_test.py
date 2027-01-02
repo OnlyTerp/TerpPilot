@@ -275,5 +275,15 @@ def undone():
     check("  also when the site has added something to its address since", ask(at + "A", at + "B", at + "B&t=9") == ["back"]); check("  and he went elsewhere himself: it stays", ask(at + "A", at + "B", "https://www.youtube.com/feed") == "left"); check("  and he put on a third video since: it stays too, that is not the one he was brought to", ask(at + "A", at + "B", at + "C") == "left", ask(at + "A", at + "B", at + "C")); check("  the same page is no trip", ask(at + "A", at + "A") == [])
 
 
-loading(); undone(); folders(); addresses(); back(); back_slowly(); new_tabs(); led_elsewhere(); one_tab(); strips()
+def rest_thousands_mark():
+    import rest
+    rest.number.cache_clear(); rest.marks.cache_clear()
+    en, de, mixed = ("1,234,567", "2,500"), ("1.234.567", "2.500"), ("1.234.567", "5.50")
+    check("repeated mark cannot be decimal separator", rest.number("1,234,567", ",") is None and rest.number("1.234.567", ".") is None and rest.number("1,234,567", ".") == (False, "1234567", "") and rest.number("1.234.567", ",") == (False, "1234567", ""))
+    check("marks disambiguates columns with repeated thousands separators", rest.marks(en) == ["."] and rest.marks(de) == [","] and rest.marks(mixed) == [], (rest.marks(en), rest.marks(de), rest.marks(mixed)))
+    got = [make("2,500") for _, _, make in rest.alone("1234567.00", "1,234,567", en, "Edit")]
+    check("amount conversion does not misread thousands as decimals", got == ["2500.00"], got)
+
+
+loading(); undone(); folders(); addresses(); back(); back_slowly(); new_tabs(); led_elsewhere(); one_tab(); strips(); rest_thousands_mark()
 print(f"onway: {bad or 'all good'}"); sys.exit(bool(bad))

@@ -81,7 +81,7 @@ unit = lambda text: re.sub(r"[\d.,'\u2019\s()+\u2212-]", "", text)          # wh
 def number(text, mark):
     """(is it below zero, the digits before the mark, the digits behind it), or None. mark: what stands before the cents."""
     m = FIGURE.fullmatch(text)
-    if not m:
+    if not m or m[2].count(mark) > 1:
         return None
     before, _, cents = m[2].rpartition(mark) if m[2].count(mark) == 1 else (m[2], "", "")
     if re.search(r"(?:^|\W)[.,]$", m[1]):    # .75 is no 75
