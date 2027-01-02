@@ -490,7 +490,8 @@ class Lists:
             return dict(act="remove", list=name, items=got) if got and (m.re is OFF or all(self.hits(name, x) for x in got)) else None
         m = first(CHANGE, text)
         if m := m or near and first(CHANGE_IT, text):
-            name, to = self.which(m) if m.re in CHANGE else near, clean(m["to"], True)
+            name = self.which(m) if m.re in CHANGE else near
+            to = clean(m["to"], name == SHOPPING)
             old = name and self.hits(name, m.groupdict().get("items") or amount(to)[3])
             just = AMOUNT.fullmatch(to + " x")
             if not old or len(old) > 1 or m.groupdict().get("items") and not self.meets(name, m["items"], old[0]) or not (just and just["thing"] == "x") and LOOSE.search(to):
