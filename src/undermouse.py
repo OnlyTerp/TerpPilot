@@ -70,18 +70,20 @@ def nearest(lines, x, y, unit="", size=1.0, within=None):
     rival = next((d for d, k in order[1:] if k not in part or unit == "line"), None)
     if away > 0 and rival is not None and rival <= 1.15 * away + 1:
         raise Trouble("two texts are as near to the mouse there. Point right at one of them")
-    text, box = some[n]
-    high = box[3] - box[1]
-    for said, b in some:                        # "Password" before or above it: what stands in such a box is not copied, also where it is shown
-        if b != box and LOCKED.search(said) and len(said.split()) < 5 and len(text.split()) == 1 and \
-                (min(b[3], box[3]) - max(b[1], box[1]) > .5 * high and 0 <= box[0] - b[2] < 12 * high or 0 <= box[1] - b[3] < 2 * high and abs(b[0] - box[0]) < 2 * high):
-            raise Trouble("that looks like a password box, so I do not read it")
-    if any(DOTS.fullmatch(some[k][0].strip()) for k in ([n] if unit in ("word", "line") else part)):
+    chosen = [n] if unit in ("word", "line") else sorted(part)
+    for k in chosen:
+        t, box = some[k]
+        high = box[3] - box[1]
+        for said, b in some:                        # "Password" before or above it: what stands in such a box is not copied, also where it is shown
+            if b != box and LOCKED.search(said) and len(said.split()) < 5 and len(t.split()) == 1 and \
+                    (min(b[3], box[3]) - max(b[1], box[1]) > .5 * high and 0 <= box[0] - b[2] < 12 * high or 0 <= box[1] - b[3] < 2 * high and abs(b[0] - box[0]) < 2 * high):
+                raise Trouble("that looks like a password box, so I do not read it")
+    if any(DOTS.fullmatch(some[k][0].strip()) for k in chosen):
         raise Trouble("what is there is hidden, so I left it alone")
     if unit == "word":
         inner = sorted((far((t[1], t[2], t[1] + t[3], t[2] + t[4]), x, y), t[0]) for line in lines for t in line)
         return inner[0][1]
-    return text if unit == "line" else "\n".join(some[k][0] for k in sorted(part))
+    return some[n][0] if unit == "line" else "\n".join(some[k][0] for k in chosen)
 
 
 def hidden(top):
