@@ -1944,7 +1944,9 @@ They are checked here, so end with done and no checks. Answer questions about th
         return self.lines(app, "delete", at)
 
     def cells_sheet(self, app, name, step):
-        old, name = self.sheet(app, name), str(name).strip()
+        raw = str(name)
+        name = raw.strip()
+        old = self.sheet(app, raw) or self.sheet(app, name)
         if old is None and (not 0 < len(name) < 32 or re.search(r"[\[\]:*?/\\]", name)):
             raise Trouble(f"{name!r} cannot be the name of a sheet")
 
