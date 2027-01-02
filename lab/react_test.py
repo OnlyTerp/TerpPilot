@@ -893,7 +893,250 @@ def number_game_manners():
     check("a page that is no 2048 gets no key and no click", "not a 2048" in said and not pressed, (said, pressed))
 
 
+def live_aim_fixes():
+    """Initial target exemption beside text/ads, casual Aim Trainer phrases, or_unnamed upgrade, and Chrome missing-alt stripping."""
+    from unittest.mock import patch
+    import page as pages
+    import react
+
+    # 1. patches() initial target exemption alongside letters, a named button, and a named container wrapping the whole arena.
+    bullseye = dict(spot=(857, 398), at=(794, 336, 920, 460))
+    letter_a = dict(spot=(918, 261), at=(894, 234, 942, 288))
+    letter_b = dict(spot=(996, 260), at=(974, 234, 1018, 286))
+    btn_blob = dict(spot=(200, 700), at=(160, 660, 240, 740))
+    decoy_free = dict(spot=(500, 398), at=(440, 338, 560, 458))
+    fake_page = Fake(doc=None)
+    scene_items = [
+        (50026, "Aim Trainer Arena", (0, 0, 1280, 900), None),  # wrapping container must NOT exclude the bullseye
+        (50020, "Aim Trainer", (880, 225, 1090, 295), None),
+        (50000, "Ad choices", (150, 650, 260, 750), None),
+    ]
+    with patch.object(pages, "depth", return_value=None):
+        r = react.React(Fake())
+        r.shot = lambda p: None
+        r.scene = lambda p: scene_items
+        r.shapes = lambda shot, colour: [letter_a, letter_b, btn_blob, bullseye]
+        got = r.patches(fake_page, "", "")()
+        check("patches keeps the sole standalone bullseye beside text, button, and container",
+              list(got.values()) == [bullseye], got)
+
+        r2 = react.React(Fake())
+        r2.shot = lambda p: None
+        r2.scene = lambda p: scene_items
+        r2.shapes = lambda shot, colour: [letter_a, bullseye, decoy_free]
+        got2 = r2.patches(fake_page, "", "")()
+        check("patches still excludes all initial shapes when two are free", got2 == {}, got2)
+
+        r3 = react.React(Fake())
+        r3.shot = lambda p: None
+        r3.scene = lambda p: [(50020, "Start", (810, 380, 900, 415), None)]
+        r3.shapes = lambda shot, colour: [bullseye]
+        got3 = r3.patches(fake_page, "", "")()
+        check("patches excludes a shape with text inside it", got3 == {}, got3)
+
+        # A nearby spawn during the 0.12 s post-press grace window must get a fresh key once the window expires.
+        clock_now = [100.0]
+        nearby = dict(spot=(907, 398), at=(844, 336, 970, 460))
+        with patch.object(react, "time", Fake(perf_counter=lambda: clock_now[0])):
+            r4 = react.React(Fake())
+            r4.shot = lambda p: None
+            r4.scene = lambda p: []
+            r4.shapes = lambda shot, colour: [bullseye]
+            look4 = r4.patches(fake_page, "", "")
+            k1 = next(iter(look4()))
+            r4.hit[k1] = clock_now[0]
+            clock_now[0] = 100.03
+            r4.shapes = lambda shot, colour: [nearby]
+            k_grace = next(iter(look4()))
+            clock_now[0] = 100.15
+            k_after = next(iter(look4()))
+            check("patches releases a nearby new spawn after the post-press grace window",
+                  k_grace == k1 and k_after != k1, (k1, k_grace, k_after))
+
+    # 2. Casual Aim Trainer / "as many targets as you can" matching and safety negatives.
+    aim_page = Fake(tap=1, app="chrome.exe", title="Human Benchmark - Aim Trainer", url="https://humanbenchmark.com/tests/aim")
+    cats_page = Fake(tap=1, app="chrome.exe", title="Cute cats", url="https://cats.test/")
+    yt_aim = Fake(tap=1, app="chrome.exe", title="Aim Trainer Speedrun - YouTube", url="https://www.youtube.com/watch?v=abc")
+    host = Fake(terppilot=Fake(window=aim_page), said="Play the game as quickly as possible")
+    r = react.React(host)
+    want_30 = dict(do="react", press="target", each="moves", all=True, **{"for": 30})
+    want_more = dict(do="react", press="target", each="moves", all=True, more=True)
+    for t, w, want in (
+        ("Play this aim trainer and hit as many targets as you can in 30 seconds", aim_page, want_30),
+        ("Hit as many targets as you can in 30 seconds", aim_page, want_30),
+        ("Play the game as quickly as possible", aim_page, want_more),
+        ("Play this aim trainer", aim_page, want_more),
+        ("Play the game as quickly as possible", cats_page, None),
+        ("Play this", cats_page, None),
+        ("Play this aim trainer", yt_aim, None),
+    ):
+        check(f"aim quick: {t} on {w.title}", r.quick(t, w) == want, r.quick(t, w))
+    check("around advertises react on Aim Trainer page", '"press":"target","each":"moves"' in r.around(), r.around())
+    host.said = "Go to the Firefox window and play the game"
+    check("around advertises react for compound browser-switch prompt on Aim Trainer page",
+          '"press":"target","each":"moves"' in r.around(), r.around())
+
+    # 3. eye() upgrades each=True with MOVING press names to or_unnamed, but never non-moving names.
+    seen_unnamed = []
+    reye = react.React(Fake())
+    reye.finder = lambda p, text: lambda: []
+    reye.or_unnamed = lambda p, fn: seen_unnamed.append(p) or fn
+    reye.eye(dict(do="react", press="target", each=True), aim_page)
+    reye.eye(dict(do="react", press="buy", each=True), aim_page)
+    check("eye enables or_unnamed for moving target name with each=True only", seen_unnamed == [aim_page], seen_unnamed)
+
+    # 4. page.rows_of strips Chrome's missing image description placeholder on Image elements and tidy drops them.
+    rect = Fake(left=10, top=10, right=210, bottom=110)
+    def make_el(kind, name):
+        vals = {pages.RUNTIME: (1, kind), pages.PASSWORD: False, pages.VALUE: "", pages.FOCUS: False,
+                pages.CANSELECT: False, pages.TOGGLE: 2, pages.UNFOLDED: 0, pages.VALID: True,
+                pages.LEVEL: 0, pages.CANTYPE: False, pages.CANFOCUS: False}
+        return Fake(CachedControlType=kind, CachedName=name, CachedBoundingRectangle=rect,
+                    CachedIsEnabled=True, CachedAutomationId="", GetCachedPropertyValue=lambda k: vals.get(k))
+    junk_img = make_el(50006, "To get missing image descriptions, open the context menu.")
+    real_img = make_el(50006, "Chart")
+    rows = pages.rows_of(react.Some([junk_img, real_img]), pages.Known(), True)
+    check("rows_of strips Chrome missing-alt placeholder only", [x["label"] for x in rows] == ["", "Chart"], [x["label"] for x in rows])
+    check("tidy drops stripped placeholder Image", [x["label"] for x in pages.tidy(rows)] == ["Chart"], [x["label"] for x in pages.tidy(rows)])
+
+
+def generic_aim_and_replay():
+    """Multi-region playfield contrast, morph opening for touching HUD text, container overlap, aim_memory replay, retries, round-end auto-stop, and generic URLs."""
+    from unittest.mock import patch
+    import cv2
+    import numpy as np
+    import page as pages
+    import react
+
+    # 1. Multi-region playfield contrast: blue arena inside a mostly-white tall webpage.
+    canvas = np.full((1000, 1200, 3), 255, dtype=np.uint8)
+    canvas[80:480, 0:1200] = (209, 135, 43)  # #2B87D1 in BGR
+    cv2.circle(canvas, (600, 280), 48, (255, 255, 255), -1)
+    found = list(react.React.shapes((canvas, (100, 50)), ""))
+    check("shapes finds white bullseye inside contrasting blue arena on white page",
+          any(abs(q["spot"][0] - 700) <= 6 and abs(q["spot"][1] - 330) <= 6 for q in found), found)
+
+    # Dark canvas on a white page with a bright circle target.
+    dark = np.full((900, 1200, 3), 255, dtype=np.uint8)
+    dark[100:520, 100:1100] = (25, 25, 25)
+    cv2.circle(dark, (500, 300), 44, (235, 235, 235), -1)
+    found_dark = list(react.React.shapes((dark, (0, 0)), ""))
+    check("shapes finds bright target inside contrasting dark arena on white page",
+          any(abs(q["spot"][0] - 500) <= 6 and abs(q["spot"][1] - 300) <= 6 for q in found_dark), found_dark)
+
+    # 2. Morphological opening separates a white bullseye touching thin HUD text strokes ("Remaining 27").
+    hud = np.full((600, 900, 3), (209, 135, 43), dtype=np.uint8)
+    cv2.circle(hud, (450, 250), 48, (255, 255, 255), -1)
+    hud[248:252, 495:620] = (255, 255, 255)
+    hud[220:280, 616:620] = (255, 255, 255)
+    found_hud = list(react.React.shapes((hud, (0, 0)), ""))
+    check("shapes separates bullseye touching thin HUD text via morph opening",
+          any(abs(q["spot"][0] - 450) <= 8 and abs(q["spot"][1] - 250) <= 8 for q in found_hud), found_hud)
+
+    # 3. patches() ignores giant enclosing named Firefox container, keeps small text exclusion, and disambiguates replay via aim_memory.
+    bullseye = dict(spot=(857, 398), at=(794, 336, 920, 460))
+    decoy_same = dict(spot=(500, 398), at=(440, 338, 560, 458))
+    small_icon = dict(spot=(120, 120), at=(102, 102, 138, 138))
+    fake_page = Fake(doc=None, url="https://humanbenchmark.com/tests/aim")
+    with patch.object(pages, "depth", return_value=None):
+        r = react.React(Fake())
+        r.shot = lambda p: None
+        r.scene = lambda p: [(50020, "Human Benchmark - Aim Trainer", (0, 0, 1400, 900), None)]
+        r.shapes = lambda shot, colour: [bullseye]
+        got = r.patches(fake_page, "", "")()
+        check("patches does not reject bullseye wrapped by giant named text container",
+              list(got.values()) == [bullseye], got)
+
+        r_dom = react.React(Fake())
+        r_dom.shot = lambda p: None
+        r_dom.scene = lambda p: []
+        r_dom.shapes = lambda shot, colour: [bullseye, small_icon]
+        got_dom = r_dom.patches(fake_page, "", "")()
+        check("patches picks clearly dominant large bullseye beside tiny icon",
+              list(got_dom.values()) == [bullseye], got_dom)
+
+        r_mem = react.React(Fake())
+        r_mem.shot = lambda p: None
+        r_mem.scene = lambda p: []
+        r_mem.shapes = lambda shot, colour: [bullseye, decoy_same]
+        r_mem.aim_memory[react.spot_of(fake_page.url)] = dict(like=126, first=(857, 398), at=react.time.monotonic())
+        got_mem = r_mem.patches(fake_page, "", "")()
+        check("patches disambiguates replay start target using aim_memory",
+              list(got_mem.values()) == [bullseye], got_mem)
+
+    # 4. watch() retries an un-cleared target up to 2 times after 0.4 s, stops hammering static icon, and auto-stops on round end.
+    class FakeDoc:
+        def GetCurrentPropertyValue(self, k):
+            return "https://humanbenchmark.com/tests/aim"
+
+    clock_now = [10.0]
+    presses = []
+    scene_now = [[]]
+    fake_p = Fake(doc=FakeDoc(), url="https://humanbenchmark.com/tests/aim", at=dict(window_id=1), gone=lambda: False, sleeping=lambda h: False)
+    fake_host = Fake(terppilot=Fake(check=lambda: None), push=lambda **k: None)
+    rw = react.React(fake_host)
+    rw.wants_else = lambda: False
+    rw.ended = lambda p, w=False: None
+    rw.together = lambda p: False
+    rw.scene = lambda p: scene_now[0]
+    rw.warm = lambda p: None
+    rw.left = lambda p: None
+    rw.where = staticmethod(lambda p: react.site(p.url))
+
+    def fake_press(row, page, step, now):
+        presses.append((round(clock_now[0], 2), row["spot"]))
+        return False
+
+    rw.press = fake_press
+    look_calls = [0]
+
+    def fake_look():
+        look_calls[0] += 1
+        clock_now[0] += 0.25
+        if look_calls[0] <= 15:
+            return {("patch", 0): dict(spot=(500, 300), at=(440, 240, 560, 360))}
+        if look_calls[0] <= 18:
+            return {("patch", look_calls[0]): dict(spot=(200 + look_calls[0] * 10, 300), at=(200, 240, 320, 360))}
+        scene_now[0] = [(50020, "Average time per target 210ms", (400, 200, 700, 240), None), (50000, "Try again", (500, 400, 620, 440), None)]
+        return {}
+
+    fake_look.slow = 0.0
+    fake_look.like = 120
+    fake_look.first_spot = (500, 300)
+    rw.eye = lambda step, page: fake_look
+    with patch.object(react, "time", Fake(perf_counter=lambda: clock_now[0], monotonic=lambda: clock_now[0], time=lambda: clock_now[0], sleep=lambda s: None)):
+        with patch.object(pages, "Page", Fake):
+            with patch.object(react, "Pane", type("NeverPane", (), {})):
+                msg = rw.watch(dict(do="react", press="target", each="moves", **{"for": 30}), fake_p, 30)
+    stuck_presses = [p for p in presses if p[1] == (500, 300)]
+    check("watch retries stuck patch up to 2 times (3 total presses) then stops hammering",
+          len(stuck_presses) == 3, stuck_presses)
+    check("watch auto-stops on round-end text well before 30 s deadline",
+          clock_now[0] < 25.0 and "6 times" in msg, (clock_now[0], msg))
+    check("watch saves aim_memory after round with >= 3 hits",
+          react.spot_of(fake_p.url) in rw.aim_memory and rw.aim_memory[react.spot_of(fake_p.url)]["like"] == 120,
+          rw.aim_memory)
+
+    # 5. Generic aim trainer URLs and replay phrases match (and stay safe on YouTube / try again buttons).
+    want_more = dict(do="react", press="target", each="moves", all=True, more=True)
+    host_g = Fake(terppilot=Fake(window=None), said="go again")
+    rg = react.React(host_g)
+    for url, title in (
+        ("https://aim400kg.com/train/", "Aim400kg"),
+        ("https://mouseaccuracy.com/", "Mouse Accuracy"),
+        ("https://www.aimbooster.com/", "AimBooster"),
+    ):
+        pg = Fake(tap=1, app="chrome.exe", title=title, url=url)
+        host_g.terppilot.window = pg
+        check(f"generic aim quick: play again on {url}", rg.quick("play again", pg) == want_more, rg.quick("play again", pg))
+        check(f"generic aim quick: go again on {url}", rg.quick("go again", pg) == want_more, rg.quick("go again", pg))
+        check(f"generic aim around advertises react on {url}", '"press":"target","each":"moves"' in rg.around(), rg.around())
+        check(f"try again button phrase passes through to brain on {url}", rg.quick("hit try again", pg) is None, rg.quick("hit try again", pg))
+    yt_pg = Fake(tap=1, app="chrome.exe", title="AimBooster speedrun - YouTube", url="https://www.youtube.com/watch?v=999")
+    check("generic aim quick rejects YouTube", rg.quick("play again", yt_pg) is None, rg.quick("play again", yt_pg))
+
+
 if __name__ == "__main__":
     if "page" in sys.argv: whole([x for x in sys.argv[1:] if x != "page"])
-    else: words_alone(); how_long(); long_waits(); again(); coloured(); wrapped_pages(); light_in_button(); standing(); board(); number_game_manners()
+    else: words_alone(); how_long(); long_waits(); again(); coloured(); wrapped_pages(); light_in_button(); standing(); board(); number_game_manners(); live_aim_fixes(); generic_aim_and_replay()
     print("ALL GOOD" if not bad else f"{len(bad)} BAD: {bad}"); sys.stdout.flush(); os._exit(bool(bad))
