@@ -235,7 +235,46 @@ def thinks():
     later(s, "why is the sky blue on earth and red on mars", 60); until(lambda: s.away, 10); s.stop(); check("Stop ends the wait", until(lambda: not s.away and not s.active, 5) is True); how(); return s
 
 
-ALL = dict(words=words, train=train, hotel=hotel, busy=busy, starting=starting, signin=signin, choose=choose, other=other, stands=stands, comes=comes, race=race, thinks=thinks)
+def digits_mode():
+    """A stale numbers step on a grid must not click the window center, and a stale grid step on numbers must not raise KeyError."""
+    import digits
+    win = Fake(at=dict(window_id=77, pid=1))
+    d = digits.Digits(Fake())
+    was_frame, clicked = digits.frame, []
+    digits.frame = lambda hwnd: (0, 0, 800, 600)
+    d.on_grid = lambda *a, **k: clicked.append(("grid", a[1]))
+    d.on_number = lambda *a, **k: clicked.append(("number", a[1]))
+    try:
+        s = digits.Shown(win, 77)
+        s.grid = [(0, 0, 800, 600)]
+        d.shown = s
+        for step in (dict(do="numbers", act="press", n=14), dict(do="numbers", act="fill", n=7, value="hi"), dict(do="numbers", act="drag", n=5, to=12)):
+            try:
+                d.serve(step, win)
+                err = None
+            except digits.Trouble as e:
+                err = str(e)
+            check(f"numbers {step['act']} on grid is rejected as stale", err == digits.STALE and not clicked, (err, clicked))
+        s.grid = None
+        for step in (dict(do="numbers", act="in", way="4"), dict(do="numbers", act="back"), dict(do="numbers", act="press", way="2")):
+            try:
+                d.serve(step, win)
+                err = None
+            except digits.Trouble as e:
+                err = str(e)
+            except Exception as e:
+                err = repr(e)
+            check(f"grid {step['act']} on numbers is rejected as stale", err == digits.STALE and not clicked, (err, clicked))
+        d.serve(dict(do="numbers", act="press", n=14), win)
+        s.grid = [(0, 0, 800, 600)]
+        d.serve(dict(do="numbers", act="press", way="4"), win)
+        check("matching numbers and grid steps still dispatch", clicked == [("number", 14), ("grid", "press")], clicked)
+    finally:
+        digits.frame = was_frame
+    return None
+
+
+ALL = dict(words=words, train=train, hotel=hotel, busy=busy, starting=starting, signin=signin, choose=choose, other=other, stands=stands, comes=comes, race=race, thinks=thinks, digits_mode=digits_mode)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True); how(); s = None
