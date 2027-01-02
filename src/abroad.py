@@ -413,15 +413,22 @@ def fill(m, line, what, w, names):
 def ways(line, w):
     """The sentence as it is, and without what is only polite."""
     yield line
-    a = m.end() if (m := w.front.match(line.said)) and m.end() < len(line.said) else 0
-    b = m.start() + 1 if (m := w.back.search(line.said, max(a - 1, 0))) and m.start() >= a else len(line.said)
+    hidden = [m.span() for x, y in MARKS for m in re.finditer(rf"(?<!\w){re.escape(x)}[^{re.escape(x + y)}\n]+{re.escape(y)}(?!\w)", line.raw)]
+    inside = lambda w_: any(lo <= w_[1] < hi for lo, hi in hidden)
+    marks = [i for i, x in enumerate(line.some) if inside(x)]
+    head = sum(len(x[0]) + 1 for x in line.some[:marks[0]]) if marks else len(line.said)
+    tail = sum(len(x[0]) + 1 for x in line.some[:marks[-1] + 1]) - 1 if marks else 0
+    a = m.end() if (m := w.front.match(line.said, 0, head)) and m.end() < len(line.said) else 0
+    b = m.start() + 1 if (m := w.back.search(line.said, max(a - 1, tail))) and m.start() >= a else len(line.said)
     if a or b < len(line.said):
         yield (line := line.part(a, b))
     some = [x for x, _, _ in line.some]
     for polite in w.amid:                       # "versuch es bitte noch mal" without the "bitte" first: there the "mal" counts
         out = []
         while len(some) > (i := len(out)):
-            k = next((len(x) for x in polite if some[i:i + len(x)] == x), 0) if out else 0
+            k = next((len(x) for x in polite if some[i:i + len(x)] == x), 0) if out and not inside(line.some[i]) else 0
+            if k and any(inside(x) for x in line.some[i:i + k]):
+                k = 0
             out += [False] * k if k else [True]
         if not all(out):
             yield Line(line.raw, [x for x, keep in zip(line.some, out) if keep])
