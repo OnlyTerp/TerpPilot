@@ -841,7 +841,7 @@ More: specific ids, per-item buttons, columns, skip.'''
                     raise pilot.Stop("the page changed just then")
         return None
 
-    def tap(self, row, before_press=None):
+    def tap(self, row, before_press=None, on_press=None):
         """The press itself, the only one in this file."""
         L, w = self.terppilot, self.window
         if self.web:
@@ -853,6 +853,8 @@ More: specific ids, per-item buttons, columns, skip.'''
             L.check()
             if before_press:
                 before_press(self.whole(), spot)
+            if on_press:
+                on_press()
             w.tap(*spot)
         else:
             rows = self.whole()
@@ -862,6 +864,8 @@ More: specific ids, per-item buttons, columns, skip.'''
             L.check()
             if before_press:
                 before_press(rows, None)
+            if on_press:
+                on_press()
             r = self.host.hands.call("click", **w.at, element_token=f"{w.snapshot}:{row['id']}")
             if not r["ok"]:
                 raise Trouble(r["text"][:200])
@@ -899,11 +903,12 @@ More: specific ids, per-item buttons, columns, skip.'''
                 return GONE
             if self.moved(self.where):
                 raise Trouble("another page is showing now, so I stopped")
-            self.pressed.append((item["parts"], row["label"]))
-            self.was[row["id"]] = dict(row, own=self.own)
-            self.half = self.called(item, 30)
-            self.tapped.add((row["id"], item["parts"]))
-            self.tap(row)
+            def record():
+                self.pressed.append((item["parts"], row["label"]))
+                self.was[row["id"]] = dict(row, own=self.own)
+                self.half = self.called(item, 30)
+                self.tapped.add((row["id"], item["parts"]))
+            self.tap(row, on_press=record)
             for label in then:
                 before = self.follow(item, label, before)
             return self.outcome(item, before, rest)

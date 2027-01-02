@@ -304,6 +304,54 @@ class Site(unittest.TestCase):
         self.assertFalse(self.meant([(20, "To: Alex")], [(20, "To: Sam")]))
         self.assertFalse(self.meant([(20, "To: Alex")], [(20, "To: Sam")], begun=[(20, "To: Sam")]))
 
+    def test_bulk_one_no_phantom_press_when_tap_aborts(self):
+        """If tap() stops before clicking (Halt or GONE), one() must not record a press or half-state."""
+        from types import SimpleNamespace as Fake
+        import bulk, pilot
+
+        def make_bulk(web, check_fn, now_fn=None):
+            L = Fake(began=1, waited=0, first=0, report="", check=check_fn, touch=lambda *a: None)
+            host = Fake(terppilot=L, hands=Fake(call=lambda *a, **k: (_ for _ in ()).throw(AssertionError("clicked"))))
+            b = bulk.Bulk(host)
+            b.terppilot, b.web, b.where, b.own, b.tapped, b.yes = L, web, 1, None, set(), (set(), set())
+            b.window = Fake(at={"window_id": 1}, rows={}, his=lambda r: False, point=lambda r: (10, 10),
+                            tap=lambda *a: (_ for _ in ()).throw(AssertionError("tapped")))
+            b.find = lambda item: item["row"]
+            b.gate = lambda item, row: None
+            b.show = lambda row: None
+            b.bring = lambda row, box=None: {}
+            b.fits = lambda item: True
+            b.moved = lambda where: False
+            b.whole = lambda: []
+            if now_fn is not None:
+                b.now = now_fn
+            return b
+
+        # Case 1: Halt during tap() after highlight (L.check raises on the second call)
+        calls = [0]
+        def halt_on_tap():
+            calls[0] += 1
+            if calls[0] >= 2:
+                raise pilot.Halt()
+        b = make_bulk(True, halt_on_tap)
+        row = dict(id=7, role="Button", label="Like", at=(0, 0, 20, 20))
+        item = dict(parts=("Post 1",), row=row, box=None)
+        with self.assertRaises(pilot.Halt):
+            b.one(item, [], [item])
+        self.assertEqual(b.pressed, [])
+        self.assertEqual(b.half, "")
+        self.assertEqual(b.tapped, set())
+
+        # Case 2: Native control disappears right inside tap() -> GONE
+        b2 = make_bulk(False, lambda: None, now_fn=lambda r, rows=None: None)
+        row2 = dict(id=8, role="Button", label="Archive")
+        item2 = dict(parts=("Row 1",), row=row2, box=None)
+        why = b2.one(item2, [], [item2])
+        self.assertEqual(why, bulk.GONE)
+        self.assertEqual(b2.pressed, [])
+        self.assertEqual(b2.half, "")
+        self.assertEqual(b2.tapped, set())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
