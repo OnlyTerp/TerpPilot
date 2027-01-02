@@ -108,8 +108,25 @@ def pages():
     check("  and the card gives up the room that its larger buttons take", small and int(small[1]) >= 275 + 12 + 6 + 6, small and small[1])
 
 
+def compare_best():
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    import easel
+    e = easel.Easel((0, 0, 1200, 720), 20)
+    pieces = e.lay(dict(form="compare"), [
+        dict(k="thing", text="Rent"),
+        dict(k="thing", text="Buy"),
+        dict(k="row", text="Upfront", values=["Low", "High"]),
+        dict(k="row", text="Equity", values=["None", "Yes"], best=2),
+    ])
+    rows = {p["n"]: {q["v"]: q["c"] for q in p["parts"] if q["k"] == "text"} for p in pieces if p["k"] == "row"}
+    check("compare row without best does not highlight a side without id", rows[2].get("Low") == "white" and rows[2].get("High") == "white", rows[2])
+    check("compare row with best=2 highlights only the winning side", rows[3].get("None") == "white" and rows[3].get("Yes") == "lime", rows[3])
+
+
 if __name__ == "__main__":
     panel() if shutil.which("node") else print("LOOK  no Node.js here, so the panel was not moved about")
     pages()
+    compare_best()
     print(f"{good}/{good + bad}")
     sys.exit(bool(bad))

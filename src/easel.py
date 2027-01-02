@@ -876,7 +876,7 @@ class Easel:
                     a, some = self.fit(s["text"], .84 * u, slot - .6 * u, 2, 500)
                     parts += self.write(mid, y, some, a, "grey", weight=500)
                 best = s.get("best")
-                best = next((i for i, q in enumerate(sides) if str(best) in (str(q.get("id")), str(q.get("text")), str(i + 1))), None)
+                best = next((i for i, q in enumerate(sides) if str(best) in (*(str(v) for v in (q.get("id"), q.get("text")) if v is not None), str(i + 1))), None) if best is not None else None
                 for j, (v, x) in enumerate(zip(s["values"] if isinstance(s["values"], list) else [s["values"]], xs)):
                     a, some = self.fit(str(v), 1.06 * u, slot - .8 * u, 2, 650)
                     parts += self.write(x, y, some, a, "lime" if j == best else "white", t=100 + 80 * j, weight=650)
