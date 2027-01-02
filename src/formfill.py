@@ -840,9 +840,12 @@ class Walk:
                 s.mouth.start(None)
             self.on = True
             self.listens(True)
-            threading.Thread(target=self.work, args=(self.phrases,), daemon=True).start()
+            phrases = self.phrases
         n = len(form.all)
         self.go(form.all[0], f"{n} field{'s' * (n != 1)}. Say the answer, skip, back or stop. ")
+        with self.lock:
+            if self.on and self.phrases is phrases:
+                threading.Thread(target=self.work, args=(phrases,), daemon=True).start()
 
     voice = property(lambda self: self.host.s.voice if self.host.s.alone else self.host.s.mouth)
 
