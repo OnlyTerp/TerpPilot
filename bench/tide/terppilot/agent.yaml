@@ -1,0 +1,20 @@
+name: terppilot
+version: 0.5.5-hypercortex
+source: https://github.com/OnlyTerp/TerpPilot
+models:
+  - model: anthropic/claude-opus-5.6
+    reasoning_effort: low
+    role: main
+  - model: anthropic/claude-sonnet-5.6
+    reasoning_effort: low
+    role: fast_spine
+  - model: typesafe/jev-1.16.0
+    role: system1
+observation: som_controls
+reports_output_tokens: false
+tools: []
+settings:
+  architecture: hypercortex-v3
+  native_world_engine: rust-avx2-vsa-4096
+  streaming_mode: true
+command: python3 {folder}/tide_agent.py {address} {token} --agent-dir {agent_dir} --run-dir {run_dir} --model claude-opus-5-6 --fast-model claude-sonnet-5-6 --effort low

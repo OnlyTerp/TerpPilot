@@ -1,0 +1,28 @@
+# TerpPilot Live Reflex — Official Realtime-Bench 1.5 launcher config
+# Usage:
+#   1. Launch an isolated Chrome window managed by TerpPilot Live Reflex:
+#        python src/live_reflex.py --stay --headed --profile /tmp/terppilot-rtb-chrome --port 9333
+#   2. Open https://realtimeagents.org/test/web/ in that browser, set up your run, and copy the launch.py command.
+#   3. Run Realtime-Bench's official launcher pointing to this file:
+#        uv run examples/desktop_agents/launch.py "<arena-run-url>#watch=<key>" --agent bench/realtime_bench/terppilot_live.toml
+#
+# Notes:
+# - `--yes` is ONLY honored when port 9333 belongs to an isolated profile created by `live_reflex.py --stay`.
+# - Drives Chrome purely via CDP WebSocket inside that isolated window (zero global mouse/keyboard steal).
+# - Writes exact per-call token and USD usage to `{run_dir}/usage.jsonl`.
+
+command = [
+  "python", "src/live_reflex.py",
+  "--port", "9333",
+  "--yes",
+  "--provider", "claude",
+  "--model", "claude-opus-5-6",
+  "--fast-model", "claude-sonnet-5-6",
+  "--effort", "low",
+  "--task-file", "{prompt_file}",
+  "--usage-file", "{run_dir}/usage.jsonl",
+  "--log", "{run_dir}/trace.jsonl",
+  "--max-seconds", "310",
+]
+usage_file = "{run_dir}/usage.jsonl"
+trajectory = "local"
