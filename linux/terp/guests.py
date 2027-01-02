@@ -321,8 +321,8 @@ class Work:
             return dict(step), p.screen, None
         if act == "window":
             s = self.choose(step["window"])
-            w = next((w for w in p.desktop.windows() if self.screen_of(w).key == s.key), None)
-            self.use(p.desktop.view(w.number) if w else s)
+            w = next((w for w in self.windows() if self.screen_of(w).key == s.key), None)
+            self.use(p._veiled(p.desktop.view(w.number)) if w else s)
             p.shown_as = {}
             return dict(step), p.screen, None
         if act in ("open", "go"):
