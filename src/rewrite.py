@@ -143,7 +143,8 @@ def ordered(said, there, deep=0):
                 return True
     m = TRADE.fullmatch(said)               # "change Thursday to Friday", if a Thursday stands there
     what = m and re.sub(r"^(?:the|a|an|every|all|any) ", "", m["a"] or m["c"])
-    return bool(what) and (f" {what} " in there or " ".join(words.numbers(what)) in " ".join(words.numbers(there)).split() or len(what) > 3 and any(dictate.alike(what, x) for x in there.split()))
+    counted = bool(what) and " ".join(words.numbers(what))
+    return bool(what) and (f" {what} " in there or bool(counted) and f" {counted} " in f" {' '.join(words.numbers(there))} " or len(what) > 3 and any(dictate.alike(what, x) for x in there.split()))
 
 
 # ---- is everything still there? -------------------------------------------------
