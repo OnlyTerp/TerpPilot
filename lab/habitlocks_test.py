@@ -133,5 +133,33 @@ class Saves(unittest.TestCase):
             self.assertEqual(h.state["schedules"], self.seed["schedules"][1:])
 
 
+class SnippetsSaveCleaning(unittest.TestCase):
+    def _addon(self):
+        repo = str(Path(__file__).resolve().parents[1])
+        if repo not in sys.path:
+            sys.path.insert(0, repo)
+        from addons.snippets import addon as snippets_addon
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        data = Path(tmp.name)
+        def keep(path, text):
+            path.write_text(text, encoding="utf-8")
+        host = Fake(data=data, keep=keep, approve=lambda *a: True)
+        return snippets_addon.Addon(host), data / "saved.json"
+
+    def test_invisible_chars_cannot_bypass_secret_check_or_save_empty(self):
+        mod, saved = self._addon()
+        disguised_key = "token = 'sk-\u200b" + "a1B2" * 5 + "'"
+        with self.assertRaisesRegex(RuntimeError, "password manager"):
+            mod.save({"name": "deploy", "text": disguised_key}, None)
+        disguised_pem = "-----BEGIN \u202eRSA PRIVATE KEY-----\nabc"
+        with self.assertRaisesRegex(RuntimeError, "password manager"):
+            mod.save({"name": "cert", "text": disguised_pem}, None)
+        with self.assertRaisesRegex(RuntimeError, "need the text"):
+            mod.save({"name": "blank", "text": "\u200b\u202e\ufeff"}, None)
+        self.assertEqual(mod.saved, {})
+        self.assertFalse(saved.exists())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
