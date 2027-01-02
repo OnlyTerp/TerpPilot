@@ -237,8 +237,43 @@ def messages():
     check("a list that is refused: at home the way with a key, elsewhere the one for services", "-Brain local" in configure.model_problem(401, home=True) and "-Brain api" in configure.model_problem(401))
 
 
+def sift_write_toctou():
+    """Sift.write must re-verify the target control after approval, just like Sift.press."""
+    import sift
+    make = lambda label="Min", role="Edit", pw=False: dict(id=1, role=role, label=label, value="", enabled=True, is_password=pw, at=(20, 40, 120, 70))
+    for case, swapped in (("label swapped during approval", make(label="Card number")),
+                          ("turned into password field during approval", make(pw=True)),
+                          ("role changed during approval", make(role="Button"))):
+        written, asked = [], []
+        class Page:
+            def __init__(self): self.rows, self.body = {1: make()}, []
+            def steady(self): return self
+            def set(self, r, v): written.append((r["label"], v))
+        w = Page()
+        host = types.SimpleNamespace(
+            terppilot=types.SimpleNamespace(check=lambda: None, touch=lambda r: None, risk=lambda step, page: "Set Min"),
+            approve=lambda what: asked.append(what) or w.rows.update({1: swapped}) or True)
+        try:
+            sift.Sift(host).write(w, w.rows[1], "50")
+            err = ""
+        except sift.Trouble as e:
+            err = str(e)
+        check(f"write blocks when {case}", bool(asked) and not written and "changed" in err, (err, written))
+    written = []
+    class Stable:
+        def __init__(self): self.rows, self.body = {1: make()}, []
+        def steady(self): return self
+        def set(self, r, v): written.append((r["label"], v))
+    w = Stable()
+    host = types.SimpleNamespace(
+        terppilot=types.SimpleNamespace(check=lambda: None, touch=lambda r: None, risk=lambda step, page: "Set Min"),
+        approve=lambda what: True)
+    sift.Sift(host).write(w, w.rows[1], "50")
+    check("write succeeds when control stays unchanged after approval", written == [("Min", "50")], written)
+
+
 if __name__ == "__main__":
-    for part in [globals()[n] for n in sys.argv[1:] if n in globals()] or (setup, sentences, leaks, elsewhere, brains, health, page, messages):
+    for part in [globals()[n] for n in sys.argv[1:] if n in globals()] or (setup, sentences, leaks, elsewhere, brains, health, page, messages, sift_write_toctou):
         try: part()
         except Exception as e: check(f"{part.__name__} got to its end", False, f"{type(e).__name__}: {e}")
     print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); os._exit(not all(good))

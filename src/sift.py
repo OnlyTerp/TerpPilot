@@ -623,6 +623,10 @@ class Sift:
         self.check()
         row = self.ready(page, row)
         self.allowed(page, dict(do="set", id=row["id"], value=value))
+        page.steady()
+        row, was = self.ready(page, row), row       # a page can change while he thinks, and his yes was for what stood there
+        if row["role"] != was["role"] or row.get("is_password"):
+            raise Trouble("the page changed while I was at it")
         self.host.terppilot.touch(row)
         page.set(row, value)
 
