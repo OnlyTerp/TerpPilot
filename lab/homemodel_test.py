@@ -230,6 +230,26 @@ def cloud():
     s = ollama({"big:480b-cloud": 0, "small:4b": 3}); r = go("1"); check("in a list it says so", isinstance(r, dict) and len(asked) == 1 and heard("big:480b-cloud. Runs in Ollama's cloud") and not heard("small:4b. Runs"), said); s.shutdown()
 
 
+def sift_foreign_view_source():
+    """view-source: pages are listed in ELSEWHERE and must be rejected by Sift.foreign/quick/serve."""
+    import sift
+    s = sift.Sift(types.SimpleNamespace(terppilot=types.SimpleNamespace(check=lambda: None)))
+    s.whole = lambda p: []
+    for url in ("view-source:https://shop.example/boots", "VIEW-SOURCE:https://shop.example/boots"):
+        page = types.SimpleNamespace(tap=1, app="chrome.exe", url=url, body=[], steady=lambda: None)
+        check(f"view-source rejected by foreign/quick: {url}", s.foreign(page) and s.quick("cheapest first", page) is None, (s.foreign(page), s.quick("cheapest first", page)))
+        try:
+            s.serve(dict(do="sift", act="sort", by="price"), page)
+            got = "ran"
+        except sift.Unsure as e:
+            got = str(e)
+        check(f"view-source rejected by serve: {url}", "own way" in got, got)
+    shop = types.SimpleNamespace(tap=1, app="chrome.exe", url="https://shop.example/boots?q=view-source:1")
+    check("normal shop with view-source in query stays allowed", not s.foreign(shop) and s.quick("cheapest first", shop) is not None)
+    mail = types.SimpleNamespace(tap=1, app="chrome.exe", url="https://mail.google.com/mail/u/0/")
+    check("mail host remains foreign", s.foreign(mail))
+
+
 if __name__ == "__main__":
-    for part in [globals()[n] for n in sys.argv[1:] if n in globals()] or (graphics, guided, pulling, elsewhere, denied, studio, cloud): part()
+    for part in [globals()[n] for n in sys.argv[1:] if n in globals()] or (graphics, guided, pulling, elsewhere, denied, studio, cloud, sift_foreign_view_source): part()
     print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))
