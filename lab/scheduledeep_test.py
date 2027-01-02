@@ -386,7 +386,59 @@ def tasks():
     finally: scheduler.http.client, scheduler.HERE = was
 
 
-for part in (next_, asked, runs, back, undone, windows, tasks): part()
+def tucked_apps():
+    """tucked() filters unreachable windows before ambiguity, and has() returns False on ambiguity."""
+    import desktop
+    d = desktop.Desktop.__new__(desktop.Desktop)
+    d.only, d.mine = None, lambda pid: False
+    d.windows, d.installed = lambda: [], lambda: {}
+    rows = [(101, 1001, "Widget A"), (102, 1002, "Widget B")]
+    above = {1001}
+
+    class FakeU:
+        def IsWindowVisible(self, h): return False
+        def GetWindowLongW(self, h, idx): return 0xC00000 if idx == -16 else 0
+        def IsWindowEnabled(self, h): return True
+        def GetWindowThreadProcessId(self, h, out):
+            out._obj.value = dict((x[0], x[1]) for x in rows)[h]
+        def EnumWindows(self, proc, _):
+            for h, _, _ in rows:
+                proc(h, 0)
+
+    was = (desktop.native.u, desktop.native.PROC, desktop.native.home, desktop.native.title, desktop.native.kind, desktop.native.passing,
+           desktop.psutil.Process, desktop.gaming.closed, desktop.handover.above)
+    try:
+        desktop.native.u, desktop.native.PROC = FakeU(), lambda f: f
+        desktop.native.home = lambda h: 0
+        desktop.native.title = lambda h: dict((x[0], x[2]) for x in rows)[h]
+        desktop.native.kind = lambda h: "WidgetWindow"
+        desktop.native.passing = lambda h, t: False
+        desktop.psutil.Process = lambda p: types.SimpleNamespace(name=lambda: "widget.exe")
+        desktop.gaming.closed = lambda h: False
+        desktop.handover.above = lambda p: p in above
+        try:
+            got = d.tucked("widget")
+        except desktop.AppChanged as e:
+            got = e
+        ok("tucked ignores elevated sibling before ambiguity", isinstance(got, dict) and got["window_id"] == 102, got)
+        above.clear()
+        try:
+            d.tucked("widget")
+            raised = False
+        except desktop.AppChanged:
+            raised = True
+        ok("tucked still raises AppChanged for two reachable hidden windows", raised)
+        try:
+            res = d.has("widget")
+        except desktop.AppChanged as e:
+            res = e
+        ok("has returns False instead of raising AppChanged for two hidden windows", res is False, res)
+    finally:
+        (desktop.native.u, desktop.native.PROC, desktop.native.home, desktop.native.title, desktop.native.kind, desktop.native.passing,
+         desktop.psutil.Process, desktop.gaming.closed, desktop.handover.above) = was
+
+
+for part in (next_, asked, runs, back, undone, windows, tasks, tucked_apps): part()
 BOX.cleanup()
 print(f"{count[0]} of {count[1]}")
 sys.stdout.flush(); os._exit(count[0] != count[1])

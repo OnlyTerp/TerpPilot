@@ -769,9 +769,10 @@ class Desktop:
                 continue
             if app.casefold() in names and self.allowed(p):
                 found.append(dict(pid=p, window_id=h, title=title, app_name=app))
+        found = [x for x in found if not gaming.closed(x["window_id"]) and not handover.above(x["pid"])]
         if len(found) > 1:
             raise AppChanged(f"More than one {want} window is hidden. Which one do you want?")
-        if found and not gaming.closed(found[0]["window_id"]) and not handover.above(found[0]["pid"]):
+        if found:
             return found[0]
 
     def has(self, name):
@@ -780,7 +781,13 @@ class Desktop:
         if want and any(want == plain(x["app_name"]) or want in OWN.get(x["app_name"].casefold(), "").split("|") for x in self.windows()):
             return True
         apps = self.installed()                 # and not self.apps: another thread may want the list anew just now
-        return bool(want) and (want in apps or any(want in OWN.get(program_of(a), "").split("|") for a in apps.values()) or sum(k.endswith(" " + want) and self.fair(k, want) for k in apps) == 1 or bool(self.tucked(want)))
+        if not want:
+            return False
+        if want in apps or any(want in OWN.get(program_of(a), "").split("|") for a in apps.values()) or sum(k.endswith(" " + want) and self.fair(k, want) for k in apps) == 1:
+            return True
+        with contextlib.suppress(AppChanged):
+            return bool(self.tucked(want))
+        return False
 
     @staticmethod
     def app_id(app):
