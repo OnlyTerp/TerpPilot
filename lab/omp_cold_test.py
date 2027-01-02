@@ -323,5 +323,45 @@ class Cold(unittest.TestCase):
         self.assertEqual((self.starts, self.sink), ([], []), out)
 
 
+class EditorFoldAllCursorGuard(unittest.TestCase):
+    def test_fold_all_and_unfold_all_require_code_cursor(self):
+        import sys
+        from pathlib import Path
+        kit_dir = str(Path(__file__).resolve().parents[1] / "kit")
+        if kit_dir not in sys.path:
+            sys.path.insert(0, kit_dir)
+        from practice import load
+
+        a, host = load(Path(__file__).resolve().parents[1] / "addons" / "editor" / "addon.py")
+        try:
+            def make_win(focus="terminal", extra=""):
+                rows = {
+                    1: dict(role="Edit", label="main.py, Editor Group 1", value="", enabled=True, focused=focus == "code"),
+                    2: dict(role="Edit", label="Terminal 1, pwsh", value="", enabled=True, focused=focus == "terminal"),
+                    3: dict(role="Edit", label="Search: Type Search Term", value="", enabled=True, focused=focus == "box"),
+                }
+                w = SimpleNamespace(app="Code.exe", title="main.py - shop - Visual Studio Code", at=dict(pid=7, window_id=70),
+                                    term=None, rows=rows, text="main.py" + extra)
+                w.read = lambda: w
+                return w
+
+            host.terppilot.act = lambda step, window: host.steps.append(step)
+            for focus, extra, want in (("terminal", "", "in the terminal"), ("box", "", "not in your code"), ("code", "\n-- NORMAL --", "Vim")):
+                for act in ("fold_all", "unfold_all"):
+                    host.steps.clear()
+                    with self.assertRaises(RuntimeError) as ctx:
+                        a.serve(dict(do="editor", act=act), make_win(focus, extra))
+                    self.assertIn(want, str(ctx.exception))
+                    self.assertEqual(host.steps, [])
+
+            for act, expected in (("fold_all", ["ctrl+k", "ctrl+0"]), ("unfold_all", ["ctrl+k", "ctrl+j"])):
+                host.steps.clear()
+                said = a.serve(dict(do="editor", act=act), make_win("code"))
+                self.assertTrue(said.startswith("Pressed "), said)
+                self.assertEqual([s["keys"] for s in host.steps], expected)
+        finally:
+            a.close()
+
+
 if __name__ == "__main__":
     unittest.main()

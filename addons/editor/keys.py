@@ -26,7 +26,7 @@ FOR = dict(definition="go to the definition", implementation="go to the implemen
            new_terminal="create a terminal", accept="accept this change", reject="reject this change",
            save_all="save all files", close="close this file", line="go to a line", file="open a file by its name", symbol="find a symbol", search="search in all files", rename="rename the symbol", command="run one of its commands")
 # These mean the place in the code where the cursor is. In a terminal or a box beside it they would do something else.
-HERE = set("definition implementation references breakpoint comment uncomment format fold unfold duplicate up down delete next_match all_matches rename".split())
+HERE = set("definition implementation references breakpoint comment uncomment format fold unfold fold_all unfold_all duplicate up down delete next_match all_matches rename".split())
 MOVES = set("definition next_error previous_error next_tab previous_tab back forward".split())         # somewhere else, which can be read afterwards
 # These change no file and run nothing, and by key or menu nobody is asked about them, so they are not asked about from the list of commands either. rename only opens its box there: the new name is asked about
 LOOKS = MOVES | set("implementation references fold unfold fold_all unfold_all next_match all_matches split terminal rename".split())
