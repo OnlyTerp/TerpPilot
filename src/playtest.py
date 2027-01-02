@@ -1102,9 +1102,11 @@ class Playtest:
         if place.kind == "code":
             title = str(getattr(window, "title", "") or "")
             name = re.split(r"\s+[-–—]\s+", title.strip(" ●*•"))[0]
-            near = [*near, *([name] if os.path.isfile(os.path.join(job.root, name)) else [])]
-            if name in near:
-                job.facts.append(f"Open in his editor: {name}")
+            if name and at_home(name, job.root) and os.path.isfile(path := os.path.join(job.root, name)):
+                rel = os.path.relpath(path, job.root)
+                if not SECRET.search(rel):
+                    near = [*near, rel]
+                    job.facts.append(f"Open in his editor: {rel}")
         if last and last.answer and time.time() - last.ended < FRESH and STILL.fullmatch(plain(job.words)):
             job.facts.append(f"Before this he asked: {last.words}\nWhat was done then: {clean(last.answer)[:600]}\nFiles changed then: {', '.join(list(last.before.how)[:12]) if last.before and last.before.left is not None else 'none'}")
             job.conv = last.conv

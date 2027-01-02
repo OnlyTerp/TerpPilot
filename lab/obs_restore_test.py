@@ -298,6 +298,44 @@ class Restore(unittest.TestCase):
         self.ask("unmute", "Guest")
         self.assertFalse(self.inputs["Guest"][1])
 
+    def test_playtest_code_title_stays_inside_project_and_skips_secrets(self):
+        import tempfile, types, unittest.mock as mock
+        src = str(Path(__file__).resolve().parents[1] / "src")
+        if src not in sys.path:
+            sys.path.insert(0, src)
+        import playtest
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "proj"
+            root.mkdir()
+            (root / "main.py").write_text("print(1)\n", "utf-8")
+            (root / ".env").write_text("API_KEY=secret\n", "utf-8")
+            outside = Path(tmp) / "outside.txt"
+            outside.write_text("private notes\n", "utf-8")
+            host = types.SimpleNamespace(data=tmp, terppilot=types.SimpleNamespace(window=None, guest=None), addons={})
+            p = playtest.Playtest(host)
+            place = playtest.Place(str(root), "code")
+            for title in (f"{outside} - proj - Visual Studio Code", "..\\outside.txt - proj", ".env - proj - Visual Studio Code"):
+                own = Path(tmp) / f"job-{abs(hash(title))}"
+                own.mkdir(exist_ok=True)
+                job = playtest.Job(own, place, "fix the bug")
+                win = types.SimpleNamespace(title=title, text="")
+                with mock.patch.object(p, "choose", lambda j, s: setattr(j, "who", "codex")), \
+                     mock.patch.object(p, "way", lambda pl: None), \
+                     mock.patch.object(p, "evidence", lambda pl, w: ([], "", [])):
+                    p.prepare(job, {}, win, (), ())
+                self.assertEqual(job.near, [], title)
+                self.assertFalse(any("Open in his editor" in f for f in job.facts), (title, job.facts))
+            own = Path(tmp) / "job-ok"
+            own.mkdir(exist_ok=True)
+            job = playtest.Job(own, place, "fix the bug")
+            win = types.SimpleNamespace(title="main.py - proj - Visual Studio Code", text="")
+            with mock.patch.object(p, "choose", lambda j, s: setattr(j, "who", "codex")), \
+                 mock.patch.object(p, "way", lambda pl: None), \
+                 mock.patch.object(p, "evidence", lambda pl, w: ([], "", [])):
+                p.prepare(job, {}, win, (), ())
+            self.assertEqual(job.near, ["main.py"])
+            self.assertIn("Open in his editor: main.py", job.facts)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
