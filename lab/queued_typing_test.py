@@ -1,5 +1,11 @@
 """Count typing against the cursor at dispatch, including steps queued behind Tab."""
+import json
+import os
+import shutil
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 from horizon_test import pilot, planner, rig
 
@@ -63,6 +69,42 @@ class QueuedTyping(unittest.TestCase):
         sent, result = self.run_tab(2, redraw=True)
         self.assertEqual(sent, [(1, "OK")], result)
         self.assertEqual(result["status"], "ask", result)
+
+
+class ShellPanelRestore(unittest.TestCase):
+    def test_open_panel_restores_and_refits_minimized_window(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        lab = Path(__file__).resolve().parent
+        do_js = """
+x.order({ do: 'open-panel' });
+const panel = x.all.find(w => w.name === 'panel');
+let minimized = true, restored = 0;
+panel.isMinimized = () => minimized;
+panel.restore = () => { restored++; minimized = false; };
+panel.setMinimumSize = () => {};
+panel.setBounds({ x: 3000, y: 100, width: 900, height: 600 });
+x.order({ do: 'open-panel', page: 'voice' });
+out.restored = restored;
+out.minimized = panel.isMinimized();
+out.bounds = panel.getBounds();
+out.sent = panel.sent;
+"""
+        with tempfile.TemporaryDirectory(prefix="panel-restore-") as tmp:
+            folder = Path(tmp)
+            (folder / "do.js").write_text(do_js, "utf-8")
+            proc = subprocess.run(
+                [node, str(lab / "shell_stand.js"), f"--data={folder}"],
+                stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
+                timeout=30, env={**os.environ, "ELECTRON_RUN_AS_NODE": "1"},
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+            out = json.loads(proc.stdout.splitlines()[-1])
+        self.assertEqual(out["restored"], 1, out)
+        self.assertFalse(out["minimized"], out)
+        self.assertLessEqual(out["bounds"]["x"] + out["bounds"]["width"], 1920, out)
+        self.assertIn({"do": "page", "page": "voice"}, out["sent"], out)
 
 
 if __name__ == "__main__":
