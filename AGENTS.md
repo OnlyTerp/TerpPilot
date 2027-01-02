@@ -83,6 +83,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/plain.py`, `src/undo.py` | what the user is told when something did not work, and taking things back |
 | `src/handover.py`, `src/overlay.py` | waiting for what only the user can do, such as a password, and recognising cookie notices and popups |
 | `src/privacy.py`, `src/sent.py`, `src/meter.py`, `src/memory.py` | what is kept and forgotten, what the models were sent, what it cost, what it knows about the user |
+| `src/memory_vault.py` | facts kept for months, each in the scope of one project or person: consolidated, forgotten with a receipt, and notes for Obsidian read back after writing. No part of the program uses it yet |
 | `src/silent.py`, `src/veil.py` | no microphone and no sound, and keeping private things off a screen that others can see |
 | `src/choices.py` | the settings page: tries a new part before it replaces the old one |
 | `src/voice.py`, `src/speech.py`, `src/ears.py` | live voice, local voice, speech recognition |
