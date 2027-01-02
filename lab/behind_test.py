@@ -150,5 +150,35 @@ def owed():
     d = d_with(); d.heard = lambda x: "Esta es una" if len(x) == 30 else "Esta es"; tongue.code = "es"; got = d.command("Nueva línea."); tongue.code = "en"; check("the words before a line break in another language", not got, d.old)
 
 
+def date_bound():
+    import datetime, knobs
+    cur, focus, fields = [datetime.date(2026, 6, 15)], [0], ("y", "m", "d")
+    lo, hi = datetime.date(2020, 1, 1), datetime.date(2026, 6, 15)
+    was = (knobs.text_of, knobs.press, knobs.rect, knobs.tap)
+    def text_of(hwnd): return cur[0].strftime("%Y-%m-%d")
+    def press(hwnd, code):
+        if code == knobs.RIGHT: focus[0] = (focus[0] + 1) % 3; return
+        delta = 1 if code == knobs.UP else -1 if code == knobs.DOWN else 0
+        if not delta: return
+        d, f = cur[0], fields[focus[0]]
+        if f == "y": nxt = d.replace(year=d.year + delta)
+        elif f == "m":
+            m = d.month + delta
+            if not 1 <= m <= 12: return
+            nxt = d.replace(month=m)
+        else:
+            day = d.day + delta
+            if not 1 <= day <= 28: return
+            nxt = d.replace(day=day)
+        if lo <= nxt <= hi: cur[0] = nxt
+    knobs.text_of, knobs.press, knobs.rect, knobs.tap = text_of, press, lambda h: (0, 0, 100, 20), lambda *a: None
+    try:
+        try: knobs.date(1, "2020-04-10"); ok = cur[0] == datetime.date(2020, 4, 10)
+        except Exception as e: ok = False; cur[0] = str(e)
+    finally:
+        knobs.text_of, knobs.press, knobs.rect, knobs.tap = was
+    check("date picker at maximum bound can step down to an earlier date", ok, cur[0])
+
+
 if __name__ == "__main__":
-    delay(); same(); put_off(); owed(); print(f"{sum(good)} of {len(good)}"); os._exit(not all(good))
+    delay(); same(); put_off(); owed(); date_bound(); print(f"{sum(good)} of {len(good)}"); os._exit(not all(good))
