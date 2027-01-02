@@ -242,6 +242,18 @@ class Practice(unittest.TestCase):
             self.assertFalse(got["waiting"])
             if not case: self.assertIn("300 seconds", got["say"])
 
+    def test_diagram_graph_dots_stay_in_bounds(self):
+        import diagram
+        for script in ("graph 0 10\n  dot 2 50: Peak", "graph 0 10\n  dot 2 80: A\n  dot 5 1: B\n  dot 8 2: C",
+                       "graph 0 5\n  fn x\n  dot 2 100: Outlier"):
+            pic = diagram.make(script)
+            box = pic.top.box
+            dots = [p for p in pic.parts if p["k"] == "ellipse"]
+            self.assertTrue(dots, script)
+            for d in dots:
+                self.assertGreaterEqual(d["y"], box[1] - 20, (script, d, box))
+                self.assertLessEqual(d["y"] + d["h"], box[3] + 20, (script, d, box))
+
 
 if __name__ == "__main__":
     try: unittest.main()

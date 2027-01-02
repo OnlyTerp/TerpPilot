@@ -1017,10 +1017,12 @@ class Pens:
         runs = [(k, run) for k, run in runs if sum(b is not None for _, b in run) > 1]          # sqrt(x-4) has a curve only beyond 4
         dots = [(k, *[float(v) for v in k.words if re.fullmatch(r"-?\d+(?:\.\d+)?", v)][:2]) for k in n.kids if k.kind == "dot"]
         dots = [d for d in dots if len(d) == 3]
-        seen = sorted([b for _, run in runs for _, b in run if b is not None] + [0.0]) + [d[2] for d in dots]
+        curve_ys = sorted([b for _, run in runs for _, b in run if b is not None] + [0.0])
+        dot_ys = [d[2] for d in dots]
+        seen = sorted(curve_ys + dot_ys)
         y0, y1 = num[2:4] if len(num) > 3 and num[3] > num[2] else (min(seen), max(seen))
-        if len(num) < 4 and (y1 - y0) > 12 * (seen[int(.9 * len(seen)) - 1] - seen[int(.1 * len(seen))] or 1):       # 1/x runs away: show where it lives
-            y0, y1 = seen[int(.08 * len(seen))], seen[int(.92 * len(seen)) - 1]
+        if len(num) < 4 and len(curve_ys) > 20 and (curve_ys[-1] - curve_ys[0]) > 12 * (curve_ys[int(.9 * len(curve_ys)) - 1] - curve_ys[int(.1 * len(curve_ys))] or 1):       # 1/x runs away: show where it lives
+            y0, y1 = min([curve_ys[int(.08 * len(curve_ys))], *dot_ys]), max([curve_ys[int(.92 * len(curve_ys)) - 1], *dot_ys])
         y0, y1 = (y0, y1) if y1 > y0 else (y0 - 1, y1 + 1)
         if len(num) < 4:
             y0, y1 = y0 - .06 * (y1 - y0) * (y0 < 0), y1 + .08 * (y1 - y0)
