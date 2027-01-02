@@ -322,8 +322,9 @@ class Trail:
     def moved(self, before):
         """How long the mouse had not moved at this moment. None: nobody knows, the call is that young."""
         way = [p for p in list(self.path) if p[0] <= before]
+        end = way[-1][1:] if way else None
         for p, q in zip(reversed(way[:-1]), reversed(way)):
-            if math.dist(p[1:], q[1:]) > 3:
+            if math.dist(p[1:], end) > 3:
                 return before - q[0]
         return before - way[0][0] if way and before - way[0][0] > STILL else None
 
