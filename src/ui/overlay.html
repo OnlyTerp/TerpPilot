@@ -450,11 +450,12 @@ function mate(e) {
     m.tag.classList.remove("brief"); m.wide = m.full = m.tag.offsetWidth;
     if (OVER[state]) m.ends = setTimeout(part, OVER[state], e.who, true);
   } else if (OVER[state]) m.ends = setTimeout(part, OVER[state], e.who, true);
-  const on = e.away ? nearest(e) : inside(to);
-  m.el.style.visibility = e.away !== "film" && (on || !e.away && inside(m.at)) ? "" : "hidden";
+  const film = e.away === "film", on = e.away ? !film && nearest(e) : inside(to);
+  m.el.style.visibility = !film && (on || !e.away && inside(m.at)) ? "" : "hidden";
   if (on && window.shell) shell.show();
-  m.away = !!e.away; m.sides = e.room;
+  m.away = !!e.away && !film; m.film = film; m.sides = e.room;
   m.tag.classList.remove("brief"); m.wide = m.full;
+  if (film) { m.run?.cancel(); m.way = m.run = null; return empty(); }
   if (e.away) return on ? dock(m, to, fresh) : go(m, to);
   if (under(to)) return beside(m, to, e.down);
   m.el.classList.remove("beside");
@@ -488,7 +489,7 @@ function beside(m, [x], soon) {
 function dock(m, [x, y], fresh) {
   const left = x < innerWidth / 2, taken = [...mates.values()].filter(o => o !== m && o.away && o.left === left).map(o => o.at[1]);
   let to = Math.max(8, Math.min(innerHeight - 120, y));
-  while (taken.some(t => Math.abs(t - to) < SLOT)) to = to + SLOT > innerHeight - 90 ? 8 : to + SLOT;
+  for (let tries = 0, limit = Math.max(1, Math.ceil((innerHeight - 82) / SLOT) + 1); tries < limit && taken.some(t => Math.abs(t - to) < SLOT); tries++) to = to + SLOT > innerHeight - 90 ? 8 : to + SLOT;
   m.left = left; m.el.classList.toggle("left", left);
   m.hang = [left ? 0 : 1 - m.wide, 0];
   m.tag.style.transform = px(m.hang);
@@ -586,7 +587,7 @@ function take(m) {
   else if (m.op === "tone") for (const id of m.ids) groups.get(id)?.querySelectorAll("[data-tone]").forEach(e => { if (e.tagName !== "text") { e.style.fill = TONES[m.tone]; if (e.getAttribute("stroke")) e.setAttribute("stroke", EDGE[m.tone]); } });
 }
 let resting = 0;                              // the window stays a moment after a touch: the next press is usually near, and showing it again costs frames
-const empty = () => { if (!groups.size && !root.childElementCount && !finger.childElementCount && !counted.childElementCount && !caption && !held.childElementCount && ![...mates.values()].some(m => inside(m.at)) && !dwelt.childElementCount && performance.now() >= resting) { say({ t: "draw empty" }); if (window.shell) shell.hide(); } };
+const empty = () => { if (!groups.size && !root.childElementCount && !finger.childElementCount && !counted.childElementCount && !caption && !held.childElementCount && ![...mates.values()].some(m => !m.film && inside(m.at)) && !dwelt.childElementCount && performance.now() >= resting) { say({ t: "draw empty" }); if (window.shell) shell.hide(); } };
 const say = m => { if (socket && socket.readyState === 1) socket.send(JSON.stringify({ ...m, screen: screenNo })); };
 function connect(wait = 250) {
   socket = new WebSocket(`ws://${location.host}/live?k=${encodeURIComponent(ask.get("k"))}&role=overlay&screen=${screenNo}`);
