@@ -229,8 +229,16 @@ class Web:
                     proxy = None                                # a SOCKS proxy: tried without
         to, at = (proxy.hostname, proxy.port or 80) if proxy else (u.hostname, port)
         found = _look_up(to, at)
-        if u.scheme == "http" and leads_away(found):
-            raise core.Down(f"In this network, {self.host} leads to a machine outside of it, so I will not send what is in your windows there without https.")
+        if u.scheme == "http":
+            if leads_away(found):
+                raise core.Down(f"In this network, {self.host} leads to a machine outside of it, so I will not send what is in your windows there without https.")
+            found = [ip for ip in found if _private(ip)]
+            if self.key():
+                found = [ip for ip in found if (lambda a: (getattr(a, "ipv4_mapped", None) or a).is_loopback)(ipaddress.ip_address(ip.split("%")[0]))]
+                if not found:
+                    raise core.Down(f"In this network, {self.host} does not lead to this computer, so I will not send your key there without https.")
+            if not found:
+                raise core.Down(f"In this network, {self.host} leads to a machine outside of it, so I will not send what is in your windows there without https.")
         trouble: Exception | None = None
         for ip in found[:4]:                                    # to what was just looked at, not to whatever the name means a moment later
             sock = socket.socket(socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM)
