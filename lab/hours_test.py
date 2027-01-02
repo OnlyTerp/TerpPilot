@@ -31,4 +31,22 @@ log = "".join(p.read_text("utf-8", "replace") for p in (S.OUT / "data/calls").gl
 r = ask(s, "forget the last ten minutes"); check("forget the last ten minutes takes what was counted in them, and only that", day() == {"winword": 1200} and "Done" in r[1], (day(), r))
 forget, real.wipe = real.wipe, lambda since: 1 / 0; r = ask(s, "forget the last ten minutes"); check("one that cannot forget is named, and nobody says it was forgotten", "add-on hours" in r[1] and "Done" not in r[1], r); real.wipe = forget
 fill(); r = ask(s, "delete everything you have on me"); real.add("excel", 60, time.time()); real.save(); real.look(); check("delete everything takes the file and ends the count", not file.exists() and not real.on, (day(), real.on, r))
+import ctypes as _c
+from pathlib import Path as _P
+sys.path.append(str(_P(__file__).resolve().parents[1] / "kit"))
+import nowindows as _nw
+_fake_com = _nw.Nothing("comtypes")
+class _FakeIUnknown(_fake_com.IUnknown): pass
+try:
+    _s_arg = _nw.shape(None, _FakeIUnknown)
+    _s_err = _nw.shape(None, _fake_com.COMError)
+    _s_ret = _nw.shape(_FakeIUnknown, _c.c_int)
+    _s_real = _nw.shape(_c.c_long, _c.c_void_p, _c.c_int)
+    _nw_ok = (_s_arg._argtypes_ == (_c.c_void_p,) and _s_err._argtypes_ == (_c.c_void_p,)
+              and _s_ret._restype_ is None and _s_ret._argtypes_ == (_c.c_int,)
+              and _s_real._restype_ is _c.c_long and _s_real._argtypes_ == (_c.c_void_p, _c.c_int))
+    _nw_got = (_s_arg._argtypes_, _s_ret._restype_)
+except Exception as _exc:
+    _nw_ok, _nw_got = False, repr(_exc)
+check("nowindows.shape handles non-ctypes types from Nothing subclasses and error classes", _nw_ok, _nw_got)
 s.host.close(); print("FAILED: " + ", ".join(S.failed) if S.failed else "hours: all good", flush=True); os._exit(bool(S.failed))
