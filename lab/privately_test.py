@@ -72,4 +72,62 @@ for command in (NEWS, f'"{AT}chrome.exe" --incognito {NEWS}'):
     try: native.launch(command); got = ""
     except OSError as e: got = str(e)
     check("a test never opens the browser of whoever uses this PC", "a test wanted to open" in got, got)
+
+# ---- mate/link: self.thread is tracked under lock so leave(wait) joins it and old threads cannot clobber it ----
+import threading as _th
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import addons.mate.link as mate_link
+_old_popen = mate_link.subprocess.Popen
+try:
+    class _FakeProc:
+        def __init__(self, *a, **k): self.stdin = Fake(write=lambda b: None, flush=lambda: None, close=lambda: None); self.stdout = iter(())
+        def poll(self): return None
+        def wait(self, t=None): return 0
+        def kill(self): pass
+    mate_link.subprocess.Popen = _FakeProc
+    _gate, _finished = _th.Event(), _th.Event()
+    class _SlowLink(mate_link.Link):
+        def run(self, out):
+            _gate.wait(2)
+            try: super().run(out)
+            finally: _finished.set()
+    _lk = _SlowLink(["fake"], lambda m, g: None, lambda why: None)
+    _lk.send("goal", do="follow", what="", n=1)
+    _t_now = getattr(_lk, "thread", None)
+    _th.Timer(.1, _gate.set).start()
+    _lk.leave(wait=2)
+    check("Link.leave(wait) joins the worker thread even if called before run() starts",
+          _t_now is not None and _finished.is_set() and not _t_now.is_alive(),
+          (_t_now, _finished.is_set()))
+    _g1, _g2, _in1, _started2 = _th.Event(), _th.Event(), _th.Event(), _th.Event()
+    _runs = []
+    class _RaceLink(mate_link.Link):
+        def run(self, out):
+            idx = len(_runs); _runs.append(_th.current_thread())
+            if idx == 0:
+                _in1.set()
+                _g1.wait(2)
+                super().run(out)
+            else:
+                _started2.set()
+                _g2.wait(2)
+                super().run(out)
+    _lk2 = _RaceLink(["fake"], lambda m, g: None, lambda why: None)
+    _lk2.send("goal", do="follow", what="", n=1)
+    _in1.wait(2)
+    _lk2.leave()
+    _lk2.send("goal", do="follow", what="", n=1)
+    _started2.wait(2)
+    _t2 = getattr(_lk2, "thread", None)
+    _g1.set()
+    _runs[0].join(2)
+    _after = getattr(_lk2, "thread", None)
+    _g2.set()
+    _lk2.leave(wait=2)
+    check("a late-starting previous Link thread cannot clobber self.thread of the current session",
+          _t2 is _runs[1] and _after is _runs[1],
+          (_t2, _after, _runs))
+finally:
+    mate_link.subprocess.Popen = _old_popen
+
 print(f"{good}/{good + bad}"); sys.exit(bool(bad))
