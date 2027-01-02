@@ -848,6 +848,10 @@ class Meetings:
         clear = 0
         while clear < 2 and not self.off.wait(self.EVERY):       # twice, because a call may let go of the microphone for a moment
             clear = 0 if self.others() else clear + 1
+        if self.off.is_set():
+            with self.lock:
+                self.waiting = False
+            return
         self.untold()
         with self.lock:
             self.waiting, some = False, self.kept[:]
