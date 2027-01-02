@@ -223,7 +223,24 @@ def unfinished():
     return s
 
 
-ALL = dict(undo=undo_, minutes=minutes, everything=everything, notes=notes, on_model_word=on_model_word, interrupted=interrupted, unfinished=unfinished)
+def abroad_quotes():
+    import abroad
+    cases = [
+        ("de", 'warte bitte bis da "Bitte warten" steht', 'wait until it says "Bitte warten"'),
+        ("de", 'speicher es bitte als "Danke dir" ab', "save it as Danke dir"),
+        ("de", 'bitte speicher es als "Sag danke" bitte', "save it as Sag danke"),
+        ("es", 'por favor espera hasta que diga "Muchas gracias"', 'wait until it says "Muchas gracias"'),
+        ("es", 'espera por favor hasta que diga "Gracias"', 'wait until it says "Gracias"'),
+        ("fr", 'attends s\'il te pla\u00eet que \u00e7a dise "Merci beaucoup"', 'wait until it says "Merci beaucoup"'),
+        ("it", 'per favore aspetta che dica "Molte grazie"', 'wait until it says "Molte grazie"'),
+    ]
+    for code, raw, want in cases:
+        got = abroad.english(raw, code)
+        check(f"abroad keeps polite words inside quotes ({code}): {raw}", got == want, (got, want))
+    return None
+
+
+ALL = dict(undo=undo_, minutes=minutes, everything=everything, notes=notes, on_model_word=on_model_word, interrupted=interrupted, unfinished=unfinished, abroad_quotes=abroad_quotes)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True); s = None
