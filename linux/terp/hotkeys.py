@@ -283,7 +283,11 @@ class SwayKeys:
             self._listen()
         *mods, key = re.split(r"\+(?=.)", combo)
         keys = "+".join([self.MODS[m] for m in mods] + [_xkb(key)])
-        if not (self._say(f"bindsym --no-repeat {keys} nop terppilot {name} down") and self._say(f"bindsym --release {keys} nop terppilot {name} up")):
+        if not self._say(f"bindsym --no-repeat {keys} nop terppilot {name} down"):
+            raise Trouble("Sway did not take that key")
+        if not self._say(f"bindsym --release {keys} nop terppilot {name} up"):
+            if self.bound.get(name) != keys:
+                self._say(f"unbindsym --no-repeat {keys}")
             raise Trouble("Sway did not take that key")
         self.unbind(name) if name in self.bound and self.bound[name] != keys else None
         self.bound[name] = keys
