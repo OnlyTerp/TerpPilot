@@ -363,6 +363,7 @@ class Wake:
 
     hung_up = -1.0
     monitor_wanted = False
+    told_on = None
     own_phrase = "Hey Terp"                      # what the phrase is or would be, switched on or not
 
     def __init__(self, session):
@@ -391,13 +392,15 @@ class Wake:
             want = ""
         if not want and not self.mode:
             self.judge = None                   # it holds on to the model, and with it to the memory on the graphics card
-        if want != self.told:
-            if self.told and self.mode != "held":
+        on = bool(self.phrase)
+        if want != self.told or on != self.told_on:
+            changed = want != self.told
+            if changed and self.told and self.mode != "held":
                 # Discard captured speech and queued requests even if wake is immediately re-enabled.
                 self.hang_up()
-            self.told = want
-            self.s.push(t="wait", phrase=want, on=bool(self.phrase))
-            if want:
+            self.told, self.told_on = want, on
+            self.s.push(t="wait", phrase=want, on=on)
+            if changed and want:
                 self.sound.put("ready")
 
     def listens(self):
