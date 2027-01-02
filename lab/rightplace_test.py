@@ -213,8 +213,27 @@ def real(runs=5):
     check("he goes there himself: it goes on there", (note(), letter()) == SAID[:2], (note(), letter())); tab.close(); lc.stop(); k.close(); web.shutdown(); return h
 
 
+def fixit_audio_service():
+    import fixit
+    class DeadSound:
+        def all(self): raise OSError("audio service stopped")
+    for stopped in ("Audiosrv", "AudioEndpointBuilder"):
+        p = fixit.Pc.__new__(fixit.Pc)
+        p.sound = DeadSound()
+        p.service = lambda n, s=stopped: (n != s, "automatic")
+        try:
+            facts = p.playing()
+            found = fixit.sound(p, facts)
+            ok = len(found) == 1 and found[0].key == ("service", stopped)
+            info = (facts, [(x.key, x.text) for x in found])
+        except Exception as e:
+            ok, info = False, repr(e)
+        check(f"Pc.playing reports stopped {stopped} without querying audio COM", ok, info)
+
+
 PARTS = dict(undo=undo_, watch=watch, dictate=dictate_, real=real)
 if __name__ == "__main__":
+    fixit_audio_service()
     for part in [x for x in sys.argv[1:] if x in PARTS] or ["undo", "dictate"]:
         print("==", part, flush=True); s = None
         try: s = PARTS[part](*[int(x) for x in sys.argv[2:] if x.isdigit()])

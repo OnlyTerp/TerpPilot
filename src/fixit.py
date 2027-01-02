@@ -359,11 +359,14 @@ class Pc:
 
     def playing(self):
         """Where the sound comes out, how loud, and how loud the program in front is."""
+        services = {n: self.service(n) for n in ("AudioEndpointBuilder", "Audiosrv")}
+        if any(s and not s[0] for s in services.values()):
+            return dict(services=services, devices=[], endpoint=None, volume=None, front="", sessions=None, levels=(), peak=0)
         every, exe = self.sound.all(), self.front()
         endpoint = next((id for id, _, on in every if on), None)
         now = self.volume(endpoint) if endpoint else None
         _, sessions, levels = self.mixer(exe)
-        return dict(services={n: self.service(n) for n in ("AudioEndpointBuilder", "Audiosrv")}, devices=[(name, on) for _, name, on in every], endpoint=endpoint, volume=now, front=exe, sessions=sessions, levels=levels, peak=self.peak() if now else 0)
+        return dict(services=services, devices=[(name, on) for _, name, on in every], endpoint=endpoint, volume=now, front=exe, sessions=sessions, levels=levels, peak=self.peak() if now else 0)
 
     @staticmethod
     def output(endpoint):
