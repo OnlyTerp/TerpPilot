@@ -69,14 +69,14 @@ h1 i{font-style:normal;transition:color .18s}h1 i.got{color:var(--lime)}h1 u{tex
 <div id="aloud" class="unseen" role="status"></div>
 <script>
 const $=i=>document.getElementById(i),B=document.body,K=new URLSearchParams(location.search),key=K.get('k'),host=Object.assign({on(){}},window.shell||{}),still=matchMedia('(prefers-reduced-motion:reduce)');
-let ws,W=null,S={},shown='',told='',line=0,roll=0;
+let ws,W=null,S={},shown='',told='',line=0,roll=0,shownSent=0,chatGen=0;
 const send=m=>ws&&ws.readyState===1&&ws.send(JSON.stringify(m)),wait=ms=>new Promise(r=>setTimeout(r,ms)),plain=s=>s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu,'');
 const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids);return e};
 const check=()=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(s.namespaceURI,'path');for(const[k,v]of Object.entries({width:16,height:16,viewBox:'0 0 18 18',fill:'none',stroke:'currentColor','stroke-width':2.2,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':true}))s.setAttribute(k,v);p.setAttribute('d','M3.2 9.6l3.8 3.8 7.8-8.6');s.append(p);return s};
 /* The words that never change */
 function words(w){W=w;document.title=w.title;$('name').textContent=w.name;$('safe').textContent=w.safe;$('who').firstChild.textContent=w.friend[0];$('who').lastChild.textContent=w.friend;$('send').textContent=w.send;$('field').dataset.empty=w.empty;$('field').ariaLabel=w.empty;
  $('talk').setAttribute('role','group');$('talk').ariaLabel=w.talk;$('type').textContent=w.type;$('again').textContent=w.again;$('real').firstChild.textContent=w.real;
- $('did').replaceChildren(...w.did.map(t=>el('li','',check(),t)));$('talk').replaceChildren(...w.old.map(([me,t])=>el('p',me?'me':'',t)));$('talk').scrollTop=1e9}
+ $('did').replaceChildren(...w.did.map(t=>el('li','',check(),t)));$('talk').replaceChildren(...w.old.map(([me,t])=>el('p',me?'me':'',t)));$('talk').scrollTop=1e9;shownSent=0;chatGen++}
 /* The sentence. Its words are lit one by one as they are found in what was heard */
 function sentence(text){if(shown===text)return;shown=text;const quoted=text[0]==='\u201c',all=(quoted?text.slice(1,-1):text).split(' ').flatMap((w,i)=>[...i?[' ']:[],el('i','',w)]);
  $('say').replaceChildren(...quoted?[el('u','','\u201c'),...all,el('u','','\u201d')]:all)}
@@ -86,7 +86,7 @@ async function show(m){const was=S,mine=++line;S=m;if(!m.rolling)stopRoll();if(m
  size();document.documentElement.dataset.contrast=m.contrast==='strong'?'strong':'';
  const over=m.step==='over',news=!!m.heard&&m.n!==was.n;
  if(news){$('note').replaceChildren(W.heard+' ',el('b','','\u201c'+m.heard+'\u201d'));if(m.good){light(m.heard,mine);await wait(still.matches?250:420);if(mine!==line)return}}
- if((m.draft||'')!==(was.draft||'')||(m.sent||[]).length!==(was.sent||[]).length)await chat(m,was,mine);if(mine!==line)return;
+ if((m.draft||'')!==$('field').textContent||(m.sent||[]).length!==shownSent)await chat(m,was,mine);if(mine!==line)return;
  if(m.rolling&&!roll)startRoll();
  if(news&&m.good){await wait(still.matches?500:650);if(mine!==line)return}
  B.classList.toggle('over',over);$('did').hidden=$('real').hidden=!over;
@@ -98,10 +98,10 @@ async function show(m){const was=S,mine=++line;S=m;if(!m.rolling)stopRoll();if(m
 function tell(t){if(t===told)return;told=t;$('aloud').textContent=t}
 /* TerpPilot at work in the chat: letter by letter in the box, a press on Send, and the message stands there */
 async function chat(m,was,mine){const f=$('field'),s=$('send');
- const now_=m.sent||[],had=was.sent||[];
- if(now_.length>had.length){s.classList.add('busy');await wait(still.matches?0:320);s.classList.remove('busy');f.textContent='';s.classList.add('off');for(const x of now_.slice(had.length))add('me',x);const d=el('small','',check(),W.sent);$('talk').append(d);down();
-  if(!had.length)wait(still.matches?0:1100).then(()=>{if((S.sent||[]).length){add('',W.reply);down()}});return}
- if(now_.length<had.length)words(W);         // from the beginning
+ const now_=m.sent||[],had=shownSent;
+ if(now_.length>had){s.classList.add('busy');await wait(still.matches?0:320);s.classList.remove('busy');if(mine!==line)return;f.textContent='';s.classList.add('off');for(const x of now_.slice(had))add('me',x);const d=el('small','',check(),W.sent);$('talk').append(d);down();shownSent=now_.length;const gen=chatGen;
+  if(!had)wait(still.matches?0:1100).then(()=>{if(gen===chatGen&&(S.sent||[]).length){add('',W.reply);down()}});return}
+ if(now_.length<had)words(W);         // from the beginning
  const to=m.draft||'',from=f.textContent;s.classList.toggle('off',!to);if(still.matches||!to){f.textContent=to;return}
  f.classList.add('busy');let k=0;while(k<from.length&&k<to.length&&from[k]===to[k])k++;
  for(let i=from.length-1;i>=k;i--){f.textContent=from.slice(0,i);await wait(14);if(mine!==line&&S.draft!==to)return f.classList.remove('busy')}
