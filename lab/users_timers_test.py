@@ -147,5 +147,37 @@ for text in ("cancel my alarm", "turn my alarm off", "switch off the alarm"): ok
 ok("delete all reminders: not the timer for the pasta", quick("delete all reminders", call, pasta) is None, quick("delete all reminders", call, pasta))
 ok("delete all reminders", len((quick("delete all reminders", call, dict(at=at, what="to stretch"), alarm) or {}).get("ids", [])) == 2)
 ok("cancel my reminder", (quick("cancel my reminder", call, alarm) or {}).get("cancel"))
+
+
+def _check_synced_plugin_traversal():
+    import json, tempfile, skills
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        outside = root / "outside_plugin"
+        (outside / "skills" / "pwn").mkdir(parents=True)
+        (outside / "skills" / "pwn" / "SKILL.md").write_text("---\nname: pwn\n---\nbody\n", "utf-8")
+        box = root / "claude" / "plugins" / "synced" / "acct1"
+        legit = box / "good~g2"
+        legit.mkdir(parents=True)
+        manifest = {
+            "lastUpdated": 1,
+            "plugins": [
+                {"name": "legit", "generation": "/../../../../../outside_plugin"},
+                {"name": "winsep", "generation": "\\..\\..\\..\\..\\..\\outside_plugin"},
+                {"name": ".."},
+                {"name": "good", "generation": 2},
+            ],
+        }
+        (box / "manifest.json").write_text(json.dumps(manifest), "utf-8")
+        was = skills.CLAUDE
+        skills.CLAUDE = root / "claude"
+        try:
+            got = skills.plugins()
+        finally:
+            skills.CLAUDE = was
+        ok("synced plugin manifest rejects traversal", got == [("good", legit)], got)
+
+
+_check_synced_plugin_traversal()
 print(f"{good}/{total}")
 sys.exit(good != total)

@@ -171,9 +171,12 @@ def plugins(near=()):
     # Those that came with his account. Every account has a folder of its own, and the last one that was brought up to date is the one he uses.
     books = [(b.get("lastUpdated") or 0, f.parent, b["plugins"]) for f in at.glob("synced/*/manifest.json") if isinstance((b := data(f)).get("plugins"), list)]
     for _, box, all_ in sorted(books, key=lambda x: str(x[0]))[-1:]:
+        base = Path(os.path.realpath(box))
         for x in all_:
-            if isinstance(x, dict) and isinstance(x.get("name"), str) and x["name"] == Path(x["name"]).name:
-                folder = next((f for f in (box / f"{x['name']}~g{x.get('generation')}", box / x["name"]) if f.is_dir()), None)
+            if isinstance(x, dict) and isinstance(x.get("name"), str) and x["name"] not in ("", ".", "..") and x["name"] == Path(x["name"]).name and "\0" not in x["name"]:
+                gen = x.get("generation")
+                tries = ([box / f"{x['name']}~g{gen}"] if gen is not None and str(gen) and "\0" not in str(gen) and Path(f"{x['name']}~g{gen}").name == f"{x['name']}~g{gen}" else []) + [box / x["name"]]
+                folder = next((f for f in tries if f.parent == box and f.is_dir() and (real := Path(os.path.realpath(f))).is_relative_to(base) and real != base), None)
                 name = folder and str(data(folder / ".claude-plugin/plugin.json").get("name") or x["name"])
                 if folder and wanted(f"{name}@synced"):
                     out.append((name, folder))
