@@ -327,7 +327,7 @@ class Lists:
 
     def goes(self, line):
         """What a clearing takes with this line: the thing on it, or all of one he ticked off himself. "" for a heading and an empty one."""
-        return self.item(line) or ("" if line.lstrip().startswith("# ") else line.strip())
+        return self.item(line) or ("" if re.match(r"#{1,6}(?:\s|$)", line.strip()) else line.strip())
 
     def went(self, name, lines):
         """The list looks like this now. What is off it needs a new yes when it comes back while a question stands, also if it is called the same."""

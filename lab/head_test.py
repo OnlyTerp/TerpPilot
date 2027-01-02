@@ -519,5 +519,28 @@ check("with a request it reports the error and stop, not the traceback",
       any(k == "result" and "error" in x and "stopped" in x for k, x in told)
       and all("driver exited" not in x and "RuntimeError" not in x for _, x in told if x), told)
 
+
+def clear_keeps_markdown_headings():
+    import tempfile
+    import lists
+    asked = []
+    with tempfile.TemporaryDirectory() as tmp:
+        host = Fake(data=Path(tmp), said="", private=lambda: None,
+                    approve=lambda what, many=None: asked.append((what, list(many or ()))) or True,
+                    push=lambda **k: None, terppilot=Fake(check=lambda: None))
+        board = lists.Lists(host)
+        board.home.mkdir(parents=True)
+        path = board.path("shopping")
+        path.write_text("# Groceries\r\n## Dairy\r\n- [x] tea\r\nmilk\r\n### Produce\r\n#2 pencils\r\n#\r\n", "utf-8")
+        board.clear({}, "shopping", [], True)
+        kept = path.read_text("utf-8").splitlines()
+    check("clear approval lists only items and ticked lines, not markdown subheadings",
+          asked and asked[0][1] == ["milk", "#2 pencils", "- [x] tea"], asked)
+    check("clear keeps all markdown headings from # through ######",
+          kept == ["# Groceries", "## Dairy", "### Produce", "#"], kept)
+
+
+clear_keeps_markdown_headings()
+
 print(f"{sum(good)}/{len(good)}", flush=True)
 os._exit(not all(good))
