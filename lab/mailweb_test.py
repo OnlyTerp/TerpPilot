@@ -111,6 +111,10 @@ def entry(data):
 def words(_=None):
     import mailweb, reflex, pilot
     at = lambda x: dt.datetime.strptime(x, "%Y-%m-%d %H:%M"); H = Fake(terppilot=Fake(guest=None, report="", waited=0, check=lambda: None, past=None), asked="", desktop=None); m = mailweb.Mailweb(H)
+    for hour, said, then in ((15, "at 5", 17), (15, "5", 17), (9, "at 10", 10), (9, "to 3", 15), (10, "at 4:30", 16), (16, "at 9", 9), (17, "at 7", 19), (19, "at 9", 21), (6, "at 5", 5), (15, "at 5 am", 5), (9, "at 17:00", 17), (15, "at 05:00", 5),
+                             (9, "at 10 pm", 22), (11, "at 12", 12), (15, "from 5 to 6", 17), (14, "at 5 in the morning", 5), (9, "noon", 12)):
+        day = dt.datetime(2027, 1, 5, hour); got = {mailweb.moved(said, day, day + dt.timedelta(hours=1), dt.datetime(2027, 1, 4, h, 5))[0].strftime("%d %H") for h in range(24)}
+        check(f"an entry at {hour} goes \"{said}\", whatever time it is now", got == {f"05 {then:02}"}, got)
     right = []
     for said, title, start, end in SAID:
         H.asked, e = said, mailweb.heard(reflex.plain(said), NOW); ok = e and (m.as_said(e["title"]), e["start"], e["end"]) == (title, at(start), at(end))

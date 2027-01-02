@@ -98,6 +98,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - **"Press the second one" on a web page.** After it read out the buttons, a risky one was answered with a question for its title. Now it asks about that button by its name.
 - **Numbers on the screen.** They could come back after "stop" when the screen changed at that very moment.
+- **Moving an event.** "Move the 3 o'clock to 5" could mean 5 in the morning on the card, depending on the time you said it. Now the event decides: 3 in the afternoon goes to 5 in the afternoon.
 - **Export sets.** A virus scanner that looked into the new folder could stop a finished set at the last step.
 - A form that empties itself after Save and never says that it saved still gets every row of your list. You hear that they were sent off without a sign from the form, not that they are done.
 - Press Talk after a long call. TerpPilot looks back only at the end of the conversation, without making you wait while it reads the whole call. Your saved history stays as it was.
