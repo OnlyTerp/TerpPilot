@@ -170,6 +170,22 @@ class SkillForget(unittest.TestCase):
         self.forget(owner)
         self.check_disk()
 
+    def test_bookmark_office_ignores_self_closing_tags_inside_away(self):
+        root = str(Path(__file__).resolve().parents[1])
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from addons.bookmark import texts
+
+        page = texts.Office({"TOC1": "toc", "Heading1": "head"})
+        page.feed(
+            '<w:p><w:r><w:t>Keep</w:t>'
+            '<mc:Fallback><w:pPr><w:pStyle w:val="TOC1"/></w:pPr><w:br/><w:noBreakHyphen/></mc:Fallback>'
+            '<w:del><w:tab/><w:noBreakHyphen/></w:del>'
+            '<w:t>Text</w:t></w:r></w:p>'
+        )
+        page.close()
+        self.assertEqual(page.out, [(False, "KeepText")])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

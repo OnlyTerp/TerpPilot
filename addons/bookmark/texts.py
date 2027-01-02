@@ -307,6 +307,8 @@ class Office(HTMLParser):
         self.gone, self.inside, self.row, self.kind, self.on = [], [], None, "", False
 
     def handle_startendtag(self, tag, attrs):       # <w:p/> has no text, and <w:del/> strikes out nothing that comes
+        if self.gone:
+            return
         if tag in ("w:tab", "w:br", "w:cr", "text:s", "text:tab", "text:line-break"):
             self.now.append(" ")
         elif tag == "w:nobreakhyphen":
