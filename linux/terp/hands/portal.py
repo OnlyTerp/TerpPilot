@@ -211,21 +211,31 @@ class Ei:
         self.devices: dict[int, dict] = {}
         self.lock = threading.RLock()
         self.ei = l.ei_new_sender(None)
+        if not self.ei:
+            os.close(fd)
+            raise Trouble("the desktop's input connection did not open")
         l.ei_configure_name(self.ei, b"TerpPilot")
         if l.ei_setup_backend_fd(self.ei, fd):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
             self.close()
             raise Trouble("the desktop's input connection did not open")
-        end = time.monotonic() + wait
-        while not self.gone and time.monotonic() < end and not all(self.device(n) for n in need):
-            select.select([l.ei_get_fd(self.ei)], [], [], .05)
-            self.turn()
-        settle = time.monotonic() + .05     # a second screen or the state of the keyboard may follow right behind
-        while not self.gone and (left := settle - time.monotonic()) > 0:
-            select.select([l.ei_get_fd(self.ei)], [], [], left)
-            self.turn()
-        if self.gone or not self.devices:
+        try:
+            end = time.monotonic() + wait
+            while not self.gone and time.monotonic() < end and not all(self.device(n) for n in need):
+                select.select([l.ei_get_fd(self.ei)], [], [], .05)
+                self.turn()
+            settle = time.monotonic() + .05     # a second screen or the state of the keyboard may follow right behind
+            while not self.gone and (left := settle - time.monotonic()) > 0:
+                select.select([l.ei_get_fd(self.ei)], [], [], left)
+                self.turn()
+            if self.gone or not self.devices:
+                raise Trouble("the desktop closed its input connection")
+        except BaseException:
             self.close()
-            raise Trouble("the desktop closed its input connection")
+            raise
 
     def turn(self) -> None:
         l = self.l
