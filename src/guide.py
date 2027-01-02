@@ -244,7 +244,7 @@ class Mind:
                 put(buffer)
                 self.hear(key, dict(over=True, who=self.kind, first=first, ms=round(1000 * (time.perf_counter() - start)), size=len(text)))
             except Exception as e:
-                self.hear(key, dict(over=True, broken=repr(e)[:200], **(dict(told=str(e)) if hasattr(e, "kept") else {})))       # brain.Unchecked: the same again would not help
+                self.hear(key, dict(over=True, who=self.kind, broken=repr(e)[:200], **(dict(told=str(e)) if hasattr(e, "kept") else {})))       # brain.Unchecked: the same again would not help
             finally:
                 self.busy = False
 
@@ -772,6 +772,9 @@ class Lesson:
     def reply(self, key, raw):
         """One line of the brain. Lines count up from the step the question was about, so an answer that comes late still helps."""
         if key is None:                         # the question could not even be put together
+            if raw.get("who") == "fast":
+                self.host.log("guide", do="brain", **{k: v for k, v in raw.items() if k != "over"})
+                return
             key = self.asked = (self.turn, self.n, self.asks, "", None)
         turn, n, *_, shown = key
         if turn != self.turn or not self.open:
