@@ -251,11 +251,41 @@ def by_voice():
     check("and not in other words", not any(map(his, ("compare the prices", "a computer", "my pie", "stomp on it"))))
 
 
+def guide_spare_error():
+    """A fast-brain failure before prepare() must not clobber deep self.asked or kill the guide."""
+    import guide
+    from types import SimpleNamespace as Fake
+    got, done = [], threading.Event()
+    class KeptError(RuntimeError):
+        kept = True
+    def fail_fast(kind):
+        raise KeptError("fast model down")
+    mind = guide.Mind(Fake(brain=fail_fast), "fast", lambda k, r: (got.append((k, r)), done.set()))
+    mind.ask(lambda m: (("unused",), "text", None))
+    ok_wait = done.wait(3)
+    mind.ask(None)
+    check("fast Mind reports who='fast' on pre-prepare error", ok_wait and len(got) == 1 and got[0][0] is None and got[0][1].get("who") == "fast", got)
+    logs, ended, retried = [], [], []
+    g = object.__new__(guide.Lesson)
+    deep_key = (1, 1, 1, "deep", "controls", None)
+    vars(g).update(open=True, turn=1, n=1, asks=1, step=None, ahead={}, asked=deep_key,
+                   host=Fake(log=lambda *a, **k: logs.append(k)),
+                   finish=lambda say, good: ended.append((say, good)),
+                   no_answer=lambda: retried.append(1))
+    if got:
+        g.hear(*got[0])
+    check("fast pre-prepare error preserves deep self.asked and keeps guide open",
+          g.asked == deep_key and not ended and not retried and g.open, (g.asked, ended, retried))
+    # Deep pre-prepare error still finishes cleanly
+    g.hear(None, dict(over=True, who="deep", broken="KeptError('deep down')", told="deep down"))
+    check("deep pre-prepare error still finishes guide", ended == [("deep down", False)], ended)
+
+
 with patch.object(O, "_alive", lambda pid, began: (pid, began) in alive), patch.object(O.procs, "pids", return_value=set()):
     from omp_connection_cases import run as connection_cases
     omp_tools.change("py", [r"C:\x\terppilot.py", "mcp"])
     who_there_is()
     reads()
     connection_cases(O, omp_tools, HOME, card, A, B, check, refused)
-    for f in (writes, first_reply, starts, connects, watched, by_voice): print(f.__name__); f()
+    for f in (writes, first_reply, starts, connects, watched, by_voice, guide_spare_error): print(f.__name__); f()
 print(f"{len(bad)} wrong" if bad else "all good"); sys.exit(bool(bad))
