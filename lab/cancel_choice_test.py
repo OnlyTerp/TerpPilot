@@ -243,6 +243,24 @@ class Cancellation(Check):
         if sent and point != 'normal':
             self.assertIsNone(s.last)
 
+    def test_page_menu_leaf_without_submenu(self):
+        import knobs
+        keys, el = [], SimpleNamespace(CurrentName="Copy", CurrentIsEnabled=True)
+        btn = SimpleNamespace(CurrentExpandCollapseState=1)
+        page = SimpleNamespace(
+            at=dict(pid=1, window_id=2), body=[],
+            steady=lambda: page, point=lambda r: (10, 10),
+            tap=lambda *a: None, key=lambda k: keys.append(k),
+        )
+        r = dict(id=1, role="Button", label="More", el=btn)
+        with (patch.object(knobs, "tops", side_effect=[[10], [10, 20]]),
+              patch.object(knobs, "uia", return_value=(SimpleNamespace(ElementFromHandle=lambda h: h), None)),
+              patch.object(knobs, "elements", return_value=[el]),
+              patch.object(knobs, "opener", side_effect=lambda x: btn if x is btn else None)):
+            with self.assertRaisesRegex(ValueError, "no menu behind it"):
+                knobs.page_menu(page, ["Copy", "Plain text"], r)
+        self.assertEqual(keys, ["escape"])
+
     def case(self,alias,cancel,voice,reply):
         self.s.alone=voice not in ('service','service_typed')
         self.ask(alias)
@@ -285,6 +303,6 @@ if __name__=='__main__':
     suite.addTest(Cancellation("test_quiet_no"))
     suite.addTest(Cancellation("test_fresh"))
     for name in ("test_delayed_cancel", "test_delayed_withdrawal", "test_wake_capture_before_menu", "test_global_stop",
-                 "test_question_changes_during_cancel"):
+                 "test_question_changes_during_cancel", "test_page_menu_leaf_without_submenu"):
         suite.addTest(Cancellation(name))
     sys.exit(not unittest.TextTestRunner().run(suite).wasSuccessful())

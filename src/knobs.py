@@ -1562,7 +1562,10 @@ def page_menu(page, path, r, check=lambda: None):
                     page.tap(*page.point(hit))
                     got = popped(1)
             else:
-                opener(hit).Expand()
+                sub = opener(hit)
+                if not sub:
+                    raise ValueError(f"{label!r} has no menu behind it")
+                sub.Expand()
                 got = popped(1)
         return [] if path else [[g[0]] for g in got]
     except BaseException:                           # a stop, too
