@@ -149,7 +149,7 @@ class Host:
         got = self.web[key]
         if isinstance(got, Exception):
             raise got
-        return (got, "", b"") if isinstance(got, int) else (200, "", (got if isinstance(got, str) else json.dumps(got)).encode())
+        return (got, "", b"") if isinstance(got, int) and not isinstance(got, bool) else (200, "", (got if isinstance(got, str) else json.dumps(got)).encode())
 
     def settle(self):
         """An add-on can swallow the error above, so the test ends with it as well."""
