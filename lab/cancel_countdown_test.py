@@ -48,6 +48,15 @@ class CancelCountdown(unittest.TestCase):
         self.until(self.s, lambda: len(self.s.timers.list) == 2 or any(m.get('text') == 'Nothing is running' for m in self.s.pushed))
         self.assertEqual([t['long'] for t in self.s.timers.list], [120, 20])
 
+    def test_agentdesk_choice_matches_dotted_session_titles(self):
+        import time
+        from types import SimpleNamespace
+        import agentdesk
+        owner = SimpleNamespace(turn=1, team_choice=(time.monotonic() + 60, [], 'open', ''), lately=lambda **k: None)
+        req = agentdesk.match(owner, 'the next js ui one', 'The Next.js UI one.')
+        self.assertIsNotNone(req)
+        self.assertEqual((req.kind, req.name), ('choice', 'next.js ui'))
+
 
 if __name__ == '__main__':
     unittest.main()

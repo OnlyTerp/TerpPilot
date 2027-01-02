@@ -33,7 +33,7 @@ HANDS = re.compile(r"(?:tell|ask) (?:it|that (?:one|agent)) (?:(?:to|that|if|whe
 STOP = re.compile(rf"(?:tell|ask) {EVERYONE} to (stop|pause) after (?:this|the current)(?: (?:step|task|turn|run))?")
 BLANKET = re.compile(rf"(?:tell|ask) {EVERYONE} (?:to )?(?:yes|ok|okay|go ahead|proceed|approve.*|allow.*)")
 START = re.compile(r"(?:start|spin up|launch) (?:one|(?:a |an )?(?:new |fresh )?agent) (?:on|to) (.+) in this (repo(?:sitory)?|project|workspace)", re.I)
-CHOICE = re.compile(r"(?:(?:no|i meant|use) )?(?:the )?([\w+#-]+(?: [\w+#-]+){0,6}) (?:one|agent|session)")
+CHOICE = re.compile(r"(?:(?:no|i meant|use) )?(?:the )?([\w+#.-]+(?: [\w+#.-]+){0,6}) (?:one|agent|session)")
 TESTS = re.compile(r"(?:yes|yeah|okay|ok) (?:but )?(?:only|just) (?:run )?(?:the )?tests")
 APPROVAL = re.compile(r"(?:yes|yeah|yep|sure|ok|okay|please do|go ahead|proceed|do it)\b|.*\b(?:permission|approve|allow|confirm|grant|authorize)\b")
 
