@@ -147,7 +147,7 @@ def older_panel_thread():
         click("open")
         click("send")
         assert shown == ["old"] and [m[0] for m in ad.sent] == ["old"], (shown, ad.sent, calls)
-        assert calls == [500] * 5  # overview, lookup and final verification for each click
+        assert calls == [agents.EXHAUSTIVE] * 5  # overview, lookup and final verification for each click
         shown.clear()
         ad.sent.clear()
         h.desktop.open.reset_mock()
@@ -159,7 +159,7 @@ def older_panel_thread():
                 current = []
             elif change not in ("partial", "private"):
                 current[0][change] = "replacement"
-            with patch.object(ad, "list", return_value=ThreadList(current, 500, partial=change == "partial")), \
+            with patch.object(ad, "list", return_value=ThreadList(current, agents.EXHAUSTIVE, partial=change == "partial")), \
                     patch.object(a, "private", side_effect=lambda app, title="": change == "private" and title == "Shop"):
                 click("open")
                 click("send")
@@ -515,7 +515,7 @@ def stop_by_task():
                 baseline = a.known
                 with patch.object(a.hub, "list", return_value=[dict(x, partial=x["app"] == "codex") for x in rows]) as listing:
                     fails(narrow, "every session in Codex")
-                    assert listing.call_args.kwargs["limit"] == 500 and a.known is baseline
+                    assert listing.call_args.kwargs["limit"] == agents.EXHAUSTIVE and a.known is baseline
                 with patch.object(a.hub, "list", return_value=[x for x in rows if x["app"] != "codex"]):
                     fails(narrow, "check all")
                 with patch.object(h, "approve", return_value=False) as approval:
@@ -1131,7 +1131,7 @@ def team_requests():
 def partial_status():
     """A short panel, a truly partial index and then a complete read of the same app."""
     from unittest.mock import patch
-    old = [(str(i), "Old notes", IDLE, i, "idle") for i in range(500)]
+    old = [(str(i), "Old notes", IDLE, i, "idle") for i in range(agents.EXHAUSTIVE)]
     active = ("active", "Compiler", WORKING, 2, "active")
     app = App("codex", old[:80] + [active])
     with patch.object(agents.parts, "stays", return_value=True):
@@ -2422,6 +2422,39 @@ def two_helpers():
     print("two helpers: all good")
 
 
+def large_thread_lists():
+    """More than 500 threads in T3 Code and Codex still produce complete lists for target lookup."""
+    from unittest.mock import patch
+    from agent_connect.adapters.codex import CodexAdapter
+    from agent_connect.core import ThreadList
+    t3_rows = [dict(app="t3", id=f"t{i}", title=f"Thread {i}", state=IDLE, updated=1000 - i, status="idle", extra="", steps=0)
+               for i in range(599)]
+    t3_rows.append(dict(app="t3", id="tp-work", title="TerpPilot Work.", state=IDLE, updated=10, status="idle", extra="", steps=0))
+    t3 = App("t3", [])
+    t3.list = lambda limit=20: ThreadList(t3_rows, limit)
+    codex_calls = []
+    def codex_call(method, params, timeout):
+        assert method == "thread/list" and params["useStateDbOnly"] and timeout > 0
+        page_i = int(params.get("cursor") or 0)
+        codex_calls.append((params["limit"], page_i))
+        data = [dict(id=f"c{page_i * 100 + j}", name=f"Codex {page_i * 100 + j}", status=dict(type="idle")) for j in range(100)]
+        return dict(data=data, nextCursor=str(page_i + 1) if page_i < 5 else None)
+    codex = CodexAdapter()
+    codex._server = lambda: SimpleNamespace(call=codex_call)
+    with patch.object(agents.parts, "stays", return_value=True):
+        a = Agents(Host(), Hub({"t3": t3, "codex": codex}))
+    a.private, a.session_rules = lambda *args: False, lambda: ()
+    try:
+        got = {x["app"]: x for x in a.look(exhaustive=True)}
+        assert got["t3"]["ok"] and not got["t3"].get("partial") and len(got["t3"]["rows"]) == 600, got["t3"]
+        assert got["codex"]["ok"] and not got["codex"].get("partial") and len(got["codex"]["rows"]) == 600, got["codex"]
+        assert len(codex_calls) == 6, codex_calls
+        assert a.find("TerpPilot Work.", newest=True)["id"] == "tp-work"
+    finally:
+        a.close()
+    print("large thread lists: all good")
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] == ["live"]:
         live(sys.argv[2:])
@@ -2437,7 +2470,7 @@ if __name__ == "__main__":
     elif sys.argv[1:2] == ["project"]:
         project_sessions()
     else:
-        groups = {"sessions": (first_words, long_work, two_helpers, offline, withdrawals, queue_recovery, queue_writes, cancelled_drafts, waiting_chat, delivery_privacy, codex_waiting, project_sessions, named_answers, full_named_answers, planned_reads, chief, team_requests),
+        groups = {"sessions": (first_words, long_work, two_helpers, large_thread_lists, offline, withdrawals, queue_recovery, queue_writes, cancelled_drafts, waiting_chat, delivery_privacy, codex_waiting, project_sessions, named_answers, full_named_answers, planned_reads, chief, team_requests),
                   "on_it": (on_it,)}
         for group in sys.argv[1:] or groups:
             if group not in groups:
