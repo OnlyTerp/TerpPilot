@@ -348,7 +348,7 @@ function fitPanel() {
 function openPanel(page = '') {
   clearTimeout(bye)
   if (!panel) page = page || stood
-  if (panel) { fitPanel(); if (page) panel.webContents.send('shell', { do: 'page', page }); panel.show(); return }
+  if (panel) { if (panel.isMinimized()) panel.restore(); fitPanel(); if (page) panel.webContents.send('shell', { do: 'page', page }); panel.show(); return }
   const a = nearest(at || place()).workArea, size = { width: Math.min(1040, a.width), height: Math.min(720, a.height) }
   let b = { x: Math.round(a.x + (a.width - size.width) / 2), y: Math.round(a.y + (a.height - size.height) / 2), ...size }
   const p = saved[setup()]?.panel
