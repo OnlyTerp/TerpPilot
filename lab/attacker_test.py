@@ -451,5 +451,19 @@ def hunt():
     return not holes
 
 
+def trade_numbers():
+    import rewrite
+    cases = [
+        ("change three pm to four pm", "Meet at 3 pm tomorrow.", True),
+        ("change twenty minutes to thirty minutes", "It takes 20 minutes to arrive.", True),
+        ("change 3 pm to 4 pm", "Meet at three pm tomorrow.", True),
+        ("change three pm to four pm", "Meet at 13 pm tomorrow.", False),
+        ("change three to four", "It costs 13 dollars.", False),
+    ]
+    bad = [(s, t, got, want) for s, t, want in cases if (got := rewrite.order(s, t)) != want]
+    print("FAIL" if bad else "PASS", "rewrite trade orders match multi-word number phrases", bad or "", flush=True)
+    return not bad
+
+
 if __name__ == "__main__":
-    good = [ordinary(), able(), quick(), again(), hunt()]; os.chdir(HERE); shutil.rmtree(HOME, ignore_errors=True); os._exit(not all(good))
+    good = [ordinary(), able(), quick(), again(), hunt(), trade_numbers()]; os.chdir(HERE); shutil.rmtree(HOME, ignore_errors=True); os._exit(not all(good))
