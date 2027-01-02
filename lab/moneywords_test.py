@@ -77,5 +77,32 @@ for x in ("Stake", "Tip", "Swap", "Refund", "Buy", "Withdraw"):
     for role in ("Button", "SplitButton", "MenuItem", "Hyperlink", "Image", "Custom"): check("buttons in a program", f"{role}: {x}", risk(Program(x, role)), "")
 for x in ("refund", "stake", "void invoice"):           # what the card says it does
     does = effects.card(x, dict(role="Button", label=x), [], "Shop", label=x)["does"]; check("card", x, does == dict(zip(("refund", "stake", "void invoice"), (effects.DOES[k] for k in ("pay", "buy", "end"))))[x], does)
+
+# hub publish(): an unparseable version must be rejected instead of silently publishing the only draft
+import json as _json
+sys.path.append(str(Path(ROOT).parent / "kit"))
+from practice import load as _load_addon
+_hub, _host = _load_addon(Path(ROOT).parent / "addons" / "hub" / "addon.py")
+_hub.real.pace, _hub.real.gh.wide = 0, False
+_R, _SHA = "acme/rocket", "a" * 40
+_draft = dict(tagName="v1.4.0", name="v1.4.0", body="## New\n- Dark mode", isDraft=True, isPrerelease=False, publishedAt="", createdAt="2026-01-01T00:00:00Z", targetCommitish=_SHA)
+_repo_info = dict(nameWithOwner=_R, visibility="PUBLIC", defaultBranchRef=dict(name="main"), isFork=False, parent=None, viewerDefaultMergeMethod="SQUASH", mergeCommitAllowed=True, squashMergeAllowed=True, rebaseMergeAllowed=False, deleteBranchOnMerge=False)
+_published = []
+def _fake_gh(*args, send=None, writes=False, part=False):
+    line = " ".join(args)
+    if "release list" in line: return _json.dumps([_draft])
+    if "release view" in line: return _json.dumps(_draft)
+    if "release edit" in line: _published.append(line); return ""
+    if "repo view" in line: return _json.dumps(_repo_info)
+    if "--method GET user" in line: return _json.dumps(dict(login="me"))
+    if "/branches/" in line: return _json.dumps(dict(sha=_SHA))
+    raise AssertionError("unexpected gh call: " + line)
+_hub.real.gh.run, _host.yes = _fake_gh, True
+try:
+    _got = _hub.serve(dict(do="hub", act="publish", repo=_R, version="v2.0.0-rc1"), None)
+    check("hub", "publish rejects unparseable version", False, f"unexpectedly succeeded: {_got}")
+except RuntimeError as _e:
+    check("hub", "publish rejects unparseable version", "no version I can work with" in str(_e) and not _published and not _host.asked, (str(_e), _published, _host.asked))
+_hub.close()
 print(*(f"{k}: {a}/{b}" for k, (a, b) in tally.items()), sep="\n")
 sys.exit(bool(bad))

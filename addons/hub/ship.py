@@ -323,7 +323,10 @@ class Ship:
         tag = it.get("draft") if it.get("repo", "").casefold() == repo.casefold() else ""
         if not tag or step.get("version"):
             drafts = [x["tagName"] for x in self.all_releases(repo) if x["isDraft"]]
-            if want := heard.version(step.get("version")) if step.get("version") else "":
+            if step.get("version"):
+                want = heard.version(step["version"])
+                if not want:
+                    raise RuntimeError("that is no version I can work with. Say it like one point four")
                 drafts = [x for x in drafts if re.sub(r"^\D*|(?:\.0)+$", "", x) == re.sub(r"(?:\.0)+$", "", want)]
             if len(drafts) != 1:
                 raise RuntimeError(f"there are {len(drafts)} drafts: {', '.join(clean(x, 30) for x in drafts[:4])}. Say which version" if drafts else "there is no draft to publish. Say write the release notes first")
