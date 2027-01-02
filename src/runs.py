@@ -997,15 +997,16 @@ class Runs:
             raise Declined("he said no, so it stays as it is")
         if edit["act"] in ("rename", "copy"):
             self.store(edit["new"], new, shown=shown, instead=name if edit["act"] == "rename" else None, also=self.callers(name, edit["new"]) if edit["act"] == "rename" else {})
+            stored = getattr(self, "names", {}).get(tutor.key(edit["new"]), words.one(edit["new"]))
             if edit["act"] == "rename" and name not in self.running:
                 with self.lock:
                     for run in self.all_runs():
                         if run.get("name") == name:
-                            run["name"] = edit["new"]
+                            run["name"] = stored
                     self.jot()
                 self.followed()
-            self.lately = edit["new"], time.time()
-            return f"Okay, it is called {edit['new']} now" if edit["act"] == "rename" else f"Okay, {edit['new']} has the same steps"
+            self.lately = stored, time.time()
+            return f"Okay, it is called {stored} now" if edit["act"] == "rename" else f"Okay, {stored} has the same steps"
         self.store(name, new)
         return amend.told(name, new)
 
