@@ -75,4 +75,31 @@ with tempfile.TemporaryDirectory() as t:
     for x in ("ms-settings:display", "steam://run/10"): check(f"{x} goes as it is", started(x) == (x, None))
     try: started(str(plain), 2); check("a no from Windows is an error", False)
     except OSError as e: check("a no from Windows is an error", "code 2" in str(e))
+
+# hub reopen(): must re-verify target after approval before reopening on GitHub
+import json as _json
+sys.path.append(str(TOP / "kit"))
+from practice import load as _load_addon
+_hub, _host = _load_addon(TOP / "addons" / "hub" / "addon.py")
+_hub.real.pace, _hub.real.gh.wide = 0, False
+_R, _SHA, _SHB = "acme/rocket", "a" * 40, "b" * 40
+_pr1 = dict(number=42, title="Old title", state="CLOSED", isDraft=False, author=dict(login="bob"), body="", baseRefName="main", headRefName="fast", headRefOid=_SHA, additions=1, deletions=0, changedFiles=1, mergeable="MERGEABLE", mergeStateStatus="CLEAN", reviewDecision="", reviews=[], comments=[], statusCheckRollup=[], url=f"https://github.com/{_R}/pull/42")
+_pr2 = dict(_pr1, title="Changed title", headRefOid=_SHB)
+_views, _reopened = [0], []
+def _fake_gh(*args, send=None, writes=False, part=False):
+    line = " ".join(args)
+    if "pr view 42" in line:
+        _views[0] += 1
+        return _json.dumps(_pr1 if _views[0] == 1 else _pr2)
+    if "--method GET user" in line: return _json.dumps(dict(login="me"))
+    if "pr reopen 42" in line:
+        _reopened.append(line); return ""
+    raise AssertionError("unexpected gh call: " + line)
+_hub.real.gh.run, _host.yes = _fake_gh, True
+try:
+    _got = _hub.serve(dict(do="hub", act="reopen", repo=_R, n=42), None)
+    check("hub reopen aborts if target changed while asking", False, f"unexpectedly reopened: {_got} ({_reopened})")
+except RuntimeError as _e:
+    check("hub reopen aborts if target changed while asking", "changed while I asked" in str(_e) and not _reopened, (str(_e), _reopened))
+_hub.close()
 print("\nFAILED: " + ", ".join(failed) if failed else "\nall ok"); sys.exit(bool(failed))

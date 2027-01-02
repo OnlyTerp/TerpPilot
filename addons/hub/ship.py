@@ -222,6 +222,9 @@ class Ship:
             return f"{what.capitalize()} {n} is {str(x['state']).casefold()}."
         if not self.headed(f"Open {what} {n} in {repo} again{self.me()}", x["title"]):
             return "It stays closed."
+        now, _ = self.topic(repo, kind, n)
+        if (now["title"], now["state"], now["repo"], now.get("headRefOid")) != (x["title"], x["state"], x["repo"], x.get("headRefOid")):
+            raise RuntimeError(f"{what} {n} changed while I asked, so I left it closed")
         self.gh.run(kind, "reopen", str(n), "--repo", repo, writes=True)
         self.keep(at, repo, kind, n)
         if not self.back(lambda: self.topic(repo, kind, n)[0], lambda y: y["state"] == "OPEN"):
