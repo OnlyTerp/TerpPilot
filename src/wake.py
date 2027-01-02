@@ -870,13 +870,21 @@ class Wake:
         """His words go the way of what he types. An answer is no request: the question is put again, and only what he says after that counts."""
         s, at, began = self.s, self.at, self.began
         text = addressed.plain(text)
-        if at > self.hung_up and not s.played(text, began, at) and recall.of(s).take(text, began):      # "No, wait": about what he has just asked of an app
-            return True
-        text = addressed.joined(s, recall.of(s).opening() or text, not s.pending)
-        if at <= self.hung_up or not words.clean(text) or words.is_um(text) or words.is_goodbye(text) and s.state != "live" or s.played(text, began, at):
+        rec = recall.of(s)
+        checked = self.mode == "said" or addressed.candidate(s, text) or bool(getattr(rec, "offer", None))
+        if at <= self.hung_up or s.played(text, began, at):
             s.log("lost", why="from before, no words, or its own voice")
             return False
-        checked = self.mode == "said" or addressed.candidate(s, text)
+        if checked and not clear_source(s.speakers, began, at):
+            s.log("lost", why="something played at the same time")
+            return False
+        if rec.take(text, began):      # "No, wait": about what he has just asked of an app
+            return True
+        text = addressed.joined(s, rec.opening() or text, not s.pending)
+        if not words.clean(text) or words.is_um(text) or words.is_goodbye(text) and s.state != "live" or s.played(text, began, at):
+            s.log("lost", why="from before, no words, or its own voice")
+            return False
+        checked = checked or addressed.candidate(s, text)
         monitor = s.speakers if checked else None
         if checked and not clear_source(monitor, began, at):
             s.log("lost", why="something played at the same time")

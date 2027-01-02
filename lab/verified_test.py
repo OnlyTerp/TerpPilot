@@ -343,5 +343,35 @@ def setup_reload():
               change(dict(on, extra=dict(model="a/b"))) == (False, False))
 
 
+def wake_recall_source_gate():
+    """Wake.hand must verify clear_source before recall.take can accept offers or redirect agents."""
+    from types import SimpleNamespace
+    import wake
+    def run_hand(mode, text, *, theirs=False, monitor_since=1.0, offer=None):
+        taken, logs = [], []
+        rec = SimpleNamespace(offer=offer, take=lambda t, b: taken.append((t, b)) or True, opening=lambda: "")
+        s = SimpleNamespace(
+            speakers=SimpleNamespace(required=True, on=True, failed=None, monitor_since=monitor_since, theirs=lambda a, b: theirs),
+            played=lambda *a: False,
+            log=lambda *a, **k: logs.append((a, k)),
+            pending=None,
+            state="idle",
+            host=SimpleNamespace(addons={}),
+            recalls=rec,
+        )
+        w = wake.Wake.__new__(wake.Wake)
+        w.s, w.mode, w.at, w.began, w.hung_up, w.quiet, w.sounded = s, mode, 10.0, 9.0, 0.0, 0, []
+        return w.hand(text), taken
+    got, taken = run_hand("said", "yes", theirs=True)
+    check("wake mode blocks recall.take while PC speakers are playing", got is False and not taken, (got, taken))
+    got, taken = run_hand("said", "no, ask OMP instead", theirs=False, monitor_since=9.5)
+    check("wake mode blocks recall.take when speaker monitor started after speech", got is False and not taken, (got, taken))
+    got, taken = run_hand("held", "yes", theirs=True, offer=("omp", "check"))
+    check("held mode blocks recall offer acceptance while PC speakers are playing", got is False and not taken, (got, taken))
+    got, taken = run_hand("said", "no, wait", theirs=False, monitor_since=1.0)
+    check("wake mode allows recall.take when speaker source is clear", got is True and len(taken) == 1, (got, taken))
+
+
 setup_reload()
+wake_recall_source_gate()
 print("all good" if not failed else f"{len(failed)} wrong: {'; '.join(failed)}"); sys.exit(bool(failed))
