@@ -137,5 +137,29 @@ class OldLease(unittest.TestCase):
         self.request(self.named, deliver=True)
 
 
+class TracePlaceJvm(unittest.TestCase):
+    def test_java_in_opened_project_and_backslash_relative_path(self):
+        import sys, tempfile
+        from pathlib import Path
+        repo = str(Path(__file__).resolve().parents[1])
+        if repo not in sys.path:
+            sys.path.insert(0, repo)
+        from addons.trace import place, read
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(os.path.realpath(tmp))
+            proj = root / "app"
+            maven = proj / "src" / "main" / "java" / "com" / "acme" / "Cart.java"
+            maven.parent.mkdir(parents=True)
+            maven.write_text("class Cart {}\n", encoding="utf-8")
+            flat_file = proj / "src" / "Local.java"
+            flat_file.write_text("class Local {}\n", encoding="utf-8")
+            (proj / "pom.xml").write_text("<project/>", encoding="utf-8")
+            with patch.object(place, "opened", return_value=[str(proj)]):
+                got, why = place.find(read.Spot("Cart.java", 3, 0, "com.acme.Cart.total"), "")
+                self.assertEqual((got, why), (str(maven), ""))
+                got_win, why_win = place.find(read.Spot(r"src\Local.java", 1, 0, "com.acme.Local.run"), str(proj))
+                self.assertEqual((got_win, why_win), (str(flat_file), ""))
+
+
 if __name__ == "__main__":
     unittest.main()
