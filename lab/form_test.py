@@ -165,5 +165,41 @@ def windows():
         if lab_chrome.mine(): lab_chrome.stop()
 
 
+def pointat_document_text_expansion():
+    import pointat
+    from types import SimpleNamespace as Bag
+    rect = Bag(left=10, top=10, right=200, bottom=40)
+    def uia(kind, name, rid, pattern=None):
+        return Bag(CachedControlType=kind, CachedName=name, CachedBoundingRectangle=rect,
+                   GetCachedPropertyValue=lambda p: (rid,) if p == pointat.page.RUNTIME else False if p == pointat.page.PASSWORD else "",
+                   GetCurrentPattern=lambda n: pattern if n == 10014 else None)
+    class FakeRange:
+        def __init__(self, unit_text): self.unit_text, self.unit = unit_text, None
+        def ExpandToEnclosingUnit(self, u): self.unit = u
+        def GetText(self, _): return self.unit_text.get(self.unit, "")
+    pat = Bag(QueryInterface=lambda _: Bag(
+        RangeFromChild=lambda el: FakeRange({pointat.PARAGRAPH: "This is an important notice."}),
+        RangeFromPoint=lambda pt: FakeRange({pointat.UNITS["word"]: "important", pointat.UNITS["line"]: "This is an important"})))
+    doc = uia(50030, "Doc", 1, pat)
+    grp = uia(50026, "", 2)
+    bold = uia(50020, "important", 3)
+    full = uia(50020, "This is an important notice.", 4)
+    parents = {id(bold): grp, id(full): grp, id(grp): doc, id(doc): None}
+    walker = Bag(GetParentElementBuildCache=lambda e, _: parents.get(id(e)))
+    real_client, real_u = pointat.page.client, pointat.page.U
+    pointat.page.client = lambda: Bag(ControlViewWalker=walker, wanted=None)
+    pointat.page.U = Bag(IUIAutomationTextPattern=object)
+    try:
+        P = pointat.Pointat(Bag(live=False, addons={}))
+        t_bold = Bag(secret=False, role="Text", ours=None, el=pointat.element(bold), label="important", point=(50, 20))
+        t_full = Bag(secret=False, role="Text", ours=None, el=pointat.element(full), label="This is an important notice.", point=(50, 20))
+        got_p, got_w = P.text(t_bold), P.text(t_full, "word")
+        check("pointat text expands a bold span inside a Document to its enclosing paragraph", got_p == "This is an important notice.", got_p)
+        check("pointat text expands 'copy this word' inside a Document via TextPattern", got_w == "important", got_w)
+    finally:
+        pointat.page.client, pointat.page.U = real_client, real_u
+
+
+pointat_document_text_expansion()
 if "windows" in sys.argv: windows()
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))

@@ -1006,7 +1006,11 @@ class Pointat:
             return t.el.value if t.el and t.role == "Hyperlink" else ""
         try:                                    # a bold word in the middle is a thing of its own to Windows, and he means all of it
             U = page.U
-            up = next((a for a in above(t.el, 30) if a.role == "Document"), None) if t.role == "Text" or noun in UNITS else None
+            chain = list(above(t.el, 30)) if t.role == "Text" or noun in UNITS else []
+            up = next((a for a in chain if a.role == "Document"), None)
+            if not up and chain and (e := page.client().ControlViewWalker.GetParentElementBuildCache(chain[-1].el, page.client().wanted)):
+                parent = element(e)
+                up = parent if parent.role == "Document" else None
             text = up and up.el.GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
             if text:
                 part = text.RangeFromPoint(w.POINT(*map(int, t.point))) if noun in UNITS else text.RangeFromChild(el)
@@ -1014,7 +1018,7 @@ class Pointat:
                 got = page.clean(part.GetText(20000))
                 if got and (noun in UNITS or t.label.casefold() in got.casefold()):
                     return got
-        except (page.comtypes.COMError, ValueError, AttributeError):
+        except (page.comtypes.COMError, ValueError, AttributeError, c.ArgumentError):
             pass
         return t.label
 
