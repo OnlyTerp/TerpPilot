@@ -108,4 +108,16 @@ quiet("a name is about somebody else", h, "its name is Theo|the name is Theo")
 quiet("a step stool is no step", h, "add a step stool to my shopping list|note down a step counter idea")
 quiet("a second lesson does not throw away the first", h, "new routine|start a new routine|make a macro")
 quiet("a macro in Excel is Excel's", begin("excel"), "make a macro|create a new macro|make a new macro called Totals|add a macro")
+
+repo = str(Path(__file__).resolve().parents[1])
+if repo not in sys.path:
+    sys.path.insert(0, repo)
+from addons.cook import recipe as cook_recipe
+t1 = cook_recipe.times("Bake 20 minutes, 5 minutes before done add cheese")
+t2 = cook_recipe.times("Bake 20 minutes and 5 minutes under the broiler")
+t3 = cook_recipe.times("Cook 30 seconds, 2 minutes later flip")
+t4 = cook_recipe.times("Roast 1 hour and 30 minutes")
+ok("cook recipe times only joins minutes after hours",
+   t1 == [(1200, "20 minutes"), (300, "5 minutes")] and t2 == [(1200, "20 minutes"), (300, "5 minutes")] and t3 == [(30, "30 seconds"), (120, "2 minutes")] and t4 == [(5400, "1 hour and 30 minutes")],
+   f"{t1!r} {t2!r} {t3!r} {t4!r}")
 print(f"{count[0]}/{count[1]}"); sys.exit(count[0] != count[1])

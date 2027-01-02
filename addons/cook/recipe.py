@@ -141,14 +141,14 @@ def wanted(what, found):
     return [x for x in found if words and words <= content(re.sub(r"\([^)]*\)", "", x))]
 
 
-TIME = re.compile(r"(?i)(?<![\d.,/])(?P<n>\d{1,3}(?:\.\d)?)(?: ?(?:-|–|to|or) ?(?P<to>\d{1,3}))?(?: more)?[ -]?(?P<unit>hours?|hrs?|minutes?|mins?|seconds?|secs?)\b(?:(?:,| and)? (?P<more>\d{1,2}) ?(?:minutes?|mins?)\b)?")
+TIME = re.compile(r"(?i)(?<![\d.,/])(?P<n>\d{1,3}(?:\.\d)?)(?: ?(?:-|–|to|or) ?(?P<to>\d{1,3}))?(?: more)?[ -]?(?:(?P<unit>hours?|hrs?)\b(?:(?:,| and)? (?P<more>\d{1,2}) ?(?:minutes?|mins?)\b)?|(?P<unit2>minutes?|mins?|seconds?|secs?)\b)")
 
 
 def times(step):
     """How long the step says: [(seconds, "10 to 12 minutes")]."""
     out = []
     for m in TIME.finditer(step):
-        each = dict(h=3600, m=60, s=1)[m["unit"][0].casefold()]
+        each = dict(h=3600, m=60, s=1)[(m["unit"] or m["unit2"])[0].casefold()]
         out.append((round(float(m["n"]) * each) + 60 * int(m["more"] or 0), m[0].replace("–", " to ")))
     return [x for x in out if x[0]]
 
