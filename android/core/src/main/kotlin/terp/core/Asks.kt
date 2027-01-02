@@ -58,6 +58,8 @@ internal object Asks {
         far: String,
         /** What happens if you press it? */
         maybe: String,
+        /** Same, when the question already ends before any trailing order. */
+        maybeEnd: String = "",
         /** A thing without a verb, or “don't touch anything”. */
         thing: String,
         /** No question, wherever it stands. */
@@ -68,7 +70,8 @@ internal object Asks {
         private val ask = start(ask)
         private val marked = start(marked)
         private val read = start(read)
-        private val maybe = start(maybe)
+        private val maybe = maybe.takeIf(String::isNotEmpty)?.let(::start)
+        private val maybeEnd = maybeEnd.takeIf(String::isNotEmpty)?.let(::start)
         private val away = inside(away)
         private val here = inside(here)
         private val page = inside(page)
@@ -86,7 +89,7 @@ internal object Asks {
                 val s = thanks.replace(hello.replace(words(part), ""), "")
                 if (s.isEmpty() || part.isBlank()) continue
                 // “If I press” is no order. What comes after it may be one.
-                val rest = maybe.replace(s, "x")
+                val rest = (maybeEnd?.replace(s, "")?.trimStart() ?: s).let { if (it == s && maybe != null) maybe.replace(s, "x") else it }
                 val sure = rest != s
                 if (order.containsMatchIn(rest)) return false
                 if (thing.matches(s)) {
@@ -157,9 +160,9 @@ internal object Asks {
             (?:else|any)where|somewhere else|other (?:shops?|stores?|sites?)""",
         maybe = """(?:what|which page|which screen) (?:happens|(?:will|would|might|could) happen|comes(?: up| next)?|opens)
             (?: if| when| once| after) (?:i|you|we|one|someone|somebody|they|people) (?:[a-z']+ ){0,3}?$ENGLISH_PRESS|what if i (?:[a-z]+ )?$ENGLISH_PRESS|
-            what does (?:pressing|tapping|clicking|hitting|accepting|choosing|selecting) .+ (?:do|mean|change|cost)|
             (?:is|would|will) it (?:be )?(?:safe|dangerous|risky|smart|wise) (?:if i|to) $ENGLISH_PRESS|
             (?:should|must|do) (?:i|we) (?:have to |need to |really )?(?:press|tap|click|hit|accept|agree|confirm|allow|sign|submit|select|choose)""",
+        maybeEnd = """what does (?:pressing|tapping|clicking|hitting|accepting|choosing|selecting) .+? (?:do|mean|change|cost)""",
         thing = """(?:this|that|these|those) [a-z]+|(?:don't|dont|do not|never) (?:answer|call(?: (?:him|her|them|it))? back)|
             without (?:answering|calling(?: (?:him|her|them|it))? back)|(?:don't|dont|do not|without|never)
             (?: press| touch| tapp?| click| open| send| do| change?| answer| scroll| move?)(?:ing)? (?:on )?(?:anything|it|this|that|a thing)""",
@@ -219,9 +222,10 @@ internal object Asks {
             lautstärke|helligkeit|wlan|wifi|bluetooth|speicher(?:platz)?|spät|uhrzeit|wie ?viel uhr|welcher tag|welches datum|wochentag|verkehr|stau|nähe|umgebung|wie weit|
             wie lange (?:dauert|brauche)|mein(?:e[rnsm]?)? (?:kalender|termine?|nachrichten|mails?|notizen|fotos|kontakte|flug|bestellung(?:en)?|paket|konto[^ ]*|einkaufsliste|handy)|
             benachrichtigungen|diese[rsnm]? (?:woche|wochenende|monat|jahr|handy|telefon|gerät)|lied|song|stumm""",
-        maybe = """was (?:passiert|geschieht|macht (?:es|er|das)|würde passieren|wird passieren|kommt)(?: dann)? (?:wenn|falls|sobald) (?:ich|du|man|wir|sie|jemand) (?:[^ ]+ )*?[^ ]*?
+        maybe = "",
+        maybeEnd = """was (?:passiert|geschieht|macht (?:es|er|das)|würde passieren|wird passieren|kommt)(?: dann)? (?:wenn|falls|sobald) (?:ich|du|man|wir|sie|jemand) (?:[^ ]+ )*?[^ ]*?
             (?:drück|tipp|klick|wähl|bestätig|akzeptier|stimm|send|schick|lösch|kauf|bestell|öffne|schließ|lehn|nehm|unterschreib|kündig|installier|zahl|brech|wisch)[^ ]*|
-            (?:soll|sollte|muss) ich (?:[^ ]+ )*(?:drücken|tippen|klicken|akzeptieren|zustimmen|bestätigen|annehmen|auswählen|unterschreiben)""",
+            (?:soll|sollte|muss) ich (?:[^ ]+ )*?(?:drücken|tippen|klicken|akzeptieren|zustimmen|bestätigen|annehmen|auswählen|unterschreiben)""",
         thing = """diese[rsnm]? [^ ]+|ohne (?:et|irgend|irgendet)?was .+|nichts [^ ]+|(?:drück|drücke|tipp|tippe|klick|klicke|fass|mach|öffne|ändere) nichts(?: an)?""",
         order = """wie (?:wäre|wär|wär's|wärs)|was (?:hältst|halten) (?:du|sie) (?:davon|von)|was ist mit|(?:warum|wieso|weshalb) (?:nicht|[^ ]+ (?:du|wir) (?:[^ ]+ )*nicht)|
             (?:kannst|könntest|würdest|willst|magst|können|könnten|würden|wollen) (?:du|sie)(?!.* (?:$GERMAN_READ)(?![^ ]))|^(?:wenn|falls|ob) du|bescheid|(?:wenn|sobald) (?:[^ ]+ )?(?:fertig|da) ist|
