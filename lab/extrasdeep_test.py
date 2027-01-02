@@ -251,5 +251,28 @@ for t in ("", "[]", "5", "{", {"plugins": 5}, {"plugins": None}, {"plugins": [1]
 check("a book that is damaged has none, and no error", not wrong, wrong); book_of("plugins/installed_plugins.json", dict(plugins=GOOD))
 for on, wanted in (({"tools@shop": False}, 0), ({"tools@shop": True}, 1), ({"tools": False}, 1), ({"tools@shop": 0}, 1), ([], 1), (None, 1)): book_of("settings.json", dict(enabledPlugins=on)); check(f"switched {json.dumps(on)}", len(skills.plugins()) == wanted, skills.plugins())
 
+import course, runs, threading, time
+h = runs.Runs()
+h.lock, h.running, h.state = threading.RLock(), set(), {"routines": {}}
+h.begun()
+h.jot = lambda: None
+old_run, fresh_run = course.new("old", ["step one"]), course.new("fresh", ["step two"])
+course.stop(old_run, 0, "paused"); course.stop(fresh_run, 0, "paused")
+old_run["when"] = time.time() - course.LONG - 10
+id_old, id_fresh = course.identity(old_run), course.identity(fresh_run)
+dest_old, dest_fresh = runs.Destination(((31, ("old", 1)),), {31}, 0, False), runs.Destination(((42, ("fresh", 2)),), {42}, 0, False)
+h.state["course"], h.waiting = old_run, [fresh_run]
+h.run_windows = {id_old: (dest_old, {0: dest_old}), id_fresh: (dest_fresh, {0: dest_fresh})}
+h.paused_window, h.step_windows, h.selected_job = dest_old, {0: dest_old}, id_old
+h.expired()
+check("expiring the active job restores the promoted job's window binding",
+      h.state["course"] is fresh_run and h.paused_window is dest_fresh and h.step_windows == {0: dest_fresh} and not h.selected_job,
+      (h.paused_window, h.step_windows, h.selected_job))
+fresh_run["when"] = time.time() - course.LONG - 10
+h.expired()
+check("expiring the last job clears paused_window and step_windows",
+      h.state["course"] == {} and h.paused_window is None and h.step_windows is None,
+      (h.paused_window, h.step_windows))
+
 shutil.rmtree(HOME, True)
 print(f"{good}/{good + bad}", flush=True); __import__("atexit")._run_exitfuncs(); __import__("os")._exit(bad > 0)
