@@ -383,14 +383,15 @@ class Talk:
             self._release = None
             if not self.live and not self.held:
                 self.answers += 1
-            self.held, self.doing, self.cold_hold = True, "hearing", False
+            reopen = self.capture_done
+            self.held, self.doing, self.cold_hold, self.capture_done = True, "hearing", False, False
         self._cut_in()
         self.ears.warm()
         self.ears.reset()
         for frame, at in list(self.before):             # people begin to talk while they press
             self.ears.feed(frame, at)
         self.ears.hold(True)
-        if not self.live:
+        if not self.live or reopen:
             self.line.put(self._open)
         self._show()
 
