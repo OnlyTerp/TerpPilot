@@ -178,11 +178,20 @@ def samples(data: bytes) -> tuple[bytes, int]:
         with wave.open(io.BytesIO(data)) as w:
             wide, rate, n = w.getnchannels(), w.getframerate(), w.getsampwidth()
             raw = w.readframes((len(data) - 44) // max(1, n * wide))
-        if n != 2 or not raw or not 4000 <= rate <= 192000:
+        frame = n * wide
+        raw = raw[:len(raw) // frame * frame] if frame > 0 else b""
+        if n != 2 or wide < 1 or not raw or not 4000 <= rate <= 192000:
             raise ValueError
     except (wave.Error, EOFError, ValueError) as e:
         raise core.Down("it sent something else than sound") from e
-    return raw if wide == 1 else np.frombuffer(raw, "<i2")[:len(raw) // 2 // wide * wide].reshape(-1, wide).mean(axis=1).astype("<i2").tobytes(), rate
+    if wide == 1:
+        return raw, rate
+    if np is not None:
+        return np.frombuffer(raw, "<i2").reshape(-1, wide).mean(axis=1).astype("<i2").tobytes(), rate
+    import struct
+    vals = struct.unpack(f"<{len(raw) // 2}h", raw)
+    mono = [int(sum(vals[i:i + wide]) / wide) for i in range(0, len(vals), wide)]
+    return struct.pack(f"<{len(mono)}h", *mono), rate
 
 
 def voices() -> list[str]:
