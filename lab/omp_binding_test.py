@@ -213,6 +213,43 @@ class Binding(unittest.TestCase):
                 for path in self.mail.glob("*.json"):
                     path.unlink()
 
+    def test_watch_drops_closed_native_window_when_another_stays_open(self):
+        import draw, page
+        pushed = []
+        class _Host:
+            def screens(self): return [dict(id=0, x=0, y=0, w=1920, h=1080, scale=1.0, main=True)]
+            def push(self, **kw): pushed.append(kw)
+            def shell(self, *a, **kw): pass
+            def when_up(self, warm, over): pass
+        d = draw.Draw(_Host())
+        def fake_frame(hwnd):
+            return (0, 0, 0, 0) if hwnd == 1001 else (100, 100, 500, 500)
+        with patch.object(draw, "frame", side_effect=fake_frame):
+            g1 = draw.Glue(1001, [(120, 120, 180, 180)])
+            g2 = draw.Glue(2002, [(120, 120, 180, 180)])
+            d.made = [
+                dict(id="1", name="m1", k="ring", screen=0, batch=1, glue=g1, raw=None, dx=0, dy=0, show=True, parts=[], words="", under=False, bare=True),
+                dict(id="2", name="m2", k="ring", screen=0, batch=2, glue=g2, raw=None, dx=0, dy=0, show=True, parts=[], words="", under=False, bare=True),
+            ]
+            ticks = [0]
+            def fake_sleep(_):
+                ticks[0] += 1
+                if ticks[0] >= 2:
+                    d.closed = True
+            fake_u = type("U", (), {
+                "IsWindow": staticmethod(lambda h: getattr(h, "value", h) == 2002),
+                "IsWindowVisible": staticmethod(lambda h: getattr(h, "value", h) == 2002),
+                "IsIconic": staticmethod(lambda h: False),
+                "WindowFromPoint": staticmethod(lambda pt: 0),
+                "GetAncestor": staticmethod(lambda h, f: getattr(h, "value", h)),
+            })()
+            with patch.object(page, "client", return_value=None), \
+                 patch.object(draw, "u", fake_u), \
+                 patch.object(draw.time, "sleep", side_effect=fake_sleep):
+                d.watch()
+        self.assertEqual([m["id"] for m in d.made], ["2"])
+        self.assertTrue(any(p.get("op") == "gone" and p.get("ids") == ["1"] for p in pushed))
+
 
 if __name__ == "__main__":
     unittest.main()
