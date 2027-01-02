@@ -134,7 +134,16 @@ def jobs():
         check("nor does an edit that fails", not media.RUNNING and set(os.listdir(TEMP)) == was)
 
 
-for f in (goes, names, contents, ages, links, busy, errors, jobs): f()
+def physical_labels():
+    import effects
+    for label in ("Connect wallet", "Link wallet", "Sign message", "Execute swap", "Order", "Trust", "Save card", "Proceed to unsafe site"):
+        what = f'Press "{label}"'
+        check(f"physical approval required for {label}", effects.physical(what, {}), what)
+    for what in ('Press "Order by name"', 'Delete order', 'Send "Connect wallet" in Chat', 'Use your skill pay it'):
+        check(f"physical approval not triggered for {what}", not effects.physical(what, {}), what)
+
+
+for f in (goes, names, contents, ages, links, busy, errors, jobs, physical_labels): f()
 tempfile.tempdir = None
 media.shutil.rmtree(HOME, ignore_errors=True)
 print(f"{len(bad)} failed" + (": " + "; ".join(bad) if bad else "")); sys.exit(bool(bad))
