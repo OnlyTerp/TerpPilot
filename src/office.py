@@ -1721,7 +1721,7 @@ They are checked here, so end with done and no checks. Answer questions about th
                 raise Trouble(f"there is a total in {letters(col)}{r + 1} that would count some of these cells twice")
         values = [v for v, in app.values(data)]
         text_row = next((r for r, v in enumerate(values, first + 1) if isinstance(v, str) and NUMBER_TEXT.fullmatch(v)), None)
-        if not any(isinstance(v, (int, float)) for v in values) and kind != "COUNT":
+        if not any(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values) and kind != "COUNT":
             raise Trouble(f"there are no numbers in {name}" + (", only text that looks like numbers" if text_row else ""))
         if total is not None and app.formulas(at)[0][0] != "":
             return f"There is a total in {called(at)} already."
