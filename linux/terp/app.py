@@ -17,6 +17,7 @@ from typing import Any, Callable
 
 from . import chess_game, core
 from .core import Halt, Outcome, Step, Trouble, cut, flat
+from .desk import Second
 
 log = logging.getLogger("terp")
 PUSH = .4                   # seconds: held longer, it is push to talk
@@ -52,6 +53,7 @@ class Next:
     typing: tuple[tuple, str, str] | None = None         # original window (() if unknown), prefix, literal
     admitted: bool = False                              # no guest goal in history until entry succeeds
     from_voice: bool = False                            # a final transcript, including a queued correction
+    desk: bool = False                                  # a question from the second desk, and nothing that the user asked for
 
     keep_talk: bool = field(default=True, init=False, repr=False)
     keep_history: bool = field(default=True, init=False, repr=False)
@@ -113,6 +115,7 @@ class Assistant:
         self.loudness = 0.0
         self.waiting: deque[Next] = deque()
         self.watches: list[Any] = []
+        self.second = Second(self)                          # the desk in the background: desk.py
         self._watch_epoch = 0
         self._visit = 0
         self._sound_guard = threading.Lock()
@@ -279,7 +282,7 @@ class Assistant:
                    mood="ask" if self.phase == "holding" else "working" if self.phase == "working" else "broken" if self.failed else "on" if self.open and not self.muted else "off",
                    took=self.took, since=self.since, next=[n.shown or n.goal for n in self.waiting], shortcut=self.shortcut, shortcut_note=self.shortcut_note,
                    voice=bool(self.parts.voice), voice_note=self.voice_note, watches=[dict(id=str(id(w)), what=str(getattr(w, "what", ""))) for w in self.watches],
-                   ready=bool(self.settings.get("ready")), locked=self.locked)
+                   ready=bool(self.settings.get("ready")), locked=self.locked, desk=self.second.state())
         for name, get in (("notes", lambda: [str(getattr(n, "text", n)) for n in sv.notes.all()]), ("private", lambda: list(sv.closed.list())),
                           ("routines", lambda: [dict(name=r.name, goals=list(r.goals)) for r in sv.routines.all()]), ("timers", lambda: self.parts.timers())) if sv else ():
             now[name] = self._cached(name, get)
@@ -450,6 +453,8 @@ class Assistant:
                 self.amend = None if self.amend is n else self.amend
                 self.waiting = deque(o for o in self.waiting if o is not n)
                 n.over(Outcome("stopped", "Stopped"))
+            elif self.second.n is n:
+                self.second.stop()
             elif self.job is n and n.source != "you":                           # only that one: others that wait are somebody else's
                 self.instead = True
                 self._halt()
@@ -526,6 +531,7 @@ class Assistant:
         self.closing = True
         self._cancel_sound_check()
         gone = [n for n in (self.job, *self.waiting) if n]
+        self.second.stop()
         if self.job:
             self._stop()
         for n in gone:                                                         # nobody comes back to them after this
@@ -543,6 +549,7 @@ class Assistant:
             self._thread.join(wait)
         self.over.set()
         self._sound_idle.wait(wait)
+        self.second.close()
         self.parts.close()
 
     # ---- parts that come up later, and changes ----
@@ -900,7 +907,7 @@ class Assistant:
         if self._opening or self.pushing or self.settling:
             return
         text = words.mend(text)
-        if not self.open or self.muted or self.job or self.busy or self.dictating or self.waiting or self.phase != "listening" or words.clean(text) == words.clean(self.tried) or words.stump(text) or self._begun(text, prefix=self.partial_prefix) != text:
+        if not self.open or self.muted or self.job or self.busy or self.dictating or self.waiting or self.phase != "listening" or words.desk(text) or words.clean(text) == words.clean(self.tried) or words.stump(text) or self._begun(text, prefix=self.partial_prefix) != text:
             return
         p = self.parts.pilot
         if not p or words.mode(text) or words.is_goodbye(text) or self.parts.routine(text):
@@ -967,7 +974,14 @@ class Assistant:
         if typed and self.begun and not self.begun[2]:
             self._retire_reply()
         if self.phase == "holding":
-            v = words.verdict(t, self.question)
+            d, there = words.desk(t), bool(self.job and self.job.desk)
+            if there and words.is_stop(t):                                      # more than a no: the work there ends
+                return self._stop()
+            # "Keep them" is a yes only to "Should I keep them?". To "Delete them?" it would be the opposite.
+            kept = ("yes" if d and d[0] == "keep" else words.keeps(t)) if there and not self.second.busy else None
+            if d and d[0] != "do" and not kept:
+                return self.second.order(*d, Next(t))
+            v = kept or words.verdict(t, self.question)
             late = at and at <= self.asked_at + (CLICK if typed else 0)         # it must have begun after the question was there
             # A question or quotation that sounds like an answer must not
             # become a queued command, even on the prompt's exact clock tick.
@@ -976,7 +990,7 @@ class Assistant:
             if v is None or v == "yes" and (not at or late or not typed and self._echo(t, at)):
                 self.sub = BY_HAND if self.manual_approval.is_set() else "Please say yes or no" if v is None else "Say yes or no"
                 return
-            if v == "no" and not words.only_answer(t) and not words.is_stop(t):
+            if v == "no" and not kept and not words.only_answer(t) and not words.is_stop(t):
                 self.instead = True                                            # "no, send it to Ada instead"
                 self._forget()
                 self.waiting.append(Next(self._corrected(t), shown=t, first=LEAD.sub("", t), from_voice=not typed))
@@ -1086,6 +1100,11 @@ class Assistant:
         if self.locked:
             return n.over(Outcome("error", LOCKED))
         mine = n.source == "you"
+        from . import words
+        if n.of is None and not n.work and n.typing is None and (d := words.desk(n.goal)):
+            if not mine:
+                return n.over(Outcome("declined", "The second desk is only for the user"))
+            return self.second.order(*d, n)
         if self.job and mine and self.job.source != "you" and not self.halting:         # the user comes first
             self.instead = True
             self._halt()
@@ -1109,7 +1128,7 @@ class Assistant:
     def _corrected(self, t: str) -> str:
         """The request as it stands after the correction. How far the first try got is in the talk: those words may come from a window, so they are not the user's."""
         n = self.job
-        if not n or n.source != "you":                                         # what another program asked for never becomes the user's own words
+        if not n or n.source != "you" or n.desk:                               # what another program asked for never becomes the user's own words
             return t
         return f"{n.goal}\n(Corrected by the user: {t})"
 
@@ -1447,6 +1466,8 @@ class Assistant:
     def _stop(self, *, end_watches: bool = True) -> None:
         self._opening = None
         self._cancel_sound_check()
+        if end_watches and (self.job.desk if self.job else self.second.busy):       # "stop" is for what is in front. The second desk only if nothing else is
+            self.second.stop()
         if self.pushing or self.settling:
             self._hang_up()  # discard the held recording, including a queued final read
         elif self.open:
@@ -1687,6 +1708,7 @@ class Assistant:
             self._finish_push()
         if self.waiting and not self.job and not self.busy and not self.speaking:
             self._next()
+        self.second.tick()
         if self.phase == "holding" and wall - self.asked_at > STALE:
             self._reply(False)
         if self.late and not self.busy and not self._talks() and not self.locked:

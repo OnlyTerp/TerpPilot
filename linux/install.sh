@@ -161,6 +161,8 @@ else
     note 'Setting it up works all the same, for X11 and for Wayland.'
     wants+='x11 wayland '
 fi
+held=$sys/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+if [[ -r $held && $(< "$held") == 1 && -e $sys/etc/apparmor.d/bwrap-userns-restrict ]]; then wants+='ubuntu '; fi
 
 if [[ $manager == nix ]]; then
     say 'NixOS'

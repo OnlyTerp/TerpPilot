@@ -188,6 +188,19 @@ def test_screens_and_picture(x, clean):
         x.picture(Rect(700, 0, 10, 10))
 
 
+def test_a_screen_that_is_larger_than_all_of_them(x, clean, monkeypatch):
+    """What the newest Xvfb says of itself. A window would be put where nothing is shown."""
+    from types import SimpleNamespace as Fake
+    said = [Fake(x=0, y=0, width_in_pixels=1280, height_in_pixels=1024, primary=1, name=0)]
+    monkeypatch.setattr(type(x._root), "xrandr_get_monitors", lambda w: Fake(monitors=said), raising=False)
+    monkeypatch.setattr(x, "_called", lambda a: "screen")
+    monkeypatch.setattr(type(x._d), "has_extension", lambda d, name: True)
+    monkeypatch.setattr(x._d, "xrandr_query_version", lambda: Fake(major_version=1, minor_version=5), raising=False)      # the Xlib of Ubuntu 22.04 knows only 1.4
+    assert [r for _, r, _ in x.screens()] == [(0, 0, 640, 480)]
+    said[:] = [Fake(x=n, y=0, width_in_pixels=320, height_in_pixels=480, primary=0, name=0) for n in (0, 320)]
+    assert [r for _, r, _ in x.screens()] == [(0, 0, 320, 480), (320, 0, 320, 480)]
+
+
 def test_who_does_nothing_is_told(x, clean):
     """No window manager here, so nothing that is asked for happens. That must not pass for done."""
     w = open_window(x, "Deaf")

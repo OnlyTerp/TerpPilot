@@ -259,6 +259,17 @@ def test_electron_is_known_by_its_files(pc, monkeypatch):
     assert got == [["notes", "--force-renderer-accessibility", "/opt/notes"], ["plain"]]
 
 
+def test_a_browser_that_cannot_protect_itself_is_not_started(full, monkeypatch):
+    """On the second desk of a newer Ubuntu. It is said, and nothing is switched off for it."""
+    got = []
+    monkeypatch.setattr(A, "_spawn", lambda argv, app, token="": got.append(argv))
+    monkeypatch.setenv("TERPPILOT_SHUT_IN", "1")
+    with pytest.raises(Trouble, match="does not start on the second desk here"):
+        full.browse("https://a.b", full.get("google-chrome"))
+    full.browse("https://a.b", full.get("firefox"))
+    assert got == [["firefox", "https://a.b"]]
+
+
 def test_in_a_terminal(full, pc, monkeypatch):
     got = []
     monkeypatch.setattr(A, "_spawn", lambda argv, app, token="": got.append(argv))

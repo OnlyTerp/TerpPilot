@@ -453,6 +453,7 @@ class Pilot:
         self._failed_save: Press | None = None
         self._retried_save = False
         self.told: list[str] = []                                   # what came back from a service
+        self._odd = ""                                              # a command did something else than in its trial
         self.heard = Heard()       # the words of the talk, and of all that was read: none of them may leave in a web address unasked
         for t in talk:
             if not t.startswith("user:"):
@@ -539,6 +540,8 @@ class Pilot:
             self._number_question = (self._number_goal, self._number_epoch) if self._open_question and self._number_goal else None
             self._site_question = None
         ms = int(1000 * (time.monotonic() - self.started - self.waited))
+        if self._odd and status != "stopped":                       # whatever the brain makes of it, the user hears that
+            say = f"{say.rstrip()} {self._odd}".strip()
         return Told(status, say, list(self.steps), ms, self.used_model, aloud and bool(say), undo, voice, withheld=self._withheld)
 
     def run(self, goal: str, *, talk: Iterable[str] = (), quick: bool = False, armed: bool = False, more: bool = False, picture: bytes | None = None, guest: bool = False, direct: bool = True, work: Callable[[], Told] | None = None, typing: tuple[tuple, str, str] | None = None,
@@ -1657,6 +1660,9 @@ class Pilot:
         what = judge()
         if what is None:
             return None
+        if step.act == "run":
+            self._ask_run(str(step.get("command") or ""), what, spot)
+            return what
         if not bound or s is None:
             self._ask(what, spot)
             return what
@@ -1685,6 +1691,21 @@ class Pilot:
             if not hasattr(s, "bare") or time.monotonic() > end:
                 raise Trouble("the window changed while waiting for the yes, so the yes was dropped")
             self._rest(.1)                                          # in a picture the outline around the button is still fading
+
+    def _ask_run(self, command: str, what: str, spot: Rect | None) -> None:
+        """The command as it stands, and in front of it what it did on a copy of the user's files, if it could be tried there.
+        That is only for the user's eyes: neither the brain nor the history hears of it, whatever the answer is."""
+        trials = getattr(self.services, "trials", None)
+        said = trials.first(command) if trials else ""
+        for _ in range(3):
+            self._check()
+            try:
+                self._ask(f"{said}\n{what}" if said else what, spot)
+            except Declined:
+                raise Declined(what) from None
+            said = trials.ready(command) if said else ""
+            if not said:                                            # else the files are not what they were at the question
+                return
 
     def _ask(self, what: str, frame: Rect | None) -> None:
         self._check()
@@ -2537,13 +2558,27 @@ class Pilot:
 
     def _seal(self, what: str) -> None:
         with self.lock:
-            self._past, self._sealed = [], what
+            gone, self._past, self._sealed = self._past, [], what
+        self._let_go(gone)
 
     def keep(self, back: Callable[[], None]) -> None:
         """The way back of something that was just done. The services call this, too."""
         with self.lock:
-            self._past = [*self._past, (self._job, back)][-60:]
-            self._sealed = None
+            all_ = [*self._past, (self._job, back)]
+            self._past, self._sealed = all_[-60:], None
+        self._let_go(all_[:-60])
+
+    @staticmethod
+    def _let_go(past: list[tuple[int, Callable[[], None]]]) -> None:
+        """Nobody can ask for these any more, so what lies on the disk for them goes."""
+        for _, back in past:
+            if drop := getattr(back, "drop", None):
+                drop()
+
+    def anew(self) -> None:
+        """What is done from here on is a request of its own for "undo", although no goal was given to run()."""
+        with self.lock:
+            self._job += 1
 
     def undo(self) -> Told:
         """Takes back what the last request did, without a model and without words."""
@@ -2592,14 +2627,19 @@ class Pilot:
         grave = self._cleared(step, self.screen, bound=before is not None)
         if before is not None and not before():
             return False
+        before_it = self._past
+        kept = lambda: step.act == "run" and self._past is not before_it        # it did what it did in the trial, so there is a way back
         try:
             self._serve(step)
         except Exception as e:                                      # also when it broke off: a part of it is done then, and "undo" must not reach behind it
-            if grave and not isinstance(e, Trouble):
+            if grave and not isinstance(e, Trouble) and not kept():
                 self._seal(grave)
             raise
-        if grave and step.act in ("run", "pc", "private"):
+        if grave and step.act in ("run", "pc", "private") and not kept():
             self._seal(grave)
+        if step.act == "run" and (odd := getattr(getattr(self.services, "trials", None), "odd", "")):
+            self._note(odd)
+            self._odd = odd
         return True
 
     def _watch(self, step: Step, *, repeat: bool = False) -> None:

@@ -906,6 +906,13 @@ class Apps:
             raise Trouble("there is no file manager")
         return self._start(app, [folder.resolve().as_uri()], token)
 
+    def picture(self, file: Path) -> Started:
+        """Opens a picture of our own in the user's program for that."""
+        app = self.default("image/png") or next((a for a in (self.owner(0, n) for n in ("org.gnome.loupe", "org.gnome.eog", "org.kde.gwenview", "eom", "xviewer", "ristretto", "feh", "imv")) if a), None)
+        if not app:
+            raise Trouble(f"there is no program for pictures here. It is saved as {file}")
+        return self._start(app, [file.as_uri()], "")
+
     def browse(self, url: str, app: App | None = None, token: str = "") -> Started:
         """Opens an address in that browser, or in the user's. A mailto address goes to the mail program."""
         good = address(url)
@@ -930,6 +937,8 @@ class Apps:
             raise Trouble(f"{app.name} could not be started")
         argv = _expand(app, uris)
         if _CHROMIUM.search(app.program) or _ELECTRON.search(app.program) or _CHROMIUM.search(app.id) or _ELECTRON.search(app.id) or _draws_pages(argv):
+            if os.environ.get("TERPPILOT_SHUT_IN"):             # the second desk, where Ubuntu holds back: it would end at once, and without its sandbox nobody should start it
+                raise Trouble(f"{app.name} does not start on the second desk here, because Ubuntu keeps it from protecting itself in there. It works on your own desk")
             at = len(argv) - len(_bare(argv)) + 1               # right behind the program: what comes after the folder of an Electron app is for the app
             if "@@u" not in argv:
                 argv[at if os.path.basename(argv[at - 1]) not in _WRAPPERS - {"electron"} else len(argv) - len(uris):0] = ["--force-renderer-accessibility"]

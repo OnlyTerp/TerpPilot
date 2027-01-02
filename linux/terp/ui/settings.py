@@ -791,10 +791,13 @@ class Window:
         b.pack_start(block(*rows), False, False, 0)
         b.pack_start(heading("On screen"), False, False, 0)
         put = bool(self.host.get("spots", {}))
+        from .. import layer
+        copies = f"Not on this PC: {why}. Terp asks without saying that." if (why := layer.known()) else "Not every PC allows it." if why is None else ""
         rows = [line("Show what Terp presses", "A pointer of its own glides to each control.", switch(self.host.get("pointer", True), self._set("pointer"), "Show what Terp presses")),
                 line("Keep the bar on screen", "Otherwise it shows up when you talk.", switch(self.host.get("bar", False), self._bar_on, "Keep the bar on screen")),
                 line("Place of the bar", "Where you dragged it." if put else "Drag the bar anywhere on the screen. It stays there.", *([button("Put it back", lambda: (self.host.setting("spots", {}), self.host._bar._screens(), self.draw(True)))] if put else [])),
                 line("Pictures of windows", "For games, drawings and apps without readable buttons. The picture goes to the brain you chose.", switch(self.host.get("pictures", False), self._set("pictures"), "Pictures of windows")),
+                line("Try commands on a copy first", f"Before a terminal command, Terp says what it would do to your files. {copies}".strip(), switch(self.host.get("try_first", True), self._set("try_first"), "Try commands on a copy first")),
                 line("Start when I log in", "", switch(self.host.get("login", False), self._set("login"), "Start when I log in"))]
         b.pack_start(block(*rows), False, False, 0)
         return b

@@ -1,5 +1,5 @@
 # What TerpPilot needs from the distribution, for install.sh and terp/doctor.py. A name that a distribution does not have is left out and said.
-# when: all, x11, wayland, wlroots (Sway, Hyprland and the like), speech, or a desktop's name. need: must, or nice (TerpPilot works without it, but without what stands behind it)
+# when: all, x11, wayland, wlroots (Sway, Hyprland and the like), speech, ubuntu (where it lets only programs that it knows make a copy of your files, and bubblewrap is one of these), or a desktop's name. need: must, or nice (TerpPilot works without it, but without what stands behind it)
 # how to see that it is there: gi:NAME-VERSION, py:MODULE, cmd:PROGRAM. "-" means that it comes with something else, or that there is none
 # when | need | probe | for what | apt | dnf | pacman | zypper | apk
 all      | must | py:venv,ensurepip            | a Python of its own, for the few packages that no distribution has  | python3-venv | python3 python3-pip | python | python3 python3-pip | python3 py3-pip
@@ -24,3 +24,7 @@ all      | nice | cmd:brightnessctl            | "brightness 40"                
 all      | nice | cmd:tesseract                | reading words in windows that have no readable text                 | tesseract-ocr tesseract-ocr-eng | tesseract tesseract-langpack-eng | tesseract tesseract-data-eng | tesseract-ocr tesseract-ocr-traineddata-english | tesseract-ocr tesseract-ocr-data-eng
 all      | nice | gi:AyatanaAppIndicator3-0.1  | the icon next to the clock                                          | gir1.2-ayatanaappindicator3-0.1 | libayatana-appindicator-gtk3 | libayatana-appindicator | typelib-1_0-AyatanaAppIndicator3-0_1 | libayatana-appindicator
 all      | nice | cmd:notify-send              | messages when the bar is hidden                                     | libnotify-bin | libnotify | libnotify | libnotify-tools | libnotify
+all      | nice | cmd:Xvfb                     | the second desk: a screen that nobody sees, for jobs in the background | xvfb | xorg-x11-server-Xvfb | xorg-server-xvfb | xorg-x11-server-Xvfb | xvfb
+all      | nice | cmd:openbox,xfwm4,marco,metacity,icewm,kwin_x11 | the windows on the second desk                    | openbox | openbox | openbox | openbox | openbox
+all      | nice | cmd:dbus-daemon              | what the programs on the second desk talk over                      | dbus | dbus-daemon | dbus | dbus-1-daemon | dbus
+ubuntu   | nice | cmd:bwrap                    | trying a command on a copy of your files first, and the second desk | bubblewrap | - | - | - | -
