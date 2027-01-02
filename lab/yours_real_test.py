@@ -40,7 +40,9 @@ it = pilot.TerpPilot(hands, Script(), lambda what, chosen=(): asked.append(what)
 def run(window, said, press):
     asked.clear(); it.brain.press, it.steps = press, []
     d = Fake(front=window.at["window_id"], seen={}, numbers={}, elsewhere=lambda *a, **k: None, has=lambda n: False, running=lambda n: None, describe=lambda w: "", rolling=lambda: False, windows=lambda *a, **k: [], at=lambda x: None, current=lambda: window, known=lambda n: window)
-    return it.run(said, window, pilot.LOCAL_TURNS, d) or {}
+    r = it.run(said, window, pilot.LOCAL_TURNS, d) or {}
+    if r.get("status") == "fail": print("      the script was shown:", it.brain.first[-1800:], flush=True)
+    return r
 
 
 def web():

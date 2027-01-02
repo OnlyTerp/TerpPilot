@@ -102,8 +102,8 @@ def standalone():
 # Offline cases exercise the application's actual connection failure paths.
 # These particular lookups must fail *without* even sending a DNS packet.
 OFFLINE = {
-    'api.anthropic.com': {'pc_low', 'pc_net', 'first', 'oddpcs', 'pc_admin', 'soak'},
-    'chatgpt.com': {'pc_low', 'meter', 'oddpcs', 'pc_admin'},
+    'api.anthropic.com': {'pc_low', 'pc_net', 'first', 'oddpcs', 'pc_admin', 'soak', 'app'},
+    'chatgpt.com': {'app', 'pc_low', 'meter', 'oddpcs', 'pc_admin'},
     'www.youtube.com': {'listen'}, 'example.com': {'settingsdeep'},
     'tower': {'doctor'}, 'bad': {'key'}, 'no-such-pc.invalid': {'nearby'},
     'nowhere.invalid': {'soak'}, '192.0.2.1': {'soak', 'phones', 'pc_net'}, '2001:db8::1': {'soak'},
@@ -243,6 +243,8 @@ def install(folder, previous, test):
         elif event == 'subprocess.Popen':
             program(*args[:2])
         elif event == 'os.startfile':
+            if name == 'yours_real' and args[0] == 'windowsdefender://threatsettings' and desktop():
+                return                    # what it is about, and it is pressed on a Windows that is thrown away
             if not desktop() or not inside(normal(os.path.realpath(args[0])), (own,)):
                 stop(args[0])
         elif event in ('os.system', 'webbrowser.open', 'os.exec', 'os.spawn'):
@@ -411,7 +413,7 @@ def fixtures(path, stop, desktop):
                     self.__dict__.update(raw=raw, redirected=False)
 
                 def __getattr__(self, key):
-                    if key.lower().startswith('speak') and not self.redirected:
+                    if key.lower().startswith('speak') and not self.redirected and not desktop():
                         stop('SAPI.SpVoice.' + key)
                     return getattr(self.raw, key)
 

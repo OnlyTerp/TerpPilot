@@ -225,7 +225,7 @@ def localized():
         ("pt", 'Transferir para "{}" (2 para mover, 1 para copiar)', "Mover", "Copiar"),
         ("it", 'Trasferire in "{}" (2 da spostare, 1 da copiare)', "Spostare", "Copiare"),
     ):
-        s = object.__new__(app.Session); s.hush = False
+        s = object.__new__(app.Session); s.hush, s.log = False, lambda *a, **k: None
         s.__dict__.update(terppilot=Fake(window=None, card=None), pending=None, mode="", alone=False, state="idle",
                           worker=None, showing=threading.Lock(), asking=threading.Lock(), push=show)
         hand = object.__new__(strokes.Strokes)

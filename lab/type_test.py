@@ -121,7 +121,7 @@ def main():
         finally: native.u.GetForegroundWindow = front
         tap("Escape"); n = len(ran); s.terppilot.roll.on = True; the_key(); write("that's enough"); tap("Return"); check("so does one while a page scrolls", until(lambda: not s.terppilot.roll.on) and len(ran) == n)
         # a yes: only with its own key
-        the_key(); write("send it"); tap("Return"); until(lambda: s.pending); time.sleep(.2); check("a yes for what cannot be taken back: it says so, the buttons say which keys, and leaves the keyboard where it is", sub() == "I can't take this back." and js("$('yes').textContent+$('no').textContent").count("Alt + ") == 2 and his(), sub()); shot("asks")
+        the_key(); write("send it"); tap("Return"); until(lambda: s.pending); time.sleep(.2); check("a yes for what cannot be taken back: it says so, and which keys, and leaves the keyboard where it is", sub() == "I can't take this back.\nCtrl + Alt + K, then Alt + Y or Alt + N" and his(), sub()); shot("asks")
         the_key(); check("the key goes to the question, to neither button", at() == "ask" and js("getComputedStyle(document.querySelector('#yes kbd')).display") != "none", at()); shot("asks-keys")
         enter(); press(down("Space"), dict(type="char", keyCode=" "), up("Space")); tap("Y")
         write("y"); tap("Y", "control", "alt"); tap("Y", "control"); check("Enter, Space, a Y, or a Y with other keys say nothing", s.pending is not None and not went(t="answer"), went(t="answer"))

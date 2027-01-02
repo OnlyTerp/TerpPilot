@@ -3917,7 +3917,7 @@ class TerpPilot:
                     item = window.rows.get(step.get("id")) or {}
                     if item.get("role") in ("ListItem", "DataItem", "TreeItem"):
                         menu_title = item.get("label")
-                numbered = numbered_card(self.order or self.spoken, told, label, chosen, mark, menu_title, which == ([], {}))
+                numbered = numbered_card(self.order or self.spoken, told, label, chosen, mark, menu_title, which == ([], {}) or bool(was and was[1]))         # was: a page, where no other says the same
             self.emit("hold", what=what, selected=chosen)
             approval = effects.approval_key(told, batch=False)
             self.card = dict(told, **(dict(again="yes") if anew else {}), **mark) if told else told

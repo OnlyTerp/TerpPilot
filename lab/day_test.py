@@ -136,7 +136,7 @@ def main():
             try: quick = s.host.shaped("where is the actions button"), s.host.shaped("where is my order"), len(read)
             finally: type(d.current()).read = was
             check(say("while he still speaks nothing is read for that"), quick == (True, False, 0), quick)
-            r = go("where is the teapot button", [dict(do="answer", say="There is none.")]); check(say("a button that is not there is a question for the brain"), "There is none" in r["say"] and not r["left"], r)
+            r = go("where is the teapot button", [dict(do="answer", say="There is none.")]); check(say("a button that is not there is the guide's: it looks for it, and says so itself when there is none"), r["status"] == "done" and [x["do"] for x in r["steps"]] == ["guide"], r)
             r = go("where is the actions button"); check(say("where is that button: it is pointed at"), r["status"] in ("done", "answer") and "not" not in r["say"], r)
         bad = [m for m in pushed if m.get("t") == "note" or m.get("t") == "failed"]; print("notes:", *(str(m)[:200] for m in bad), sep="\n   ")
     finally:

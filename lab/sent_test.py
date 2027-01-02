@@ -248,7 +248,7 @@ def session(chess=False):
     desk = ctypes.create_unicode_buffer(128)
     aside.u.GetThreadDesktop.restype = ctypes.c_void_p
     handle = ctypes.c_void_p(aside.u.GetThreadDesktop(aside.k.GetCurrentThreadId()))
-    if not (os.environ.get("TERPPILOT_LAB") and aside.u.GetUserObjectInformationW(handle, 2, desk, ctypes.sizeof(desk), None) and desk.value == aside.NAME):
+    if not (aside.u.GetUserObjectInformationW(handle, 2, desk, ctypes.sizeof(desk), None) and desk.value.startswith("TerpPilotLab")):          # its full name was given before the fence gave this test a lane of its own
         raise RuntimeError("Run this on a separate desktop with python lab/hidden.py session_stop")
     outside = []
     def local_only(event, args):
