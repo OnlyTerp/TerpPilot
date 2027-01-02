@@ -327,11 +327,34 @@ def real(use):
         print(f"--- {said}\n" + "\n".join([h.cards[0][0], *h.cards[0][1]] if h.cards else h.spoken) + f"\n    ({time.time() - t:.1f} s; {h.spoken[:1]})\n", flush=True); quiet(a)
 
 
+def meetings_close_silent():
+    """Closing Meetings during an active call must not blurt held messages aloud."""
+    import meetings
+    said, quoted = [], []
+    host = SimpleNamespace(
+        data=t3.HOME / "meetings-close",
+        live=True,
+        s=SimpleNamespace(mode=""),
+        push=lambda **k: None,
+        log=lambda *a, **k: None,
+        say=lambda text, **k: said.append(text),
+        quote=lambda text, **k: quoted.append(text),
+    )
+    m = meetings.Meetings(host)
+    m.EVERY = 5.0
+    m.others = lambda: ("call", "Zoom")
+    m.hold("Private update from teammate")
+    m.close()
+    until(lambda: not m.waiting, 2)
+    check("close() while in a call does not speak held messages aloud", not said and not quoted and not m.waiting, (said, quoted, m.waiting))
+    check("close() keeps held item intact instead of clearing it during shutdown", len(m.kept) == 1, m.kept)
+
+
 if __name__ == "__main__":
     t3.T.subprocess = SimpleNamespace(run=command, Popen=lambda *_, **__: None, DEVNULL=subprocess.DEVNULL, TimeoutExpired=subprocess.TimeoutExpired)
     server = ThreadingHTTPServer(("127.0.0.1", 0), t3.Server); threading.Thread(target=server.serve_forever, daemon=True).start()
     for p in W.projects: p["workspaceRoot"] = str(t3.HOME / "code" / Path(p["workspaceRoot"]).name)
     t3.home(server.server_address[1])
     if sys.argv[1:]: real(sys.argv[1]); sys.stdout.flush(); os._exit(0)
-    for part in [f for f in (words, goes, changes, revisions, destinations, fresh, wrong) if f.__name__ in os.environ.get("ONLY", f.__name__)]: part()
+    for part in [f for f in (words, goes, changes, revisions, destinations, fresh, wrong, meetings_close_silent) if f.__name__ in os.environ.get("ONLY", f.__name__)]: part()
     print("prompt: " + (f"{len(BAD)} bad: {BAD}" if BAD else "all good") + f", after {time.time() - START:.0f} s"); sys.stdout.flush(); os._exit(bool(BAD))
