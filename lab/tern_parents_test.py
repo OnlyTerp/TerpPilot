@@ -148,6 +148,19 @@ def between_two_looks():
     PC[100] = (12, 30.); check("and as it was", a.still_open(chosen) is not None)
 
 
+def spinner_amount_in_form():
+    import effects
+    amt = {"role": "Spinner", "label": "Amount", "value": "500"}
+    btn = {"role": "Button", "label": "Pay"}
+    near = effects.form([amt, btn], btn)
+    card = effects.card('Press "Pay"', btn, [amt, btn], title="Bank", around="Total fee: $1.50", label="Pay")
+    check("a Spinner amount box belongs to its form and prevents a fee from becoming the total",
+          near == [amt] and card.get("sums") is True and card.get("cost") == ""
+          and "Amount: 500" in card["lines"] and "Total fee: $1.50" in card["lines"],
+          (near, card))
+
+
 with patch.multiple(psutil, WINDOWS=True, LINUX=False, POSIX=False, _LOWEST_PID=0), patch.object(psutil._psplatform, "Process", OnWindows), patch.object(habits, "programs", programs):
     same_as_psutil(); counted(); meanwhile(); between_two_looks()
+spinner_amount_in_form()
 print(f"{good} good, {bad} bad"); sys.exit(bool(bad))
