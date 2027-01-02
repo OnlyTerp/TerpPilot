@@ -216,6 +216,46 @@ def plain():
     finally: chords.press = press
     time.sleep(2.3); check("through the planner into a slow program: the older text goes in, never the password he copied last", app.words.split() == ["first", "line", "second", "line"] * 2 and words() == "hunter2" and len(asked) == 1 and len(app.did) == 1, f"{app.words!r} {app.did} asked {len(asked)} then {words()!r}"); S.close()
 
+    import formfill
+    said_walk, picked = [], []
+    rows_walk = [
+        dict(id=1, role="Edit", label="Name", value="Ada", at=(0, 0, 120, 24)),
+        dict(id=2, role="ComboBox", label="Country", value="Germany", at=(0, 40, 120, 64)),
+    ]
+
+    class WalkPage:
+        at = dict(window_id=9, pid=0)
+        title = "Profile"
+        url = "https://example.test/profile"
+        doc = None
+        options = {2: ["France", "Germany"]}
+        def tap(self): pass
+        def read(self): pass
+        def stir(self): pass
+        def value_of(self, r): return r.get("value", "")
+        @property
+        def body(self): return rows_walk
+        @property
+        def rows(self): return {r["id"]: r for r in rows_walk}
+
+    def act_walk(step, window):
+        if step["do"] == "set" and step["id"] == 2:
+            rows_walk[1]["value"] = step["value"]
+            picked.append(step["value"])
+
+    tp_walk = Fake(risk=lambda *a: False, act=act_walk, touch=lambda *a: None, halted=False, spoken="")
+    voice_walk = Fake(saying=False, hush=lambda: None, go_on=lambda: None, say=lambda t: said_walk.append(t))
+    ears_walk = Fake(whole=False, longest=100, apart=lambda: False, peak=1.0, talking=False)
+    sess_walk = Fake(state="live", alone=True, voice=voice_walk, ears=ears_walk, terppilot=tp_walk, pending=False, stilled=0.0, his=0.0, moved=0.0, no_ears=lambda: "", set_mode=lambda *a: None, stop=lambda: None)
+    host_walk = Fake(s=sess_walk, terppilot=tp_walk, push=lambda **k: None, log=lambda *a, **k: None)
+    wf = formfill.Fields(host_walk).walk
+    wf.form = formfill.Form(WalkPage())
+    wf.on = True
+    wf.go(wf.form.all[0])
+    wf.take("clear the country field")
+    wf.take("France")
+    check("clearing a named choice field updates offered choices instead of aborting walkthrough", picked == ["France"] and not any("The choices changed" in x for x in said_walk), (picked, said_walk))
+
 
 def page():
     """The real drawing and the real paste, in the test Chrome."""
