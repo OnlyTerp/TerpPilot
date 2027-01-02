@@ -88,5 +88,21 @@ class Upgrade(unittest.TestCase):
                 self.assertEqual(self.ext.read_bytes(), other.encode())
 
 
+class CodefindSlashName(unittest.TestCase):
+    def test_slash_in_name_does_not_abort_valid_symbol_match(self):
+        sys.path.append(str(Path(ROOT).parent / "kit"))
+        import practice
+        addon, _ = practice.load(Path(ROOT).parent / "addons" / "codefind")
+        with tempfile.TemporaryDirectory(dir=SCRATCH) as tmp:
+            proj = Path(tmp) / "shop"
+            (proj / "src").mkdir(parents=True)
+            (proj / "src" / "io.py").write_text("def read_write():\n    pass\n", "utf-8")
+            addon.serve(dict(do="codefind", act="project", folder=str(proj)), None)
+            got = addon.serve(dict(do="codefind", act="find", name="read/write"), None)
+            self.assertIn("read_write is a function in io.py", got)
+            with self.assertRaisesRegex(RuntimeError, "no folder that sounds like zebra"):
+                addon.serve(dict(do="codefind", act="find", name="read_write", **{"in": "zebra"}), None)
+
+
 if __name__ == "__main__":
     unittest.main()
