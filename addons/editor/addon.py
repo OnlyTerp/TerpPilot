@@ -159,7 +159,7 @@ class Addon:
                 note.verdict = "editor", "stopped", 0
             return note
         doubt = (act in HERE or act == "save_all") and not at and ed.shell and (ed.kind != "wpf" or PANEL.search(str(window.text or "")))
-        if doubt and ed.kind != "page" and "ctrl+d" in way["keys"].split():       # TerpPilot asks about that key itself, outside of a page. One question is enough
+        if doubt and ed.kind != "page" and way["keys"] == "ctrl+d":       # TerpPilot asks about that key itself, outside of a page. One question is enough
             way = dict(way, careful=True)
         elif doubt and LOUD.search(way["keys"]) and not self.ask(window, f"Press {spoken(way['keys'])} in {ed.name} to {FOR[act]}. I cannot see where the cursor is, and in a terminal that key can end or freeze a program"):
             return "Nothing was pressed."

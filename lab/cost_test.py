@@ -79,4 +79,22 @@ check("one that nobody asked anything keeps the one it has: it holds nothing yet
 check("a request that broke off counts", renewed(None) == [app.FRESH], renewed(None))
 check("and a talk that is too long ends also when the last requests needed no model", renewed(0, sent=2000) == [1], renewed(0, sent=2000))
 check("as does one that is to be forgotten", renewed(0, goals=10 ** 6) == [1], renewed(0, goals=10 ** 6))
+
+# ---- editor: multi-key chord with ctrl+d asks before sending its first key into a terminal ----
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import addons.editor.addon as editor_addon
+_asked, _steps = [], []
+def _ed_step(step, w):
+    _steps.append(step)
+    if step.get("careful"): raise PermissionError("no")
+_ed = editor_addon.Addon(Fake(approve=lambda msg: _asked.append(msg) or False, step=_ed_step, desktop=None))
+_vs = Fake(app="devenv.exe", title="Shop - Microsoft Visual Studio", text="Developer PowerShell", rows={}, term=None, at=dict(pid=9, window_id=90))
+_vs.read = lambda: _vs
+try: _res = _ed.serve(dict(do="editor", act="format"), _vs)
+except PermissionError as e: _res = f"! {e}"
+check("Visual Studio format with terminal open asks before sending ctrl+k",
+      _res == "Nothing was pressed." and not _steps and len(_asked) == 1 and "ctrl K" in _asked[0],
+      (_res, _steps, _asked))
+
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))
