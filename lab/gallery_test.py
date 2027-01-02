@@ -64,4 +64,29 @@ tries = {(t["say"], t["do"]) for p in (root / "addons").glob("*/addon.toml") for
 part = (root / "docs/COMMANDS.md").read_text("utf-8").split("## With an add-on")[1].split("\n## ")[0]
 rows = [(s, line.split("(`")[1].split("`")[0]) for line in part.splitlines() if line.startswith("- ") for s in line.split("*")[1::2]]
 check("what docs/COMMANDS.md says of the add-ons stands in their addon.toml", rows and set(rows) <= tries, set(rows) - tries)
+
+# hub hand(): switching to a different GitHub issue/PR page must hand that page instead of a stale failure
+import json as _json
+from types import SimpleNamespace as _NS
+from practice import load as _load_addon
+_hub, _host = _load_addon(root / "addons" / "hub" / "addon.py")
+_hub.real.pace, _hub.real.gh.wide = 0, False
+_R, _SHA = "acme/rocket", "a" * 40
+_pr = dict(number=42, title="Faster", state="OPEN", isDraft=False, author=dict(login="bob"), body="", baseRefName="main", headRefName="fast", headRefOid=_SHA, additions=1, deletions=0, changedFiles=1, mergeable="MERGEABLE", mergeStateStatus="CLEAN", reviewDecision="", reviews=[], comments=[], statusCheckRollup=[dict(__typename="CheckRun", name="tests", workflowName="CI", status="COMPLETED", conclusion="FAILURE", startedAt="2026-01-01T00:00:00Z", detailsUrl=f"https://github.com/{_R}/actions/runs/7/job/71")], url=f"https://github.com/{_R}/pull/42")
+_jobs = dict(workflowName="CI", jobs=[dict(databaseId=71, name="tests", status="completed", conclusion="failure", steps=[dict(name="Run", conclusion="failure")])])
+def _fake_gh(*args, send=None, writes=False, part=False):
+    line = " ".join(args)
+    if "pr view 42" in line: return _json.dumps(_pr)
+    if "--log-failed" in line: return "tests\tRun\t2026-01-01T00:00:00.0Z Error: boom\n"
+    if "run view 7" in line: return _json.dumps(_jobs)
+    raise AssertionError("unexpected gh call: " + line)
+_hub.real.gh.run = _fake_gh
+_pr_win = _NS(title="x", app="chrome.exe", url=f"https://github.com/{_R}/pull/42", rows={}, at={}, term=None)
+_issue_win = _NS(title="y", app="chrome.exe", url="https://github.com/other/app/issues/99", rows={}, at={}, term=None)
+_hub.serve(dict(do="hub", act="why"), _pr_win)
+_sent = []
+_hub.real.host = _NS(data=_hub.real.host.data, step=lambda step, window: _sent.append(step))
+_hub.serve(dict(do="hub", act="hand", to="claude"), _issue_win)
+check("hub hand uses newly focused issue page instead of stale build failure", bool(_sent) and "issue 99 of other/app" in _sent[0]["text"] and "actions/runs/7" not in _sent[0]["text"], _sent)
+_hub.close()
 print(f"{good} good, {bad} bad"); sys.exit(bool(bad))
