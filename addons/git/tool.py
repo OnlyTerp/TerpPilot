@@ -241,6 +241,8 @@ class Git:
             raise RuntimeError("Git cannot read the settings of that project")
         rows = r.raw.decode("utf-8", "surrogateescape").split("\0")
         for scope, row in zip(rows[::2], rows[1::2]):
+            if scope == "command":
+                continue
             key, _, value = row.partition("\n")
             repo.config[key] = value                # the last one counts, as with Git
             if scope in ("local", "worktree") and DETOUR.fullmatch(key):
