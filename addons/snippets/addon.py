@@ -231,11 +231,13 @@ class Addon:
         name, text = flat(names.clean(step.get("name") or "")).casefold(), step.get("text")
         if not name or len(name) > 60:
             raise RuntimeError("it needs a short name to save it under")
-        if not isinstance(text, str) or not text.strip():
+        if not isinstance(text, str):
+            raise RuntimeError("I need the text of the snippet itself. Copy it or read it to me, and say it again")
+        text = names.clean(text, lines=True).strip("\n")
+        if not text.strip():
             raise RuntimeError("I need the text of the snippet itself. Copy it or read it to me, and say it again")
         if SECRET.search(name) or KEY.search(text):
             raise RuntimeError("that belongs in a password manager; snippets lie in a plain file")
-        text = names.clean(text, lines=True).strip("\n")
         if len(text) > LONG or len(self.saved) >= KEEP and name not in self.saved:
             raise RuntimeError(f"a snippet can have {LONG:,} characters" if len(text) > LONG else f"there are {KEEP} snippets already. Delete one first")
         if self.saved.get(name) == text:
