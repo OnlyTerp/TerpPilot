@@ -155,6 +155,23 @@ class OmpSpeaker(unittest.TestCase):
                 self.assertEqual(self.answer(row), f"{title} says: Tests passed.")
                 self.assertEqual(self.a.more(dict(again=True)), f"{title} says: Tests passed.")
 
+    def test_missed_long_answer_advances_cursor_and_told_time(self):
+        import time
+        row = self.apps["t3"].row(title="Build")
+        body = " ".join(f"item{i}" for i in range(60)) + ". Final verdict."
+        self.a.arrived(row, body, "", defer=True)
+        ans = self.a.answers[("t3", row["id"])]
+        ans["told"] = time.time() - 600
+        report = self.a.unheard()
+        self.assertIn("There is more.", report)
+        self.assertGreater(ans["pos"], 0)
+        rest_step = self.a.told_back("read the rest")
+        self.assertIsNotNone(rest_step)
+        self.assertEqual(rest_step["act"], "more")
+        rest_text = self.a.more(rest_step)
+        self.assertNotIn("item0 item1", rest_text)
+        self.assertIn("Final verdict.", rest_text)
+
 
 if __name__ == "__main__":
     unittest.main()

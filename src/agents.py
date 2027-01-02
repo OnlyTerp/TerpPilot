@@ -5381,13 +5381,14 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         if len(new) == 1:
             if told:
                 self.latest = new[0]
+                new[0]["told"] = time.time()
             if "digest" in new[0]["conv"]:
                 report = "Your summary is ready on the Agents page."
             else:
                 answer = new[0]
                 start = reply_start(answer["text"])
                 whole = spoken(answer["text"])
-                pos = behind(whole, start)
+                pos = behind(whole, start.removesuffix("..."))
                 if told:  # A preview must not advance the explicit-read cursor.
                     answer["pos"] = pos
                 report = f"{speaker(answer['conv'])} answered: {start}" + (" There is more." if pos < len(whole) else "")
