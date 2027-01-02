@@ -174,5 +174,20 @@ def stops(s):
         native.u, system.power, s.state = was, power, "off"
 
 
-current(); which(); pending_probe(); s = call(); stops(s)
+def repo_leads_nt_unc():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("repo_look_n21_02", Path(__file__).resolve().parents[1] / "addons" / "repo" / "look.py")
+    look = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(look)
+    for bad in ("\\??\\UNC\\nas\\code", "/??/UNC/nas/code", "\\\\?\\GLOBALROOT\\Device\\Mup\\nas"):
+        try:
+            got = look.leads(bad)
+            ok = False
+        except look.Cannot as e:
+            got, ok = str(e), "another PC" in str(e)
+        check(f"repo.leads rejects NT network path {bad!r}", ok, got)
+
+
+current(); which(); pending_probe(); s = call(); stops(s); repo_leads_nt_unc()
 print(f"{len(soak.failed)} failed" if soak.failed else "All good."); s.close(); sys.stdout.flush(); app.os._exit(bool(soak.failed))

@@ -51,6 +51,8 @@ def network(path):
 
 def leads(path, most=40):
     """Where a path ends when every link in it is followed, without ever looking at another PC. Raises when it would go there."""
+    if network(path):
+        raise Cannot(AWAY)
     todo, at = os.path.abspath(path), ""
     while True:
         if network(todo):
