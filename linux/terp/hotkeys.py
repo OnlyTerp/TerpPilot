@@ -697,9 +697,12 @@ class Hotkeys:
                 return self.combo
             if not self.way:
                 _shut(way)
-        if isinstance(self.way, HyprKeys):
-            self.way.unbind("talk")
-            self.name = ""
+        if self.way and hasattr(self.way, "unbind"):
+            try:
+                self.way.unbind("talk")
+            except Exception:
+                pass
+        self.name = ""
         self.combo, self.note = "", (self.note + " " if self.note else "") + "No key could be set up. " + advice(kind(), order[0])
         return ""
 
