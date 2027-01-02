@@ -591,10 +591,7 @@ def public_named(kind, said, window, label="", id=None):
     requested = exact or PUBLIC_REQUEST[kind].fullmatch(said or "") and (not named_target or not thing or thing[0].casefold() in label.casefold())
     if kind == "follow" and named_target and not exact and named_target[0].casefold().lstrip("@") not in getattr(window, "title", "").casefold():
         return False                            # "this account" is the one that the page is about, and not one that it suggests
-    return bool(requested and getattr(window, "title", "")
-                and not UNCLEAR_ACCOUNT.search(getattr(window, "text", ""))
-                and sum(public(r.get("label")) == kind for r in window.rows.values()
-                        if r["role"] in ("Button", "SplitButton", "Hyperlink", "CheckBox", "MenuItem")) == 1)
+    return bool(requested and len(same) == 1)
 
 
 # A forge can be self-hosted. Full names identify the action by themselves;

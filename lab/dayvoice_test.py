@@ -144,5 +144,27 @@ class OneSentenceOfIt(unittest.TestCase):
         self.assertTrue(self.missing("I'll pick it up tomorrow.", text="Hi Omar"))       # and what it typed is not there
 
 
+class PublicNamedDisambiguation(unittest.TestCase):
+    def test_follow_counts_named_signal_buttons_and_handles_none_text(self):
+        import effects
+        ambiguous = Fake(
+            title="Ada Lovelace - Profile",
+            text="",
+            url="https://example.com/ada",
+            rows={
+                1: {"role": "Button", "label": "Follow", "at": (10, 10, 80, 30)},
+                2: {"role": "Button", "label": "Follow Tobias Bakes", "at": (10, 100, 150, 120)},
+            },
+        )
+        self.assertFalse(effects.public_named("follow", "Follow this account", ambiguous, "Follow", id=1))
+        single = Fake(
+            title="Ada Lovelace - Profile",
+            text=None,
+            url="https://example.com/ada",
+            rows={1: {"role": "Button", "label": "Follow", "at": (10, 10, 80, 30)}},
+        )
+        self.assertTrue(effects.public_named("follow", "Follow this account", single, "Follow"))
+
+
 if __name__ == "__main__":
     unittest.main()
