@@ -7081,8 +7081,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 self.host.push(t="agent", do="trouble", app=APPS[app], id=d.get("id"), why=plain(e), **display)
                 return
         if d.get("do") == "card":
-            if display and d.get("id"):
-                shown = self.shown_terminal.get(app, {}).get(d["id"])
+            if display and d.get("id") and d["id"] not in ("catchup", "compare"):
+                shown = self.displayed(app).get(d["id"])
                 if not shown or shown[1] != display["view"]:
                     return
             self.card = ("", d["id"]) if d.get("id") in ("catchup", "compare") else (app, str(d["id"])) if app and d.get("id") else None        # those two are of no app

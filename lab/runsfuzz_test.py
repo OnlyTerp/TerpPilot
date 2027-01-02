@@ -102,4 +102,34 @@ say(h2, "try again"); ok("and once that is done it is", host.did[-1] == "open Tw
 host, h = begin("left", stream_mode=["ask me before you go on", "if it says Offline, stop", "open Twitch"]); host.yes = False; h.window = "Offline"; say(h, "start stream mode"); say(h, "do step three again"); say(h, "do step one again") if host.did else None
 host.yes = True; say(h, "go on with stream mode"); state = h.state["course"]["state"]
 ok("a step that was done does not count as left out when it ends as planned", host.did == ["open Twitch"] and state[2] == "done", (state, host.did, host.told)); h.close()
+
+# ---- opening Hermes, T3 Code and catchup cards verifies displayed() views
+from types import SimpleNamespace
+import agents as _agents
+from agent_connect.hub import Hub as _Hub
+
+def _card_test():
+    host_ = SimpleNamespace(data=HOME, push=lambda **kw: None, log=lambda *a, **kw: None,
+                            say=lambda *a, **kw: None, know=lambda *a, **kw: None)
+    a = _agents.Agents(host_, _Hub({}))
+    try:
+        t3_row = dict(app="t3", id="t1", title="Build", state="done", status="open", updated=100, extra="", place="Shop")
+        hermes_row = dict(app="hermes", id="h1", title="Notes", state="done", status="open", updated=100, extra="", place="")
+        a.show([dict(app="t3", ok=True, why="", rows=[t3_row]), dict(app="hermes", ok=True, why="", rows=[hermes_row])])
+        t3_view, hermes_view = a.shown_t3["t1"][1], a.shown_hermes["h1"][1]
+        a.answers[("t3", "t1")] = dict(conv=t3_row, text="Done.", at=100, pos=0, heard=False, told=100)
+        a.answers[("hermes", "h1")] = dict(conv=hermes_row, text="Ready.", at=100, pos=0, heard=False, told=100)
+        a.answers[("", "catchup")] = dict(conv=dict(app="", id="catchup", title="The summary", of=[t3_row]), text="Summary.", at=100, pos=0, heard=False, told=100)
+        a.clicked(dict(do="card", app="T3 Code", id="t1", view="stale"))
+        ok("stale T3 card view is still ignored", a.card is None and not a.answers[("t3", "t1")]["heard"], a.card)
+        a.clicked(dict(do="card", app="T3 Code", id="t1", view=t3_view))
+        ok("valid T3 card view marks card open and answer heard", a.card == ("t3", "t1") and a.answers[("t3", "t1")]["heard"], (a.card, a.answers[("t3", "t1")]["heard"]))
+        a.clicked(dict(do="card", app="Hermes Agent", id="h1", view=hermes_view))
+        ok("valid Hermes card view marks card open and answer heard", a.card == ("hermes", "h1") and a.answers[("hermes", "h1")]["heard"], (a.card, a.answers[("hermes", "h1")]["heard"]))
+        a.clicked(dict(do="card", app="T3 Code", id="catchup"))
+        ok("catchup card attributed to T3 Code marks summary heard", a.card == ("", "catchup") and a.answers[("", "catchup")]["heard"], (a.card, a.answers[("", "catchup")]["heard"]))
+    finally:
+        a.close()
+
+_card_test()
 print(f"{count[0]}/{count[1]}"); sys.exit(count[0] != count[1])
