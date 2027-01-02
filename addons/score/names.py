@@ -9,7 +9,7 @@ import unicodedata
 
 SURE, NEAR, APART = .07, .35, .25       # how far a name may sound from what was heard to be taken, to be asked about, and how far away everybody else has to be. "Alix" is .06 from Alex, "Don" .1 from Dan
 MINE = dict(me="You", i="You", myself="You", we="Us", us="Us", they="Them", them="Them", my="You", our="Us", their="Them")        # "keep score for me and Sam", "a point for us". Told back to the user, "me" is "you"
-NOBODY = set("it that this these those him her he she you your my his their our everyone everybody both all nobody somebody someone the a an and or no not yes yeah okay stop next first second third last point points player players team".split())
+NOBODY = set("it that this these those him her he she you us them your my his their our everyone everybody both all nobody somebody someone the a an and or no not yes yeah okay stop next first second third last point points player players team".split())
 THINGS = set("""alarm timer clock volume sound music radio tv bass playback brightness light lights lamp heat heating temperature thermostat fan speed zoom size font screen
     time dinner lunch tea school work meeting movie film show game match train bus done fun fine""".split())          # said with the words of a game, and near a name: "set alarm to 7" is not for Alan. Somebody who is called so is still found
 SPELL = [(re.compile(p), s) for p, s in ((r"^(?:ps|sc(?=[ei]))", "s"), (r"^kn|^gn", "n"), (r"^wr", "r"), (r"tch|[sc]h(?=[aeiouy]|$)", "C"), (r"ph", "f"), (r"gh(?![aeiou])", ""), (r"ck|q|c(?![eiyC])", "k"), (r"c", "s"),
