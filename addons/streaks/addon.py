@@ -336,7 +336,7 @@ class Addon:
             raise RuntimeError("something else was changed there since, so I left it")
         want = tidy(step.get("name"))
         gone = {x["name"]: stems(x["name"]) for x in self.past}
-        want = want and (want if want in gone else spoken.which(want, gone) or want)
+        want = want and (want if want in gone else spoken.which(re.sub(r"[^\w' ]+", " ", want), gone) or want)
         last = next((x for x in reversed(self.past) if want in ("", x["name"])), None)
         if last is None:
             raise RuntimeError(f"there is nothing{f' about {want[:40]}' if want else ''} to take back since I started. To take a day off, say I did not do it, and which day")

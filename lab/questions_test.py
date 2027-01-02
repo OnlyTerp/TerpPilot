@@ -122,4 +122,29 @@ log = [json.loads(x) for f in (soak.OUT / "data/calls").glob("*.jsonl") for x in
 check("the log knows how long each yes took, and which came too soon", r["quick"] == sum(m["kind"] == "quick" for m in log) >= 6 and r["ms"] and all(x >= 0 for x in r["ms"]), r); check("every question is counted once", r["questions"] == sum(m["kind"] == "hold" for m in log), r)
 f = soak.OUT / "one.json"; f.write_text(json.dumps(dict(results=[dict(turns=[1, 2], asked=["Delete album", "Delete album"], needless=0), dict(turns=[1], asked=["Press alt+n"], needless=1)])), "utf-8"); r = questions.count([f]); check("a record of the public test", (r["requests"], r["questions"], r["needless"], r["again"]) == (3, 3, 1, 1) and r["about"]["Something is deleted or lost"] == 2, r)
 (soak.OUT / "torn.jsonl").write_text('{"kind":"hold","what":"Send","item":""}\n{"kind":"ans', "utf-8"); check("a log that broke off", questions.count([soak.OUT / "torn.jsonl"])["questions"] == 1)
+
+# ---- streaks undo matches hyphenated habits consistently with find --------------------------------------------------------------
+def streaks_undo_hyphen():
+    import datetime
+    kit_dir = str(Path(__file__).resolve().parents[1] / "kit")
+    if kit_dir not in sys.path:
+        sys.path.insert(0, kit_dir)
+    from practice import load
+    a, host = load(Path(__file__).resolve().parents[1] / "addons" / "streaks" / "addon.py")
+    a.module.now = lambda: datetime.datetime.fromisoformat("2026-12-25 14:30")
+    hfile = host.data / "addons-data" / "streaks" / "habits.json"
+    hfile.parent.mkdir(parents=True, exist_ok=True)
+    hfile.write_text(json.dumps({"habits": {"Push-ups": {"days": {}}, "Check-in": {"days": {}}}}), "utf-8")
+    a.serve(dict(do="streaks", act="done", name="Push-ups"), None)
+    a.serve(dict(do="streaks", act="done", name="Check-in"), None)
+    for label, target in (("Push-ups", "Push-ups"), ("check-in", "Check-in")):
+        try:
+            said = a.serve(dict(do="streaks", act="undo", name=label), None)
+            ok = "Took that back." in said and target in said
+        except RuntimeError as e:
+            said, ok = str(e), False
+        check(f"streaks undo matches hyphenated habit {label!r}", ok, said)
+    a.close()
+streaks_undo_hyphen()
+
 print(f"{good}/{good + bad}", flush=True); soak.os._exit(bool(bad))
