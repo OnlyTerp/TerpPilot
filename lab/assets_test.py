@@ -454,6 +454,19 @@ def export_sets():
             assert [im.getpixel((x, y)) for y in (10, 42) for x in (11, 59)] == [(n, 70, 150, 255) for n in (1, 2, 3, 10)]
             assert im.getpixel((22, 13)) == (255, 255, 255, 255)
         selected[:] = [root / "walk_1.png"]
+        # A virus scanner has a new folder open for a moment: the set is finished all the same.
+        rename, tries = Path.rename, []
+        def held(path, to):
+            tries.append(path)
+            if len(tries) < 4:
+                raise PermissionError(13, "Access is denied", str(path))
+            return rename(path, to)
+        Path.rename = held
+        try:
+            make("Export walk drawing to square 48 pixel icons in Held", "icons", folder="Held", sizes=[48])
+        finally:
+            Path.rename = rename
+        assert len(tries) == 4 and list((root / "Held").iterdir()) and not list(root.glob(".terp-set-*"))
         order = "Make PNG icons at 32, 64 and 128 from the selected drawing, remove the white background, prefix key_, new folder Icons"
         icons = dict(folder="Icons", prefix="key_", sizes=[32, 64, 128], cut=True)
         was = snapshot(root)

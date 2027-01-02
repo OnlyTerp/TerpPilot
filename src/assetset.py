@@ -14,7 +14,7 @@ import assets
 import chores
 import door
 import media
-from pc import Trouble
+from pc import Trouble, patient
 from pilot import No, Unsure
 
 
@@ -253,8 +253,7 @@ def run(owner, step, window):
             stage = Path(temp) / 'ready'
             stage.mkdir()
             render(step, paths, items, stage, check)
-            current()
-            stage.rename(target)  # same volume; Windows refuses an occupied destination
+            patient(lambda: (current(), stage.rename(target)), 5)  # a virus scanner looks into what was written just now; same volume; Windows refuses an occupied destination
     except (OSError, ValueError, SyntaxError, EOFError, wave.Error, Image.DecompressionBombError) as exc:
         raise Trouble(f'Could not finish the export set: {exc}') from exc
     owner.ready([str(target)], label)
