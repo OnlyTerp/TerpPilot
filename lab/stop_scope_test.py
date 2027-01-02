@@ -357,5 +357,26 @@ class Stops(unittest.TestCase):
         print(f"synthetic words-to-local-stop ms: max={max(times):.3f}, p95={sorted(times)[94]:.3f}, n={len(times)}")
 
 
+    def test_pointat_slow_mouse_movement_not_idle(self):
+        import pointat
+        trail = pointat.Trail(lambda: False, lambda: False, lambda x, y: None)
+        # Resting at (100, 100) for 11s, then slowly aiming 2px per 30ms tick (67 px/s) to (180, 100)
+        for i in range(367):
+            trail.path.append((i * 0.03, 100, 100))
+        t0 = 11.01
+        for step in range(1, 41):
+            trail.path.append((t0 + step * 0.03, 100 + step * 2, 100))
+        rest = trail.moved(t0 + 40 * 0.03 + 0.5)
+        self.assertIsNotNone(rest)
+        self.assertLess(rest, 1.0)
+        self.assertFalse(pointat.idle("this", rest))
+        self.assertFalse(pointat.idle("that", rest, other=True))
+        # Pure 2px micro-jitter around (100, 100) for >STILL remains idle
+        jitter = pointat.Trail(lambda: False, lambda: False, lambda x, y: None)
+        for i in range(400):
+            jitter.path.append((i * 0.03, 100 + (i % 2) * 2, 100))
+        self.assertTrue(pointat.idle("this", jitter.moved(12.0)))
+
+
 if __name__ == "__main__":
     unittest.main()
