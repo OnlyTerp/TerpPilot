@@ -952,7 +952,11 @@ class Count:
                 d.fits, d.tries = [by[x.label] for x in d.fits if x.label in by], 0
                 d.row = by.get(d.row.label) if d.row else None
                 d.kind = "unknown" if d.kind in ("two", "guess") and not d.fits else d.kind
-                d.row and d.row.was or d.kind == "number" and not d.fits or self.doubts.append(d)
+                done = bool(d.row and d.row.was) and (
+                    d.kind in ("filled", "sum") and d.row.was != d.now
+                    or d.kind == "twice" and not same(self.form(d.first), d.row.was, self.marks)
+                    or not self.over and d.kind not in ("filled", "sum", "twice"))
+                done or d.kind == "number" and not d.fits or self.doubts.append(d)
         self.kept = self.asking = None
         self.show(f"Counting into {self.head}")
         beyond = getattr(self.list, "beyond", "")           # a second list in the same Google sheet: he can count that one as well, with his cell in it
