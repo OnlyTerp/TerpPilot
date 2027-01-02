@@ -564,6 +564,31 @@ def against():
     tongue.use("de"); same, rest, near, odd = b("Öffne Notepad und dann schreib meine Liste", "Öffne Notepad").against("Öffne Notepad und dann schreib meine Liste"); ok("against: German", len(same) == 1 and rest == "schreib meine Liste" and not near and not odd, (same, rest)); tongue.use("en")
 
 
+def browser_here():
+    """Explicit browser choice stays in that browser even when current cannot supply profile args."""
+    import desktop
+    was = desktop.usual, desktop.owner, desktop.privacy.file, desktop.profile_words
+    try:
+        desktop.usual = lambda: "chrome.exe"
+        desktop.owner = lambda hwnd: 42
+        for name, current, exe, pfile, pwords, want_start, want_open in (
+            ("non-Page window of requested browser", Fake(app="firefox.exe", at={"window_id": 1}), Path("firefox.exe"), "firefox.exe", [], ['"firefox.exe" https://example.org/'], []),
+            ("browser outside PRIVATELY", Fake(app="arc.exe", at={"window_id": 2}, visit=lambda u: None), Path("arc.exe"), "arc.exe", [], ['"arc.exe" https://example.org/'], []),
+            ("elevated process where privacy.file is empty", Fake(app="firefox.exe", at={"window_id": 3}, visit=lambda u: None), Path("firefox.exe"), "", [], ['"firefox.exe" https://example.org/'], []),
+            ("same browser keeps profile words when available", Fake(app="firefox.exe", at={"window_id": 4}, visit=lambda u: None), Path("firefox.exe"), "firefox.exe", ["-P", "Work"], ['"firefox.exe" -P Work https://example.org/'], []),
+            ("no explicit exe uses default opener in usual browser", Fake(app="chrome.exe", at={"window_id": 5}, visit=lambda u: None), None, "chrome.exe", [], [], ["https://example.org/"]),
+        ):
+            desktop.privacy.file = lambda pid, f=pfile: f
+            desktop.profile_words = lambda pid, w=pwords: list(w)
+            d = desktop.Desktop.__new__(desktop.Desktop)
+            started, opened = [], []
+            d.start, d.opener = started.append, opened.append
+            d.here("https://example.org/", current, exe)
+            ok(f"desktop.here: {name}", started == want_start and opened == want_open, (started, opened))
+    finally:
+        desktop.usual, desktop.owner, desktop.privacy.file, desktop.profile_words = was
+
+
 if __name__ == "__main__":
     # An exception in a speech fixture otherwise skips its remaining checks
     # while the main thread reports all the other checks as passing.
@@ -572,6 +597,6 @@ if __name__ == "__main__":
         threading.__excepthook__(args)
 
     threading.excepthook = failed_thread
-    sentences(); quick(); bounded(); against(); kinds(); holds(); queued(); started_stop()
+    sentences(); quick(); bounded(); against(); kinds(); holds(); queued(); started_stop(); browser_here()
     crew = [threading.Thread(target=f) for f in (goes_ahead, slowly, shorter, without_a_brain, changed, stop)]; [t.start() for t in crew]; [t.join() for t in crew]; another()
     print(f"{sum(good)} of {len(good)}", "early parts: all good" if all(good) else "good"); sys.stdout.flush(); os._exit(not all(good))
