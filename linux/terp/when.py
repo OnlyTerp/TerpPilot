@@ -345,9 +345,9 @@ def asked(said, now=None, full=False):
                 return None
         if got and "time" in got and not (got["time"]["part"] or got["time"]["noon"]) and OPEN.search(name):
             return None                         # "at nine to call Ana in the evening": is that nine in the evening, or what the call is?
-        if got and (name or alarm) and not (JOINED.search(name) or VAGUE.search(name) or SPEAKS.search(name) or first in ("recurring", "repeating")):
+        if got and (name or alarm) and not (JOINED.search(name) or VAGUE.search(name) or VAGUE.search(first) or SPEAKS.search(name) or SPEAKS.search(first) or first in ("recurring", "repeating", "hourly")):
             step = meant(got, alarm, "wake me" in said or "get me up" in said, now, full)
-            if step and "at" in step and (half := HALF.search(name)) and "time" in got and not got["time"]["part"] and (int(step["at"][:2]) < 12) != bool(half[1]):
+            if step and "at" in step and "time" in got and not got["time"]["part"] and any((int(step["at"][:2]) < 12) != bool(half[1]) for half in (HALF.search(name), HALF.search(first)) if half):
                 return None                     # "a morning alarm for 7", said in the afternoon, is not for this evening
             return step and dict(step, **({"alarm": True} if alarm else {}), **({"for": name} if name else {}))
     return None
