@@ -893,7 +893,114 @@ def number_game_manners():
     check("a page that is no 2048 gets no key and no click", "not a 2048" in said and not pressed, (said, pressed))
 
 
+def live_aim_fixes():
+    """Initial target exemption beside text/ads, casual Aim Trainer phrases, or_unnamed upgrade, and Chrome missing-alt stripping."""
+    from unittest.mock import patch
+    import page as pages
+    import react
+
+    # 1. patches() initial target exemption alongside letters, a named button, and a named container wrapping the whole arena.
+    bullseye = dict(spot=(857, 398), at=(794, 336, 920, 460))
+    letter_a = dict(spot=(918, 261), at=(894, 234, 942, 288))
+    letter_b = dict(spot=(996, 260), at=(974, 234, 1018, 286))
+    btn_blob = dict(spot=(200, 700), at=(160, 660, 240, 740))
+    decoy_free = dict(spot=(500, 398), at=(440, 338, 560, 458))
+    fake_page = Fake(doc=None)
+    scene_items = [
+        (50026, "Aim Trainer Arena", (0, 0, 1280, 900), None),  # wrapping container must NOT exclude the bullseye
+        (50020, "Aim Trainer", (880, 225, 1090, 295), None),
+        (50000, "Ad choices", (150, 650, 260, 750), None),
+    ]
+    with patch.object(pages, "depth", return_value=None):
+        r = react.React(Fake())
+        r.shot = lambda p: None
+        r.scene = lambda p: scene_items
+        r.shapes = lambda shot, colour: [letter_a, letter_b, btn_blob, bullseye]
+        got = r.patches(fake_page, "", "")()
+        check("patches keeps the sole standalone bullseye beside text, button, and container",
+              list(got.values()) == [bullseye], got)
+
+        r2 = react.React(Fake())
+        r2.shot = lambda p: None
+        r2.scene = lambda p: scene_items
+        r2.shapes = lambda shot, colour: [letter_a, bullseye, decoy_free]
+        got2 = r2.patches(fake_page, "", "")()
+        check("patches still excludes all initial shapes when two are free", got2 == {}, got2)
+
+        r3 = react.React(Fake())
+        r3.shot = lambda p: None
+        r3.scene = lambda p: [(50020, "Start", (810, 380, 900, 415), None)]
+        r3.shapes = lambda shot, colour: [bullseye]
+        got3 = r3.patches(fake_page, "", "")()
+        check("patches excludes a shape with text inside it", got3 == {}, got3)
+
+        # A nearby spawn during the 0.12 s post-press grace window must get a fresh key once the window expires.
+        clock_now = [100.0]
+        nearby = dict(spot=(907, 398), at=(844, 336, 970, 460))
+        with patch.object(react, "time", Fake(perf_counter=lambda: clock_now[0])):
+            r4 = react.React(Fake())
+            r4.shot = lambda p: None
+            r4.scene = lambda p: []
+            r4.shapes = lambda shot, colour: [bullseye]
+            look4 = r4.patches(fake_page, "", "")
+            k1 = next(iter(look4()))
+            r4.hit[k1] = clock_now[0]
+            clock_now[0] = 100.03
+            r4.shapes = lambda shot, colour: [nearby]
+            k_grace = next(iter(look4()))
+            clock_now[0] = 100.15
+            k_after = next(iter(look4()))
+            check("patches releases a nearby new spawn after the post-press grace window",
+                  k_grace == k1 and k_after != k1, (k1, k_grace, k_after))
+
+    # 2. Casual Aim Trainer / "as many targets as you can" matching and safety negatives.
+    aim_page = Fake(tap=1, app="chrome.exe", title="Human Benchmark - Aim Trainer", url="https://humanbenchmark.com/tests/aim")
+    cats_page = Fake(tap=1, app="chrome.exe", title="Cute cats", url="https://cats.test/")
+    yt_aim = Fake(tap=1, app="chrome.exe", title="Aim Trainer Speedrun - YouTube", url="https://www.youtube.com/watch?v=abc")
+    host = Fake(terppilot=Fake(window=aim_page), said="Play the game as quickly as possible")
+    r = react.React(host)
+    want_30 = dict(do="react", press="target", each="moves", all=True, **{"for": 30})
+    want_more = dict(do="react", press="target", each="moves", all=True, more=True)
+    for t, w, want in (
+        ("Play this aim trainer and hit as many targets as you can in 30 seconds", aim_page, want_30),
+        ("Hit as many targets as you can in 30 seconds", aim_page, want_30),
+        ("Play the game as quickly as possible", aim_page, want_more),
+        ("Play this aim trainer", aim_page, want_more),
+        ("Play the game as quickly as possible", cats_page, None),
+        ("Play this", cats_page, None),
+        ("Play this aim trainer", yt_aim, None),
+    ):
+        check(f"aim quick: {t} on {w.title}", r.quick(t, w) == want, r.quick(t, w))
+    check("around advertises react on Aim Trainer page", '"press":"target","each":"moves"' in r.around(), r.around())
+    host.said = "Go to the Firefox window and play the game"
+    check("around advertises react for compound browser-switch prompt on Aim Trainer page",
+          '"press":"target","each":"moves"' in r.around(), r.around())
+
+    # 3. eye() upgrades each=True with MOVING press names to or_unnamed, but never non-moving names.
+    seen_unnamed = []
+    reye = react.React(Fake())
+    reye.finder = lambda p, text: lambda: []
+    reye.or_unnamed = lambda p, fn: seen_unnamed.append(p) or fn
+    reye.eye(dict(do="react", press="target", each=True), aim_page)
+    reye.eye(dict(do="react", press="buy", each=True), aim_page)
+    check("eye enables or_unnamed for moving target name with each=True only", seen_unnamed == [aim_page], seen_unnamed)
+
+    # 4. page.rows_of strips Chrome's missing image description placeholder on Image elements and tidy drops them.
+    rect = Fake(left=10, top=10, right=210, bottom=110)
+    def make_el(kind, name):
+        vals = {pages.RUNTIME: (1, kind), pages.PASSWORD: False, pages.VALUE: "", pages.FOCUS: False,
+                pages.CANSELECT: False, pages.TOGGLE: 2, pages.UNFOLDED: 0, pages.VALID: True,
+                pages.LEVEL: 0, pages.CANTYPE: False, pages.CANFOCUS: False}
+        return Fake(CachedControlType=kind, CachedName=name, CachedBoundingRectangle=rect,
+                    CachedIsEnabled=True, CachedAutomationId="", GetCachedPropertyValue=lambda k: vals.get(k))
+    junk_img = make_el(50006, "To get missing image descriptions, open the context menu.")
+    real_img = make_el(50006, "Chart")
+    rows = pages.rows_of(react.Some([junk_img, real_img]), pages.Known(), True)
+    check("rows_of strips Chrome missing-alt placeholder only", [x["label"] for x in rows] == ["", "Chart"], [x["label"] for x in rows])
+    check("tidy drops stripped placeholder Image", [x["label"] for x in pages.tidy(rows)] == ["Chart"], [x["label"] for x in pages.tidy(rows)])
+
+
 if __name__ == "__main__":
     if "page" in sys.argv: whole([x for x in sys.argv[1:] if x != "page"])
-    else: words_alone(); how_long(); long_waits(); again(); coloured(); wrapped_pages(); light_in_button(); standing(); board(); number_game_manners()
+    else: words_alone(); how_long(); long_waits(); again(); coloured(); wrapped_pages(); light_in_button(); standing(); board(); number_game_manners(); live_aim_fixes()
     print("ALL GOOD" if not bad else f"{len(bad)} BAD: {bad}"); sys.stdout.flush(); os._exit(bool(bad))

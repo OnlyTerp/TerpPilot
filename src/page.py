@@ -71,6 +71,7 @@ BARS = re.compile(r"Omnibox|^AddressTextfieldView$|^UrlBar-UrlField\b|^urlbar-in
 # What Chrome's and Edge's reload button calls itself while a page loads, in the languages they speak. None of it is in what it says at rest
 STOPS = re.compile(r"stop|nicht weiter|abbrechen|beenden|anhalten|interr[ou]mp|\barrêter|\bdetener|\bparar\b|zatrzymaj|přerušit|zastavi|\bsluta\b|avbryt|afbryd|pysäytä|durdur|останов|припинити|"
                    r"oprește|leállít|διακοπή|停止|中止|중지|وقف|\bdừng|\bberhenti|रोकें|หยุด|\bспира|\batura|\bpeata|\bihinto|prekini|nutraukti|pārtraukt|ustavi|прекин", re.I)
+MISSING_ALT = re.compile(r"(?i)^to get missing image descriptions, open the context menu\.?$")
 TABS = re.compile(r"Tab|^tab-wrapper|^tabbrowser-tab\b")
 GONE = "0x80040201"                             # Windows: that part of the window is not there any more
 SET_IN = 1.2                             # seconds in which a page may still answer to what was done to it, see outdated()
@@ -520,7 +521,10 @@ def rows_of(found, known, web):
         if kind not in ROLES and not plain:
             continue
         role, r = ROLES.get(kind, "Text"), e.CachedBoundingRectangle
-        out.append(dict(id=known.number(tuple(get(RUNTIME) or ())), role="Edit" if plain else role, label=(e.CachedName or "").strip(),
+        label = (e.CachedName or "").strip()
+        if role == "Image" and MISSING_ALT.match(label):
+            label = ""
+        out.append(dict(id=known.number(tuple(get(RUNTIME) or ())), role="Edit" if plain else role, label=label,
                         value="" if get(PASSWORD) else written(e) if plain else gecko and kind == 50004 and len(get(VALUE) or "") > 1 and written(e, -1) or clean(get(VALUE)), plain=plain, enabled=bool(e.CachedIsEnabled), is_password=bool(get(PASSWORD)), filled=bool(get(PASSWORD) and get(VALUE)), focused=bool(get(FOCUS)),
                         selected=bool(get(PICKED)) if get(CANSELECT) else (get(TOGGLE) == 1 if get(TOGGLE) in (0, 1) else None),
                         open=get(UNFOLDED) if role == "TreeItem" else None, hint=e.CachedAutomationId or "",

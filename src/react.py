@@ -96,11 +96,20 @@ BUT = r"(?: (?:and |but )?(?:not|never|leave|avoid|skip|ignore|(?:do not|don't|d
 GROUPS = [re.compile(x) for x in (              # several of a kind, and what is left alone
     rf"{PICK}(?P<colour>{'|'.join(COLOURS)}) {SOME}{WHEN}{BUT}(?P<but>{'|'.join(COLOURS)})(?: {SOME})?)?{SPAN}",
     rf"{PICK}(?P<numbers>odd|even) (?:numbers?|ones){WHEN}{BUT}(?:odd|even)(?: (?:numbers?|ones))?)?{SPAN}",
-    rf"{PICK}(?:(?P<many>\d+|[a-z]+(?: [a-z]+)?) )?(?P<name>target|dot|circle|ball|bubble|balloon|mole)s(?P<fast> (?:as (?:fast|quickly|quick) as (?:you can|possible)|one after (?:the other|another)))?{SPAN}")]
+    rf"{PICK}(?:(?P<many>\d+|[a-z]+(?: [a-z]+)?) )?(?P<name>target|dot|circle|ball|bubble|balloon|mole)s(?P<fast> (?:as (?:fast|quickly|quick) as (?:you can|possible)|one after (?:the other|another)))?{SPAN}",
+    rf"{PICK}as many (?P<name>target|dot|circle|ball|bubble|balloon|mole)s (?P<fast>as (?:you can|possible))(?: (?:in|for|during) (?:the next |about |up to )?(?P<span>{reflex.SPAN})| until i (?:say|tell you to) stop)?")]
 PLAY = re.compile(rf"(?:play|solve|beat|win|finish)(?: (?P<what>this|it|2048|the game|this game|(?:this |the |a |a game of |a round of |some )2048)(?: (?:game|page))?)?(?: (?:until|till|up to|to)(?: (?:you (?:get|reach|have|hit)|i have|we have))?(?: (?:the|a))? (?P<goal>\d+)(?: tile)?)?{SPAN}")
 GAME = re.compile(r"(?<!\d)2048(?!\d)")
+AIM = re.compile(r"\baim\s*trainer\b|/tests/aim\b", re.I)
+AIM_PLAY = re.compile(
+    rf"(?:play|do|start|run|beat|win|finish) "
+    rf"(?P<what>this|it|the game|this game|(?:this |the |a |a round of )?aim(?: trainer| test| game)?)"
+    rf"(?: (?:as (?:fast|quickly|quick) as (?:you can|possible)))?"
+    rf"(?: (?:and )?(?:{PRESS}) (?:(?:all|every|as many) )?(?:(?P<many>\d+|[a-z]+(?: [a-z]+)?) )?(?:targets?|dots?|circles?)(?: as (?:you can|possible)| as (?:fast|quickly|quick) as (?:you can|possible))?)?"
+    rf"(?: (?:in|for|during) (?:the next |about |up to )?(?P<span>{reflex.SPAN})| until i (?:say|tell you to) stop)?"
+)
 PRESSED = {12, 30, 31, 37, 43, 44, 45, 46, 56, 57, 58, 62}         # what a click does something to, by the numbers Windows gives them: menu entry, link, tabs, button, box to tick, choice, list, and buttons that open one
-ASKS = re.compile(r"\b(?:moment|instant|second|as soon as|whenever|(?:every|each) time|when (?:it|the|that)|once (?:it|the|that)|wait (?:for|until|till|up to)|2048|reaction)\b", re.I)
+ASKS = re.compile(r"\b(?:moment|instant|second|as soon as|whenever|(?:every|each) time|when (?:it|the|that)|once (?:it|the|that)|wait (?:for|until|till|up to)|2048|reaction|targets?|aim(?:ing)?|seconds?|as (?:fast|quickly) as|play (?:this|the) (?:game|aim))\b", re.I)
 POINTS = {"it", "that", "this", "there", "here", "the screen", "screen", "anywhere", "the page", "them", "one"}
 KEYS = re.compile(r"(?:me|him|her|us)\b.*|(?:the )?(?:enter|return|space(?: ?bar)?|esc(?:ape)?|tab|backspace|f\d+|(?:ctrl|control|alt|shift|windows?)\b.*|(?:(?:up|down|left|right) )?arrow)(?: key)?|(?:first|last|other|\w+ one)\b.*")      # "hit me up when it's ready", "press enter when ...": no name of a button
 VIDEO = re.compile(r"(?:^|\.)(?:youtube\.com|youtu\.be|twitch\.tv|vimeo\.com|netflix\.com)$")
@@ -410,7 +419,7 @@ native.u.ChildWindowFromPointEx.argtypes, native.u.ChildWindowFromPointEx.restyp
 class React:
     DO, PROMPT, WHOLE = {"react"}, "", True         # WHOLE: quick() gets his words as they came, because "the second it's there" loses its end otherwise
     LINE = ('To press something at a moment still to come on this web page: {"do":"react","press":"Claim"} waits until it can be pressed; "says":"Go" or "colour":"green" waits for that instead, "each":true presses every time, '
-            '"for":30 seconds, 7200 at most: how long it may take, "even in 20 minutes" too. "after":1200 presses nothing for that long, "in 20 minutes". With "each" also "colour":"green","but":"red", or "numbers":"odd". {"do":"react","act":"play"} plays 2048. It waits and presses by itself: then done, no expect.')
+            '"for":30 seconds, 7200 at most: how long it may take, "even in 20 minutes" too. "after":1200 presses nothing for that long, "in 20 minutes". With "each" also "colour":"green","but":"red", or "numbers":"odd". {"do":"react","act":"play"} plays 2048. For moving or unnamed targets in a web game: {"do":"react","press":"target","each":"moves","for":30}. It waits and presses by itself: then done, no expect.')
 
     def __init__(self, host):
         self.host, self.outcome, self.took, self.had, self.before = host, "", [], True, None
@@ -436,13 +445,23 @@ class React:
             if text.startswith("play this 2048") or m["what"] and not VIDEO.search(site(getattr(window, "url", ""))) and re.search(r"(?<!\d)2048(?!\d)", f"{getattr(window, 'title', '')} {getattr(window, 'url', '')}"):
                 span = reflex.seconds(m["span"]) if m["span"] else None
                 return dict(do="react", act="play", **({"goal": int(m["goal"])} if m["goal"] else {}), **({"for": span} if span else {}))
-            return None
+            if not AIM.search(f"{getattr(window, 'title', '')} {getattr(window, 'url', '')}"):
+                return None
+        if (m := AIM_PLAY.fullmatch(text)) and not VIDEO.search(site(getattr(window, "url", ""))):
+            if AIM.search(f"{getattr(window, 'title', '')} {getattr(window, 'url', '')}") or "aim" in (m["what"] or ""):
+                span = reflex.seconds(m["span"]) if m["span"] else None
+                many = reflex.number(m["many"]) if m["many"] else None
+                if m["span"] and not span or m["many"] and not many:
+                    return None
+                return dict(do="react", press="target", each="moves", all=True, **({"times": many} if many else {}), **({"for": REPEAT} if "until i" in text else {"for": span} if span else {"more": True}))
         return meant(text)
 
     def around(self):
         """These lines are only there when he may want it: every request pays for every word in the standing ones."""
         w = getattr(self.host.terppilot, "window", None)          # none yet: nothing has been asked for since the start
-        return self.LINE if hasattr(w, "tap") and (tongue.code != "en" or ASKS.search(self.host.said or "")) else ""
+        said = self.host.said or ""
+        aim_page = hasattr(w, "tap") and AIM.search(f"{getattr(w, 'title', '')} {getattr(w, 'url', '')}") and re.search(r"\b(?:play|hit|click|tap|target|shoot|start|fast|quick)\b", said, re.I)
+        return self.LINE if hasattr(w, "tap") and (tongue.code != "en" or ASKS.search(said) or aim_page) else ""
 
     def told(self, step):
         return self.outcome.rstrip(".") or "Watched the page"
@@ -640,6 +659,8 @@ class React:
             return new
         if not named:
             raise Trouble('"press" needs the name of what to press')
+        if moving and MOVING.search(want.casefold()):
+            moving = "moves"
         if moving != "moves":
             return lambda: {r["id"]: r for r in target()}
         places, turn = {}, Counter()
@@ -764,7 +785,7 @@ class React:
             on, slim, full = cv2.bitwise_not(cv2.inRange(part, np.clip(paper - 40, 0, 255), np.clip(paper + 40, 0, 255))), 1.25, .5
         n, labels, boxes, middles = cv2.connectedComponentsWithStats(on)
         for i, ((l, t, wide, high, many), (mx, my)) in enumerate(zip(boxes[1:].tolist(), middles[1:].tolist()), 1):
-            if many >= 60 and min(wide, high) * slim >= max(wide, high) and many > full * wide * high and (colour or 12 <= wide <= 100):       # 16 by 16. A frame, a line and a word are no targets
+            if many >= 60 and min(wide, high) * slim >= max(wide, high) and many > full * wide * high and (colour or 12 <= wide <= 120):       # 16 by 16. A frame, a line and a word are no targets
                 spot = x + round(2 * mx), y + round(2 * my)
                 box = x + 2 * l, y + 2 * t, x + 2 * (l + wide), y + 2 * (t + high)
                 row = React.coloured_row(shot, spot, colour, box, labels, i) if colour else dict(spot=spot, at=box)
@@ -791,8 +812,18 @@ class React:
             if look.first or was != deep:       # just begun, or scrolled
                 like = [size(q) for q in self.shapes(shot, but)] if but else []
                 old = [q for q in rows if not (look.first and any(.6 < size(q) / z < 1.6 for z in like))]
-                if look.first and not colour and len(rows) == 1 and not any(name.strip() and pages.inside(at, rows[0]["at"]) for _, name, at, _ in self.scene(page)):
-                    old = []
+                if look.first and not colour:
+                    scene = self.scene(page)
+                    overlaps = lambda a, b: a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+                    free = [q for q in rows if not any(
+                        name.strip() and (
+                            pages.inside(at, q["at"])
+                            or kind == 50020 and overlaps(q["at"], at)
+                            or pages.ROLES.get(kind) in SPOT_ROLES and overlaps(q["at"], at)
+                        )
+                        for kind, name, at, _ in scene)]
+                    if len(free) == 1:
+                        old = [q for q in rows if q is not free[0]]
                 look.first, look.old = False, [q["spot"] for q in old]
             near = lambda p, q, far: max(abs(p[0] - q[0]), abs(p[1] - q[1])) <= far
             look.old = [p for p in look.old if any(near(p, q["spot"], 4) for q in rows)]
@@ -800,9 +831,10 @@ class React:
             for q in rows:
                 if any(near(p, q["spot"], 4) for p in look.old):
                     continue
-                k = next((k for p, k in known if near(p, q["spot"], size(q) / 2 if now - self.hit.get(("patch", k), 0) < .12 else 4)), None)        # just pressed: the picture may be a moment behind
-                k = next(new) if k is None else k
-                kept.append((q["spot"], k))
+                old_hit = next(((p, k) for p, k in known if near(p, q["spot"], size(q) / 2 if now - self.hit.get(("patch", k), 0) < .12 else 4)), None)        # just pressed: the picture may be a moment behind
+                k = next(new) if old_hit is None else old_hit[1]
+                # Keep the hit coordinate during the post-press grace window so a nearby new spawn is not permanently masked.
+                kept.append((old_hit[0] if old_hit and not near(old_hit[0], q["spot"], 4) else q["spot"], k))
                 out["patch", k] = q
             known = kept
             if not colour and not look.like:
