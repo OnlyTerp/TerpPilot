@@ -331,7 +331,7 @@ class Player:
     def look(self, fully=True):
         """As it is now, or nothing when no such video is there (an advert may just be giving way to the video).
         fully: search the page for it, 20 to 100 ms. Otherwise the button and the clock found before are asked, 1 ms, as long as they are still the same ones."""
-        if not fully and self.button is not None:
+        if not fully and self.button is not None and self.dial is not None:
             try:
                 playing, now = self.runs(self.button.CurrentName or ""), self.times(self.dial.CurrentName or "")
                 if now and now[1] == self.long:

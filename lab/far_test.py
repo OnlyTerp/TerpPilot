@@ -174,4 +174,22 @@ for asks in (True, False):
     one = lift(l, ("stop", asks), halted)
     try: list(one.all(True, time.perf_counter() + 9, 0, True)); check("stopped", False)
     except Stop: one.leave(); took = time.perf_counter() - stop; check(f"stop ends it at once, and it goes back, {'asked' if asks else 'by wheel'}", took < .1 and abs(l.top - l.most) < 60, (took, l.top, l.most))
+
+import listen
+_btn = N(CachedName="Pause (k)", CachedClassName="ytp-play-button", CurrentName="Pause (k)")
+_dial = N(CachedName="0 Minutes 19 Seconds of 23 Minutes 27 Seconds", CachedClassName="ytp-progress-bar", CurrentName="0 Minutes 19 Seconds of 23 Minutes 27 Seconds")
+_snaps = [[_btn], [_btn, _dial]]
+_doc = N(FindAllBuildCache=lambda *a: (lambda items: N(Length=len(items), GetElement=items.__getitem__))(_snaps.pop(0)))
+_real_client = page.client
+page.client = lambda: N(CreateCacheRequest=lambda: N(AddProperty=lambda *a: None), CreatePropertyCondition=lambda *a: None)
+try:
+    _pl = listen.Player(N(doc=_doc))
+    _first = _pl.look(True)
+    _second = _pl.look(False)
+    check("listen.Player.look(False) does not crash when previous look found play button without dial", _first is None and _second is _pl and _pl.playing is True and (_pl.at, _pl.long) == (19, 1407), (_first, _second, _pl.playing, _pl.at, _pl.long))
+except AttributeError as _e:
+    check("listen.Player.look(False) does not crash when previous look found play button without dial", False, repr(_e))
+finally:
+    page.client = _real_client
+
 print(f"{good}/{good + bad}"); sys.exit(bad > 0)
