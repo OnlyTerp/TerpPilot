@@ -96,8 +96,16 @@ def arguments(pid):
 
 def profile_words(pid):
     """Which of his browsers this one is, for one more start of it."""
-    his = arguments(pid)
-    return [x for i, x in enumerate(his) if PROFILE.fullmatch(x) or i and PROFILE.fullmatch(his[i - 1]) and "=" not in his[i - 1] and not x.startswith("-")]
+    his, out = arguments(pid), []
+    for i, x in enumerate(his):
+        if not PROFILE.fullmatch(x):
+            continue
+        if "=" in x:
+            if x.partition("=")[2]:
+                out.append(x)
+        elif i + 1 < len(his) and not his[i + 1].startswith("-"):
+            out.extend((x, his[i + 1]))
+    return out
 
 
 def usual():

@@ -313,6 +313,20 @@ def addresses():
         try: d.go(url)
         except pilot.Stop: pass
         note("tricks", f"no address to open: {url}", not out or all(re.fullmatch(r"https://[\w.]+/[\w%=-]*", x) for x in out), out)          # with its signs written as %22 it is one harmless address
+    # valueless profile flags must not swallow -private-window or the URL
+    was_args, was_file, was_prog = desktop.arguments, desktop.privacy.file, desktop.privacy.program
+    try:
+        for argv, want in ((["-P"], []), (["-P", "-no-remote"], []), (["--profile-directory="], []), (["-P", "Work", "--user-data-dir=prof_dir"], ["-P", "Work", "--user-data-dir=prof_dir"])):
+            desktop.arguments = lambda pid, a=argv: list(a)
+            got = desktop.profile_words(123)
+            note("tricks" if not want else "ordinary", f"profile_words({argv!r})", got == want, got)
+        desktop.arguments = lambda pid: ["-P"]
+        desktop.privacy.file = desktop.privacy.program = lambda pid: "firefox.exe"
+        d = desktop.Desktop.__new__(desktop.Desktop); launched = []; d.start = launched.append
+        d.privately("https://example.org/", 123)
+        note("tricks", "bare -P does not swallow -private-window", launched == ['"firefox.exe" -private-window https://example.org/'], launched)
+    finally:
+        desktop.arguments, desktop.privacy.file, desktop.privacy.program = was_args, was_file, was_prog
 
 
 # ---- several windows ---------------------------------------------------------------
