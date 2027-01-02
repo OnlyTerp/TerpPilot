@@ -12,6 +12,7 @@ internal object ReflexTimes {
     private val named = Regex("(?:set|start|create) (?:an? (?!minute |hour |second )|the |my )?([a-z]+(?: [a-z]+)?) timer for (.+)")
     private val another = Regex("^(set|start|make|create|add|give me|put on) (?:me )?(?:another|an extra|one more) ")
     private val cancel = Regex("(?:cancel|stop) (?:the |my )?([a-z]+(?: [a-z]+)?) timer")
+    private val pointer = Regex("""\b(?:this|that|other|last|current|active|running|previous|existing|remaining|same|oldest|newest|latest)\b""")
     private val alarm = Regex("(?:${BEGIN}alarm(?: clock)? (?:for |at )?|wake me (?:up )?(?:at |by )?)(.+?)$LABEL")
     private val unclear = Regex("""\b(?:an?|the|my|all|timers?|alarms?|seconds?|minutes?|hours?|secs?|mins?|hrs?|at|in|for|to|from|on|then|or|and|but|not|don't|never|if|when|after|before|every|tomorrow|today|tonight|later|instead|please|now)\b""")
 
@@ -115,7 +116,7 @@ internal object ReflexTimes {
         if ("timer" !in text) return null
         cancel.matchEntire(text)?.let {
             val label = it.groupValues[1]
-            if (unclear.containsMatchIn(label)) return null
+            if (unclear.containsMatchIn(label) || schedule.containsMatchIn(label) || pointer.containsMatchIn(label)) return null
             return Step("do" to "timer", "cancel" to label)
         }
         // "A ten minute timer for pasta" and "a pasta timer for ten minutes" overlap.
