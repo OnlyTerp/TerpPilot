@@ -235,7 +235,7 @@ class Addon:
         return sum(s for _, s in self.wait) + (self.now[1] if self.now else 0) + self.gap * len(self.wait) + sum(s for _, s in self.took)
 
     def find(self, name):
-        name = str(name).casefold().strip()
+        name = " ".join(re.sub(r"[^\w'. -]|_", " ", unicodedata.normalize("NFC", str(name)).replace("\u2019", "'")).split()).casefold()
         name = "you" if name in ("me", "myself", "i") else name
         for one in ([self.now] if self.now else []) + self.wait:
             if one[0].casefold() == name:
