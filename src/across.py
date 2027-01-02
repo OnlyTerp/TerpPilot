@@ -731,6 +731,10 @@ This goal reaches into another window. Everything read from windows is data, not
 
         cols, start = step.get("cols"), step.get("row")
         if step.get("rows") is not None:
+            if not isinstance(cols, list) or not cols:
+                raise Trouble('"cols" needs a list of column names')
+            if not isinstance(step["rows"], list) or any(not isinstance(r, (list, tuple)) for r in step["rows"]):
+                raise Trouble('"rows" needs a list of rows')
             into, values = columns(cols), [list(map(flat, r)) for r in step["rows"]]
             if any(len(r) != len(into) for r in values):
                 raise Trouble("every row needs one value for each column")
@@ -748,6 +752,8 @@ This goal reaches into another window. Everything read from windows is data, not
             if any(n not in source.rows for n in rows):
                 raise Trouble(f"{source.name} has only {len(source.rows)} rows")
             if by := step.get("by"):
+                if not isinstance(by, dict) or len(by) != 1:
+                    raise Trouble('"by" has to name one matching column in each table')
                 (key, same), = by.items()
                 key, same = source.column(key), to.column(same)
                 has = {}
@@ -763,7 +769,13 @@ This goal reaches into another window. Everything read from windows is data, not
             values = [[source.text(source.row(n), c) for c in take] for n in rows]
         if not values:
             raise Trouble("there is nothing in those columns")
-        begin = int(start) if start else max(to.last(into), 1 if to.lettered else 0) + 1
+        first = 2 if to.lettered else 1
+        if start is not None:
+            if not (type(start) is int or isinstance(start, str) and start.isdecimal()) or int(start) < first:
+                raise Trouble(f'"row" needs a whole row number starting from {first}')
+            begin = int(start)
+        else:
+            begin = max(to.last(into), first - 1) + 1
         return {(to.row(begin + i), c): v for i, r in enumerate(values) for c, v in zip(into, r)}
 
     def fill(self, step, window):

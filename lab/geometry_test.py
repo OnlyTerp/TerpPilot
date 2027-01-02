@@ -304,6 +304,46 @@ def names():
     every("a sentence without a place for it", [(t,) for t in ("", None, 7, "draw on", "draw the left screen", "upon the left", "write about the screen", "the lesson left monitor", "on the next one", "on the main one")], lambda t: M.said(t) is None or M.said(t))
 
 
+def across_plan_validation():
+    import across, pc
+    def make_table(name, heads, grid, sheet=False, first=0):
+        t = across.Table.__new__(across.Table)
+        t.name, t.where, t.sheet, t.part, t.first = name, "test", sheet, False, first
+        t.heads = list(heads)
+        t.wide, t.high = len(heads), len(grid)
+        t.cells = {(r, c): dict(text=val, el=None, box=True, shut=False) for r, row in enumerate(grid) for c, val in enumerate(row)}
+        return t
+    def refuses(fn):
+        try:
+            got = fn()
+            return False, f"returned {got!r}"
+        except pc.Trouble:
+            return True, ""
+        except Exception as e:
+            return False, f"unhandled {type(e).__name__}: {e}"
+    a = across.Across(None)
+    plain = make_table("t1", ["Name", "Amount"], [["Name", "Amount"], ["", ""], ["", ""]])
+    sheet = make_table("t2", ["A", "B"], [["Name", ""], ["", ""], ["", ""]], sheet=True, first=1)
+    src = make_table("t0", ["Order", "Total"], [["Order", "Total"], ["101", "50"]])
+    a.tables = {"t0": src, "t1": plain, "t2": sheet}
+    ok, why = refuses(lambda: a.plan({"to": "t1", "cols": ["Name", "Amount"], "rows": ["AB", "CD"]}, plain))
+    check("across.plan rejects flat string rows instead of splitting characters", ok, why)
+    for bad_cols in (None, "Name", []):
+        ok, why = refuses(lambda c=bad_cols: a.plan({"to": "t1", "cols": c, "rows": [["x"]]}, plain))
+        check(f"across.plan rejects malformed cols {bad_cols!r}", ok, why)
+    for bad_by in ({"Order": "Name", "Total": "Amount"}, ["Order", "Name"]):
+        ok, why = refuses(lambda b=bad_by: a.plan({"from": "t0", "to": "t1", "cols": {"Total": "Amount"}, "by": b}, plain))
+        check(f"across.plan rejects malformed by {bad_by!r}", ok, why)
+    for bad_row in ("0", 0, -1, True, "abc"):
+        ok, why = refuses(lambda r=bad_row: a.plan({"to": "t1", "cols": ["Name"], "rows": [["Ada"]], "row": r}, plain))
+        check(f"across.plan rejects invalid row {bad_row!r}", ok, why)
+    ok, why = refuses(lambda: a.plan({"to": "t2", "cols": ["B"], "rows": [["99"]], "row": 1}, sheet))
+    check("across.plan refuses row 1 on a lettered sheet so headers are not overwritten", ok, why)
+    check("across.plan still accepts valid row numbers",
+          a.plan({"to": "t1", "cols": ["Name"], "rows": [["Ada"]], "row": 1}, plain) == {(1, 0): "Ada"}
+          and a.plan({"to": "t2", "cols": ["B"], "rows": [["99"]], "row": 2}, sheet) == {(1, 1): "99"})
+
+
 if __name__ == "__main__":
-    boxes(); lines(); shapes(); arrows(); screens(); later(); names()
+    boxes(); lines(); shapes(); arrows(); screens(); later(); names(); across_plan_validation()
     print("all good" if not bad else f"{len(bad)} failed: {bad}"); sys.exit(bool(bad))
