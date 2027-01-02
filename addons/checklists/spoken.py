@@ -9,8 +9,8 @@ TAIL = re.compile(r"(?:[\s,]+(?:please|right now|now|for me|with me|thanks|thank
 WORD = r"(?!(?:with|and|that|which|from|on|in)\b)[\w'-]+"
 NAME = rf"(?P<name>{WORD}(?: {WORD}){{0,3}})"
 MAKE = [re.compile(x, re.I) for x in (
-    rf"(?:make|create|start|set up|write)(?: me)? a(?: new)? checklist (?:called|named|for) {NAME}(?: with|:|,| -) ?(?P<items>.+)",
-    rf"(?:make|create|start|set up|write)(?: me)? an?(?: new)? {NAME} checklist(?: with|:|,| -) ?(?P<items>.+)")]
+    rf"(?:make|create|start|set up|write)(?: me)? a(?: new)? checklist (?:called|named|for) {NAME}(?: with |(?:[:,]| -) ?)(?P<items>.+)",
+    rf"(?:make|create|start|set up|write)(?: me)? an?(?: new)? {NAME} checklist(?: with |(?:[:,]| -) ?)(?P<items>.+)")]
 WHOSE = r"(?:my |the |our )"
 START = re.compile(rf"(?:start|begin|run|do|go through|run through|go on with|continue|resume)(?: with)? {WHOSE}(?P<name>.+?) (?:check)?list|(?:start|begin|run|go through|go on with|continue|resume) the checklist (?:for |called )(?P<name2>.+)", re.I)
 LISTS = re.compile(r"(?:what|which) checklists (?:do i have|are there|have i got)|what are my checklists|(?:show|read|tell)(?: me)? (?:all )?my checklists", re.I)
@@ -65,7 +65,7 @@ def quick(text, names, items):
     if m := LEFT.fullmatch(text):
         if m["name"]:
             return dict(act="left", name=title(m["name"])) if title(m["name"]) in names else None
-        return dict(act="left") if items is not None and (" on " not in text or "checklist" in text.casefold()) else None
+        return dict(act="left") if items is not None and (" on " not in text.casefold() or "checklist" in text.casefold()) else None
     if items is None:
         return None
     if act := next((act for act, rule in SAYS if rule.fullmatch(text)), None):
