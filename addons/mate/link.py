@@ -15,7 +15,7 @@ class Link:
     def __init__(self, command, heard, lost):
         """heard(event, goal): something about the goal that is running, or the last one. lost(why): it is gone and nobody sent it away. Once for each time."""
         self.command, self.extra, self.heard, self.lost = command, [], heard, lost         # extra: which world
-        self.lock, self.id, self.out, self.old = threading.Lock(), 0, None, 0       # out: what is still to be written to the body that is running. old: how many late events were dropped
+        self.lock, self.id, self.out, self.old, self.thread = threading.Lock(), 0, None, 0, None       # out: what is still to be written to the body that is running. old: how many late events were dropped
         self.rest()
 
     def rest(self):
@@ -29,7 +29,8 @@ class Link:
                     return
                 self.rest()
                 self.out = queue.Queue()
-                threading.Thread(target=self.run, args=(self.out,), daemon=True).start()
+                self.thread = threading.Thread(target=self.run, args=(self.out,), daemon=True)
+                self.thread.start()
             self.id += 1
             self.goal, self.asked = (dict(more, id=self.id), 0.0) if t == "goal" else (None, time.monotonic())
             self.out.put(dict(more, t=t, id=self.id))
@@ -45,14 +46,14 @@ class Link:
     def leave(self, wait=0):
         """It goes, and nothing it still says counts."""
         with self.lock:
-            out, self.out, thread = self.out, None, getattr(self, "thread", None)
+            out, self.out, thread, self.thread = self.out, None, self.thread, None
             self.rest()
         if out:
             out.put(None)
             wait and thread and thread.join(wait)
 
     def run(self, out):
-        p, why, self.thread = None, "", threading.current_thread()
+        p, why = None, ""
         try:
             p = subprocess.Popen([*self.command, *self.extra], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
             self.at = time.monotonic()
@@ -88,7 +89,7 @@ class Link:
         with self.lock:
             mine = self.out is out
             if mine:
-                self.out = None
+                self.out = self.thread = None
                 self.rest()
         if mine:
             self.lost(why)
