@@ -194,7 +194,8 @@ class CodexBrain:
         mine, until = self.n, time.monotonic() + seconds
         p.send(dict(jsonrpc="2.0", id=mine, method=method, params=params), off)
         while True:
-            m = p.next(until - time.monotonic())
+            left = until - time.monotonic()
+            m = None if left <= 0 else p.next(left)
             if off():
                 raise core.Halt()
             if m is None:
@@ -263,7 +264,8 @@ class CodexBrain:
         p = self._start(off)
         until = time.monotonic() + 5
         while self.turn and not self.again:             # the end of the last answer, or of one that was stopped
-            m = p.next(until - time.monotonic())
+            left = until - time.monotonic()
+            m = None if left <= 0 else p.next(left)
             if off():
                 raise core.Halt()
             if m is None:
