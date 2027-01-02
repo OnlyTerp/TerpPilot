@@ -84,7 +84,7 @@ class Finder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
 
 def shape(back, *args, **more):
     """A function of Windows, as a type. A field can have it; the function itself is not there."""
-    known = lambda x: x is None or isinstance(x, type)
+    known = lambda x: x is None or isinstance(x, type) and hasattr(x, "from_param")
     real = ctypes.CFUNCTYPE(back if known(back) else None, *(x if known(x) else ctypes.c_void_p for x in args))
     return type("Shape", (real,), dict(_flags_=real._flags_, _restype_=real._restype_, _argtypes_=real._argtypes_, __new__=lambda cls, *a: Nothing("function") if a and isinstance(a[0], tuple) else real.__new__(cls, *a)))
 
