@@ -199,8 +199,33 @@ def programs():
         os.startfile = was
 
 
+def bulk_match_numeric_hint():
+    """A field with only digits or symbols as its hint must not match unrelated word columns."""
+    import bulk
+    b = bulk.Bulk(None)
+    fields = {
+        1: dict(id=1, role="Edit", label="Name", hint=""),
+        2: dict(id=2, role="Edit", label="", hint="0.00"),
+    }
+    try:
+        got = b.match({}, [["Name", "Notes"], ["Ada", "vip"]], fields)
+        note("numeric hint does not absorb unrelated column", False, f"unexpected match: {got}")
+    except bulk.Trouble:
+        note("numeric hint does not absorb unrelated column", True)
+    fields_sub = {
+        1: dict(id=1, role="Edit", label="Name", hint=""),
+        2: dict(id=2, role="Edit", label="Home City", hint=""),
+        3: dict(id=3, role="Edit", label="", hint="0.00"),
+    }
+    try:
+        out, rows = b.match({}, [["Name", "City"], ["Ada", "Bern"]], fields_sub)
+        note("numeric hint does not block subset column match", out == [(1, 0), (2, 1)] and rows == [["Ada", "Bern"]], (out, rows))
+    except bulk.Trouble as e:
+        note("numeric hint does not block subset column match", False, str(e))
+
+
 def main():
-    for part in (chains, stubborn, one_yes, itself, addresses, programs):
+    for part in (chains, stubborn, one_yes, itself, addresses, programs, bulk_match_numeric_hint):
         t = time.perf_counter(); part()
         if SHOW: print(part.__name__, round(time.perf_counter() - t, 1), "s", flush=True)
     print(f"takeovers: {count - len(bad)}/{count} checks hold", flush=True)
