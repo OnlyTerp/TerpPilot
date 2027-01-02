@@ -14,6 +14,7 @@ internal object Orders {
 
     // These are written without spaces, or with endings that grow on to the word.
     private val joined = setOf("ja", "ko", "zh", "th")
+    private val hidden = Regex("""\p{Cf}""")
     private val apart = Regex("""[^\p{L}\p{N}\p{M}]+""")
     private const val LONGEST = 7
 
@@ -22,7 +23,7 @@ internal object Orders {
 
     // Without its signs a Vietnamese word is another one: “bán” is “sell”, “bạn” is “you”.
     private fun form(language: String, text: String) =
-        if (language == "vi") Normalizer.normalize(text.lowercase(), Normalizer.Form.NFC) else fold(text)
+        if (language == "vi") Normalizer.normalize(hidden.replace(text, "").lowercase(), Normalizer.Form.NFKC) else fold(text)
 
     private val read = ConcurrentHashMap<String, Words>()
     private fun words(language: String): Words? {
