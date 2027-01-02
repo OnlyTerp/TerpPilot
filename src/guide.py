@@ -1055,9 +1055,9 @@ class Lesson:
             self.wipe()
             self.look()
             self.what = f"He wants to go back to this step: {json.dumps(old.say, ensure_ascii=False)}. Point at it, or at what leads back to it."
-            if old.row and old.row["id"] in self.sight.rows:
+            if old.row and (now := self.sight.rows.get(old.row["id"])) and wording(now) == wording(old.row):
                 again = Step(dict(on=old.row["id"], act=old.act, say=old.say, hint=old.hint, why=old.why, text=old.text, keys=old.keys, warn=old.warn))
-                self.show(again, self.sight.rows[old.row["id"]])
+                self.show(again, now)
             self.ask(self.what)
         elif not s:
             self.wish = act in ("do", "rest")             # said while the next pointer is still on its way

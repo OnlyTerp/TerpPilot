@@ -189,4 +189,22 @@ host, h = begin("if", stream_mode=["if it says Offline, run alert", "mute Discor
 again = Host("if"); g = Mine(again); g.window = "Offline"; say(g, "go on with stream mode"); did = host.did + again.did
 ok("an if with several steps goes on inside it, also after a restart", did == [SENT, "open Twitch", "open Twitch", "mute Discord"], did); say(g, "start stream mode over"); ok("and starting over does all of it", again.did[2:] == [SENT, "open Twitch", "mute Discord"], again.did); g.close()
 host, h = begin("waits", stream_mode=["wait 2 seconds", SENT]); threading.Timer(.2, h.stop).start(); say(h, "stream mode"); ok("a wait he stopped is not over", host.did == [] and h.state["course"]["state"][0] == "", h.state["course"]); h.close()
+
+# ---- guide "back" must not reuse a control id that now belongs to another control
+import guide as _guide
+from types import SimpleNamespace as _Fake
+_shown, _asked = [], []
+_g = object.__new__(_guide.Lesson)
+_old_row = dict(id=5, role="Button", label="Settings")
+_new_row = dict(id=5, role="Button", label="Delete Workspace")
+_old = _guide.Step(dict(on=5, act="click", say="Open Settings."))
+_old.row = _old_row
+vars(_g).update(open=True, step=None, past=[_old], turn=1, n=2, ahead={}, sight=_Fake(rows={5: _new_row}),
+                wipe=lambda: None, look=lambda: None, show=lambda s, r: _shown.append((s.say, r["label"])), ask=_asked.append)
+_g.order("back")
+ok("guide back does not point at a different control reusing the old id", not _shown and len(_asked) == 1, (_shown, _asked))
+_shown.clear(); _asked.clear(); _g.past = [_old]; _g.sight = _Fake(rows={5: dict(id=5, role="Button", label="Settings")})
+_g.order("back")
+ok("guide back still re-shows the control when id and wording still match", _shown == [("Open Settings.", "Settings")], _shown)
+
 print(f"{count[0]}/{count[1]}"); sys.exit(count[0] != count[1])
