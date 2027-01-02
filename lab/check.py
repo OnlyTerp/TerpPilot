@@ -473,6 +473,7 @@ TESTS.append("atlogin_test.py"); STRICT.add("atlogin")
 TESTS.append("digits_test.py")
 TESTS.append("receipts_test.py"); STRICT.add("receipts")          # what he said yes and no to
 TESTS.append("glyphs_test.py")
+TESTS.append("inkling_test.py"); STRICT.add("inkling")          # a very small model names a plain command: what it must keep out of
 TESTS.append("odd_windows_test.py")
 TESTS.append("given_back_test.py")
 TESTS.append("photodates_test.py")          # iPhone photos: how much of a file is read for its day

@@ -76,6 +76,8 @@ These are matched against what is really on your screen, so they work the moment
 
 A site that is already open is shown, not opened a second time. A few things are different in Firefox. [Which ones](APPS.md#which-browser-is-tried-how). Two buttons with the same name? Ask it to click the second one, or the one next to a name in the same row. If that is not clear, the brain decides, or asks. You can put its name in front of anything, and an uh in the middle does no harm: "Hey TerpPilot, uh, next song."
 
+In looser words, the same wishes go to your AI model. If you write `inkling = true` under `[brain]` in `data/setup.toml` ([what can stand there](../setup.example.toml)), a very small model that comes with TerpPilot understands many of them on this PC, without an account and without the internet. It knows English only, and what it is not sure of goes to your AI model as before. It is new, so it is off until you switch it on.
+
 In Counter-Strike 2 and Dota 2 it knows your numbers the same way: "How much health do I have?" "What's the score?" "Tell me when I respawn." [How that works](GAMES.md#your-numbers-from-the-game-itself).
 
 ## Also without a model

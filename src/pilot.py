@@ -69,6 +69,7 @@ import envelope
 import extras
 import fresh
 import overlay
+import parts
 import pc
 import phrasing
 import spots
@@ -5258,6 +5259,19 @@ class TerpPilot:
                 done.update(say=f"{done['say']} {told[0].upper() + told[1:]} before you were done, and I left it as it is.", quick=False)
             return done
 
+        def loosely(goal):
+            """A short wish in words that no rule knows, where he switched that on: the small model names the plain command, and it goes the way of every other one. Nothing where it is not sure, or where the rules make nothing of it."""
+            if not parts.now()["brain"].get("inkling") or tongue.code != "en" or getattr(getattr(self.host, "teach", None), "armed", None):
+                return None
+            import inkling                      # only for those who want it
+            if not (meant := inkling.plain(goal)):
+                return None
+            done = self.reflex(meant, start, desktop)
+            if not done or done["status"] == "fail" and not self.steps:
+                return None
+            self.emit("repair", why=f"took {goal!r} for {meant!r}"[:300])
+            return done
+
         def hurried(goal):
             nonlocal second
             if source or local and horizon.watching(goal) or reflex.several(goal, desktop):
@@ -5338,6 +5352,8 @@ class TerpPilot:
             return clarify(question, 0)
         if desktop and not self.guest and not head and not went and not led:
             done = quickly(goal)
+            if not (done or quick or self.shy or self.open or self.steps or already or begun or returning or mode or reminder or source or scope.omitted or lost_origin()):
+                done = loosely(goal)
             if done or quick:
                 if done and done["status"] == "done" and not self.shy and (name_reply or local_reply):
                     self.open = self.search_question = False

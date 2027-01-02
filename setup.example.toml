@@ -20,6 +20,8 @@
 # Only scrolling, zoom and File/Edit/View/Help menus qualify. Hard, unclear or consequential tasks stay here.
 # The helper must accept reasoning_effort="none". Failure stops the request, never silently tries a paid service.
 # Ask "how much did that cost" afterwards: unknown prices stay unknown; plan allowance is not a cash bill.
+# inkling = true                # opt in: short wishes in loose words ("ugh, bring it down a notch") are understood by a very small model that comes with TerpPilot. English only
+# It runs on this PC, needs no account and no internet, and sends nothing. It works with every use = above, "none" as well. What it is not sure of goes on as before.
 
 # With nothing yet, short commands only:
 #   use = "none"

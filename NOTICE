@@ -19,6 +19,12 @@ Included in this repository (see src/craft/LICENSES.md, full texts in licences/)
                                             Apache-2.0
     lab/glyphs_test.npz: small pictures of the Heroicons and Gravity UI Icons, for the test
                                             MIT             (licences/Icon sets.txt)
+    src/inkling.npz: small nets that learnt what people want when they say it in loose words (no sentence is in it, single words are), from
+      MASSIVE 1.1 by Amazon (github.com/alexa/massive), made from SLURP by Bastianelli et al., and Taskmaster-1 by Google
+                                            CC BY 4.0       creativecommons.org/licenses/by/4.0. Sorted anew, and changed at random for learning
+      CLINC150 by Larson et al. (github.com/clinc/oos-eval)
+                                            CC BY 3.0       creativecommons.org/licenses/by/3.0. The same
+      lab/inkling/                          made up for it by Claude agents
     src/agent_connect/                      by the same author; the Antigravity part is also published as agy-connect, MIT
 
 Nothing below is included in this repository. You install it yourself, under its own licence.

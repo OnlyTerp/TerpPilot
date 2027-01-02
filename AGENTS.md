@@ -101,6 +101,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/ledger.py` | how far one long request got: what the brain is told of it in every question, going on with it after a stop or a restart, and nothing sent twice. Kept like the run of a routine, see `src/course.py` |
 | `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
+| `src/inkling.py`, `src/inkling.npz` | short wishes in loose words: a very small model of our own names the plain command, which then goes the way of every other one. Off unless `inkling = true`. `lab/inkling_build.py` makes it |
 | `src/sums.py` | sums, units, dates and the time, answered without a model |
 | `src/tradinghours.py` | when the American stock exchanges are open, worked out from their calendar: a line for the brain with such a question only |
 | `src/begun.py` | which first parts of a longer request are done while the user still says the rest, and what becomes of them |
