@@ -1127,7 +1127,7 @@ More: specific ids, per-item buttons, columns, skip.'''
             if not h:                       # a column without a heading belongs to no field
                 continue
             free = [i for i in fields if i not in [f for f, _ in out]]
-            hit = [i for i in free if name(fields[i]) == h] or [i for i in free if h and name(fields[i]) and (set(tokens(h)) <= set(tokens(name(fields[i]))) or set(tokens(name(fields[i]))) <= set(tokens(h))) and tokens(h)]
+            hit = [i for i in free if name(fields[i]) == h] or [i for i in free if h and name(fields[i]) and tokens(h) and tokens(name(fields[i])) and (set(tokens(h)) <= set(tokens(name(fields[i]))) or set(tokens(name(fields[i]))) <= set(tokens(h)))]
             if len(hit) == 1:
                 out.append((hit[0], n))
             else:
