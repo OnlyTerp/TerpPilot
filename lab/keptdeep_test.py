@@ -254,8 +254,44 @@ def shapes():
     every("nothing said is nothing written", [k for k in styles.KINDS if styles.shape("", k) != ""])
 
 
+def formfill_paying():
+    import formfill
+    from types import SimpleNamespace as Bag
+
+    def make_form(rows):
+        win = Bag(at=dict(window_id=0, pid=0), rows={r["id"]: r for r in rows}, read=lambda: None)
+        return formfill.Form(win)
+
+    # Case 1: unlabelled Card number field whose name comes from adjacent Text label
+    f1 = make_form([
+        dict(id=1, role="Text", label="Card number", frame=dict(x=10, y=100, w=100, h=24)),
+        dict(id=2, role="Edit", label="", value="4111", frame=dict(x=120, y=100, w=200, h=24)),
+        dict(id=3, role="Text", label="Expiry date", frame=dict(x=10, y=140, w=100, h=24)),
+        dict(id=4, role="Edit", label="", value="12/29", frame=dict(x=120, y=140, w=100, h=24)),
+    ])
+    exp1 = next(f for f in f1.all if f.name == "Expiry date")
+    check("adjacent-text card number protects expiry date", (f1.paying, exp1.his, f1.value(exp1)), (True, True, ""))
+
+    # Case 2: Card number identified via hint matching privacy.BOX (not CARD regex)
+    f2 = make_form([
+        dict(id=1, role="Edit", label="", hint="Card number", value="4111", frame=dict(x=10, y=100, w=200, h=24)),
+        dict(id=2, role="ComboBox", label="Expiration month", value="12", frame=dict(x=10, y=140, w=120, h=24)),
+    ])
+    exp2 = next(f for f in f2.all if f.name == "Expiration month")
+    check("hint card number protects expiry combobox", (f2.paying, exp2.his, f2.value(exp2)), (True, True, ""))
+
+    # Case 3: non-payment form (passport expiry) must NOT become his=True
+    f3 = make_form([
+        dict(id=1, role="Text", label="Passport number", frame=dict(x=10, y=100, w=110, h=24)),
+        dict(id=2, role="Edit", label="", value="P123", frame=dict(x=130, y=100, w=180, h=24)),
+        dict(id=3, role="Edit", label="Expiry date", value="12/30", frame=dict(x=130, y=140, w=100, h=24)),
+    ])
+    exp3 = next(f for f in f3.all if f.name == "Expiry date")
+    check("passport expiry stays readable", (f3.paying, exp3.his, f3.value(exp3)), (False, False, "12/30"))
+
+
 try:
-    for part in (spoken, amounts, names, bytes_, together, kept_file, kept_names, kept_clicks, shapes):
+    for part in (spoken, amounts, names, bytes_, together, kept_file, kept_names, kept_clicks, shapes, formfill_paying):
         part()
 finally:
     shutil.rmtree(HOME, ignore_errors=True)
