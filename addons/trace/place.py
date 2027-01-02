@@ -115,12 +115,12 @@ def find(spot, folder):
         if not tries and os.path.isabs(path) and not roots:
             return "", "I do not know that project. Open its folder in your editor once"
     else:
-        pack = re.sub(r"^.*//", "", spot.name).split(".")[:-2] if file.endswith((".java", ".kt", ".scala", ".groovy")) and "/" not in file else []
+        pack = re.sub(r"^.*//", "", spot.name).split(".")[:-2] if file.endswith((".java", ".kt", ".scala", ".groovy")) and "/" not in file and "\\" not in file else []
         near = [os.path.join(d, *pack, file) for d in dict.fromkeys(x for x in (here if mine else "", mine) if x)]
         near += [os.path.join(mine, d, *pack, file) for d in JAVA if mine and pack]
         tries = [next((x for x in near if os.path.isfile(x)), "")]
         if not tries[0]:
-            tries = [x for r in others if os.path.isfile(x := os.path.join(r, *pack, file))]
+            tries = [x for r in others for d in (JAVA if pack else ("",)) if os.path.isfile(x := os.path.join(r, d, *pack, file))]
     good = {real(x): os.path.realpath(x) for x in tries if x and any(under(x, r) for r in roots) and os.path.isfile(x)}
     if len(good) == 1:
         return next(iter(good.values())), ""
