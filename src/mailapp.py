@@ -1093,10 +1093,12 @@ class Bird(Program):
         """Day and time as Windows writes them here."""
         if part == "time":
             return mailwords.like(had, at, part)
+        had = had.strip()
         sign = re.search(r"\D", had)[0]
-        first = [int(n) for n in re.findall(r"\d+", had)]
+        parts = re.findall(r"\d+", had)
         order = native_order()
-        two = {"d": f"{at.day:02d}", "m": f"{at.month:02d}", "y": str(at.year)} if re.search(r"\b0\d", had) or order != "mdy" and len(re.findall(r"\d+", had)[0]) == 2 and first[0] < 10 else {"d": str(at.day), "m": str(at.month), "y": str(at.year)}
+        year = f"{at.year % 100:02d}" if len(parts) == len(order) and "y" in order and len(parts[order.index("y")]) == 2 else str(at.year)
+        two = {"d": f"{at.day:02d}", "m": f"{at.month:02d}", "y": year} if re.search(r"\b0\d", had) else {"d": str(at.day), "m": str(at.month), "y": year}
         return sign.join(two[x] for x in order)
 
     def calendar(self):
@@ -1112,7 +1114,7 @@ class Bird(Program):
         x, tab = self.calendar()
         had = {w["window_id"] for w in self.windows()}
         clock = f"{start.hour % 12 or 12}:{start.minute:02d}", f"{start.hour}:{start.minute:02d}"
-        row = next((e for e in self.parts(tab, page.AUTO, "unifinder-search-results-tree") if (n := e.CurrentName or "").startswith(title) and len(n) > len(title) + 12 and str(start.day) in re.findall(r"\d+", n[len(title):][:40]) and any(c in n[len(title):][:60] for c in clock)), None)
+        row = next((e for e in self.parts(tab, page.AUTO, "unifinder-search-results-tree") if (n := e.CurrentName or "").startswith(title) and len(n) > len(title) + 12 and start.day in [int(d) for d in re.findall(r"\d+", n[len(title):][:40])] and any(c in n[len(title):][:60] for c in clock)), None)
         if row and (pick := self.pattern(row, 10010, page.U.IUIAutomationSelectionItemPattern)):
             pick.Select()
             self.part(tab, "unifinder-search-results-tree").SetFocus()
