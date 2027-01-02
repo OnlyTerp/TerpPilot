@@ -68,8 +68,43 @@ def main():
         if ONLY and not any(x in t for x in ONLY): continue
         did, asked, _ = T.say(s, t, T.key("Pause the timer."))
         check(f"left alone: {t!r}", not did, T.STEP)
+    check_veiled_about()
     print("all good" if not failed else f"{len(failed)} wrong")
     sys.stdout.flush(); os._exit(bool(failed))
+
+
+def check_veiled_about():
+    import tempfile, time, threading
+    from pathlib import Path
+    from types import SimpleNamespace
+    import agents, privacy
+    from agent_connect.hub import Hub
+
+    host = SimpleNamespace(data=Path.cwd(), push=lambda **kw: None, log=lambda *a, **kw: None,
+                           say=lambda *a, **kw: None, know=lambda *a, **kw: None)
+    a = agents.Agents(host, Hub({}))
+    old_names = privacy.names
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            privacy.names = privacy.Names(Path(tmp) / "private.txt")
+            privacy.names.add("Secret")
+            now = time.time()
+            priv = dict(app="codex", id="p1", title="Secret", state="working", status="open", updated=now, extra="")
+            pub = dict(app="codex", id="v1", title="Public", state="done", status="open", updated=now, extra="")
+            assert a.veiled(priv) and not a.veiled(pub)
+            a.open[("codex", "p1", 1)] = dict(conv=priv, what="answer", since=now - 30, gone=threading.Event(), later=False)
+            check("veiled wait is hidden from about() and told_back()",
+                  a.about("codex") == ([], []) and a.about("secret") == ([], []) and a.told_back("did codex answer yet") is None,
+                  (a.about("codex"), a.about("secret"), a.told_back("did codex answer yet")))
+            a.open.clear()
+            a.answers[("codex", "p1")] = dict(conv=priv, text="Private answer.", at=now, pos=0, heard=False, told=now, reply_id=1)
+            a.answers[("codex", "v1")] = dict(conv=pub, text="Visible answer.", at=now, pos=0, heard=False, told=now, reply_id=2)
+            step = a.told_back("what did codex say")
+            check("veiled answer does not collide with visible answer in same app",
+                  step is not None and step.get("act") == "more" and step.get("of") == ["codex", "v1"], step)
+    finally:
+        privacy.names = old_names
+        a.close()
 
 
 if __name__ == "__main__":
