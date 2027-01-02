@@ -464,8 +464,8 @@ internal val phoneWords = listOf(
         hours = "tiếng|tiếng đồng hồ",
         half = "(?:(?:đặt|hẹn) )?(?:bộ )?(?:hẹn giờ|đếm ngược) nửa (?:tiếng|giờ)",
         alarm = "(?:(?:(?:đặt|cài|hẹn|để|set) )?báo thức|(?:gọi|đánh thức) tôi(?: dậy)?) (?:lúc |vào lúc |vào )?{time}(?: giờ|h)?",
-        morning = "(?: (?:giờ|h))? (?:sáng|buổi sáng)$",
-        afternoon = "(?: (?:giờ|h))? (?:chiều|buổi chiều)$",
+        morning = "(?: giờ| ?h)? (?:sáng|buổi sáng)$",
+        afternoon = "(?: giờ| ?h)? (?:chiều|buổi chiều)$",
         open = "mở {x}|(?:khởi động|bật|chạy) (?:ứng dụng|app) {x}",
     ),
 )
