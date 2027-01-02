@@ -51,7 +51,7 @@ TELL = re.compile(r"(?:so )?(?:what (?:all )?(?:do|did|else do|have) you (?:know
 ASKED = re.compile(r"\b(?:remember|forget|keep in mind|note|write (?:that|this|it) down|from now on|next time|in (?:the )?future|always|never|whenever|every time|(?:your|to) memory|memori[sz]e|mental note|in your head|(?:to|in) (?:your|my) notes|save that|set my|stop \w+ing|i (?:like|love|hate|prefer|want|need)|call me)\b", re.I)
 SAYS = set("user user's users his her their he she they has called named name name's goes lives uses works only just simply".split())     # how a planner words what he said
 RULE = re.compile(r"(?i)^(?:so|and|also|ok|okay|hey|please)?,? ?(?:when(?:ever)?|if|(?:every|any|each) time) (?:i|we|you|somebody|someone)\b")      # "When I ask for a price. Just say the number." The ears put a stop where he took a breath
-AGAINST = re.compile(r"(?i)\b(?:not|never|no|hates?|\w+n't)\b")            # "I like it" may not turn into "he never likes it"
+AGAINST = re.compile(r"(?i)\b(?:not|never|no|hates?|\w+n['’]t)\b")            # "I like it" may not turn into "he never likes it"
 ONE = r"(?:name|birthday|address|number|email|city|time ?zone|handle|username)"
 # How something is just now, and not which one it is: "my favourite restaurant is closed on Mondays", "my email is down".
 STATE = r"(?!(?:not|no|never|closed|open|down|broken|full|empty|gone|on|off(?! white)|out|late|back|busy|free|away|too|very|so|only|also|always|usually|already|really|quite|getting|under|near|next to|expensive|cheap|cheaper|wrong|different|(?:mis)?(?:spelled|spelt)|pronounced|written|listed|(?:short|hard|easy|difficult) (?:for|to))\b)"
