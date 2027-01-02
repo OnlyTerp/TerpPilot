@@ -269,9 +269,36 @@ def shuts():
     got = close(fox=True); check("  a Firefox behind others does not take that", got[0] == [] and got[1], got)
 
 
+def digits_stay():
+    """Keeping numbers on outside a live call must not stay resting from an earlier live-call keep."""
+    import digits
+    host = Fake(live=True)
+    d = digits.Digits(host)
+    win = Fake(at=dict(window_id=91, pid=1))
+    was_frame = digits.frame
+    digits.frame = lambda hwnd: (0, 0, 800, 600)
+    try:
+        d.show = lambda w, grid=False, only=None, auto=None: setattr(d, "shown", Fake(hwnd=w.at["window_id"], grid=None, only=only))
+        d.again = lambda mine: None
+        d.stay(win)
+        check("keep during a live call starts live-scoped", d.keep == dict(only=None, live=True) and not d.rests(d.keep), d.keep)
+        host.live = False
+        d.shown = None
+        check("after hanging up, live-scoped keep rests", d.rests(d.keep), d.keep)
+        d.stay(win)
+        check("keep outside a live call clears resting so watch does not hide numbers", not d.rests(d.keep) and d.keep["live"] is False, d.keep)
+        host.live = True
+        d.stay(win)
+        check("keep again during a later live call does not narrow an always-on keep", d.keep["live"] is False, d.keep)
+    finally:
+        digits.frame = was_frame
+        d.close()
+
+
 patience()
 trees()
 says()
 shuts()
+digits_stay()
 print(f"browsers: {bad or 'all good'}")
 sys.exit(bool(bad))

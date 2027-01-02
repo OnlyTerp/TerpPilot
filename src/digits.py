@@ -561,6 +561,8 @@ class Digits:
         if not self.keep:
             self.keep = dict(only=s and s.only, live=bool(self.host.live))         # live: they go when he hangs up, and come back with the next call
             threading.Thread(target=self.again, args=(self.keep,), daemon=True).start()
+        else:
+            self.keep["only"], self.keep["live"] = s and s.only, self.keep["live"] and bool(self.host.live)
         self.outcome = "Numbers stay on until you say hide the numbers."
 
     def rests(self, mine):
