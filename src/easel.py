@@ -181,11 +181,11 @@ class Easel:
                 if isinstance(v, (list, tuple)) and v:
                     v = dict(id=v[0], text=v[1] if len(v) > 1 else v[0], tone=v[2] if len(v) > 2 else None)
                 self.take(n, dict(v, k="thing") if isinstance(v, dict) else dict(k="thing", text=str(v)), j)
-            for v in given.get("edges") or given.get("arrows") or []:
+            for j, v in enumerate(given.get("edges") or given.get("arrows") or [], i + 1):
                 if isinstance(v, (list, tuple)) and len(v) > 1:
                     v = {"from": v[0], "to": v[1], "text": v[2] if len(v) > 2 else None}
                 if isinstance(v, dict):
-                    self.take(n, dict(v, k="arrow"), i + 1)
+                    self.take(n, dict(v, k="arrow"), j)
             return
         if kind == "free":                              # a line drawn by hand has no meaning here
             return

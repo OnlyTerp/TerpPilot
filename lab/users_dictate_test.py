@@ -88,7 +88,15 @@ bad += [(t, "gives", number(t), "and not", w) for t, w in NUMBERS.items() if num
 bad += [(t, "is taken as", got, "and not as", w) for t, w in SEEN.items() for got in [(digits.Digits(None).quick(t, None) or {}).get("act")] if got != w]
 bad += [(t, "is whole") for t in WHOLE if words.trails(t) or words.breaks_off(t)] + [(t, "is not finished") for t in HALF if not words.trails(t)]
 bad += [(t, "is taken as", reflex.plain(t), "and not as", w) for t, w in ONCE.items() if reflex.plain(t) != w]
+import easel as _easel
+_e = _easel.Easel((0, 0, 1200, 720), 20)
+_talk_keys = [p["key"] for p in _e.lay(dict(form="talk"), [dict(k="talk", nodes=[["a", "Browser"], ["b", "Server"]], edges=[["a", "b", "request"], ["b", "a", "response"]])]) if p["k"] == "arrow"]
+if len(_talk_keys) != 2 or len(set(_talk_keys)) != 2:
+    bad.append(("talk bundled edges keys", "are", _talk_keys, "expected 2 unique keys"))
+_scene_keys = [p["key"] for p in _e.lay(dict(form="scene"), [dict(k="scene", nodes=[["a", "One"], ["b", "Two"], ["c", "Three"]], edges=[["a", "b", "first"], ["b", "c", "second"]])]) if p["k"] == "arrow"]
+if len(_scene_keys) != 2 or len(set(_scene_keys)) != 2:
+    bad.append(("scene bundled edges keys", "are", _scene_keys, "expected 2 unique keys"))
 for b in bad:
     print("WRONG", *b)
-n = sum(map(len, (WRITTEN, ENDS, TYPED, NUMBERS, SEEN, WHOLE, HALF, ONCE)))
+n = sum(map(len, (WRITTEN, ENDS, TYPED, NUMBERS, SEEN, WHOLE, HALF, ONCE))) + 2
 print(f"{n - len(bad)}/{n}"); sys.exit(bool(bad))
