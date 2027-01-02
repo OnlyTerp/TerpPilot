@@ -233,7 +233,22 @@ def alive():
     chrome.close(); play.stop(); run(p.close())
 
 
-try: read(); "read" in sys.argv[1:] or alive()
+def fixit_put_saving_missing_card():
+    import fixit
+    ran = []
+    p = fixit.Pc.__new__(fixit.Pc)
+    p.card = lambda id: None
+    p.admin = lambda *cmds: ran.append(cmds)
+    for to in (24, -1):
+        try:
+            p.put_saving("{missing}", 7, to)
+            raised = False
+        except fixit.Trouble:
+            raised = True
+        check(f"Pc.put_saving({to}) refuses missing adapter instead of running reg.exe on HKLM\\None", raised and not ran, (raised, ran))
+
+
+try: fixit_put_saving_missing_card(); read(); "read" in sys.argv[1:] or alive()
 except Exception as e: import traceback; traceback.print_exc(); check("the test itself went through", False, e)
 print(f"{good}/{good + bad} in {time.time() - began:.1f} s", flush=True)
 shutil.rmtree(HOME, True); os._exit(bad > 0)

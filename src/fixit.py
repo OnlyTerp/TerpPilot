@@ -484,6 +484,8 @@ class Pc:
 
     def put_saving(self, id, index, to):
         at = self.card(id)
+        if not at:
+            raise Trouble(CHANGED)
         self.admin(f"{folder()}\\reg.exe " + (f'delete "HKLM\\{at}" /v PnPCapabilities /f' if to < 0 else f'add "HKLM\\{at}" /v PnPCapabilities /t REG_DWORD /d {int(to)} /f'), self.on_card(index, "Restart"))
 
     def put_printer(self, name, do, approved):
