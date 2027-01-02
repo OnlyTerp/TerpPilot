@@ -1676,9 +1676,10 @@ class Lesson:
         if count and isinstance(s, dict) and not first:
             words = plain_words(beat["say"])
             when = when or next(([v] for v in plain_words(str(s.get("text") or "")) if len(v) > 3 and v in words), [])      # else as its own name is said
-            for i in range(len(words)):
-                if words[i:i + len(when)] == when or len(when) == 1 and len(when[0]) > 3 and words[i].startswith(when[0][:max(4, len(when[0]) - 2)]):
-                    return max(0, i - 1.5)
+            if when:
+                for i in range(len(words)):
+                    if words[i:i + len(when)] == when or len(when) == 1 and len(when[0]) > 3 and words[i].startswith(when[0][:max(4, len(when[0]) - 2)]):
+                        return max(0, i - 1.5)
         return min(1.7 * n, .55 * count * n / max(1, len(beat["shapes"])))
 
     def sketch(self, shapes):
