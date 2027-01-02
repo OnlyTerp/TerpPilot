@@ -244,4 +244,56 @@ for name, asks_for in (("Registrierungs-Editor", "öffne den Registrierungs-Edit
     entry = desktop.plain(name); part = entry.split()[-1]
     check(f"{name} runs commands or lets others in: only when he said it, and not by half its name", envelope.launches(name, "open that page") and not envelope.launches(name, asks_for) and desktop.Desktop.fair(entry, entry) and not desktop.Desktop.fair(entry, part), (part, envelope.launches(name, "open that page"), envelope.launches(name, asks_for)))
 check("other editors and assistants are only apps", not any(envelope.launches(x, "open that page") for x in ("Editor", "Video Editor", "Google Assistant", "Remote Mouse", "Desktop", "Registro de horas")))
+
+
+def _check_skills_guide_scope_and_off():
+    import json, os, tempfile, skills
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        personal = root / "personal"
+        plugin_dir = root / "plug" / "acme"
+        plug_skill = plugin_dir / "skills" / "weekly-audit"
+        plug_skill.mkdir(parents=True)
+        (plug_skill / "SKILL.md").write_text("---\nname: weekly-audit\ndescription: Prepare weekly audit summary report\n---\nSteps.\n", "utf-8")
+        (plugin_dir / ".claude-plugin").mkdir(parents=True)
+        (plugin_dir / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": "acme"}), "utf-8")
+        claude_dir = root / "claude"
+        (claude_dir / "plugins").mkdir(parents=True)
+        (claude_dir / "plugins" / "installed_plugins.json").write_text(
+            json.dumps({"plugins": {"acme@shop": [{"installPath": str(plugin_dir)}]}}), "utf-8"
+        )
+        own_skill = personal / "invoice-review"
+        own_skill.mkdir(parents=True)
+        (own_skill / "SKILL.md").write_text("---\nname: invoice-review\ndescription: Prepare weekly audit summary report\n---\nOwn steps.\n", "utf-8")
+        closed_dirs = []
+        for i in range(4):
+            d = root / f"closed_{i}" / ".claude" / "skills" / f"closed-audit-{i}"
+            d.mkdir(parents=True)
+            (d / "SKILL.md").write_text(f"---\nname: closed-audit-{i}\ndescription: Prepare weekly audit summary report\n---\nClosed {i}.\n", "utf-8")
+            closed_dirs.append(d)
+
+        data_dir = root / "data"
+        (data_dir / "addons-data").mkdir(parents=True)
+        saved = {
+            os.path.realpath(plug_skill): {"name": "weekly-audit", "about": "Prepare weekly audit summary report", "mark": "m0", "plugin": "plugin acme: weeklyaudit"},
+            "plugin acme: weeklyaudit": {"off": True},
+        }
+        for i, d in enumerate(closed_dirs):
+            saved[os.path.realpath(d)] = {"name": f"closed-audit-{i}", "about": "Prepare weekly audit summary report", "mark": f"c{i}"}
+        saved[os.path.realpath(own_skill)] = {"name": "invoice-review", "about": "Prepare weekly audit summary report", "mark": "own"}
+        (data_dir / "addons-data" / "skills.json").write_text(json.dumps(saved), "utf-8")
+
+        host = NS(data=data_dir, s=NS(), terppilot=NS(began=1, guest=None), desktop=NS(windows=lambda: []), log=lambda *a, **k: None, push=lambda **k: None)
+        old_places, old_claude = skills.PLACES, skills.CLAUDE
+        skills.PLACES, skills.CLAUDE = [personal], claude_dir
+        try:
+            s = skills.Skills(host)
+            got = s.guide("please prepare the weekly audit summary report")
+        finally:
+            skills.PLACES, skills.CLAUDE = old_places, old_claude
+        check("guide never offers a switched-off plugin skill", "weekly-audit" not in got, got)
+        check("guide does not let 4 closed-project skills crowd out a matching personal skill", "invoice-review" in got, got)
+
+
+_check_skills_guide_scope_and_off()
 print("\nFAILED: " + ", ".join(failed) if failed else "\nall ok"); sys.exit(bool(failed))

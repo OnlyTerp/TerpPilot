@@ -606,15 +606,15 @@ class Skills:
         if not SKILL.search(goal) and not goal.lstrip().startswith("/"):
             about = words.about(goal)
             with self.guard:
-                approvals = list(self.yes.items())
-            fit = [(at, x) for at, x in approvals if not x.get("alone") and (len(name := words.about(re.sub(r"[-_]+", " ", x["name"]))) > 1 and name <= about or len(about & words.about(x["about"])) > 2) and os.path.isdir(at)][:4]
-            own = tuple(os.path.realpath(p) + os.sep for p in PLACES)
+                approvals = [(at, x) for at, x in self.yes.items() if at not in self.off and x.get("plugin") not in self.off]
+            fit = [(at, x) for at, x in approvals if not x.get("alone") and (len(name := words.about(re.sub(r"[-_]+", " ", x["name"]))) > 1 and name <= about or len(about & words.about(x["about"])) > 2) and os.path.isdir(at)]
+            own = tuple(os.path.normcase(os.path.realpath(p)) + os.sep for p in PLACES)
             here = {}
-            if any(not at.startswith(own) for at, _ in fit):
+            if any(not os.path.normcase(at).startswith(own) for at, _ in fit):
                 self.refresh_scope()
-                here = {str(x.folder): x.place if x.by else None for x in self.there()}
+                here = {str(x.folder): x.place if x.by else None for x in self.used()}
             with self.guard:
-                fit = [x for at, x in fit if (at.startswith(own) or at in here and x.get("plugin") == here[at]) and self.yes.get(at) is x]
+                fit = [x for at, x in fit if at not in self.off and x.get("plugin") not in self.off and (os.path.normcase(at).startswith(own) or at in here and x.get("plugin") == here[at]) and self.yes.get(at) is x][:4]
                 return "\nHe has a skill that may fit, a text that says how he wants such a thing done: " + "; ".join(f'{json.dumps(x["name"], ensure_ascii=False)} ({x["about"][:160]})' for x in fit) + '. If it does, begin with {"do":"skill","name":"..."}.' if fit else ""
         make = '\nIf he wants a new skill written, of what was just done or of what he says: {"do":"skill","act":"make","name":"if he gave one"} and nothing else. He sees it before it is saved.' if MAKING.search(goal) else ""
         if make and ANEW.search(goal) and not ORDER.search(goal):
