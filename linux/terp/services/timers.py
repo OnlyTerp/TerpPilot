@@ -571,7 +571,7 @@ class Timers:
         if e.get("unit") == "minute":
             gap = e["n"] * 60
             at = self.when(t)
-            to = at + gap * (math.floor((now - at) / gap) + 1)
+            to = at + gap * (math.floor(max(0.0, now - at) / gap) + 1)
             return {**t, "at": to, "boot": self.clock.boot(), "up": self.clock.up() + to - now}
         wall = after(datetime.fromisoformat(t["wall"]), e, self.local(now))
         return {**t, "wall": wall.isoformat(), "fold": 0, "at": self._moment(wall)}
