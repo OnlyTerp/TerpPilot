@@ -88,23 +88,26 @@ internal object ReflexAmounts {
             return "$count $scale"
         }
 
+        private val meridiem = Regex(""" ([ap])\. ?m\.?$""")
+
         fun clock(s: String): String? {
+            val clean = s.replace(meridiem, " $1m")
             val period = when {
-                morning.containsMatchIn(s) -> " am"
-                afternoon.containsMatchIn(s) -> " pm"
+                morning.containsMatchIn(clean) -> " am"
+                afternoon.containsMatchIn(clean) -> " pm"
                 else -> ""
             }
             val time = when (period) {
-                " am" -> s.replace(morning, "")
-                " pm" -> s.replace(afternoon, "")
-                else -> s
+                " am" -> clean.replace(morning, "")
+                " pm" -> clean.replace(afternoon, "")
+                else -> clean
             }.replace(hour, "")
             val digits = digital.matchEntire(time)
             val value = if (digits != null) digits.groupValues[1] + ":" + digits.groupValues[2]
                 else number(time) ?: return null
             // Noon and midnight need an explicit clock time or an unambiguous am/pm.
             if (period.isNotEmpty() && value.substringBefore(':').toIntOrNull() == 12 &&
-                !s.endsWith(period)) return null
+                !clean.endsWith(period)) return null
             return value + period
         }
 
