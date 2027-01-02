@@ -851,6 +851,22 @@ def guarded_controls(s):
         check(text, not did, STEP)
 
 
+def open_ended(s):
+    """What he says behind a town, a program, a song or a heading is not always a part of its name."""
+    for text in ("change my town to Lisbon forget it", "install ffmpeg he said", "uninstall VLC is what he said", "switch the sound to my headphones oops no", "save this layout as my streaming setup just kidding",
+                 "go to the tab with invoice was the first thing I tried", "scroll to the top no wait reload the page", "scroll to the top, mute Discord", "close the other tabs but not yet",
+                 "play some jazz if Sam writes", "scroll to the top at nine o'clock", "remember that I call Discord the den just kidding", "make a timeline of the space race or actually don't"):
+        did, asked, _ = say(s, text)
+        check(f"not at once, and the planner hears all of it: {text}", not did and asked and " ".join(text.split()[-2:]) in asked[-1], (did, STEP))
+    did, asked, _ = say(s, "play the second video in ten minutes", page="watch")
+    check("play the second video in ten minutes", not did and asked, STEP)
+    for text, held in (("change my town to Lisbon", "lisbon"), ("play Forget It by Breaking Benjamin", "forget it by breaking benjamin"), ("play Never Mind", "never mind"), ("play Wake Me Up When September Ends", "wake me up when september ends"),
+                       ("play don't stop believing", "don't stop believing"), ("install Notepad plus plus", "notepad"),
+                       ("take a note mom's birthday is Friday, don't forget it", "don't forget it"), ("add bread and butter to my shopping list", "butter"), ("close all tabs but this one", "this")):
+        did, asked, _ = say(s, text)
+        check(f"still at once: {text}", len(did) == 1 and not asked and held in json.dumps(STEP, default=str).casefold(), (did, STEP))
+
+
 def everyday_controls(s):
     for documented, variants in (
         ("Close this tab.", "kill this tab|close this shitty tab|x out this tab|close the active tab|close the tab I'm on"),
@@ -965,6 +981,7 @@ def main():
     agent_references(s)
     conversational(s)
     guarded_controls(s)
+    open_ended(s)
     everyday_controls(s)
     came, thought = tries(s, every)
     web = sum(route == "web search" for route in came.values())

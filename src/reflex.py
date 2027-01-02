@@ -1824,7 +1824,69 @@ IN_TAB = re.compile(r"\b(?:in|on) (?:the|my|that) (?!(?:current|same|active|open
 ONLINE = re.compile(r"\b(?:in|on|from|using|with) (?:google |the |my )?(?:chrome|browser)\b|\bit's a (?:web ?)?site\b|(?<!\bon )\bthe (?:web ?)?site$")      # "open Spotify in the browser" is not the app
 
 
+# "Search for ...", "my town is ...", "a timer for ...": the last part of these has no end of its own, so it takes along whatever he says next. What can stand there and is no part of it: he takes it back or tells of it ...
+UNDONE = re.compile(r"(?:(?:oh|uh|um|ah|no|nope|wait|oops|and|but|well|okay|actually|sorry|i'm|i was|just|only) )*(?:kidding|joking|oops no(?:pe)?|not (?:yet|now|right now)|i(?:'ve)? changed my mind|never ?mind i'll .*|(?:please|but|or actually|or rather) (?:no|not|don't|dont|do not))(?: (?:please|thanks|man|bro|dude|sorry))*")
+TOLD = re.compile(r"(?:(?:is|was) what )?(?:he|she|they|mom|mum|dad|everyone|everybody|somebody|someone) (?:(?:just|always|already) )?(?:said|says|told (?:me|us|him|her|them)|keeps? saying)\b.*|(?:is|was)(?:n't| not)? (?:what (?:i|you|he|she|we|they)|the (?:first|last|only|wrong) thing)\b.*")
+# ... or he goes on with another order, or all of it is for later
+NEXT = re.compile(r"(?i)(?:(?:and|then|but)\b\W*(?:(?:then|also|please|just|now)\b\W*)*|instead of )(?=\w)")
+WHICH = re.compile(r"\b(?:the|my|this|that|it|all|an?)\b|\s[A-Z]|^go (?:back|forward|up|down)\b")            # "restart the PC", "mute Discord". "Open world games" is no order
+WAITS = re.compile(r"(?:if|when|whenever|once|unless|until|till|as soon as|every time|the moment|in|tomorrow|tonight|every|next|(?:before|after) (?:i|we|you|he|she|they|it|that|this|the|lunch|dinner|breakfast|work|school))\b")
+OPEN_END = (UNFINISHED - {"this", "that", "new"}) | DANGLING | set("as by from into say says said saying called named how why what who where which just only oh oops wait actually please i'm".split())
+KEPT_WHOLE = re.compile(words.WRITES + r"|(?:dm|watch me|what|how|who|why|which|where|when)\b")           # what is written, told, shown or asked can hold every other of these
+
+
+def orders(text):
+    """Is this an order by itself, and not only the words of a name?"""
+    said = plain(text)
+    return " " in said and bool(WHICH.search(text) and (shaped(text) or words.has_order(text)) or shaped(text) and not AIM.fullmatch(said) and not CLOSE.fullmatch(said))
+
+
+def put_off(rest):
+    """"in ten minutes", "if Sam writes", "at nine o'clock". Not "at 0.04%"."""
+    said = " ".join(words.clean(rest))
+    return (NOT_NOW.fullmatch(said) or said.startswith("before ")) and WAITS.match(said) or not said.startswith("today") and ON_CLOCK.match(said) and not re.search(r"\d\.\d|%", rest)
+
+
+def beyond(text):
+    """Where a command can be over although his words go on: the words up to there, the ones behind it, and whether they take it back. "Search for never mind lyrics" and "play Forget It" have no such place."""
+    bare, his = LITERAL.sub(lambda m: "x" * len(m[0]), text), KEPT_WHOLE.match(plain(text)) or WHOLE.match(text)
+    each, turn = [m.span() for m in re.finditer(r"\S+", bare)], None if his else TAKEN.search(bare)
+    for n in range(max(2, len(each) - 16), len(each)):          # a note can be long, and this stands at its end
+        front, rest = text[:each[n - 1][1]], text[each[n][0]:]
+        after, said, ends = NEXT.sub("", rest, count=1) if NEXT.match(rest) else rest, words.clean(rest), (words.clean(front) or ["the"])[-1]
+        titled = not text.isupper() and front[-1] not in ".;:!?\u2026" and all(x[:1].isupper() for x in (text[each[n - 1][0]:], after, text[each[-1][0]:]))           # "play Nirvana Never Mind"
+        if not said or titled or ends in OPEN_END or ends in ("that", "which", "who") and re.match(r"(?:actually|never (?!mind\b))", " ".join(said)):
+            continue
+        so = " ".join(said)
+        if UNDONE.fullmatch(so) or said[0] not in words.AFTER_YES | {"but"} and not {"one", "forget"} & set(said[1:]) and (len(set(said) - words.FILLER) > 1 or "nevermind" in said) and words.verdict(rest) is False and (words.only_answer(rest) or words.called_off(rest) == ""):
+            yield front, said, True
+        elif not his and (TOLD.fullmatch(so) or turn and each[n - 1][1] - 1 <= turn.start() <= each[n][0] or CORRECTS.match(so) and orders(words.NOES.sub("", rest))
+                          or (after != rest or front[-1] in ",.;") and not HOW_TO.search(front) and orders(after)
+                          or put_off(rest) and not HUNT.fullmatch(plain(front)) and not re.search(r"\b(?:if|when|once|until|every)\b", front)):          # "search for flights to Rome in June"
+            yield front, said, False
+
+
+def texts(x):
+    """Every piece of text in a step."""
+    return [x] if isinstance(x, str) else [t for v in (x.values() if isinstance(x, dict) else x if isinstance(x, (list, tuple)) else ()) for t in texts(v)]
+
+
+def swallowed(text, held, does):
+    """Has a step taken more for its own than he meant for it: "change my town to Lisbon forget it", "install ffmpeg he said"? Then nothing is done at once, and the model gets all of it.
+    held: the words in the step. does: is this much of what he said a command by itself? Only then is the rest no part of a name."""
+    if tongue.code != "en":
+        return False
+    held = [" ".join(words.clean(x)) for x in held]
+    return any((back or any(" ".join([*words.clean(front)[-1:], *rest[:2]]) in x or rest[0] == "in" and x == " ".join(rest[1:]) for x in held)) and does(front) for front, rest, back in beyond(text))
+
+
 def find(text, page, look=None, desktop=None):
+    """found(), unless what it would search for, or call a timer, holds words that are not meant for that."""
+    hit = found(text, page, look, desktop)
+    return None if hit and hit.kind in ("search", "site", "timer", "roll") and swallowed(text, [hit.name], lambda front: found(front, page, look, desktop)) else hit
+
+
+def found(text, page, look=None, desktop=None):
     """What to do for these words in this window, or nothing. look() reads the window and gives what is visible; it is only called
     when the words are about something in it, because the tabs alone are ten times faster to read. desktop knows the
     installed apps and the tabs of other browser windows."""

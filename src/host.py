@@ -520,14 +520,19 @@ class Host:
                 fits.append((-fit, n))
         return [n for _, n in sorted(fits)[:2]]
 
-    def quick(self, text, window, wait=None):
-        """The step an add-on is certain about, without a model."""
+    def quick(self, text, window, wait=None, part=False):
+        """The step an add-on is certain about, without a model. part: only to find out whether so much of what he said is a command, see reflex.swallowed()."""
         if tongue.code == "en" and reflex.TAKES_BACK.search(text):
             return None
         self.hummed, self.asked = text, (said := reflex.smooth(text)); plainly = reflex.plain(said)
         steps = door.each(self, "quick", own=lambda a: (said if getattr(a, "WHOLE", False) else plainly, window), enough=bool, wait=wait or 2 * door.WAIT,
                           first=[name for name, at in getattr(self, "lately", ()) if time.monotonic() - at < LASTS] if len(plainly.split()) < 6 else (), right=lambda step: not step or isinstance(step, reflex.Reflex) or isinstance(step, dict) and isinstance(step.get("do"), str))
-        return steps and steps[-1][1] or None
+        step = steps and steps[-1][1] or None
+        if isinstance(step, dict) and step.get("do") != "agent" and not part:          # a message to an agent is looked at by agents.serve(), which says "Nothing was sent"
+            if reflex.swallowed(said, [] if step.get("act") == "long" else reflex.texts(step), lambda front: reflex.shaped(front) or self.quick(front, window, wait, True)):
+                return None
+            self.hummed, self.asked = text, said
+        return step
 
     def doing(self, text):
         """Is this only another way of asking for what an add-on is in the middle of?"""
