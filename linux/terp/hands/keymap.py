@@ -360,7 +360,22 @@ def ask_wayland(timeout: float = 1.0) -> tuple[bytes, list[tuple[Rect, float]]]:
     screens = []
     for o in outs.values():
         real, size = o.get("real"), o.get("size")
-        if size or real:
-            w, h = size or (real[0] // o.get("scale", 1), real[1] // o.get("scale", 1))
-            screens.append((Rect(*o.get("at", (0, 0)), w, h), real[0] / w if real and size and (real[0] > real[1]) == (w > h) else float(o.get("scale", 1))))
+        scale = o.get("scale", 1)
+        if scale <= 0:
+            scale = 1
+        valid_size = size if size and size[0] > 0 and size[1] > 0 else None
+        valid_real = real if real and real[0] > 0 and real[1] > 0 else None
+        if valid_size:
+            w, h = valid_size
+        elif valid_real:
+            w, h = valid_real[0] // scale, valid_real[1] // scale
+        else:
+            continue
+        if w <= 0 or h <= 0:
+            continue
+        if valid_real and valid_size:
+            factor = valid_real[0] / w if (valid_real[0] > valid_real[1]) == (w > h) else valid_real[0] / h
+        else:
+            factor = float(scale)
+        screens.append((Rect(*o.get("at", (0, 0)), w, h), factor))
     return text, screens
