@@ -149,8 +149,8 @@ class Addon:
         text = " ".join(str(step.get("name") or "").split())[:200]
         if not text:
             raise RuntimeError("say what I should look for")
-        kind, folder = str(step.get("kind") or "").casefold().rstrip("s"), str(step.get("in") or "")
-        kind = {"clas": "class", "indexe": "index", "propertie": "variable", "folder": "", "directory": ""}.get(kind, kind)
+        kind, folder = str(step.get("kind") or "").casefold().removesuffix("s"), str(step.get("in") or "")
+        kind = {"clas": "class", "classe": "class", "indexe": "index", "propertie": "variable", "property": "variable", "folder": "", "directory": "", "directorie": ""}.get(kind, kind)
         text = re.sub(r"^(?:the|my|our) (?=\S)", "", text, flags=re.I)
         out = [(text, kind, folder, "", 1.0)]
         m = re.fullmatch(rf"(?i)(?:({KIND}|file) (?:called |named )?(.+)|(.+) ({KIND}|file))", text)
