@@ -114,7 +114,7 @@ def dark(on: bool, bus: Bus) -> Back | None:
     d, done, ok = desk(), [], False
     if d == "kde" and there("plasma-apply-colorscheme"):
         def now() -> tuple[str, list[str]]:
-            rows = re.findall(r"^\s*\*\s*(\S.*?)(\s*\(.*\))?\s*$", tool("plasma-apply-colorscheme", "--list-schemes"), re.M)
+            rows = re.findall(r"^\s*\*\s*(\S.*?)(\s*\(current color scheme\))?\s*$", tool("plasma-apply-colorscheme", "--list-schemes"), re.M)
             return next((n for n, mark in rows if mark), ""), [n for n, _ in rows]
         was, all = now()
         to = twin(was or "BreezeLight", on, all) or ("BreezeDark" if on else "BreezeLight")
@@ -123,7 +123,7 @@ def dark(on: bool, bus: Bus) -> Back | None:
         tool("plasma-apply-colorscheme", to, wait=10)
         if now()[0] != to:
             raise Trouble("the colors did not change")
-        return lambda: tool("plasma-apply-colorscheme", was, wait=10) and None
+        return (lambda: tool("plasma-apply-colorscheme", was, wait=10) and None) if was else None
     def put(schema: str, key: str, value: Any) -> bool:
         s = settings(schema, key)
         if not s:
