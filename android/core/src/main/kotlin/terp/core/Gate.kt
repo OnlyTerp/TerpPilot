@@ -813,7 +813,7 @@ object Gate {
         // A text that can be marked or has links in it counts as a button, and a page that closes its keyboard on a tap is one single row with all of its words.
         val rows = s.rows.filter { !it.secret && it.id != r.id && when (it.kind) {
             Kind.TEXT, Kind.IMAGE, Kind.OTHER -> true
-            Kind.BUTTON, Kind.LINK, Kind.ROW, Kind.CHECKBOX -> !keeps && reads(it.label) && (it.kind != Kind.ROW || !list) && (it.kind != Kind.CHECKBOX || it.selected == true)
+            Kind.BUTTON, Kind.LINK, Kind.ROW, Kind.CHECKBOX, Kind.RADIO -> !keeps && reads(it.label) && (it.kind != Kind.ROW || !list) && (it.kind != Kind.CHECKBOX && it.kind != Kind.RADIO || it.selected == true)
             else -> false
         } }
         class Said(val label: String, val pressable: Boolean) { val lines = label.split(sentences).map { it to plain(it) } }
