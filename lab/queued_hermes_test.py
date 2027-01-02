@@ -72,6 +72,17 @@ class Queued(Check):
     def test_unrelated_update(self): self.exercise("Hey Hermes, continue",swap=False,arrived="other",want="old")
     def test_rebound_after_answer(self): self.exercise("Ask the Login chat in Hermes to continue",arrived=True,rebind=True)
 
+    def test_terminal_big_catches_multilevel_globs(self):
+        import sys
+        from pathlib import Path
+        root = str(Path(__file__).resolve().parents[1])
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from addons.terminal import judge as terminal_judge
+        for line, shell in (("rm -rf /*/*", "bash"), ("rm -rf ~/*/*", "bash"), ("rm -r C:\\*\\*", "powershell"), ("rm -rf /etc/*/*", "bash")):
+            self.assertEqual(terminal_judge.judge(line, shell).level, terminal_judge.NEVER, line)
+        self.assertEqual(terminal_judge.judge("rm -rf build/*/*", "bash").level, terminal_judge.DANGEROUS)
+
 
 if __name__ == "__main__":
     suite = unittest.TestSuite(Queued(k) for k in vars(Queued) if k.startswith("test_"))
