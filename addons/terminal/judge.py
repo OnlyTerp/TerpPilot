@@ -794,7 +794,7 @@ class Judge:
             return self.line(rest, "cmd") if rest else None
         flags = [x for x in low if x.startswith("-")]
         file = next((w for n, w in enumerate(args) if not w.text.startswith("-") and not (n and low[n - 1] in ("-W", "-X", "-r", "--require", "--rcfile", "--init-file", "-o", "-O"))), None)
-        if any(x in ("--version", "-V", "--help", "-h", "-v") for x in low[:1]):
+        if low and (low[0] in ("--version", "--help") or len(low) == 1 and not before and low[0] in ("-V", "-h", "-v") and not ((kind or name.startswith("py")) and low[0] == "-v") and not (kind and low[0] == "-h")):
             return self.add(FINE, "tells about itself")
         if name == "php" and any(re.match(r"-[BRE]|--execute", x) for x in low) or not kind and not name.startswith("py") and any(re.match(r"--?(?:eval|print)=|-e.", x) or name in ("perl", "ruby") and re.match(r"-[a-zA-Z0-9]*[eE]", x) for x in low):
             return self.add(NEVER if FETCHES.search(poured) or HIDES.search(poured) or FETCHES.search(" ".join(low)) and re.search(r"exec|eval|system", " ".join(low)) else DANGEROUS, f"runs a small {name} program that is written into the line, and I do not read those")
@@ -802,7 +802,9 @@ class Judge:
             return self.add(NEVER, "runs a program that comes straight from the internet, and nobody has looked at it")
         code = next((n for n, x in enumerate(low) if (re.fullmatch(r"-[a-zA-Z]*c", x) if kind or name.startswith("py") else x in ("-e", "-p", "-r", "-E", "--eval", "--print", "eval", "-pe"))), None)
         if name.startswith("py") and "-m" in low[:4]:
-            return self.module(args[low.index("-m") + 1:], shell)
+            m_at = low.index("-m")
+            if (code is None or m_at < code) and (file is None or m_at < args.index(file)):
+                return self.module(args[m_at + 1:], shell)
         code = code + 1 if code is not None and low[code + 1:code + 2] == ["--"] else code
         if code is not None and code + 1 < len(args):
             w = args[code + 1]
