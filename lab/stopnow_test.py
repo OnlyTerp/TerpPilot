@@ -225,4 +225,15 @@ try:
     took = now() - at - .1; at = now(); r2 = part.ask(w, lambda app: "read"); again = now() - at; first.join(3); time.sleep(.2)
     check("Excel is busy and his change still waits in line: after his stop it is never made, and his next request is not held up", took < SOON and "stop" in r and did == [] and r2 == "read" and again < .5, (took, r, did, r2, again))
 finally: office.native.kind = kind
+
+from decimal import Decimal
+addons_dir = str(Path(__file__).resolve().parents[1] / "addons")
+if addons_dir not in sys.path:
+    sys.path.insert(0, addons_dir)
+from spending import addon as spending_addon, said as spending_said
+bad_counted = {s: spending_said.counted(s) for s in ("two hundred and", "five and", "and five", "twenty and five", "two thousand and", "two hundred and and five", "twenty zero", "one hundred zero", "one hundred and zero", "one thousand zero")}
+good_counted = {s: spending_said.counted(s) for s in ("two hundred and fifty", "one thousand and five", "a hundred and two", "forty-five", "three thousand two hundred")}
+want_counted = {"two hundred and fifty": Decimal(250), "one thousand and five": Decimal(1005), "a hundred and two": Decimal(102), "forty-five": Decimal(45), "three thousand two hundred": Decimal(3200)}
+quick_trunc = spending_addon.Addon(Fake(data=Path("."), keep=lambda *a: None)).quick("I spent five and on lunch", None)
+check("spending counted rejects stray and/zero words while keeping valid spoken amounts", all(v is None for v in bad_counted.values()) and good_counted == want_counted and quick_trunc is None, (bad_counted, good_counted, quick_trunc))
 print("All good." if not bad else f"{len(bad)} wrong: {bad}", flush=True); os._exit(bool(bad))
