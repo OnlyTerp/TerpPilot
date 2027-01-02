@@ -35,23 +35,27 @@ def number(text, point="."):
 
 def counted(text):
     """"two hundred and fifty" is 250. "Twelve fifty" is None: that is 12.50 to one and 1250 to another."""
-    total, now, last = 0, 0, 1000
+    total, now, last, want = 0, 0, 1000, False
     for word in text.replace("-", " ").split():
         if word == "and":
+            if want or not (last == 100 or last == 1000 and total and not now):
+                return None
+            want = True
             continue
         if word in ("a", "an") and not total + now:
             now, last = 1, 1
-        elif word in ONES and last > 19 and (ONES[word] < 10 or last >= 100):
+        elif ONES.get(word) and last > 19 and (ONES[word] < 10 or last >= 100):
             now, last = now + ONES[word], 1
         elif word in TENS and last >= 100:
             now, last = now + TENS[word], 20
-        elif word == "hundred" and 0 < now < 10:
+        elif word == "hundred" and 0 < now < 10 and not want:
             now, last = now * 100, 100
-        elif word == "thousand" and 0 < now and not total:
+        elif word == "thousand" and 0 < now and not total and not want:
             total, now, last = now * 1000, 0, 1000
         else:
             return None
-    return Decimal(total + now) if total + now else None
+        want = False
+    return Decimal(total + now) if total + now and not want else None
 
 
 def currency(text):
