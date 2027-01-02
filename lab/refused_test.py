@@ -234,5 +234,40 @@ with tempfile.TemporaryDirectory() as folder:
         check("in another language there is no half sentence of English", "Okay, ich habe es so gelassen" in r["say"] and "Es wurde nicht gespeichert" in r["say"] and "I did not" not in r["say"] and "once more" not in asked[0], (asked, r["say"]))
         tongue.use("en")
 
+def outlook_move_past_refused():
+    import datetime as dt
+    import mailapp
+    from pc import Trouble
+    from types import SimpleNamespace as Box
+    class Many(list):
+        Count = property(len)
+        def Item(self, n): return self[n - 1]
+        def Sort(self, *a): pass
+        def Restrict(self, *a): self._i = 0; return self
+        def GetFirst(self): self._i = 1; return self[0] if self else None
+        def GetNext(self): self._i += 1; return self[self._i - 1] if self._i <= len(self) else None
+    now = dt.datetime(2027, 1, 5, 14, 30)
+    at = dt.datetime(2027, 1, 5, 15, 0)
+    saved, sent, asked = [], [], []
+    meet = Box(Subject="Budget review", Start=at, End=at + dt.timedelta(hours=1), IsRecurring=False,
+               MeetingStatus=1, Organizer="Host", Recipients=Many([Box(Name="Sofia", Type=1)]),
+               Save=lambda: saved.append(meet.Start), Send=lambda: sent.append(meet.Start))
+    cal = Many([meet])
+    web = Box(host=Box(), terppilot=Box(),
+              moving=lambda *a: asked.append(a),
+              moved_it=lambda title, s, e, n, u, told, now: f"moved:{n:%H:%M}")
+    classic = mailapp.Classic(web)
+    classic.app = lambda: Box(GetNamespace=lambda _: Box(GetDefaultFolder=lambda _: Box(Items=cal)))
+    try:
+        classic.move(dict(title="Budget review", when="an hour earlier", tell=True), now)
+        raised = ""
+    except Trouble as e:
+        raised = str(e)
+    check("classic Outlook refuses moving a meeting into the past", "already over" in raised and not saved and not sent and not asked and meet.Start == at, (raised, saved, sent, asked, meet.Start))
+    got = classic.move(dict(title="Budget review", when="an hour later", tell=True), now)
+    check("classic Outlook still moves a meeting to a future time", got == "moved:16:00" and len(saved) == 1 and len(sent) == 1, (got, saved, sent))
+
+
+outlook_move_past_refused()
 print(f"{sum(good)} of {len(good)}")
 sys.exit(not all(good))

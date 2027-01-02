@@ -505,6 +505,8 @@ class Classic(Program):
         if item.MeetingStatus == self.THEIRS:
             raise Trouble(f"{item.Organizer} called that meeting, so only they can move it. A new time can be proposed in it")
         new, until = mailwords.moved(step.get("when"), start, end, now)
+        if new <= now:
+            raise Trouble(f"{mailweb.said_day(new, now)} at {agenda.hour(new)} is already over")
         tell = bool(others) and step.get("tell") is True
         self.web.moving(title, start, end, new, until, others, tell, [(t, a, b) for _, t, a, b in some], now)
         item.Start, item.End = new, until
