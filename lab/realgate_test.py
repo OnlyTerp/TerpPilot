@@ -172,7 +172,33 @@ def firefox_form():
     check("one preflight and one request for each answer", sum("waited" in x for x in plan.lines) == 1 and sum("put the word into Name" in x for x in plan.lines) == 2)
 
 
+def money_rates():
+    """A rates payload containing only the EUR base currency has no exchange rates and must not replace a good cache."""
+    import tempfile
+    from datetime import date
+    from types import SimpleNamespace as Fake
+    addons_dir = str(Path(__file__).resolve().parents[1] / "addons")
+    if addons_dir not in sys.path:
+        sys.path.insert(0, addons_dir)
+    from money import rates
+    today = date(2026, 12, 4)
+    eur_only = json.dumps({"amount": 1.0, "base": "EUR", "date": "2026-12-04", "rates": {"EUR": 1.0}})
+    try:
+        rates.read(eur_only, today, today)
+        rejected = False
+    except ValueError:
+        rejected = True
+    with tempfile.TemporaryDirectory() as tmp:
+        data = Path(tmp)
+        old = rates.read(json.dumps({"amount": 1.0, "base": "EUR", "date": "2026-12-03", "rates": {"USD": 1.25}}), date(2026, 12, 3), date(2026, 12, 3))
+        rates.keep(data / "rates.json", old)
+        host = Fake(data=data, fetch=lambda url: Fake(text=eur_only))
+        got, why = rates.table(host, today)
+        kept_back = rates.kept(data / "rates.json", today)
+    check("money rates rejects EUR-only payload and keeps prior valid cache", rejected and "USD" in got.rates and bool(why) and kept_back is not None and "USD" in kept_back.rates, (rejected, got.rates, why))
+
+
 if __name__ == "__main__":
-    refuses(); lists(); tables(); rows(); rights(); reported(); script(); firefox_form()
+    refuses(); lists(); tables(); rows(); rights(); reported(); script(); firefox_form(); money_rates()
     if FLOW: flow()
     print(f"{good}/{good + bad}"); sys.exit(bool(bad))
