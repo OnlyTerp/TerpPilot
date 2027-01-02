@@ -245,6 +245,24 @@ def no_rights(home):
     w = t.World(printers=[t.hp(status=1)]); w.account = "never"; r = t.rig(w); out = r.go("why won't my printer print"); check("what takes no administrator is repaired as always", w.did == ["printer resume"], (w.did, out))
 
 
+def scene_math_fit(home):
+    """Scene.do_math must scale wide/tall centered formulas to fit the frame and re-center after shrinking."""
+    import scene
+    for fw, fh, tex, label in (
+        (1280, 720, " + ".join([r"\frac{-b \pm \sqrt{b^2 - 4ac}}{2a}"] * 6), "wide centered formula on 720p"),
+        (1920, 1080, " + ".join(["x_1"] * 40), "wide centered sum on 1080p"),
+        (1280, 720, r"\begin{pmatrix} " + r" \\ ".join(f"a_{i} & b_{i}" for i in range(18)) + r" \end{pmatrix}", "tall centered matrix on 720p"),
+    ):
+        sc = scene.Scene({"screen": (0, 0, fw, fh)}, scale=1.0)
+        g = sc.place([{"k": "math", "tex": tex}])
+        box, rect = (g[0]["box"], sc.at[g[0]["id"]]) if g else (None, None)
+        check(f"{label} stays inside frame", bool(rect) and rect[0] >= -0.5 and rect[1] >= -0.5 and rect[2] <= fw + 0.5 and rect[3] <= fh + 0.5 and box[0] >= -5 and box[1] >= -5 and box[2] <= fw + 5 and box[3] <= fh + 5, (rect, box))
+        check(f"{label} stays horizontally centered", bool(box) and abs((box[0] + box[2]) / 2 - fw / 2) <= 20, box)
+    g = scene.Scene({"screen": (0, 0, 1280, 720)}, scale=1.0).place([{"k": "math", "tex": "a + b = c", "x": 100, "y": 200, "w": 800, "h": 200}])
+    box = g[0]["box"] if g else None
+    check("explicit x/y/w/h math stays inside its box", bool(box) and box[0] >= 127 and box[2] <= 1153 and box[1] >= 143 and box[3] <= 289, box)
+
+
 def main():
     home = Path(tempfile.mkdtemp(prefix="admin-"))
     try:
@@ -253,5 +271,5 @@ def main():
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)
 
 
-PARTS = [two_people, her_port, ruled_out, switched_off, no_scripts, no_rights]
+PARTS = [two_people, her_port, ruled_out, switched_off, no_scripts, no_rights, scene_math_fit]
 if __name__ == "__main__": main()

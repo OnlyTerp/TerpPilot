@@ -992,12 +992,15 @@ class Scene:
         w, up, down, bits = formula(tex, size)
         name, fx, fy, fw, fh = self.frame(s)
         ux, uy = self.unit(name)
-        X, Y = fx + s["x"] * fw / ux if "x" in s else fx + (fw - w) / 2, fy + s["y"] * fh / uy if "y" in s else fy + (fh - up - down) / 2
         W, H = s["w"] * fw / ux if "w" in s else 0, s["h"] * fh / uy if "h" in s else 0
-        k = min(1, (W or fx + fw - X) / (w or 1), H / (up + down) if H else 1)
+        X0 = fx + s["x"] * fw / ux if "x" in s else fx
+        room_w = W or (fw if "x" not in s else max(1, fx + fw - X0))
+        room_h = H or (fh if "y" not in s else 0)
+        k = min(1, room_w / (w or 1), room_h / (up + down) if room_h and (up + down) else 1)
         if k < 1:
             w, up, down, bits = formula(tex, size * k)
-        X, Y = X + max(0, (W - w) / 2), Y + max(0, (H - up - down) / 2)
+        X = X0 + max(0, (W - w) / 2) if "x" in s else fx + (fw - w) / 2
+        Y = fy + s["y"] * fh / uy + max(0, (H - up - down) / 2) if "y" in s else fy + (fh - up - down) / 2
         dx, dy = self.clear_of((X, Y, X + w, Y + up + down), self.near())
         X, Y, tone, parts = X + dx, Y + dy + up, s["tone"] or "white", []
         for b in bits:
