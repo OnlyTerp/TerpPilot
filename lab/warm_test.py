@@ -333,10 +333,48 @@ def app():
     check("\"No, the other one.\" in the app, said early, late and very late: the first new step comes soon, and no old step after his words", took[-1] < 2 and not wrong, (took, wrong))
 
 
+def rename_keeps_stored_name():
+    import course, habits, pc
+    d = Path(tempfile.mkdtemp(prefix="tp_rename_"))
+    h = None
+    try:
+        host = Fake(data=str(d), said="rename it", by_phone=False, addons={}, push=lambda **m: None, log=lambda *a, **k: None,
+                    say=lambda t: None, approve=lambda *a, **k: True)
+        h = habits.Habits(host)
+        h.store("stream mode", ["open obs", "open chat"])
+        run = course.new("stream mode", ["open obs", "open chat"])
+        run["was"] = ["open obs", "open chat"]
+        course.stop(run, 0, "paused")
+        h.state["course"] = run
+        h.edited(h.sure("edit", edit=dict(act="rename", name="stream mode", new="Stream Mode")))
+        check("case-only rename keeps paused run linked to the stored routine key",
+              run["name"] == "stream mode" and run["name"] in h.state["routines"] and h.lately[0] == "stream mode",
+              (run["name"], h.lately[0], list(h.state["routines"])))
+        run2 = course.new("stream mode", ["open obs", "open chat"])
+        run2["was"] = ["open obs", "open chat"]
+        course.stop(run2, 0, "paused")
+        h.state["course"] = run2
+        h.edited(h.sure("edit", edit=dict(act="rename", name="stream mode", new="focus  time")))
+        check("whitespace-normalized rename keeps paused run linked to the stored routine key",
+              run2["name"] == "focus time" and run2["name"] in h.state["routines"] and h.lately[0] == "focus time",
+              (run2["name"], h.lately[0], list(h.state["routines"])))
+        started = []
+        h.off = lambda *a: started.append(a[0])
+        try:
+            h.pick_up("resume")
+            resumed = started == ["focus time"]
+        except pc.Trouble as e:
+            resumed = str(e)
+        check("paused run still resumes after normalized rename", resumed is True, resumed)
+    finally:
+        if h: h.close()
+        shutil.rmtree(d, ignore_errors=True)
+
+
 if __name__ == "__main__":
     if "times" in sys.argv: times(next((int(a) for a in sys.argv if a.isdigit()), 20))
     elif "real" in sys.argv: real_one()
     elif "window" in sys.argv: in_chrome()
     else:
-        for part in (primed, right_after, corrections, handed_on, random_order, others, last_moment, dictated, app): part()
+        for part in (primed, right_after, corrections, handed_on, random_order, others, last_moment, dictated, app, rename_keeps_stored_name): part()
     print(f"{len(failed)} failed: {failed}" if failed else "all good"); sys.stdout.flush(); shutil.rmtree(OUT, ignore_errors=True); os._exit(bool(failed))
