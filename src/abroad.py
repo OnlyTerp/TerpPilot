@@ -308,7 +308,10 @@ class Line:
         for x, y in MARKS:
             i, j = self.raw.rfind(x, 0, a), self.raw.find(y, b)
             if i >= 0 and j >= 0 and not re.search(r"\w" if x == "\u00ab" else r"[\w\s]", self.raw[i + 1:a] + self.raw[b:j]):
-                return self.raw[i + 1:j].strip()
+                inner = self.raw[i + 1:j]
+                if re.search(r"(?<!\w)'|'(?!\w)", inner) if x == "'" else x in inner or y in inner:
+                    continue
+                return inner.strip()
         return ""
 
     def text(self):
