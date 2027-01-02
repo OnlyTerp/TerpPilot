@@ -623,7 +623,13 @@ class Meetings:
                 break
         if not until(lambda: any(r[0] for r in call.look().parts.get("share", [])), 5, .1):
             raise pc.Trouble(f"I chose {named}, but {call.app} does not say that it is shared. Look at the call")
-        undo.note(self.host, "other", f"what you showed in {call.app}", lambda: self.unshare(call))
+        def back():
+            again = next((x for x in self.calls(call.app) if x.hwnd == call.hwnd and x.pid == call.pid and x.url == call.url and x.tab_id == call.tab_id and not x.tab), None)
+            if not again:
+                raise undo.Gone("That call is not showing any more.")
+            if msg := self.unshare(again):
+                raise undo.Gone(msg)
+        undo.note(self.host, "other", f"what you showed in {call.app}", back)
 
     @staticmethod
     def is_it(name, kind, title):

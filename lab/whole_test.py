@@ -220,6 +220,71 @@ def into(place, said):
     d.drop(); return p.text
 
 
+def meetings_share_undo_checks_call():
+    """Undo after Meetings.share must verify the call is still showing and raise undo.Gone when it is not."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    import meetings, undo
+    noted = []
+    host = SimpleNamespace(
+        data=styles_test.HOME / "meetings-share-undo",
+        terppilot=SimpleNamespace(halted=False),
+        push=lambda **k: None,
+        log=lambda *a, **k: None,
+    )
+    m = meetings.Meetings(host)
+    call = meetings.Call("Meet", hwnd=101, pid=202, web=True, tab_id=7)
+    call.url = "https://meet.google.com/abc-defg-hij"
+    call.parts = {
+        "mic": [(True, object(), "Turn off microphone")],
+        "leave": [(None, object(), "Leave call")],
+        "share": [(False, object(), "Present now")],
+    }
+    state = dict(opened=False, sharing=False, visible=True)
+    def fake_look():
+        if not state["visible"]:
+            call.parts = {}
+        elif state["sharing"]:
+            call.parts["share"] = [(True, object(), "Stop presenting")]
+        return call
+    call.look = fake_look
+    m.target = lambda what, window, c: ("window", "Budget", "\u201cBudget\u201d")
+    m.yes = lambda c, what: None
+    m.press = lambda c, row, st=None: state.__setitem__("opened", True)
+    m.pickable = lambda c: [((1,), "Budget", 50007, object())] if state["opened"] else []
+    m.choose = lambda el: state.__setitem__("sharing", True)
+    with patch.object(meetings.undo, "note", side_effect=lambda h, k, desc, back=None: noted.append(back)):
+        m.share(call, "Budget", None)
+    back = noted[-1]
+    # Tab switched away (e.g. shown(call) restored the previous tab): call is not showing in front.
+    state["visible"] = False
+    bg = meetings.Call("Meet", hwnd=101, pid=202, web=True, tab=object(), tab_id=7)
+    bg.url = call.url
+    m.calls = lambda app="": [bg]
+    raised = None
+    try:
+        back()
+    except undo.Gone as e:
+        raised = str(e)
+    check("share undo raises undo.Gone when call tab is no longer showing", raised, "That call is not showing any more.")
+    # Call is showing, and user already stopped sharing manually: undo must raise undo.Gone instead of claiming success.
+    fg = meetings.Call("Meet", hwnd=101, pid=202, web=True, tab_id=7)
+    fg.url = call.url
+    m.calls = lambda app="": [fg]
+    m.unshare = lambda c: "You are not sharing anything in Meet, as far as I see."
+    raised2 = None
+    try:
+        back()
+    except undo.Gone as e:
+        raised2 = str(e)
+    check("share undo raises undo.Gone when sharing already stopped", bool(raised2 and "not sharing" in raised2), True)
+    # Call is showing and still sharing: undo delegates to unshare(fg) and succeeds.
+    unshared = []
+    m.unshare = lambda c: unshared.append(c) or None
+    back()
+    check("share undo stops sharing when the same call is still showing", unshared, [fg])
+
+
 def main():
     kept.path = styles_test.HOME / "whole.toml"; kept.path.unlink(missing_ok=True); kept.look(); began = time.perf_counter()
     same = lambda t: re.sub(r"(?m)^( *\d+)\)\u00a0", r"\1. ", t).replace("\u2022", "-")
@@ -227,6 +292,7 @@ def main():
         got = same(into(place, said))
         if said.startswith(OPEN): print("LOOK " if got != want else "NOW GOOD ", repr(got[:90]))
         else: check(f"{place}: {said}", got, want)
+    meetings_share_undo_checks_call()
     import shutil; shutil.rmtree(styles_test.HOME, ignore_errors=True)
     print(f"{n - len(bad)} of {n}, in {time.perf_counter() - began:.1f} s" + ("" if not bad else "   FAILED")); sys.stdout.flush(); os._exit(bool(bad))
 
