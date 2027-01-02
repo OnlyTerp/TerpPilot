@@ -45,6 +45,17 @@ class Unpressed(unittest.TestCase):
     def test_the_control_itself_is_as_he_wants_it(self):
         self.assertEqual(self.run_it(Closed(*self.rows(selected=True)), [dict(do="click", id=1)], [dict(id=1, selected=True)])["status"], "done")
 
+    def test_undermouse_paragraph_does_not_leak_password_below_label(self):
+        import undermouse
+        from pc import Trouble
+        lines = [[("Password", 100, 100, 80, 18)], [("hunter2", 104, 126, 70, 18)]]
+        with self.assertRaises(Trouble):
+            undermouse.nearest(lines, 120, 108)
+        self.assertEqual(undermouse.nearest(lines, 120, 108, "line"), "Password")
+        form = [[("Account", 100, 74, 72, 18)], [("Password", 100, 100, 80, 18)], [("hunter2", 104, 126, 70, 18)]]
+        with self.assertRaises(Trouble):
+            undermouse.nearest(form, 120, 82)
+
 
 if __name__ == "__main__":
     unittest.main()
