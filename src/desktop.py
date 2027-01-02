@@ -470,8 +470,10 @@ class Desktop:
         if exe and exe.name.casefold() != str(getattr(current, "app", "") or "").casefold():
             return self.start(f'"{exe}" ' + subprocess.list2cmdline([url]))
         app = str(getattr(current, "app", "") or "").casefold() if hasattr(current, "visit") else ""
-        if app in PRIVATELY and app != usual() and (exe := privacy.file(pid := owner(current.at["window_id"]))) and Path(exe).name.casefold() == app and not re.search(r"(?i)\btor browser\b", exe):
-            return self.start(f'"{exe}" ' + subprocess.list2cmdline([*profile_words(pid), url]))
+        if app in PRIVATELY and app != usual() and (path := privacy.file(pid := owner(current.at["window_id"]))) and Path(path).name.casefold() == app and not re.search(r"(?i)\btor browser\b", path):
+            return self.start(f'"{path}" ' + subprocess.list2cmdline([*profile_words(pid), url]))
+        if exe:
+            return self.start(f'"{exe}" ' + subprocess.list2cmdline([url]))
         self.opener(url)
 
     def starting(self, since):
