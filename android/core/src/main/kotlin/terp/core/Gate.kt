@@ -1028,9 +1028,10 @@ object Gate {
 
     // A reference to an earlier picture or a question about taking one is not a request to save one.
     private val screenshot = Regex(
-        """(?:(?:hey terp|terp|please|can you|could you|would you|will you),? ){0,3}""" +
-            """(?:(?:take |grab |capture |save )?(?:a |the )?screen ?shot|capture (?:the |my |this )?screen)""" +
-            """(?:,? (?:please|for me|thanks|thank you))?[.?!]?""", RegexOption.IGNORE_CASE
+        """(?:(?:hey terp|terp|please),? ){0,2}(?:(?:can|could|would|will) you,? (?:please,? )?""" +
+            """(?:(?:take |grab |capture |save )?(?:a |the )?screen ?shot|capture (?:the |my |this )?screen)(?:,? (?:please|for me|thanks|thank you))?[.?!]?|""" +
+            """(?:(?:take |grab |capture |save )?(?:a |the )?screen ?shot|capture (?:the |my |this )?screen)(?:,? (?:please|for me|thanks|thank you))?[.!]?)""",
+        RegexOption.IGNORE_CASE
     )
 
     /** A service may do these even when no app window can be read. */
