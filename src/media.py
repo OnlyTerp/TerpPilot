@@ -1307,7 +1307,9 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
     def ass(rows, W, H, up=0):
         """Very small, plain white, one line, at the bottom, with a soft dark glow behind it for bright pictures. In a tall video it stays clear of what the apps draw over its lower end.
         `up`: how high instead. With his face on top of a screen it belongs to the face; on the screen it would be words on words."""
-        t = lambda s: f"{int(s // 3600)}:{int(s % 3600 // 60):02}:{s % 60:05.2f}"
+        def t(s):
+            cs = max(0, round(s * 100))
+            return f"{cs // 360000}:{cs // 6000 % 60:02}:{cs // 100 % 60:02}.{cs % 100:02}"
         size, low = (round(W * .04), round(H * .17)) if H > W else (round(H * .034), round(H * .05))
         low = up or low
         head = ("[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}", "WrapStyle: 2", "ScaledBorderAndShadow: yes", "", "[V4+ Styles]",
