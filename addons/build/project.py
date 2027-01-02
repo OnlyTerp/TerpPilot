@@ -332,6 +332,7 @@ class Looked:
     def js(self, kind, name=""):
         scripts = self.scripts()
         usable = {k: v for k, v in scripts.items() if v.strip() and "no test specified" not in v}
+        watches = lambda k: any(WATCHES.search(x.partition(": ")[2]) for x in self.called(k, scripts))
         if name:
             fits = [k for k in usable if squash(k) == squash(name)] or [k for k in usable if squash(k) == squash(kind + name)] or [k for k in usable if squash(name) in squash(k)]
             fits = [k for k in fits if not NEVER.search(k)]
@@ -340,11 +341,11 @@ class Looked:
             if len(fits) > 1 and squash(fits[0]) not in (squash(name), squash(kind + name)):
                 raise RuntimeError(f"there are several: {', '.join(fits[:5])}. Say which one")
             key = fits[0]
-            if WATCHES.search(usable[key]):
+            if watches(key):
                 raise RuntimeError(f"the script {key} keeps watching and never ends, so I did not start it")
         else:
             fits = [k for k in KINDS[kind] if k in usable]
-            quiet = [k for k in fits if not WATCHES.search(usable[k])]
+            quiet = [k for k in fits if not watches(k)]
             if fits and not quiet:
                 raise RuntimeError(f"the script {fits[0]} keeps watching and never ends, so I did not start it")
             key = next(iter(quiet), "")
