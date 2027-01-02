@@ -88,10 +88,12 @@ def big(text, here=""):
     p = place(text, here)
     if len(p) > 1 and p.rstrip("/") != p:
         p = p.rstrip("/") + ("/" if p[1:3] == ":/" and len(p) == 3 else "")
-    up, _, last = p.rpartition("/")
-    if re.search(r"[*?\[]", last):
-        p = up or "/" if up or p.startswith("/") else p      # C:\* is C:\, and so is C:\W*, near enough
-        p += "/" * bool(re.fullmatch(r"[a-z]:", p))
+    while True:
+        up, _, last = p.rpartition("/")
+        if not re.search(r"[*?\[]", last) or not (up or p.startswith("/")):
+            break
+        p = up or "/"      # C:\* is C:\, and so is C:\*\* or C:\W*, near enough
+    p += "/" * bool(re.fullmatch(r"[a-z]:", p))
     if p == "/" or re.fullmatch(r"[a-z]:/?", p):
         return "a whole drive"
     if p == HOME:
