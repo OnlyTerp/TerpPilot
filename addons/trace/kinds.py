@@ -246,7 +246,7 @@ ALL = [
     # ---- the shell
     (r"\^M: bad interpreter|\^M: (?:command )?not found|\\r'?: (?:command )?not found|\\r': No such file", "the script has the line endings of Windows, and this shell stumbles over them", "Likely an editor or Git changed them."),
     (r"running scripts is disabled|cannot be loaded because|PSSecurityException", "Windows does not let PowerShell run this script", "Likely the rule for scripts is still the strict one."),
-    (r"(?:The term )?" + Q + f"(?P<a>{IN})" + Q + " is not recognized|(?P<b>[\\w.-]+): (?:command )?not found|(?i:command not found): (?P<c>\\S+)", "there is no program or command called {a}", "Likely it is not installed, or this terminal was open before it was."),
+    (r"(?:The term )?" + Q + f"(?P<a>{IN})" + Q + " is not recognized|(?P<b>[\\w.-]+): (?:command )?not found(?!:)|(?i:command not found): (?P<c>\\S+)", "there is no program or command called {a}", "Likely it is not installed, or this terminal was open before it was."),
     (r"[Cc]annot find path " + Q + f"(?P<f>{IN})", "there is no {f} at that place", "Likely the terminal is in another folder."),
     (r"null-valued expression|Cannot index into a null array", "a variable is empty where the script wants to use it", "Likely a command before it found nothing."),
     (r"Cannot bind (?:argument to )?parameter " + Q + f"(?P<a>{IN})", "the value for {a} does not fit", "Likely it is empty or of the wrong kind."),

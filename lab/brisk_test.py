@@ -91,5 +91,18 @@ finally:
 
 took = subprocess.run([sys.executable, "-c", "import sys; sys.path[:0] = [sys.argv[1]]; import page, retouch; print('rewrite' in sys.modules)", ROOT], capture_output=True, text=True, stdin=subprocess.DEVNULL)
 check("what only writes over text is not loaded at the start", took.stdout.strip() == "False", took.stdout + took.stderr[-300:])
+
+repo_root = str(types.SimpleNamespace(p=__import__("pathlib").Path(__file__).resolve().parents[1]).p)
+if repo_root not in sys.path:
+    sys.path.insert(0, repo_root)
+from addons.trace import kinds as trace_kinds, read as trace_read, voice as trace_voice
+for raw, want in (("zsh: command not found: pytest", "pytest"), ("zsh:1: command not found: pytest", "pytest"),
+                  ("bash: pytest: command not found", "pytest"), ("sh: 1: pytest: not found", "pytest"),
+                  ("The term 'pytest' is not recognized", "pytest")):
+    m = trace_kinds.meaning(raw)
+    got = trace_read.newest([raw])
+    said = trace_voice.explain(got) if got else ""
+    check(f"trace command-not-found extracts {want} from {raw}", bool(m) and m[2].get("a") == want and f'"{want}"' in said, (m, said))
+
 print("\n" + (f"{len(bad)} of them failed: {bad}" if bad else "all of them passed"))
 sys.exit(1 if bad else 0)
