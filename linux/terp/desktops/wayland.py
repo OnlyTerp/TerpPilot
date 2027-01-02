@@ -444,13 +444,16 @@ class Wayland:
 
     def _screencopy(self, out: "Output") -> "Shot":
         frame = self.bind("zwlr_screencopy_manager_v1", 3).capture_output(0, out.thing)
-        got: dict[str, Any] = {}
-        frame.on = lambda event, *a: got.setdefault(event, a)
+        got: dict[str, Any] = {"buffers": []}
+        frame.on = lambda event, *a: got["buffers"].append(a) if event == "buffer" else got.setdefault(event, a)
         buffer = mem = None
         try:
-            if not self.wait(lambda: "failed" in got or "buffer_done" in got or "buffer" in got and frame.version < 3) or "failed" in got or "buffer" not in got:
+            if not self.wait(lambda: "failed" in got or "buffer_done" in got or got["buffers"] and frame.version < 3) or "failed" in got or not got["buffers"]:
                 raise Trouble("the screen did not give a picture")
-            kind, w, h, stride = got["buffer"]
+            chosen = next((b for b in got["buffers"] if b[0] in _PLACES), None)
+            if chosen is None:
+                raise Trouble("the screen gives its picture in a way I don't know")
+            kind, w, h, stride = chosen
             buffer, mem = self._buffer(kind, w, h, stride)
             frame.copy(buffer)
             if not self.wait(lambda: "ready" in got or "failed" in got) or "failed" in got:
