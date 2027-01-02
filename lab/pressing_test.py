@@ -219,9 +219,27 @@ def owner(doc, target, x, y):
     return hit is target
 
 
+def checklists_spoken_make_and_left():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("checklists_spoken_test", Path(__file__).resolve().parents[1] / "addons/checklists/spoken.py")
+    spoken = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(spoken)
+    got_without = spoken.quick("Make a packing checklist without passport, socks", set(), None)
+    got_colon = spoken.quick("Make a checklist called travel with: passport, socks", set(), None)
+    check("checklists MAKE does not split 'without' mid-word or leave ':' on first item",
+          got_without is None and (got_colon is None or got_colon["items"][0] == "passport"),
+          (got_without, got_colon))
+    got_on = spoken.quick("What's left ON my list?", {"packing"}, ("passport",))
+    got_chk = spoken.quick("What's left ON my checklist?", {"packing"}, ("passport",))
+    check("checklists LEFT treats 'ON my list' case-insensitively without hijacking built-in lists",
+          got_on is None and got_chk == dict(act="left"), (got_on, got_chk))
+
+
 if __name__ == "__main__":
     layouts()
     editor()
+    checklists_spoken_make_and_left()
     many, start = (int(x) for x in (sys.argv[1:] + ["3000", "1"][len(sys.argv) - 1:])[:2])
     wrong, came = chance(many, start)
     check(f"{many} pages by chance: no press goes to another control or outside the page", not wrong, f"{wrong} did")
