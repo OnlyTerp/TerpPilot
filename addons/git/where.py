@@ -134,7 +134,7 @@ class Places:
             path = here(term)
             return None if path is None else ("path", native(path)) if native(path) else ("far", "")
         if m := EDITOR.match(title):
-            if FAR.search(m["rest"]):
+            if FAR.search(title):
                 return "far", ""
             bits = re.split(r"\s[-—–]\s", re.sub(r"^[●*•]\s*", "", m["rest"]))
             bits = [re.sub(r" \((?:Workspace|Administrator)\)$", "", b).strip() for b in bits]

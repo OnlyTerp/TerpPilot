@@ -172,6 +172,25 @@ class MemoryLocks(unittest.TestCase):
         m.clicked(dict(do="change", note="Moss", to="Gold"))
         self.assertEqual(m.notes.all(), ["Amber", "Gold", "Fern"])
 
+    def test_git_where_front_trailing_remote_editor_suffix(self):
+        root = str(Path(__file__).resolve().parents[1])
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from addons.git import where
+
+        places = where.Places.__new__(where.Places)
+        for title in (
+            "app.py - repo - Visual Studio Code [WSL: Ubuntu]",
+            "app.py - repo - Cursor [SSH: prod]",
+            "repo - Visual Studio Code [Dev Container: app]",
+            "app.py - repo - Windsurf [Codespaces: main]",
+        ):
+            self.assertEqual(places.front(SimpleNamespace(title=title)), ("far", ""), title)
+        self.assertEqual(
+            places.front(SimpleNamespace(title="app.py - repo - Visual Studio Code [Administrator]")),
+            ("name", ["repo"]),
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
