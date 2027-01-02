@@ -428,11 +428,10 @@ def why_not(thing: Any, closed: Closed | None = None) -> str | None:
     if thing is None:
         return None
     app, bundle, title, url, web = _facts(thing, "", "")
-    if isinstance(thing, str):
-        web = False
-    if system_ask(bundle, app, title, web):
+    named = isinstance(thing, str)
+    if system_ask(bundle, app, title, False if named else web):
         return ASKING
-    if is_vault(bundle, app) or web and vault_page(url, title):
+    if is_vault(bundle, app) or web and vault_page(url, "" if named and app == title and not hinted(title) else title):
         return VAULT
     if closed is not None and (c := closed.cover(thing)):
         return VAULT if c is MANAGER else NO
