@@ -6184,10 +6184,12 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             # follow() can call save() under this same lock. Leave the complete
             # file alone until every saved row has been accounted for.
             was, self.was = self.was, None
-            self.take_up(was, rows)
+            dropped = self.take_up(was, rows)
             self.was = dict(kept=[k for k in was["kept"] if k["app"] not in self.hub.apps],
                             open=[x for x in was["open"] if x["conv"]["app"] not in self.hub.apps],
                             answers=was.get("answers", []))
+            if dropped:
+                self.save()
         self.keep_peeping()
 
     @staticmethod
@@ -6215,42 +6217,52 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
 
     def take_up(self, was, rows):
         young = lambda t: time.time() - t < KEEP
+        dropped = False
         for x in was["open"]:
             c = x["conv"]
-            if young(x["since"]) and c["app"] in self.hub.apps:
-                x["receipt"].pop("trouble", None)
-                live = rows.get((c["app"], c["id"]))
-                # A reused T3 ID must never inherit the previous chat's answer.
-                if c["app"] == "t3" and live and not self.same_t3_destination(c, live):
+            if c["app"] not in self.hub.apps:
+                continue
+            if not young(x["since"]):
+                dropped = True
+                continue
+            x["receipt"].pop("trouble", None)
+            live = rows.get((c["app"], c["id"]))
+            # A reused T3 ID must never inherit the previous chat's answer.
+            if c["app"] == "t3" and live and not self.same_t3_destination(c, live):
+                dropped = True
+                continue
+            # Never the old process number: it may belong to another session by now.
+            target = live
+            if c["app"] == "omp":
+                # A list keyed by ID alone can hide duplicates. Refresh the complete list before reading.
+                target = self.omp_again(c)
+                if not target:
+                    pc.news(self.host, "I could not verify the saved OMP session. Please check the answer in OMP.")
+                    dropped = True
                     continue
-                # Never the old process number: it may belong to another session by now.
-                target = live
-                if c["app"] == "omp":
-                    # A list keyed by ID alone can hide duplicates. Refresh the complete list before reading.
-                    target = self.omp_again(c)
-                    if not target:
-                        pc.news(self.host, "I could not verify the saved OMP session. Please check the answer in OMP.")
-                        continue
-                elif c["app"] == "tern":
-                    # Restarting TerpPilot does not make the next occupant of a pane the recipient.
-                    # Keep the original binding. The adapter verifies it before reading the echoed reference.
-                    if (not all(c.get(key) for key in ("_connection", "_pid", "_window", "_binding", "title"))
-                            or c.get("_pane") is None or not x["receipt"].get("id") or x["receipt"].get("dispatch_only")
-                            or self.veiled(c) or target and self.veiled(target)):
-                        pc.news(self.host, "I could not verify the saved Tern pane. Please check the answer in Tern.")
-                        continue
-                    target = c
-                self.follow(target or dict(c, status="closed", _pid=0), x["receipt"], True, "", since=x["since"], owed=x.get("owed"), wait_id=x.get("_wait_id"),
-                            turn=self.book(c, x["receipt"]["text"], True, at=x["since"], windows=agentlog.BEFORE[bool(x.get("shut"))]))
+            elif c["app"] == "tern":
+                # Restarting TerpPilot does not make the next occupant of a pane the recipient.
+                # Keep the original binding. The adapter verifies it before reading the echoed reference.
+                if (not all(c.get(key) for key in ("_connection", "_pid", "_window", "_binding", "title"))
+                        or c.get("_pane") is None or not x["receipt"].get("id") or x["receipt"].get("dispatch_only")
+                        or self.veiled(c) or target and self.veiled(target)):
+                    pc.news(self.host, "I could not verify the saved Tern pane. Please check the answer in Tern.")
+                    dropped = True
+                    continue
+                target = c
+            self.follow(target or dict(c, status="closed", _pid=0), x["receipt"], True, "", since=x["since"], owed=x.get("owed"), wait_id=x.get("_wait_id"),
+                        turn=self.book(c, x["receipt"]["text"], True, at=x["since"], windows=agentlog.BEFORE[bool(x.get("shut"))]))
         for k in was["kept"]:
             if k["app"] in self.hub.apps:
                 if k["app"] == "tern":
                     pc.news(self.host, "I could not verify the queued Tern pane. I did not send the message.")
+                    dropped = True
                     continue
                 self._hold(dict({key: k[key] for key in ("app", "name", "id", "text", "answer", "at")},
                                 title=k.get("title") or k["name"], place=k.get("place") or "",
                                 ask=True, shut=bool(k.get("shut")), **self.queued_target(k),
                                 **({"_omp_scope": k.get("_omp_scope")} if k["app"] == "omp" else {})), restored=True)
+        return dropped
 
     def keep(self, app, name, conv, text, answer, **more):
         """A message for a chat that is not open now. ask: he is asked before it goes out, because it comes from the disk or he has not seen for which chat it is."""
