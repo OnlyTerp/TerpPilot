@@ -199,14 +199,14 @@ class History(private val store: Store, private val now: () -> Long = System::cu
     fun remove(entry: Entry): Boolean = synchronized(store) {
         val days = kept()?.takeIf { it > 0 } ?: return false
         val before = prune(days, strict = true)
-        if (before.singleOrNull { it.at == entry.at } != entry) return false
+        if (entry !in before) return false
         write(before - entry)
         true
     }
 
     fun restore(entry: Entry): Boolean = synchronized(store) {
         val before = read() ?: return false
-        if (before.size >= 500 || before.any { it.at == entry.at }) return false
+        if (before.size >= 500 || entry in before) return false
         val days = kept() ?: return false
         entry in prune(days, entry, strict = true)
     }
