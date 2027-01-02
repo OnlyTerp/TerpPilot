@@ -71,13 +71,14 @@ class Heard:
 
 # ---- browsers ----
 
-_BROWSER = re.compile(r"(?:^|[./_-])(?:firefox|librewolf|waterfox|floorp|zen(?:[-_.]?browser)?|zen_browser|icecat|palemoon|seamonkey|torbrowser|tor[- ]browser|mullvad[-_ .]?browser|chrome|chromium|ungoogled[-_]chromium|thorium|brave|vivaldi|opera|edge|epiphany|gnome[-_ ]web|falkon|qutebrowser|konqueror|midori|nyxt|min|angelfish|ladybird|helium|browser)(?:$|[./_ -])", I)
-_NO_BROWSER = re.compile(r"file|disk|database|db[-_]?browser|image|gnomeweb\.chat|torrent", I)
+_BROWSER = re.compile(r"(?:^|[./_ -])(?:firefox|librewolf|waterfox|floorp|zen(?:[-_.]?browser)?|zen_browser|icecat|palemoon|seamonkey|torbrowser|tor[- ]browser|mullvad[-_ .]?browser|chrome|chromium|ungoogled[-_]chromium|thorium|brave|vivaldi|opera|edge|epiphany|gnome[-_ ]web|falkon|qutebrowser|konqueror|midori|nyxt|min|angelfish|ladybird|helium|browser)(?:$|[./_ -])", I)
+_NO_BROWSER = re.compile(r"file|disk|database|db[-_ ]?browser|image|gnomeweb\.chat|torrent", I)
 
 
 def is_browser(bundle: str, app: str = "") -> bool:
-    b = bundle.lower().removesuffix(".desktop")
-    return bool(_BROWSER.search(b) and not _NO_BROWSER.search(b)) or not b and bool(_BROWSER.search(app))
+    b = (bundle or "").lower().removesuffix(".desktop")
+    t = b or (app or "")
+    return bool(_BROWSER.search(t) and not _NO_BROWSER.search(t))
 
 
 # ---- password managers ----
