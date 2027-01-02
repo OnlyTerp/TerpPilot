@@ -15,7 +15,7 @@ class Addon:
     def find(self, window, name):
         """The one box of that name, as it is now. The numbers of a window change, so look it up again after each step."""
         window.read()
-        same = [r for r in window.rows.values() if r["role"] == "CheckBox" and str(r["label"]).casefold() == name.casefold()]
+        same = [r for r in window.rows.values() if r["role"] == "CheckBox" and isinstance(r.get("label"), str) and r["label"].strip().casefold() == name.casefold()]
         return same[0] if len(same) == 1 else None
 
     def serve(self, step, window):
@@ -29,7 +29,7 @@ class Addon:
         if row is None or row["selected"] is None:
             raise RuntimeError(f"I see no single box called {name[:60]} here")
         if row["selected"] is on:
-            return f"{row['label'][:60]} is {to} already."
+            return f"{row['label'].strip()[:60]} is {to} already."
         # The user is asked here when TerpPilot would ask. Their no comes as an error: let it through, and press nothing else.
         self.host.step(dict(do="click", id=row["id"]), window)
         end = time.monotonic() + 1.5            # a window can take a moment
@@ -37,7 +37,7 @@ class Addon:
             if time.monotonic() > end:
                 raise RuntimeError(f"I pressed {name[:60]}, but it did not turn {to}")
             time.sleep(.05)
-        return f"{row['label'][:60]} is {to}."
+        return f"{row['label'].strip()[:60]} is {to}."
 
     def quick(self, text, window):
         m = window is not None and re.fullmatch(r"turn the box (\w[\w ]{0,40}) (on|off)", text)
