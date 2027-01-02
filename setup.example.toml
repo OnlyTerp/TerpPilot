@@ -64,6 +64,14 @@
 # model = "..."
 
 
+[swarm]                         # several workers at once, each in a window of its own with a pointer that says its colour
+# default_workers = 4           # how many work at the same time unless you say otherwise
+# max_workers = 6               # never more than this, and 6 at most: one for each colour
+# worker_timeout_s = 120.0      # seconds one part may take before its worker is stopped and the part counts as failed
+# cursor_labels = true          # each worker's pointer shows its name
+# verify_readback = true        # a part is done only when it was read back afterwards
+
+
 [privacy]
 # think_ahead = false           # false: wait for the end; true: let the planner read even short requests early
 # Omit for Automatic: on with OpenAI voice and planner or all local; otherwise longer requests at a pause, as in 0.5.3.

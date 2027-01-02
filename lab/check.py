@@ -109,7 +109,7 @@ TESTS.append("broken_test.py held_habits held_settings missing_plans half_emoji 
 ELSEWHERE["dictate"] = "Chrome, Cua Driver and a hidden desktop for the editing tests"
 TESTS.append("pointat_test.py")
 TESTS.append("longjob_test.py")
-TESTS += ["manyeyes_test.py", "manysearch_test.py", "manyhands_test.py", "crew_look_test.py", "glance_test.py"]
+TESTS += ["manyeyes_test.py", "manysearch_test.py", "manyhands_test.py", "crew_look_test.py", "crew_swarm_test.py", "glance_test.py"]; STRICT.add("crew_swarm")          # crew_swarm: who may touch what, and whose yes it is
 ELSEWHERE |= {"crew_overlay": "Chrome", "glance_bar": "Chrome"}
 TESTS += ["patience_planner_test.py"]
 TESTS.append("ledger_test.py"); STRICT.add("ledger")          # nothing is sent twice, and no yes is used again

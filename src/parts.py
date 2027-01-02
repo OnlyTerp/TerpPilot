@@ -29,6 +29,7 @@ HELPS = dict(claude="claude-haiku-5-5", anthropic="claude-haiku-5-5")       # th
 FIELDS["helper"] = MIND
 FIELDS["brain"] = dict(MIND, fast=bool)
 FIELDS["privacy"] = dict(think_ahead=bool)
+FIELDS["swarm"] = dict(default_workers=int, max_workers=int, worker_timeout_s=float, cursor_labels=bool, verify_readback=bool)          # several workers at once: crew.SwarmConfig
 CHOICES |= {("helper", k): v for (table, k), v in CHOICES.items() if table == "thinker"}
 LENT = "tidying up what you dictate, summing up a page, a document or a video, finding a place in one, the weather in your language, what your live chat is about"      # what a helper does, see helper.py
 
@@ -115,7 +116,7 @@ def read(path=None, said=None):
             if kind is None:
                 raise Wrong(f"{path.name}: [{table}] has no setting called {name}. It has {', '.join(FIELDS[table])}")
             if type(value) is not kind:
-                raise Wrong(f"{path.name}: {name} in [{table}] should be {dict(str='text in quotes', int='a number', bool='true or false', list='a list', dict='a table')[kind.__name__]}")
+                raise Wrong(f"{path.name}: {name} in [{table}] should be {dict(str='text in quotes', int='a number', float='a number with a point, as 120.0', bool='true or false', list='a list', dict='a table')[kind.__name__]}")
             if table == "addons" and not all(isinstance(x, str) for x in value):
                 raise Wrong(f"{path.name}: {name} in [addons] should be a list of names in quotes")
             choices = CHOICES.get((table, name))

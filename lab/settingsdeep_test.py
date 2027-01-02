@@ -130,7 +130,7 @@ def the_file():
 
 # ---- setup.toml: what stands in it -----------------------------------------
 KINDS = {str: '"x"', int: "7", bool: "true", list: '["x"]', dict: "{ x = 1 }", float: "1.5", "date": "2026-12-22"}
-WORDS = {str: "text in quotes", int: "a number", bool: "true or false", list: "a list", dict: "a table"}
+WORDS = {str: "text in quotes", int: "a number", float: "a number with a point, as 120.0", bool: "true or false", list: "a list", dict: "a table"}
 
 
 def the_values():
