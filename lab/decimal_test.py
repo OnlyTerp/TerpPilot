@@ -53,4 +53,18 @@ if __name__ == "__main__":
     print(len(cases) - len(fails), "of", len(cases))
     for row in fails:
         print("FAIL", row)
+    from types import SimpleNamespace
+    import agentdesk
+    owner = SimpleNamespace(turn=1, team_choice=None, lately=lambda **k: None)
+    for raw, want in (
+        ("Ask IT Support agent if the VPN is up?", ("tell", "IT Support agent", "if the VPN is up?")),
+        ("Tell IT Support agent yes, only run the tests.", ("tell", "IT Support agent", "yes, only run the tests")),
+        ("Tell it like it is.", None),
+        ("Ask it if the login agent is up?", ("tell", "it", "if the login agent is up?")),
+    ):
+        req = agentdesk.match(owner, raw.lower().rstrip(".?"), raw)
+        got = (req.kind, req.name, req.body) if req else None
+        if got != want:
+            fails.append((raw, got, want))
+            print("FAIL", (raw, got, want))
     sys.exit(bool(fails))

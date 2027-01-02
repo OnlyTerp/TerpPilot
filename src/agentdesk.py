@@ -77,7 +77,9 @@ def match(owner, text, raw):
         return Request(owner, 'start', raw, body=m[1])
     if m := TELL.fullmatch(literal):
         if m['name'].lower() in ("it", "that one", "that agent") and not HANDS.match(literal):
-            return
+            m = re.fullmatch(rf"(?:tell|ask) (?!me\b)(?P<name>{NAMED}) (?:to |that )?(?P<body>.+)", literal, re.I)
+            if not m:
+                return
         return Request(owner, 'tell', raw, m['name'], m['body'])
     # Plain speech drops the signs distinguishing C, C# and C++.
     named = re.sub(r"[,!?]", " ", literal.lower().replace("'", "").replace("’", ""))
