@@ -370,7 +370,7 @@ class Render:
     def for_(self, step):
         lang, over, count = self.lang, step.get("over"), step.get("count")
         inside = body(step, self.todo())
-        if count is None and isinstance(over, int) or isinstance(over, str) and clean(over).isdigit():
+        if count is None and (isinstance(over, int) and not isinstance(over, bool) or isinstance(over, str) and clean(over).isdigit()):
             count = over
         if count is not None:
             top = thing(count, lang, "how often")
@@ -381,7 +381,7 @@ class Render:
             if lang == "rust":
                 return self.block(f"for {i} in 0..{top}", inside)
             if lang == "bash":
-                return [f"for (({i} = 0; {i} < {top.strip('$')}; {i}++)); do", *self.put(inside), "done"]
+                return [f"for (({i} = 0; {i} < {top.strip('${}')}; {i}++)); do", *self.put(inside), "done"]
             if lang == "powershell":
                 return self.block(f"for (${i} = 0; ${i} -lt {top}; ${i}++)", inside)
             if lang == "go":
