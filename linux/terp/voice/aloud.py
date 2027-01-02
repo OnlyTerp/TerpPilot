@@ -185,7 +185,7 @@ def day(y, m, d):
 def month_first():
     """1/2/2026 is January 2 in the United States and February 1 almost everywhere else."""
     try:
-        return locale.nl_langinfo(locale.D_FMT).lower().replace("%-", "%").startswith(("%m", "%d")) and not locale.nl_langinfo(locale.D_FMT).lower().startswith("%d")
+        return re.sub(r"%[-_0#^]", "%", locale.nl_langinfo(locale.D_FMT).lower()).startswith("%m")
     except (AttributeError, OSError):
         return True
 
