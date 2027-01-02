@@ -113,4 +113,25 @@ for name in ("configure", "parts", "doctor", "start"):
     p = subprocess.run([sys.executable, "-S", "-E", "-B", "-c", f"import sys; sys.path.insert(0, 'src'); import {name}"], cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True)
     check(f"{name}.py loads before any package is installed", p.returncode == 0, p.stderr[-300:])
 
+# Tree cycles in under/arrows must not crash do_tree or silently drop nodes/arrows
+_src = str(Path(__file__).resolve().parents[1] / "src")
+if _src not in sys.path:
+    sys.path.insert(0, _src)
+import easel as _easel
+_e = _easel.Easel((0, 0, 1200, 720), 20)
+_p1 = _e.lay(dict(form="tree"), [
+    dict(k="thing", id="ceo", text="CEO"),
+    dict(k="thing", id="a", text="Alpha", under="b"),
+    dict(k="thing", id="b", text="Beta", under="a"),
+])
+_names1 = {p["name"] for p in _p1 if p["k"] == "thing"}
+check("tree with mutual under cycle keeps all nodes", _names1 == {"ceo", "a", "b"}, _names1)
+_p2 = _e.lay(dict(form="tree"), [
+    dict(k="thing", id="child", text="Child", under="parent"),
+    dict(k="thing", id="parent", text="Parent"),
+    dict(k="arrow", **{"from": "child", "to": "parent", "text": "feedback"}),
+])
+_words2 = {q["v"] for p in _p2 for q in p["parts"] if q["k"] == "text"}
+check("tree with child-before-parent and upward arrow keeps nodes and arrow", {"Child", "Parent", "feedback"} <= _words2, _words2)
+
 print(f"\n{good} of {good + bad}"); sys.exit(bool(bad))
