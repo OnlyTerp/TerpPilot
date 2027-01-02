@@ -105,6 +105,8 @@ interface Screen {
     val dialog: List<String>? get() = null
     /** Why nobody may look here, if the user or this program keeps it private. [rows] is empty then. */
     val closed: String? get() = null
+    /** True only when an unreadable embedded WebView inside a non-browser app blocked inspection (never private/vault screens). */
+    val embeddedWebBlocked: Boolean get() = false
     fun closedLine(reason: String): Line? = Closed.lineOf(reason)
     /** What the user has marked, or nothing. */
     val selection: String? get() = null
