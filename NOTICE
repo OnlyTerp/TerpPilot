@@ -19,6 +19,7 @@ Included in this repository (see src/craft/LICENSES.md, full texts in licences/)
                                             Apache-2.0
     lab/glyphs_test.npz: small pictures of the Heroicons and Gravity UI Icons, for the test
                                             MIT             (licences/Icon sets.txt)
+    bench/tide/mac/                         Apache-2.0      from Tide (github.com/RealtimeAgents/tide), changed for 0.2.1
     src/agent_connect/                      by the same author; the Antigravity part is also published as agy-connect, MIT
 
 Nothing below is included in this repository. You install it yourself, under its own licence.

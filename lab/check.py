@@ -840,6 +840,7 @@ TESTS += ["agent_end_test.py", "agent_watch_failure_test.py", "speech_delivery_t
 STRICT |= {"agent_end", "agent_watch_failure", "speech_delivery"}
 TESTS += ["queued_choice_test.py", "omp_speaker_test.py", "speech_origin_test.py"]
 STRICT |= {"queued_choice", "omp_speaker", "speech_origin"}
+TESTS.append("tide_bench_test.py"); STRICT.add("tide_bench"); ELSEWHERE["tide_bar"] = "Electron and a hidden desktop"          # bench/: whose yes is pressed, and what counts as one
 TESTS.append("hermes_stop_flush_test.py")
 STRICT.add("hermes_stop_flush")
 TESTS.append("stop_scope_test.py")
