@@ -80,4 +80,38 @@ with ThreadPoolExecutor(4) as pool:
 tongue.use("es")
 for said, want in (("recuérdame mañana a las siete y media llamar a Ana", "remind me tomorrow at 7:30 to llamar a Ana"), ("recuérdame " + "a las ocho " * 11 + "llamar a Ana", None)):
     ok = tongue.en(said) == (want or said); print("PASS" if ok else "FAIL", said[:60], "" if ok else tongue.en(said)); bad += [] if ok else [said]
+def build_failed_unnamed():
+    import os, tempfile
+    from pathlib import Path
+    from types import SimpleNamespace
+    from here import SCRATCH
+    sys.path.append(str(Path(ROOT).parent / "kit"))
+    import practice
+    addon, host = practice.load(Path(ROOT).parent / "addons" / "build")
+    mod = addon.module
+    was_prog = mod.project.program
+    mod.project.program = lambda name, r: [sys.executable]
+    try:
+        with tempfile.TemporaryDirectory(dir=SCRATCH) as tmp:
+            proj = Path(tmp) / "app"
+            proj.mkdir()
+            (proj / "build.gradle").write_text("", "utf-8")
+            out = ("com.example.ParserTest > handlesEmpty() FAILED\n"
+                   "    java.lang.AssertionError at ParserTest.java:10\n"
+                   "com.example.ParserTest > handles edge case FAILED\n"
+                   "    java.lang.AssertionError at ParserTest.java:20\n"
+                   "2 tests completed, 2 failed\nBUILD FAILED in 1s\n")
+            cmd = mod.project.Looked(str(proj)).find("test")
+            done = mod.Done(cmd, SimpleNamespace(how="ended", code=1, took=1.0, text=lambda: out))
+            addon.real.done[os.path.normcase(str(proj)), "test"] = done
+            try:
+                addon.serve(dict(do="build", act="run", what="test", failed=True, folder=str(proj)), None)
+                ok, detail = False, f"silently ran partial failed list: {host.asked}"
+            except RuntimeError as e:
+                ok, detail = "which tests failed" in str(e), str(e)
+            print("PASS" if ok else "FAIL", "unnamed failing test is not silently skipped on rerun", "" if ok else detail)
+            if not ok: bad.append("build_failed_unnamed")
+    finally:
+        mod.project.program = was_prog
+build_failed_unnamed()
 sys.exit(bool(bad))
