@@ -120,4 +120,28 @@ check("what lies far back is not touched", pauses("Pay fifty dollars, no, sixty 
 for said in ("dot ", "no, ", "twenty five ", "five dollars, no, six ", "quote ", "number one, ", "slash "):
     start = time.perf_counter(); written(said * (2500 // len(said))); took = time.perf_counter() - start
     check(f"2500 letters of {said.strip()!r} take no two seconds", took < 2)
+
+
+def chained_media_jobs():
+    import media, pc
+    for act in ("frame", "copy"):
+        for state, files in (("failed", []), ("stopped", ["partial.mp4"])):
+            m = media.Media.__new__(media.Media)
+            prev = media.Job.__new__(media.Job)
+            prev.state, prev.edits, prev.files = "working", True, []
+            m.jobs, works = [prev], []
+            m.job = lambda name, work, after=None, edits=False, w=works: w.append(work)
+            getattr(m, "do_" + act)({}, None)
+            prev.state, prev.files = state, files
+            try:
+                works[0](Fake())
+                got = "no error"
+            except pc.Trouble as e:
+                got = str(e)
+            except Exception as e:
+                got = type(e).__name__
+            check(f"do_{act} reports preceding {state} job as Trouble", got, "the one before it did not work out")
+
+
+chained_media_jobs()
 print(f"{n - len(bad)} of {n}", "  FAILED" if bad else ""); sys.stdout.flush(); os._exit(bool(bad))

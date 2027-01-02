@@ -1511,7 +1511,12 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         at = None if isinstance(src, Job) or e.get("at") in (None, "") else self.moment(e["at"], src)
 
         def work(job):
-            p = Path(src.files[0]) if isinstance(src, Job) else src
+            if isinstance(src, Job):
+                if src.state != "done" or not src.files:
+                    raise trouble("the one before it did not work out")
+                p = Path(src.files[0])
+            else:
+                p = src
             i = probe(p)
             if not i["video"]:
                 raise trouble("that is only sound, there is no picture in it")
@@ -1603,6 +1608,8 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
 
         def work(job):
             import pc
+            if after and (after.state != "done" or not after.files):
+                raise trouble("the one before it did not work out")
             mine, made, since, gone = [Path(after.files[0])] if after else files, [], time.time(), 0
             size = sum(f.stat().st_size for f in mine)
             if shutil.disk_usage(to or mine[0].parent).free < size + 1e9:
