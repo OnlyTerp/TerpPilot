@@ -122,7 +122,7 @@ def links(*bases):
             with os.scandir(todo.pop()) as inside:
                 for x in inside:
                     seen += 1
-                    if x.is_symlink():
+                    if leads_away(x):
                         leads(x.path)
                     elif x.is_dir(follow_symlinks=False) and x.name not in ("lfs", "hooks"):
                         todo.append(x.path)

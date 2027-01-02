@@ -288,5 +288,52 @@ class ReusedPID(unittest.TestCase):
         self.assertEqual(taking(), [])
 
 
+class RepoLinksJunction(unittest.TestCase):
+    def test_links_checks_windows_junctions_without_descending(self):
+        import importlib.util
+        import os
+        import subprocess
+        import tempfile
+
+        spec = importlib.util.spec_from_file_location("repo_look_n21", Path(ROOT).parent / "addons" / "repo" / "look.py")
+        look = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(look)
+
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td) / "gitdir"
+            refs = base / "refs"
+            refs.mkdir(parents=True)
+            loop = refs / "loop"
+            if os.name == "nt":
+                subprocess.run(["cmd", "/c", "mklink", "/J", str(loop), str(refs)], check=True, capture_output=True)
+                with patch.object(look, "ENTRIES", 40):
+                    look.links(str(base))
+                seen_dirs = []
+                real_scandir = look.os.scandir
+
+                def spy_scandir(p):
+                    seen_dirs.append(os.path.normcase(str(p)))
+                    return real_scandir(p)
+
+                hooks = base / "hooks"
+                subprocess.run(["cmd", "/c", "mklink", "/J", str(hooks), str(refs)], check=True, capture_output=True)
+                real_readlink = os.readlink
+                with patch.object(look.os, "scandir", spy_scandir), patch.object(look.os, "readlink", lambda p: "//far/away" if os.path.normcase(str(p)) == os.path.normcase(str(hooks)) else real_readlink(p)):
+                    with self.assertRaises(look.Cannot) as ctx:
+                        look.links(str(base))
+                self.assertIn("another PC", str(ctx.exception))
+                self.assertNotIn(os.path.normcase(str(hooks)), seen_dirs)
+            else:
+                fake_junc = Fake(name="hooks", path=str(base / "hooks"), is_symlink=lambda: False,
+                                 is_dir=lambda follow_symlinks=False: True,
+                                 stat=lambda follow_symlinks=False: Fake(st_reparse_tag=0xA0000003))
+                class Ctx:
+                    def __enter__(self): return [fake_junc]
+                    def __exit__(self, *a): return False
+                with patch.object(look.os, "scandir", lambda p: Ctx()), patch.object(look, "leads", side_effect=look.Cannot(look.AWAY)):
+                    with self.assertRaises(look.Cannot):
+                        look.links(str(base))
+
+
 if __name__ == "__main__":
     unittest.main()
