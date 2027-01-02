@@ -210,7 +210,7 @@ class Form:
             kept.append(r)
         if len(kept) > 1:
             kept = [r for r in kept if not (r["role"] in ("Edit", "ComboBox") and SEARCH.match(r.get("label") or r.get("hint") or ""))] or kept         # the page's own search is no part of a form
-        self.paying = any(privacy.BOX.search(r.get("label") or "") or CARD.search(r.get("hint") or "") for r in kept)         # then "expiry date" is the card's, and not that of a passport
+        self.paying = any(privacy.BOX.search(f"{r.get('label') or self.beside(r)} {r.get('hint') or ''}") or CARD.search(r.get("hint") or "") for r in kept)         # then "expiry date" is the card's, and not that of a passport
         out, group, last = [], None, None
         for r in kept:
             if r["role"] == "RadioButton":
