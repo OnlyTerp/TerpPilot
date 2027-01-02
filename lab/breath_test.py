@@ -555,4 +555,20 @@ for text, voiced, level, want in (("Bye.", 9, .004, "dropped"), ("Bye.", 35, .00
 check("before he has said anything nobody knows how loud he is, so a short one counts", (r := parting("Bye.", 9, .004, near=0)) == ["ends"], r)
 check("a word that he dictates is written, however it sounds", (r := parting("Bye.", 9, .004, "dictate")) == ["written"], r)
 
+# ---- curly apostrophes in contractions still count as negation in memory ----
+def curly_negation():
+    import tempfile
+    import memory
+    with tempfile.TemporaryDirectory() as tmp:
+        h = Fake(data=Path(tmp), asked="", hummed="", said="Remember that I don\u2019t eat pork.", terppilot=Fake(goal=""), approve=lambda *a: False, know=lambda *a: None, push=lambda **k: None)
+        mem = memory.Memory(h)
+        kept = mem.his("I eat pork")
+        check("curly contraction blocks polarity-inverted note in Memory.his", kept != "I eat pork" and "don\u2019t" in kept, kept)
+        mem.notes.add("I don\u2019t eat pork.")
+        h.asked = "forget the note that I eat pork"
+        step = mem.quick("forget the note that i eat pork")
+        check("curly contraction blocks forgetting opposite note in Memory.quick", step is None, step)
+        mem.close()
+curly_negation()
+
 print(f"{sum(good)} of {len(good)}", "breath: all good" if all(good) else "good"); sys.stdout.flush(); __import__("os")._exit(not all(good))
