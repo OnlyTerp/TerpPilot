@@ -131,4 +131,16 @@ with mock.patch.object(workers, "bundle", lambda: box), mock.patch.object(worker
     check("stopped just as its program was being started: that one ends as well", lambda: j.over.wait(5) and j.state == "stopped" and started[-1].wait(5) != 0)
     started[-1].kill()
 
+import count
+def his_keeps_punctuation_with_multiword_numbers():
+    c = count.Count(types.SimpleNamespace(s=None))
+    c.rows = count.Rows([(0, "Blue mugs", ()), (1, "Red mugs", ()), (2, "Napkins", ())])
+    one = c.his("Blue mugs, one hundred, five", "Red mugs, one four.")
+    two = c.his("Napkins. Blue mugs, twenty five", "Red mugs, one four.")
+    parsed_one = count.heard_as(one, c.rows)
+    parsed_two = count.heard_as(two, c.rows)
+    return (one == "Blue mugs, one hundred, five" and parsed_one[0].value == [100, 5]
+            and two == "Napkins. Blue mugs, twenty five" and [(x.name, x.value) for x in parsed_two] == [(["napkins"], None), (["blue", "mugs"], 25)])
+check("count.his keeps commas and periods around multi-word numbers when nothing was stripped", his_keeps_punctuation_with_multiword_numbers)
+
 print(f"{sum(good)} of {len(good)}"); sys.exit(sum(good) != len(good))
