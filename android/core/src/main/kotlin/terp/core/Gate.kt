@@ -1110,7 +1110,7 @@ object Gate {
         val text = fieldName(spoken)
         if (paired(text) != null || literalLevel.matches(text)) return null
         // “The volume box” is a box somewhere, never the sound of the phone.
-        putNumber.matchEntire(text)?.let { return NumberEdit(it.groupValues[2] + if (it.groupValues[2] in wholeVolume) it.groupValues[3].takeIf { box -> box == " box" }.orEmpty() else "", it.groupValues[1]) }
+        putNumber.matchEntire(text)?.let { return NumberEdit(it.groupValues[2] + if (it.groupValues[2] in wholeVolume) it.groupValues[3] else "", it.groupValues[1]) }
         if ("volume" in text || "sound" in text) {
             Reflexes.bareVolume(spoken)?.let { (name, value) -> return NumberEdit(name, value.toString()) }
         }
