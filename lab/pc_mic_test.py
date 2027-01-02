@@ -157,6 +157,24 @@ def bar():
     check("one that did not begin gets a sentence, not Chromium's own words", all("Another program holds the microphone" in x and len(x) < 140 for x in out["why"]), out["why"])
 
 
+def score_names_pronouns():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("score_names_test", Path(__file__).resolve().parents[1] / "addons/score/names.py")
+    names = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(names)
+    check("score pronouns us/them do not fuzzy-match other players when not playing",
+          names.who("them", ["Tom", "Sam"]) == ("", [])
+          and names.who("they", ["Tem", "Sam"]) == ("", [])
+          and names.who("their", ["Tom", "Sam"]) == ("", [])
+          and names.who("us", ["Gus", "Sam"]) == ("", [])
+          and names.who("we", ["Russ", "Sam"]) == ("", []),
+          (names.who("them", ["Tom", "Sam"]), names.who("they", ["Tem", "Sam"]), names.who("us", ["Gus", "Sam"])))
+    check("score pronouns us/them still resolve when Us/Them are playing",
+          names.who("we", ["Us", "Them"]) == ("Us", [])
+          and names.who("they", ["Us", "Them"]) == ("Them", [])
+          and names.clean("us") == "Us" and names.clean("them") == "Them")
+
+
 if __name__ == "__main__":
     if "page" not in sys.argv: devices()
-    bar(); print(f"{good}/{good + bad}"); sys.exit(bool(bad))
+    bar(); score_names_pronouns(); print(f"{good}/{good + bad}"); sys.exit(bool(bad))
