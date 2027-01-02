@@ -168,9 +168,38 @@ def times():
     t = sorted(1000 * Moving().go()[1] for _ in range(9)); print(f"a page that always moves, before the first step: {t[4]:.0f} ms ({t[0]:.0f} to {t[-1]:.0f})")
 
 
+def teamchat_inside_missing_unread():
+    import teamchat
+    chat = teamchat.Teamchat(Fake(order="what did I miss in design"))
+    unread_conv = teamchat.Conv("design", "channel", {"id": 1}, unread=True)
+    open_view = Fake(here=teamchat.Here("general", "channel", "Acme"), list=[unread_conv], messages=[], me=lambda: "Me")
+    design_msg = teamchat.Message("Ana", "10:00", [], "Please review the mockup", [], "design", False)
+    design_view = Fake(here=teamchat.Here("design", "channel", "Acme"), list=[unread_conv], messages=[design_msg], me=lambda: "Me")
+    chat.view = lambda app, w: open_view
+    chat.open = lambda app, w, place, kind="": (design_view, dict(was=open_view.here, unread=True))
+    chat.leave = lambda app, w, went: None
+    seen = []
+    chat.reader = lambda app, ask, data, me="": seen.append(data) or "ok"
+    # Case 1: overview() returns empty list (neither Unread nor Mentions loaded)
+    chat.overview = lambda app, w: ("Me", [], lambda: None)
+    try:
+        chat.inside({}, "slack", Fake(), "design")
+        empty_ok = len(seen) == 1 and "Please review the mockup" in seen[0]
+    except IndexError as e:
+        empty_ok = False; seen.append(repr(e))
+    check("teamchat.inside falls back cleanly when overview returns no sections", empty_ok, seen)
+    # Case 2: overview() returns only Mentions (already read), not Unread
+    seen.clear()
+    old_mention = teamchat.Message("Bob", "yesterday", [], "Already read ping", [], "design", False)
+    chat.overview = lambda app, w: ("Me", [("Mentions of him, also read ones", [old_mention])], lambda: None)
+    chat.inside({}, "slack", Fake(), "design")
+    mentions_ok = len(seen) == 1 and "Already read ping" not in seen[0] and "Please review the mockup" in seen[0]
+    check("teamchat.inside does not treat Mentions as Unread when Unread section is missing", mentions_ok, seen)
+
+
 if os.environ.get("TERPPILOT_LAB") == "hidden" and "page" not in sys.argv: sys.argv.append("page")
 if __name__ == "__main__":
     if "page" in sys.argv: in_chrome()
     elif "times" in sys.argv: times()
-    else: looks(); beside(); ahead()
+    else: looks(); beside(); ahead(); teamchat_inside_missing_unread()
     print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.stdout.flush(); os._exit(bool(bad))

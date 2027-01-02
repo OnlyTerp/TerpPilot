@@ -710,7 +710,8 @@ class Teamchat:
         if row and row.unread and app != "teams" and not (view.here and same(view.here.name, row.name)):
             me, out, back = self.overview(app, window)
             back()
-            if got := [m for m in out[0][1] if same(m.place, row.name)]:
+            unread = next((got for name, got in out if name == "Unread"), ())
+            if got := [m for m in unread if same(m.place, row.name)]:
                 return self.reader(app, self.question(step), f"Unread in {row.name}:\n" + self.told_of(got), me)
         view, went = self.open(app, window, place, kind)
         try:
