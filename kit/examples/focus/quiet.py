@@ -20,7 +20,10 @@ def setting():
 def put(value):
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, KEY) as k:
         if value is None:
-            winreg.DeleteValue(k, NAME)
+            try:
+                winreg.DeleteValue(k, NAME)
+            except FileNotFoundError:
+                pass
         else:
             winreg.SetValueEx(k, NAME, 0, winreg.REG_DWORD, value)
 

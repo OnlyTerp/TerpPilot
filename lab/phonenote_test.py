@@ -40,6 +40,35 @@ def main():
 
     s.close(); time.sleep(.5); files = [p for p in soak.OUT.rglob("*") if p.is_file()]; read = lambda p: p.read_text("utf-8", "replace")
     check("phone: the topic is in no file and nothing the window was sent", files and not [p for p in files if TOPIC in read(p)] and TOPIC not in str(soak.seen), [p.name for p in files if TOPIC in read(p)])
+    import importlib.util
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    _qspec = importlib.util.spec_from_file_location("_focus_quiet", ROOT / "kit" / "examples" / "focus" / "quiet.py")
+    _quiet = importlib.util.module_from_spec(_qspec)
+    _qspec.loader.exec_module(_quiet)
+    _orig_reg, _store = _quiet.winreg, {}
+    def _q_query(k, n):
+        if n not in _store:
+            raise FileNotFoundError(n)
+        return (_store[n], 4)
+    def _q_del(k, n):
+        if n not in _store:
+            raise FileNotFoundError(n)
+        del _store[n]
+    _quiet.winreg = SimpleNamespace(HKEY_CURRENT_USER=1, REG_DWORD=4, OpenKey=lambda *a: nullcontext(), CreateKey=lambda *a: nullcontext(),
+                                    QueryValueEx=_q_query, SetValueEx=lambda k, n, r, t, v: _store.__setitem__(n, v), DeleteValue=_q_del)
+    try:
+        _quiet.put(None)
+        _quiet.put(0)
+        _was_zero = _quiet.setting() == 0
+        _quiet.put(None)
+        _quiet.put(None)
+        _q_ok, _q_got = _was_zero and _quiet.setting() is None, dict(_store)
+    except Exception as _exc:
+        _q_ok, _q_got = False, repr(_exc)
+    finally:
+        _quiet.winreg = _orig_reg
+    check("focus quiet.put(None) succeeds when ToastEnabled is already absent", _q_ok, _q_got)
     print("FAILED: " + ", ".join(soak.failed) if soak.failed else "all right", flush=True); soak.clear_up(); os._exit(bool(soak.failed))
 
 
