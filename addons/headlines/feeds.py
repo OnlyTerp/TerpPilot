@@ -101,7 +101,7 @@ def entries(text):
                     now[field] = ""
                 if name == "link" and kind == "entry":
                     has = {k: letters(a or b) for k, a, b in ATTRIBUTE.findall(said)}
-                    if has.get("rel", "alternate") == "alternate" and has.get("href"):
+                    if field and has.get("rel", "alternate") == "alternate" and has.get("href"):
                         now["link"] = has["href"]
                     else:
                         now.pop("link", None) if field else None        # a link to the picture. The one to the page may still come

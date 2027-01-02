@@ -339,6 +339,26 @@ class Search(unittest.TestCase):
         self.assertEqual(self.a.body[0]['value'], 'his typing')
         self.assertEqual(self.b.queries,['oak','pine'])
 
+    def test_headlines_atom_keeps_first_alternate_link(self):
+        import sys
+        from datetime import datetime, timezone
+        from pathlib import Path
+        addons_dir = str(Path(__file__).resolve().parents[1] / "addons")
+        if addons_dir not in sys.path:
+            sys.path.insert(0, addons_dir)
+        from headlines import feeds
+        atom = (
+            '<feed xmlns="http://www.w3.org/2005/Atom"><entry>'
+            '<title>Main story</title>'
+            '<link rel="enclosure" href="https://www.npr.org/pic.jpg"/>'
+            '<link rel="alternate" type="text/html" href="https://www.npr.org/story"/>'
+            '<link rel="alternate" type="application/json" href="https://other.example/story.json"/>'
+            '</entry></feed>'
+        )
+        items = feeds.read(atom, "NPR", datetime(2026, 12, 24, 15, 0, tzinfo=timezone.utc))
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].link, "https://www.npr.org/story")
+
 
 if __name__ == '__main__':
     unittest.main()
