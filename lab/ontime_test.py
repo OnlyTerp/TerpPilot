@@ -23,5 +23,17 @@ for old in app.EARLY:
         late = clock.now - s.wrote - old
         if late > .0012 or looks > old / .025 + 3: bad.append(f"{old} s: {1000 * late:.1f} ms late after {looks} looks")
 app.time = real
+import tempfile, termflow
+with tempfile.TemporaryDirectory() as tmp:
+    folder = Path(tmp)
+    (folder / "Makefile").write_text("test:\n\tpytest\n\t# $(shell calc.exe)\n", encoding="utf-8")
+    if termflow.plan("make test", folder) is not None:
+        bad.append("Makefile tab-indented # recipe line was skipped as a comment")
+    (folder / "Makefile").write_text("# comment \\\ntest:\n\tpytest\n", encoding="utf-8")
+    if termflow.plan("make test", folder) is not None:
+        bad.append("Makefile comment with trailing backslash was accepted")
+    (folder / "Makefile").write_text("# normal comment\ntest:\n\tpytest -q\n", encoding="utf-8")
+    if not (got := termflow.plan("make test", folder)) or got.kind != "project":
+        bad.append(f"ordinary Makefile with normal comment was rejected: {got!r}")
 for b in bad: print("WRONG", b)
 print("good" if not bad else "not good"); sys.exit(bool(bad))
