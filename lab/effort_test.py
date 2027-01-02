@@ -184,8 +184,48 @@ def offline_replacement():
             check("retry the chosen " + key, (session.thinker, closed), (None, ["old"]))
 
 
+def resume_drops_stale():
+    import json, tempfile, time
+    import agents, pc
+    from agent_connect.hub import Hub
+
+    class FakeTern:
+        name = "tern"
+        def list(self, **kw):
+            return []
+        def close(self):
+            pass
+
+    with tempfile.TemporaryDirectory() as tmp:
+        queue = Path(tmp) / "agents_open.json"
+        now = time.time()
+        queue.write_text(json.dumps(dict(
+            kept=[dict(app="tern", id="p1", name="Claude in Tern", text="check", answer=True, at=now)],
+            open=[dict(conv=dict(app="tern", id="p2", title="Old pane"), receipt=dict(text="hi"), since=now)],
+        )), "utf-8")
+        spoken = []
+        host = NS(data=Path(tmp), push=lambda **kw: None, log=lambda *a, **kw: None,
+                  say=lambda s: spoken.append(s), know=lambda *a, **kw: None, live=True)
+        with patch.object(parts, "stays", return_value=True), patch.object(pc, "news", side_effect=lambda _h, s, **kw: spoken.append(s)):
+            a = agents.Agents(host, Hub(dict(tern=FakeTern())), file=queue)
+            try:
+                a.resume()
+            finally:
+                a.close()
+            check("first resume reports dropped saved tern entries", len(spoken), 2)
+            spoken.clear()
+            b = agents.Agents(host, Hub(dict(tern=FakeTern())), file=queue)
+            try:
+                b.resume()
+            finally:
+                b.close()
+            check("dropped entries are removed from disk and not repeated on restart",
+                  (not queue.exists(), spoken), (True, []))
+
+
 if __name__ == "__main__":
     offline_replacement()
+    resume_drops_stale()
     with patch.object(Path, "read_text", text), patch.object(Path, "is_file", lambda p: p.name in store):
         for model in models:
             run(model)
