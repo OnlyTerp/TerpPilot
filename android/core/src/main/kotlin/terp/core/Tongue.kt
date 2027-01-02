@@ -218,8 +218,8 @@ internal object Verbs {
         """profiles?|pages?|apps?|lists?|contacts|recents|favou?rites|call log|call history|panel|drawer|results?|replies|comments?|updates|settings|details|menu|navigation menu|keyboard|keypad|dial ?pad|options|history)(?: |$))*""")
     // What Android and chat apps offer as a finished answer under a message.
     private val replies = Regex("""(?:no|nope|no thanks?|no thank you|not now|not yet|(?:maybe |see you )?later|stop|help|home|keep|skip|cancel(?:led)?|see (?:you|ya|u)\b.*|show me.*|go (?:home|back)\b.*|""" +
-        """nein|non|nao|nee|nie|nej|nei|ei|hayir|hayır|нет|ні|いいえ|いや|아니요|아니오|아니|不|不是|不了|لا|नहीं|tidak|khong|ne|οχι|לא|ไม่|spater|plus tard|mas tarde|luego|depois|mais tarde|""" +
-        """piu tardi|dopo|pozniej|senare|senere|sonra|позже|пізніше|後で|あとで|나중에|稍后|以后|以後|لاحقا|बाद में|nanti|de sau)\W*""")
+        Gate.plain("""nein|non|nao|nee|nie|nej|nei|ei|hayir|hayır|нет|ні|いいえ|いや|아니요|아니오|아니|不|不是|不了|لا|नहीं|tidak|khong|ne|οχι|לא|ไม่|spater|plus tard|mas tarde|luego|depois|mais tarde|""" +
+        """piu tardi|dopo|pozniej|senare|senere|sonra|позже|пізніше|後で|あとで|나중에|稍后|以后|以後|لاحقا|बाद में|nanti|de sau""") + """)\W*""")
     fun reply(folded: String) = replies.matches(folded)
 
     /** “Hang up” is not a call, and “Contacts” is not one either where both words begin alike. Only the whole name, in the phone's own language. */
