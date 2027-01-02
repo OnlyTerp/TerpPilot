@@ -164,4 +164,37 @@ def sorted_namesake():
     return s.do_put_back({}, None) == "Put back 1 file." and a.read_bytes() == b"first"
 check("undo after sorting ignores the namesake and still knows the original on retry", sorted_namesake)
 
+import count, types
+def resumed_count_keeps_pending_doubts():
+    s = types.SimpleNamespace(state="live", moved=0, stilled=0, set_mode=lambda *a: None,
+                              ears=types.SimpleNamespace(names=None, whole=False, longest=0, apart=None))
+    host = types.SimpleNamespace(s=s, push=lambda **k: None, log=lambda *a, **k: None)
+    c = count.Count(host)
+    c.list = types.SimpleNamespace(cols=None)
+    c.heads = ["Item", "Counted"]
+    c.names = [0]
+    c.body = [(1, ["Blue mugs", "8"]), (2, ["Red mugs", "10"]), (3, ["Napkins", "4"])]
+    c.rows = count.Rows(c.named())
+    c.show = lambda *a, **k: None
+    c.say = lambda *a, **k: None
+    b, r, n = c.rows.all
+    filled = count.Bag(kind="filled", name=["red", "mugs"], said="red mugs", fits=[r], row=r, sure=True, value=15, now="10", add=False, tries=0)
+    twice = count.Bag(kind="twice", name=["blue", "mugs"], said="blue mugs", fits=[b], row=b, sure=True, value=6, first=8, add=False, tries=0)
+    big = count.Bag(kind="big", name=["napkins"], said="napkins", fits=[n], row=n, sure=True, value=90, old=4, add=False, tries=0)
+    c.kept = (c.heads, "Counted"), [filled, twice]
+    c.over = False
+    c.body = [(1, ["Blue mugs", "8"]), (2, ["Red mugs", "10"]), (3, ["Napkins", ""])]
+    c.rows = count.Rows(c.named())
+    c.into(1)
+    if [d.kind for d in c.doubts] != ["filled", "twice"]:
+        return False
+    c.doubts.clear()
+    c.body = [(1, ["Blue mugs", "8"]), (2, ["Red mugs", "10"]), (3, ["Napkins", "4"])]
+    c.rows = count.Rows(c.named())
+    c.kept = (c.heads, "Counted"), [big]
+    c.over = True
+    c.into(1)
+    return [d.kind for d in c.doubts] == ["big"]
+check("resuming a stopped count keeps filled, twice, and overwrite doubts", resumed_count_keeps_pending_doubts)
+
 shutil.rmtree(OUT, True); print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))
