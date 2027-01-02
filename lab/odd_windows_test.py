@@ -188,7 +188,59 @@ def screens():
     T.done()
 
 
+def blender_exchange_toctou():
+    import importlib.util, tempfile
+    from unittest.mock import patch
+    root = Path(__file__).resolve().parents[1] / "addons/blender"
+    pkg = types.ModuleType("_blender_addon_pkg")
+    pkg.__path__ = [str(root)]
+    sys.modules["_blender_addon_pkg"] = pkg
+    try:
+        for mod in ("spoken", "addon"):
+            spec = importlib.util.spec_from_file_location(f"_blender_addon_pkg.{mod}", root / f"{mod}.py")
+            m = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = m
+            spec.loader.exec_module(m)
+        addon = sys.modules["_blender_addon_pkg.addon"].Addon(types.SimpleNamespace(order=""))
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, LOCALAPPDATA=tmp):
+            slot = Path(tmp) / "TerpPilot" / "Blender" / "4242"
+            slot.mkdir(parents=True)
+            real_read = Path.read_text
+            for exc_cls in (FileNotFoundError, PermissionError):
+                addon.halt.clear()
+                def racing_read(self, *a, _exc=exc_cls, **k):
+                    if self.name == "request":
+                        self.unlink(missing_ok=True)
+                        raise _exc("claimed by Blender")
+                    return real_read(self, *a, **k)
+                def stop_after_send(timeout=None):
+                    addon.halt.set()
+                    return True
+                with patch.object(Path, "read_text", racing_read), patch.object(addon.halt, "wait", stop_after_send):
+                    try:
+                        addon.exchange(dict(pid=4242, window_id=99), dict(action="inspect"))
+                        got = "no error"
+                    except RuntimeError as e:
+                        got = str(e)
+                    except Exception as e:
+                        got = f"{type(e).__name__}: {e}"
+                check(f"blender exchange handles {exc_cls.__name__} when Blender claims request mid-check",
+                      "already took the request" in got, got)
+            addon.halt.clear()
+            with patch.object(addon.halt, "wait", lambda timeout=None: True):
+                try:
+                    addon.exchange(dict(pid=4242, window_id=99), dict(action="inspect"))
+                    got = "no error"
+                except RuntimeError as e:
+                    got = str(e)
+            check("blender exchange removes unclaimed request when Blender did not take it",
+                  "did not take this request" in got and not (slot / "request").exists(), got)
+    finally:
+        for k in ("_blender_addon_pkg", "_blender_addon_pkg.spoken", "_blender_addon_pkg.addon"):
+            sys.modules.pop(k, None)
+
+
 if __name__ == "__main__":
-    for part in (windows, webs, pictures, screens):
+    for part in (windows, webs, pictures, screens, blender_exchange_toctou):
         begun = time.perf_counter(); part(); print(f"      {part.__name__}: {time.perf_counter() - begun:.1f} s", flush=True)
     print(f"{good} of {good + len(bad)}"); os._exit(bool(bad))

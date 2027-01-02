@@ -101,8 +101,13 @@ class Addon:
                 now = time.monotonic()
                 if now > end or now > expiry and pending.exists():
                     break
-            if pending.exists() and pending.read_text('utf-8') == json.dumps(request):
-                pending.unlink(missing_ok=True)
+            try:
+                stale = pending.read_text('utf-8') == json.dumps(request)
+                if stale:
+                    pending.unlink(missing_ok=True)
+            except (FileNotFoundError, PermissionError):
+                stale = False
+            if stale:
                 raise RuntimeError('Blender did not take this request. ' + SETUP)
             raise RuntimeError('Blender already took the request. Check the scene before trying again.')
         finally:
