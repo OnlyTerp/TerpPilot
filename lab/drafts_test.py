@@ -70,5 +70,22 @@ try:
         r, asked, w = t.lies(line); check(f"a button that lies: {line}", r["status"] == "unproven" and line in r["say"] and not asked, (r, asked, w.did))
     r, asked, w = t.lies("Message sent", presses=2); check("and it is not pressed a second time without a yes", sum("Save draft" in x for x in w.did) == 1, (r, asked, w.did))
 finally: t.doCleanups()
+def codefind_class_kind():
+    import tempfile
+    from pathlib import Path
+    from here import SCRATCH
+    sys.path.append(str(Path(ROOT).parent / "kit"))
+    import practice
+    addon, _ = practice.load(Path(ROOT).parent / "addons" / "codefind")
+    with tempfile.TemporaryDirectory(dir=SCRATCH) as tmp:
+        proj = Path(tmp) / "shop"
+        (proj / "src").mkdir(parents=True)
+        (proj / "a.py").write_text("def user_service():\n    pass\n", "utf-8")
+        (proj / "src" / "service.py").write_text("class UserService:\n    pass\n", "utf-8")
+        addon.serve(dict(do="codefind", act="project", folder=str(proj)), None)
+        for kind in ("class", "classes"):
+            got = addon.serve(dict(do="codefind", act="find", name="user service", kind=kind), None)
+            check(f"codefind kind={kind!r} selects class over function", "UserService is a class in service.py" in got, got)
+codefind_class_kind()
 print(f"\n{good} good, {bad} bad")
 sys.exit(bool(bad))
