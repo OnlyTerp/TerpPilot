@@ -1102,6 +1102,7 @@ class Walk:
             if f not in [self.form.all[i] for i in hits]:
                 f = self.now = self.form.all[hits[0]]
                 self.at = hits[0]
+                self.offered = tuple(self.form.choices(f)) if f.kind in ("choice", "list") and not f.his else ()
                 self.show(f"{self.at + 1} of {len(self.form.all)}: {f.name or 'no name'}")
         if f.his or f.kind in ("choice", "list"):
             return self.say(YOURS + "." if f.his else "A choice cannot be emptied. Say another one, or skip.")
