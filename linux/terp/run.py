@@ -12,7 +12,7 @@ import threading
 import time
 from typing import Any, Callable
 
-from . import __version__, guests, ipc
+from . import __version__, desk, guests, ipc
 from .app import Assistant, Next, sentence
 from .core import Outcome, Trouble, cut, flat
 
@@ -406,6 +406,7 @@ def run(window: bool = True, quiet: bool = False, fake: str = "") -> int:
                 log.error("window: %s", trace(e))
                 print("There is no window: " + sentence(str(e)) + " TerpPilot goes on without it.", file=sys.stderr)
         app.start()
+        app.parts.later(desk.clean)
         ready.set()
         if face:
             face.run()                                  # until quit

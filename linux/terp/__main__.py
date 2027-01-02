@@ -12,6 +12,8 @@ terppilot talk                    start or end listening: for a key of your own
 terppilot hold | release          push to talk, for a key that can tell when it is let go
 terppilot stop                    end what it is doing
 terppilot do "open Files"         a request. --wait: until it is done, --json: the whole answer
+terppilot desk "write a letter"   the same on the second desk, where it is not in your way. Takes --wait and --json, too
+terppilot desk [show | stop | keep]     how it is doing, a picture of it, end it, keep what it made
 terppilot yes | no                answer the question that is open. Only by hand, in a terminal
 terppilot type | settings         the box to type in, the settings
 terppilot show PAGE               home, history, routines, memory, private, health ...
@@ -82,6 +84,19 @@ def do(words: list[str]) -> int:
     elif "outcome" in a:
         say(a["outcome"]["say"])
     return 0 if a["ok"] else 1
+
+
+DESK = {"": "How is the second desk doing?", "how": "How is the second desk doing?", "show": "Show me the second desk", "stop": "Stop the second desk", "keep": "Keep what the second desk made"}
+
+
+def desk(words: list[str]) -> int:
+    """The same words that can be said. Only the user starts something there: see app._request."""
+    flags, rest = [w for w in words if w in ("--wait", "--json")], " ".join(w for w in words if w not in ("--wait", "--json")).strip()
+    if rest in DESK:
+        return do([DESK[rest], *(flags or ["--wait"])])
+    if rest == "-":
+        rest = sys.stdin.read(20000).strip()
+    return do([f"On the second desk: {rest}", *flags])
 
 
 FORMS = dict(click="name", set="name", type="text", key="keys", scroll="way", menu="path", open="app", go="url", wait="shows", window="window", pc="act")
@@ -213,6 +228,8 @@ def main(argv: list[str] | None = None) -> int:
         return simple(dict(cmd=word))
     if word == "do":
         return do(more)
+    if word == "desk":
+        return desk(more)
     if word in ("look", "act", "check"):
         return hand(word, more)
     if word in ("yes", "no") and not more:

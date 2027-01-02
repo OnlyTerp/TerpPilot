@@ -107,7 +107,7 @@ YES = frozenset(("yes", "yeah", "yep", "yup", "yea", "aye", "sure", "sure thing"
 AFTER_YES = frozenset("yes yeah yep yup do it go ahead for that that's thats fine right correct i'm im i am sure delete send remove them this one now ok okay absolutely definitely of course".split())
 AGAINST = frozenset("no nope nah naw not don't dont stop cancel never nevermind wait hold actually but leave skip forget abort undo instead can't cannot shouldn't won't isn't".split())
 _DOUBTS = re.compile(r"(?:(?:wait|uh|um|oh|hey) )*(?:are |is |will |did |do )?(?:you|it|that) (?:really )?(?:sure|right|correct)\b")
-_DEEDS = [frozenset(x.split()) for x in ("send post share publish submit reply", "delete remove erase trash discard clear empty", "buy pay order purchase")]
+_DEEDS = [frozenset(x.split()) for x in ("send post share publish submit reply", "delete deletes remove erase trash discard clear empty", "buy pay order purchase")]
 _NOT_NO = re.compile(r"^(?:(?:oh|yes|yeah|sure|well|um|uh) )*(?:why not|no problem|not a problem|no worries|don't see why not)$")
 
 
@@ -151,6 +151,42 @@ def only_answer(text: str) -> bool:
     """Nothing in it but an answer. "No, delete the lamp order instead" is an answer and a new request."""
     said = words(text)
     return bool(said) and (set(said) <= _ANSWERS or _foreign_verdict(text, "") is not None and len(said) < 4)
+
+
+# ---- the second desk (desk.py) ----
+
+_TO_DESK = r"(?i)^\W*(?:(?:hey|ok|okay|please|and|now|so|terp ?pilot|terp|can you|could you|just)\b\W*)*"
+_DESK = r"(?:the|your|a) (?:second|2nd) desk\b(?![- ]?top)"
+_NO_JOB = r"(?!(?:of|there|is|are|was|were|to|and|or|i|you|we|he|she|it|they|this|that|my|your|the|a|an)\b)"          # "In the background of the picture, draw a tree"
+_BESIDE = re.compile(_TO_DESK + rf"(?:in the background(?:\s*[,:]\W*(?!of\b|there\b|is\b|are\b)|\s+{_NO_JOB})|(?:(?:do|try) (?:this|that|it) )?(?:on|at|with|using) {_DESK}\W*|use {_DESK}(?:\W+(?:to|and|for)\b)?\W*)(?P<rest>.*)$", re.S)
+_ABOUT_DESK = [(kind, re.compile(_TO_DESK + rule + r"(?:\W+(?:please|now|right now|terp ?pilot|terp))*\W*$")) for kind, rule in (
+    ("stop", rf"(?:stop|cancel|end|close|clear|shut down|quit|discard|throw away)(?: (?:the (?:work|job)|everything|what is|what's) (?:on|at))? {_DESK}"),
+    ("stop", rf"(?:throw away|discard|don't keep|do not keep|forget) (?:what|the files|everything|all)(?: that)?(?: (?:{_DESK} (?:did|made|changed)|(?:from|of|on) {_DESK}))"),
+    ("keep", rf"(?:keep|save) (?:(?:what|the files|everything|all)(?: that)? {_DESK} (?:did|made|changed|has)|(?:the files|the work|everything|all) (?:from|of|on) {_DESK}|{_DESK}(?:['’]s (?:files|work))?)"),
+    ("show", rf"(?:show|show me|let me see|open|look at|what does) {_DESK}(?: look like)?"),
+    ("how", rf"(?:how is|how['’]s|what is|what['’]s|is|check|check on|status of|what about) (?:(?:it|everything|the (?:work|job)) (?:going |doing |happening )?(?:on |at |with )|going on (?:on |at ))?{_DESK}(?: (?:doing|going|done|ready|finished|busy|still (?:working|busy)|up to|status|coming along|getting on|getting along))*"),
+    ("how", rf"{_DESK} status"))]
+
+
+def desk(text: str) -> tuple[str, str] | None:
+    """Is this for the second desk? ("do", the job), or ("how" | "show" | "stop" | "keep", "")."""
+    t = (text or "").strip()
+    if len(t) < 200:
+        for kind, rule in _ABOUT_DESK:
+            if rule.match(t):
+                return kind, ""
+    m = _BESIDE.match(t)
+    return ("do", m["rest"].strip()) if m else None
+
+
+def keeps(text: str) -> str | None:
+    """An answer to "Should I keep both?" that is no plain yes or no."""
+    said, it = " ".join(w for w in words(text) if w not in FILLER), r"(?:it|them|both|all|that|those|everything|them all|all of (?:it|them)|the files?|any(?: of (?:it|them))?)"
+    if _QUESTION_MARK.search(text) or _QUOTE.search(text):
+        return None
+    if re.fullmatch(rf"(?:(?:yes|yeah|yep|ok|okay|sure) )?(?:keep|save|take) {it}", said):
+        return "yes"
+    return "no" if re.fullmatch(rf"(?:(?:no|nope|nah) )?(?:(?:don't|dont|do not) (?:keep|save|take) {it}|(?:throw|toss) {it} away|discard {it})", said) else None
 
 
 # ---- ways of listening ----

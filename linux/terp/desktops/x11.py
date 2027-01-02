@@ -549,6 +549,8 @@ class X11:
             if r not in seen:                       # two screens that show the same
                 seen.add(r)
                 out.append((name, r, scale))
+        if any(_common(r, whole) != r for _, r, _ in out):      # no screen is larger than all of them together. The newest Xvfb says 1280 by 1024, whatever it was asked for
+            return [("screen", whole, scale)]
         return out or [("screen", whole, scale)]
 
     def _scale(self) -> float:

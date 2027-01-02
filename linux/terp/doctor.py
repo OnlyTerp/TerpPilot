@@ -466,7 +466,34 @@ def files() -> list[dict]:
     return out
 
 
-CHECKS = (system, packages, session, extension, reading, hands, hotkey, microphone, speech, brain, tray, portals, files)
+def held_back() -> bool:
+    """Ubuntu since 23.10: only programs that it knows may have namespaces of their own."""
+    try:
+        return Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns").read_text().strip() == "1"
+    except OSError:
+        return False
+
+
+def trials() -> list[dict]:
+    """Commands that are tried first, on a copy that the kernel makes."""
+    from . import layer
+    if os.geteuid() == 0 or not settings().get("try_first", True):
+        return []
+    why = within(12, layer.why_not)
+    return [row("Terminal commands are tried on a copy first", not why, why, "Terp then asks about a command without saying what it would do, so read it before you say yes. " + (
+                "Ubuntu keeps ordinary programs from making such a copy, which protects your PC: leave that as it is" if held_back() else "It needs Linux 5.12 or newer, user namespaces, and a home folder on a usual file system, with no other disk mounted inside of it"), needed=False)]
+
+
+def second_desk() -> list[dict]:
+    """It makes a copy of an empty folder, to see whether the kernel lets it."""
+    from . import desk
+    why = within(12, desk.why_not)
+    fix = AGAIN + ", or do without" if desk.missing() else \
+        ("Ubuntu keeps ordinary programs from making a copy of your files, which protects your PC: leave that as it is" if held_back() else "It needs Linux 5.12 or newer, user namespaces, and no other disk mounted inside of your home folder") + ". Everything else works without it"
+    return [row("A second desk for jobs in the background", not why, why, fix, needed=False)]
+
+
+CHECKS = (system, packages, session, extension, reading, hands, hotkey, microphone, speech, brain, tray, portals, trials, second_desk, files)
 
 
 def check(ask: bool = False, tell: Callable[[dict], None] = lambda r: None) -> list[dict[str, Any]]:

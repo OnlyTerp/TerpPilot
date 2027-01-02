@@ -795,6 +795,7 @@ class Window:
                 line("Keep the bar on screen", "Otherwise it shows up when you talk.", switch(self.host.get("bar", False), self._bar_on, "Keep the bar on screen")),
                 line("Place of the bar", "Where you dragged it." if put else "Drag the bar anywhere on the screen. It stays there.", *([button("Put it back", lambda: (self.host.setting("spots", {}), self.host._bar._screens(), self.draw(True)))] if put else [])),
                 line("Pictures of windows", "For games, drawings and apps without readable buttons. The picture goes to the brain you chose.", switch(self.host.get("pictures", False), self._set("pictures"), "Pictures of windows")),
+                line("Try commands on a copy first", "Before a terminal command, Terp says what it would do to your files. Not every PC allows it.", switch(self.host.get("try_first", True), self._set("try_first"), "Try commands on a copy first")),
                 line("Start when I log in", "", switch(self.host.get("login", False), self._set("login"), "Start when I log in"))]
         b.pack_start(block(*rows), False, False, 0)
         return b
