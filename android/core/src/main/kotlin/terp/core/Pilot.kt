@@ -120,12 +120,15 @@ class Pilot(
         if (Vaults.credentials(s.url)) throw Blocked(Line(Line.Key.NO_SIGN_IN_PAGE))
     }
 
-    private suspend fun look(metadataOnly: Boolean = false): Window = runInterruptible {
+    private suspend fun look(metadataOnly: Boolean = false, allowEmbeddedWeb: Boolean = false): Window = runInterruptible {
         if (phone.locked) throw Trouble(Line(Line.Key.UNLOCK_FIRST))
         val s = phone.current() ?: return@runInterruptible Window(null, null)
         checkPrivacy(s)
         if (metadataOnly) return@runInterruptible Window(s, null)
         s.readAll()
+        if (allowEmbeddedWeb && s.embeddedWebBlocked && !s.isBrowser && !Vaults.credentials(s.url)) {
+            return@runInterruptible Window(s, null)
+        }
         checkPrivacy(s)
         Window(s, Seen.read(s, phone.width, phone.height).let { if (closed == null) it else Shade.veiled(it, closed, phone::apps) })
     }
@@ -420,7 +423,8 @@ class Pilot(
                     return finish(Status.ASK, it.line)
                 }
                 if (Reflexes.launchOnly(part)) throw Trouble(Line(Line.Key.NO_MATCHING_APP))
-                val w = look()
+                val w = look(allowEmbeddedWeb = true)
+                if (w.seen == null && w.screen?.embeddedWebBlocked == true) return null
                 shown = w.seen
                 Reflexes.read(part, w.screen, emptyList()) ?: return null
             }
@@ -912,7 +916,7 @@ class Pilot(
             var privateText = Services.Reply("")
             val screenshot = step.act == "phone" && step.string("act") == "screenshot"
             val gesture = step.act in gestures
-            var w = look(metadataOnly = step.act == "open" && !usedModel)
+            var w = look(metadataOnly = (!usedModel && (step.act == "open" || step.act == "settings")) || (step.act == "phone" && step.string("act").orEmpty() in localPhoneNoScreen))
             if (step.act == "open") Words.vaultLine(step.need("app"), runInterruptible { phone.apps() })?.let { throw Blocked(it) }
             if (step.act in setOf("dial", "message") && w.screen == null)
                 throw Trouble(Line(Line.Key.CANNOT_CHECK_SCREEN))
@@ -1358,11 +1362,15 @@ class Pilot(
         }
 
         suspend fun view(model: Brain, wantPhoto: Boolean): String {
-            val w = look()
+            val w = look(allowEmbeddedWeb = !wantPhoto)
             shown = w.seen
             picture = null
             ids = emptySet()
-            val page = w.seen ?: return "No readable screen. Do not try to see a private screen."
+            val page = w.seen ?: return if (w.screen?.embeddedWebBlocked == true) {
+                "No readable screen because this app has an embedded web page that cannot be checked. Do not try to see or touch it. Only non-screen phone controls (such as pause, play, volume, mute, brightness, flashlight, battery) or opening another app can run."
+            } else {
+                "No readable screen. Do not try to see a private screen."
+            }
             if (startPack.isEmpty() && page.pack.isNotBlank() && page.rows.none { it.secret } && !Gate.own(page.pack)) {
                 startPack = page.pack
                 startApp = Describe.hideCodes(page.app)
@@ -1883,5 +1891,14 @@ class Pilot(
         /** Their reply is what was read back. */
         val checked = adjustable + setOf("play", "pause")
         val phoneActions = checked + setOf("next", "previous", "screenshot", "lock", "battery")
+        /** Local device controls that do not inspect the screen or require volume-field disambiguation. */
+        private val localPhoneNoScreen = setOf(
+            "battery", "play", "pause", "next", "previous",
+            "louder", "quieter", "mute", "unmute",
+            "vibrate", "ring", "silent",
+            "brighter", "darker", "brightness",
+            "do not disturb on", "do not disturb off",
+            "flashlight on", "flashlight off", "lock",
+        )
     }
 }
