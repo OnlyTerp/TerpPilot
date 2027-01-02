@@ -311,6 +311,18 @@ class KeptMessages(unittest.TestCase):
                 self.assertEqual([(k["app"], k["sent_to"]) for k in seen], [(agents.UNSURE, "hermes")])
                 self.assertEqual([k["text"] for k in self.on_disk()], ["list the open bugs"] * fails)
 
+    def test_spending_spell_year_bounds(self):
+        from datetime import date
+        addons_dir = str(Path(__file__).resolve().parents[1] / "addons")
+        if addons_dir not in sys.path:
+            sys.path.insert(0, addons_dir)
+        from spending import said
+        today = date(2026, 12, 23)
+        with self.assertRaises(RuntimeError):
+            said.span("march 0000", today)
+        self.assertEqual(said.span("december 9999", today)[:2], (date(9999, 12, 1), date(9999, 12, 31)))
+        self.assertEqual(said.span("february 2024", today)[:2], (date(2024, 2, 1), date(2024, 2, 29)))
+
 
 def child(path, point):
     """Hands the message over and stops at that point until it is killed."""
