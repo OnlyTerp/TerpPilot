@@ -782,7 +782,7 @@ def merge(*lists):
             out[i.key] = replace(i)
             continue
         first, second = (i, old) if old.cut and not i.cut or old.price is None and i.price is not None else (old, i)
-        gaps = {k: getattr(second, k) for k in ("rating", "scale", "reviews", "free", "post", "minutes", "stops") if getattr(first, "rating" if k in ("scale", "reviews") else k) is None}
+        gaps = {k: getattr(second, k) for k in ("rating", "scale", "reviews", "free", "post", "minutes", "stops") if getattr(first, "rating" if k == "scale" else k) is None}
         out[i.key] = replace(first, ad=old.ad or i.ad, sold=old.sold or i.sold, bid=old.bid or i.bid, cut=old.cut and i.cut, **gaps)
     return [replace(i, place=n) for n, i in enumerate(out.values(), 1)]
 

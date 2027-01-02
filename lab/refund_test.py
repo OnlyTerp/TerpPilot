@@ -122,6 +122,13 @@ for code in tongue.ALL:
             if not effects.physical(f"Press {name}", {}): wrong.append(f"{code}: a spoken yes presses {name}")
     if code != "en" and (tongue.say(effects.LOOK) == effects.LOOK or tongue.say(effects.SUMS) == effects.SUMS): wrong.append(f"{code}: not in his language")
 tongue.use("en")
+import results as _results
+_m1 = _results.merge([_results.Item("k1", "Kettle", price=20.0, money="$", rating=4.5, reviews=None)],
+                     [_results.Item("k1", "Kettle", price=20.0, money="$", rating=4.5, reviews=120)])
+if _m1[0].reviews != 120: wrong.append(f"merge dropped reviews when rating already present: {_m1[0].reviews!r}")
+_m2 = _results.merge([_results.Item("k2", "Kettle", price=20.0, money="$", rating=None, reviews=120)],
+                     [_results.Item("k2", "Kettle", price=20.0, money="$", rating=4.5, reviews=None)])
+if (_m2[0].rating, _m2[0].reviews) != (4.5, 120): wrong.append(f"merge clobbered reviews when filling rating: {(_m2[0].rating, _m2[0].reviews)!r}")
 print(*wrong, sep="\n")
 print(f"{len(ASK) + len(FREE) - len(wrong)}/{len(ASK) + len(FREE)}")
 sys.exit(bool(wrong))
