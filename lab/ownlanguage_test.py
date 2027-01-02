@@ -328,6 +328,31 @@ def way(s):
     tongue.use("en"); s.voice, s.state = was, "idle"
 
 
+def picked_decline_keeps_selection():
+    import course, pc, runs
+    h = runs.Runs()
+    h.lock, h.running, h.state = threading.RLock(), set(), {"routines": {"alpha": {"steps": ["open one", "open two"]}, "beta": {"steps": ["open three", "open four"]}}}
+    h.begun()
+    run_a, run_b = course.new("alpha", ["open one", "open two"]), course.new("beta", ["open three", "open four"])
+    course.stop(run_a, 0, "paused"); course.stop(run_b, 0, "paused")
+    id_a, id_b = course.identity(run_a), course.identity(run_b)
+    dest_a, dest_b = runs.Destination(((10, ("a", 1)),), {10}, 0, False), runs.Destination(((20, ("b", 2)),), {20}, 0, False)
+    h.state["course"], h.waiting = run_a, [run_b]
+    h.run_windows = {id_a: (dest_a, {0: dest_a}), id_b: (dest_b, {0: dest_b})}
+    h.paused_window, h.step_windows, h.selected_job = dest_a, {0: dest_a}, id_a
+    h.host = Fake(said="go on", by_phone=False, approve=lambda what, will: False)
+    for how in ("resume", "forget"):
+        declined = False
+        try:
+            h.picked(dict(do="habit", act="course", how=how, job=id_b))
+        except pc.Declined:
+            declined = True
+        check(f"declined {how} on another job leaves active job and window intact",
+              declined and h.state["course"] is run_a and h.waiting == [run_b]
+              and h.paused_window is dest_a and h.step_windows == {0: dest_a} and h.selected_job == id_a,
+              (declined, h.state["course"].get("name"), h.paused_window, h.selected_job))
+
+
 def main():
     s = everything()
     # In the small hours "tomorrow at 7:30" needs a question. Compare the same
@@ -340,7 +365,7 @@ def main():
     for c in CODES:
         check(f"{c}: nothing is understood wrong", not count[c]["WRONG"] and not count[c]["never: WRONG"], [x for x in lost[c] if x[0] == "WRONG"])
         check(f"{c}: nearly all of it at once", count[c]["quick"] >= 158, [x[2] for x in lost[c]])
-    done_his_part(s); clocks(); words_(); cards(s); leaves(); lent(s); way(s)
+    done_his_part(s); clocks(); words_(); cards(s); leaves(); lent(s); way(s); picked_decline_keeps_selection()
     print(f"{good}/{good + bad}")
 
 
