@@ -329,7 +329,7 @@ class Watch:
 
     def _open(self, s: Screen, current: Callable[[], bool] | None) -> bool:
         """Is it still undecided after a short look?"""
-        return not self.there(self.shows, s, current) if self.shows is not None else not self.there(self.gone, s) if self.gone is not None else row_of(s, self.bar) is None
+        return not self.there(self.shows, s, current) if self.shows is not None else not self.there(self.gone, s, current) if self.gone is not None else row_of(s, self.bar) is None
 
     def look(self, current: Callable[[], bool] | None = None) -> tuple[str, str]:
         s = self.screen
@@ -359,6 +359,23 @@ class Watch:
                 result = self._again(current)
                 self.missed = 0
                 return result
+            done = None
+            if self.shows is not None:
+                if self.there(self.shows, s, current):
+                    done = f"{self.app} now says “{cut(self.shows, 60)}”"
+            elif s.partial and (self.gone is not None or row_of(s, self.bar) is None):      # what is missing may only not have been read
+                self.missed = self.sure = 0
+                return "nothing", ""
+            elif self.gone is not None:
+                if not self.there(self.gone, s, current):
+                    done = f"“{cut(self.gone, 60)}” is gone from {self.app}"
+            elif b := row_of(s, self.bar):
+                self.progress = b.value
+                if b.value == "100%":
+                    done = f"It's done in {self.app}"
+            else:                                           # cancelled looks the same
+                n = re.match(r"\d+", self.progress)
+                done = f"The progress bar in {self.app} is gone" + (f". It was at {self.progress}" if self.progress else "") + (". That looks finished, but have a look" if not n or int(n[0]) > 80 else ". Please check it")
             self.missed = 0
         except Halt:
             self.sure = 0
@@ -368,22 +385,5 @@ class Watch:
                 return "lost", "I stopped watching because the window became private"
             self.missed, self.sure = self.missed + 1, 0
             return ("lost", f"I can't see {self.app} any more, so I don't know whether it finished") if self.missed > 4 else ("nothing", "")
-        done = None
-        if self.shows is not None:
-            if self.there(self.shows, s):
-                done = f"{self.app} now says “{cut(self.shows, 60)}”"
-        elif s.partial and (self.gone is not None or row_of(s, self.bar) is None):      # what is missing may only not have been read
-            self.sure = 0
-            return "nothing", ""
-        elif self.gone is not None:
-            if not self.there(self.gone, s):
-                done = f"“{cut(self.gone, 60)}” is gone from {self.app}"
-        elif b := row_of(s, self.bar):
-            self.progress = b.value
-            if b.value == "100%":
-                done = f"It's done in {self.app}"
-        else:                                           # cancelled looks the same
-            n = re.match(r"\d+", self.progress)
-            done = f"The progress bar in {self.app} is gone" + (f". It was at {self.progress}" if self.progress else "") + (". That looks finished, but have a look" if not n or int(n[0]) > 80 else ". Please check it")
         self.sure = self.sure + 1 if done else 0        # twice in a row, or a window that is just being drawn anew would count
         return ("happened", done) if done and self.sure > 1 else ("nothing", "")
