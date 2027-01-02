@@ -243,6 +243,59 @@ try:
     tongue.code = "de"; check("a box of one line", fit("", "1. Milch 2. Eier", False), "1. Milch 2. Eier"); check("and the clipboard", outline.plain("1. Milch\n2. Eier."), "1. Milch\n2. Eier.")
     check("a mail", styles.shape("Hallo Tom, danke für den Anruf. Mit freundlichen Grüßen, Anna.", "mail"), "Hallo Tom,\n\ndanke für den Anruf.\n\nMit freundlichen Grüßen\nAnna")
 finally: tongue.code = was
+
+
+def sift_span_conflict():
+    """Sift.span must clear a conflicting pre-filled bound in the opposite price box, while keeping a compatible one."""
+    import sift
+    url = "https://shop.example/boots"
+    mk = lambda id_, role, label, x, y, val="": dict(id=id_, role=role, label=label, value=val, at=(x, y, x + 80, y + 17), enabled=True, is_password=False, selected=None, hint="", web=True, el=None)
+
+    class MiniShop:
+        tap, app, doc, at = 1, "chrome.exe", None, dict(window_id=1)
+        GOODS = (15, 22, 31, 40, 55, 60, 75, 99)
+
+        def __init__(self, typed, span):
+            self.url, self.typed, self.span, self.did = url, dict(typed), span, []
+            self.steady()
+
+        def steady(self):
+            goods = [p for p in self.GOODS if self.span[0] <= p <= self.span[1]]
+            some = [mk(1, "Text", f"{len(goods)} results", 0, 0), mk(2, "Text", "Price", 0, 40),
+                    mk(3, "Edit", "Min", 0, 60, self.typed.get("Min", "")), mk(4, "Edit", "Max", 100, 60, self.typed.get("Max", "")), mk(5, "Button", "Go", 200, 60)]
+            some += [mk(10 + i, "Text", f"${p}.00", 300, 60 + 30 * i) for i, p in enumerate(goods)]
+            self.body, self.rows = some, {r["id"]: r for r in some if r["role"] != "Text"}
+            return self
+
+        def click(self, r):
+            self.did.append(r["label"])
+            if r["label"] == "Go":
+                self.span = (float(self.typed.get("Min") or 0), float(self.typed.get("Max") or 1e9))
+            self.steady()
+
+        def set(self, r, v):
+            self.did.append(f"{r['label']}={v}")
+            self.typed[r["label"]] = v
+            self.steady()
+
+    def run(typed, span, ask):
+        p = MiniShop(typed, span)
+        host = Fake(terppilot=Fake(check=lambda: None, touch=lambda r: None, risk=lambda st, w: None), approve=lambda w: True)
+        s = sift.Sift(host); s.whole = lambda page: []
+        s.serve(ask, p)
+        return p, s.outcome
+
+    p, out = run({"Min": "60"}, (60.0, 1e9), dict(act="price", high=50.0))
+    check("under 50 clears conflicting Min=60", (p.span, p.did, "4 results" in out), ((0.0, 50.0), ["Min=", "Max=50", "Go"], True))
+    p, out = run({"Max": "40"}, (0.0, 40.0), dict(act="price", low=50.0))
+    check("over 50 clears conflicting Max=40", (p.span, p.did, "4 results" in out), ((50.0, 1e9), ["Min=50", "Max=", "Go"], True))
+    p, out = run({"Min": "20"}, (20.0, 1e9), dict(act="price", high=50.0))
+    check("under 50 keeps compatible Min=20", (p.span, p.did), ((20.0, 50.0), ["Max=50", "Go"]))
+    p, out = run({"Max": "80"}, (0.0, 80.0), dict(act="price", low=50.0))
+    check("over 50 keeps compatible Max=80", (p.span, p.did), ((50.0, 80.0), ["Min=50", "Go"]))
+
+
+sift_span_conflict()
 check("no rule broke on the way", dictate.slips, set())
 print(f"{n - len(bad)} of {n}" + ("   FAILED" if bad else ""))
 sys.exit(bool(bad))

@@ -876,9 +876,13 @@ class Sift:
     def span(self, page, ask, low, high, go, rows):
         """Two boxes for the price. What the page had in the other box stays, unless it cannot go with this."""
         before, last = seen_in(rows, page.url), high or low
-        for box, value in ((low, ask.get("low")), (high, ask.get("high"))):
-            if box and value is not None:
-                self.write(page, box, f"{value:g}")
+        def had(box):
+            m = re.fullmatch(r"[^\d]*(\d+(?:\.\d+)?)[^\d]*", flat(box.get("value"))) if box else None
+            return float(m[1]) if m else None
+        for box, value, drop in ((low, ask.get("low"), ask.get("high") is not None and (old := had(low)) is not None and old > ask["high"]),
+                                 (high, ask.get("high"), ask.get("low") is not None and (old := had(high)) is not None and old < ask["low"])):
+            if box and (value is not None or drop):
+                self.write(page, box, f"{value:g}" if value is not None else "")
                 last = box
         if go:
             now = next((r for r in self.read(page) if r["id"] == go["id"]), None)
@@ -888,7 +892,8 @@ class Sift:
         elif not self.until(page, lambda rows, now: now != before, 1.2) and not apply_of(self.read(page), last):
             self.allowed(page, dict(do="key", keys="enter"))
             page.key("enter")
-        fits = lambda rows: (lambda n: len(n) > 2 and before.prices != tuple(n) and sum((ask.get("low") or 0) <= x <= (ask.get("high") or 1e12) for x in n) > .8 * len(n))(prices(rows))
+        hi = ask["high"] if ask.get("high") is not None else 1e12
+        fits = lambda rows: (lambda n: len(n) > 2 and before.prices != tuple(n) and sum((ask.get("low") or 0) <= x <= hi for x in n) > .8 * len(n))(prices(rows))
         self.finish(page, ask, plainly(ask), before, last, fits)
 
     # ---- taking them off ------------------------------------------------------
