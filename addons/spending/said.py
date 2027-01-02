@@ -150,9 +150,12 @@ def spell(text, today):
         if n:
             return since(today - timedelta(n * (7 if m[2] == "week" else 1) - 1))
     if m := re.fullmatch(rf"({'|'.join(MONTHS)})(?: (\d{{4}}))?", t):
-        first = date(int(m[2] or today.year), MONTHS.index(m[1]) + 1, 1)
-        first = first.replace(year=first.year - 1) if first > today and not m[2] else first
-        end = (first + timedelta(31)).replace(day=1) - timedelta(1)
+        try:
+            first = date(int(m[2] or today.year), MONTHS.index(m[1]) + 1, 1)
+            first = first.replace(year=first.year - 1) if first > today and not m[2] else first
+            end = date(first.year, 12, 31) if first.month == 12 else date(first.year, first.month + 1, 1) - timedelta(1)
+        except (ValueError, OverflowError):
+            raise RuntimeError(f"there is no such day as {t[:40]}")
         return since(first) if first <= today <= end else whole(first, end)
     if m := re.fullmatch(r"(20\d\d)", t):
         return whole(date(int(t), 1, 1), date(int(t), 12, 31)) if int(t) != today.year else since(date(today.year, 1, 1))
