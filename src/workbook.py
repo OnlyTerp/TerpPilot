@@ -72,6 +72,8 @@ def money(value):
 
 
 def same(actual, expected):
+    if isinstance(expected, bool) or isinstance(actual, bool):
+        return isinstance(actual, bool) and isinstance(expected, bool) and actual == expected
     if isinstance(expected, (int, float, Decimal)):
         return isinstance(actual, (float, int)) and math.isclose(actual, float(expected), rel_tol=1e-13, abs_tol=1e-8)
     return actual == expected
