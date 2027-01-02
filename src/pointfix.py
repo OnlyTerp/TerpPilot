@@ -104,7 +104,7 @@ def source(folder, item):
     tag, text = item['tag'], ' '.join(item['text'].split())
     if not re.fullmatch('[a-z][a-z0-9-]*', tag):
         raise pc.Trouble('That is not an HTML element I can place')
-    start = re.compile(rf'<{re.escape(tag)}(?=[\s/>])([^<>]{{0,1500}})>', re.I)
+    start = re.compile(rf'<{re.escape(tag)}(?=[\s/>])((?:[^<>=]|=(?!>)|=>){{0,1500}})>', re.I)
     path_hint = item['file'].replace('\\', '/').split('?')[0]
     hits, room = [], 32_000_000
     top = Path(folder).resolve()
