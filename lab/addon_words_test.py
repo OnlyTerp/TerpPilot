@@ -154,6 +154,23 @@ def whole():
     app.close(); soak.clear_up()
 
 
+def git_hookspath_toctou():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("addon_git_tool_n24", Path(ROOT).parent / "addons/git/tool.py")
+    git_tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(git_tool)
+    base = HOME / "git-toctou"
+    repo_dir, home_dir = base / "repo", base / "home"
+    repo_dir.mkdir(parents=True, exist_ok=True); home_dir.mkdir(parents=True, exist_ok=True)
+    g = git_tool.Git(home_dir)
+    g.run("", "init", "-q", str(repo_dir))
+    repo = g.open(str(repo_dir))
+    cfg = repo_dir / ".git" / "config"
+    cfg.write_text(cfg.read_text("utf-8") + "\n[core]\n\thooksPath = other-hooks\n", "utf-8")
+    check("git alike catches core.hooksPath added during approval", not g.alike(repo), repo.config.get("core.hookspath"))
+
+
+git_hookspath_toctou()
 if nowindows.WINDOWS: whole()
 else: print("LEFT the whole app with it: that needs Windows")
 print(f"{good}/{good + bad}", flush=True); os._exit(bool(bad))
