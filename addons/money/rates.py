@@ -43,7 +43,7 @@ def read(text, today, asked=None):
         on, asked = day(said.get("date")), asked or day(said.get("asked"))
         if not date(1999, 1, 1) <= on <= today + timedelta(1):         # one day ahead: where the user lives it may still be yesterday
             raise ValueError("not a day it can be from")
-        rates = {code: n for code, x in said["rates"].items() if re.fullmatch(r"[A-Z]{3}", code) and (n := rate(x)) is not None}
+        rates = {code: n for code, x in said["rates"].items() if code != "EUR" and re.fullmatch(r"[A-Z]{3}", code) and (n := rate(x)) is not None}
     except (RecursionError, ArithmeticError) as e:
         raise ValueError("no rates") from e
     if not rates:
