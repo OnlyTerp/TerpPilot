@@ -1127,7 +1127,7 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
             if now - checked > .3:                              # another page, or another tab: its marks go
                 checked = now
                 self.screens()
-                for glue in {id(m["glue"].doc): m["glue"] for m in items}.values():
+                for glue in {(m["glue"].hwnd, id(m["glue"].doc)): m["glue"] for m in items}.values():
                     if not u.IsWindow(w.HWND(glue.hwnd)) or glue.doc is not None and not self.same_page(glue):
                         gone += [m for m in items if m["glue"].hwnd == glue.hwnd and m["glue"].doc is glue.doc]
             for m in items:
