@@ -138,6 +138,30 @@ def test_windows(x, clean):
         x.activate(small.id)
 
 
+def test_what_the_program_itself_draws(x, clean):
+    """The title bar of the window manager belongs to the window, but not to what a program counts from."""
+    from Xlib import Xatom
+    w = open_window(x, "Framed", _NET_FRAME_EXTENTS=(Xatom.CARDINAL, [1, 1, 24, 1]))
+    x.own = set()
+    now = next(v for v in x.windows() if v.handle == w.id)
+    assert now.surface == Rect(50, 60, 200, 100) and now.frame == Rect(49, 36, 202, 125)
+
+
+def test_a_window_that_closes_while_all_are_looked_for(x, clean):
+    """Xfwm4 has no list while no window is open. The last one was closing just then, and "open VLC" ended with "That window is gone"."""
+    stays, goes = open_window(x, "Stays"), open_window(x, "Goes")
+    x._root.delete_property(x._atom("_NET_CLIENT_LIST_STACKING"))
+    x.own, get = set(), x._get
+
+    def late(w, name):
+        if w.id == goes.id and name == "WM_STATE":
+            goes.destroy()
+            x._d.sync()
+        return get(w, name)
+    x._get = late
+    assert [w.handle for w in x.windows()] == [stays.id]
+
+
 def test_a_window_number_that_is_used_again(x, clean):
     from Xlib import Xatom
     w = open_window(x, "first", _NET_WM_PID=(Xatom.CARDINAL, [os.getpid()]))

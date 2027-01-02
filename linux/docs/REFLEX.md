@@ -19,6 +19,7 @@ the first part that gives None goes with all the rest to the brain (tell it what
 
 ### The steps. Same words as prompts.py where there is one
     {"do":"click","id":5}  {"do":"menu","path":["File","New"]}  {"do":"scroll","way":"down"}  {"do":"set","id":8,"value":"..."}
+    {"do":"click","id":5,"open":true}  opens a line of a list, as a double click does. "open budget" says it, "click budget" only chooses the line
     {"do":"type","text":"..."}        only said word for word ("type hello"), with a text box under the cursor
     {"do":"key","keys":"escape"}      escape, tab, enter, arrows, ctrl+c ... (enter can send something: the gate decides as for a brain's step)
     {"do":"mark","id":5}  {"do":"open","app":"Firefox"}  {"do":"go","url":"https://...","name":"youtube"}  {"do":"window","window":2}  {"do":"undo"} (with "n":3 or "all":true)

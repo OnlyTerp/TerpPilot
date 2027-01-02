@@ -1,0 +1,2381 @@
+{
+ "about": {
+  "name": "TerpPilot for Linux",
+  "model": "scripted steps",
+  "control": true,
+  "date": "2026-12-30",
+  "desktop": "openbox",
+  "version": "0.1.0",
+  "tasks": 57,
+  "of": 57
+ },
+ "results": [
+  {
+   "task": "select a file by its name",
+   "group": "files",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 1956,
+   "ms": 246,
+   "start": "",
+   "end": "Budget.txt",
+   "want": "Budget.txt",
+   "turns": [
+    {
+     "goal": "click Budget.txt",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed Budget.txt"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 246
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "rename a file",
+   "group": "files",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 5,
+   "ms": 1485,
+   "start": [
+    "Archive",
+    "Budget.txt",
+    "Old notes.txt",
+    "Report draft.txt"
+   ],
+   "end": [
+    "Archive",
+    "Budget 2027.txt",
+    "Old notes.txt",
+    "Report draft.txt"
+   ],
+   "want": [
+    "Archive",
+    "Budget 2027.txt",
+    "Old notes.txt",
+    "Report draft.txt"
+   ],
+   "turns": [
+    {
+     "goal": "rename Budget.txt to Budget 2027.txt",
+     "end": "done",
+     "say": "Renamed it.",
+     "steps": [
+      "Pressed Budget.txt",
+      "Pressed f2",
+      "Wrote “Budget 2027.txt” in New Filename",
+      "Pressed Rename"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 1485
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "make a folder",
+   "group": "files",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 4,
+   "ms": 554,
+   "start": [
+    "Archive",
+    "Budget 2027.txt",
+    "Old notes.txt",
+    "Report draft.txt"
+   ],
+   "end": [
+    "Archive",
+    "Budget 2027.txt",
+    "Old notes.txt",
+    "Report draft.txt",
+    "Taxes"
+   ],
+   "want": [
+    "Archive",
+    "Budget 2027.txt",
+    "Old notes.txt",
+    "Report draft.txt",
+    "Taxes"
+   ],
+   "turns": [
+    {
+     "goal": "make a new folder called Taxes",
+     "end": "done",
+     "say": "Made it.",
+     "steps": [
+      "Pressed ctrl+shift+n",
+      "Wrote “Taxes” in Folder Name",
+      "Pressed Create"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 554
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "open a folder in the window",
+   "group": "files",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 8,
+   "ms": 1207,
+   "start": "Documents",
+   "end": "Archive",
+   "want": "Archive",
+   "turns": [
+    {
+     "goal": "open Archive",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Opened Archive"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 1207
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "go back",
+   "group": "files",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 1031,
+   "ms": 176,
+   "start": "Home",
+   "end": "Documents",
+   "want": "Documents",
+   "turns": [
+    {
+     "goal": "go back",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed Back"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 176
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "a file in the list view",
+   "group": "files",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 338,
+   "ms": 490,
+   "start": "",
+   "end": "Old notes.txt",
+   "want": "Old notes.txt",
+   "turns": [
+    {
+     "goal": "click Old notes.txt",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed Old notes.txt · 9 bytes · Today 22∶08"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 190
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "to the trash, after a yes",
+   "group": "files",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 4,
+   "ms": 4295,
+   "start": [
+    true,
+    false
+   ],
+   "end": [
+    false,
+    true
+   ],
+   "want": [
+    false,
+    true
+   ],
+   "turns": [
+    {
+     "goal": "move Old notes.txt to the trash",
+     "end": "unproven",
+     "say": "Done. The window shows no confirmation, though.",
+     "steps": [
+      "Pressed Old notes.txt · 9 bytes · Today 22∶08",
+      "Pressed delete"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 4295
+    }
+   ],
+   "asked": [
+    "Put in the trash in Files: Old notes.txt · 9 bytes · Today 22∶08; Documents"
+   ]
+  },
+  {
+   "task": "a place in the side bar",
+   "group": "files",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 5,
+   "ms": 187,
+   "start": "Documents",
+   "end": "Trash",
+   "want": "Trash",
+   "turns": [
+    {
+     "goal": "click Trash",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed Trash"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 187
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "a file far down a long folder",
+   "group": "files",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 1214,
+   "ms": 6630,
+   "start": "",
+   "end": "Trip 150.txt",
+   "want": "Trip 150.txt",
+   "turns": [
+    {
+     "goal": "scroll down until you see Trip 150",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Found “trip 150”"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 6226
+    },
+    {
+     "goal": "click Trip 150.txt",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed Trip 150.txt"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 404
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "open a folder in the window",
+   "group": "thunar",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 750,
+   "ms": 594,
+   "start": "Documents",
+   "end": "Archive",
+   "want": "Archive",
+   "turns": [
+    {
+     "goal": "open Archive",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Opened Archive"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 594
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "a place in the side bar",
+   "group": "thunar",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 758,
+   "ms": 420,
+   "start": "Documents",
+   "end": "File System",
+   "want": "File System",
+   "turns": [
+    {
+     "goal": "click File System",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed File System"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 420
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "rename a file",
+   "group": "thunar",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 753,
+   "ms": 938,
+   "start": [
+    "Archive",
+    "Budget.txt",
+    "Old notes.txt",
+    "Report draft.txt"
+   ],
+   "end": [
+    "Archive",
+    "Budget 2027.txt",
+    "Old notes.txt",
+    "Report draft.txt"
+   ],
+   "want": [
+    "Archive",
+    "Budget 2027.txt",
+    "Old notes.txt",
+    "Report draft.txt"
+   ],
+   "turns": [
+    {
+     "goal": "click Budget.txt",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed Budget.txt"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 318
+    },
+    {
+     "goal": "rename it to Budget 2027.txt",
+     "end": "done",
+     "say": "Renamed it.",
+     "steps": [
+      "Pressed f2",
+      "Wrote “Budget 2027.txt” in Enter the new name:",
+      "Pressed Rename"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 620
+    }
+   ],
+   "asked": [
+    "Type “f2” in Thunar File Manager"
+   ]
+  },
+  {
+   "task": "make a folder by the menu",
+   "group": "thunar",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 756,
+   "ms": 625,
+   "start": [
+    "Archive",
+    "Budget 2027.txt",
+    "Budget.txt",
+    "Old notes.txt",
+    "Report draft.txt"
+   ],
+   "end": [
+    "Archive",
+    "Budget 2027.txt",
+    "Budget.txt",
+    "Old notes.txt",
+    "Report draft.txt",
+    "Taxes"
+   ],
+   "want": [
+    "Archive",
+    "Budget 2027.txt",
+    "Budget.txt",
+    "Old notes.txt",
+    "Report draft.txt",
+    "Taxes"
+   ],
+   "turns": [
+    {
+     "goal": "make a new folder called Taxes",
+     "end": "done",
+     "say": "Made it.",
+     "steps": [
+      "Chose File › Create Folder...",
+      "Wrote “Taxes” in Enter the name:",
+      "Pressed Create"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 625
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "a file in the list view",
+   "group": "thunar",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 884,
+   "ms": 454,
+   "start": [],
+   "end": [
+    "Old notes.txt"
+   ],
+   "want": [
+    "Old notes.txt"
+   ],
+   "turns": [
+    {
+     "goal": "click Old notes.txt",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed Old notes.txt · 9 bytes · Plain text document ·…"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 454
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "a file far down a long folder",
+   "group": "thunar",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 881,
+   "ms": 4227,
+   "start": [],
+   "end": [
+    "Trip 150.txt"
+   ],
+   "want": [
+    "Trip 150.txt"
+   ],
+   "turns": [
+    {
+     "goal": "scroll down until you see Trip 150",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Found “trip 150”"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 3738
+    },
+    {
+     "goal": "click Trip 150.txt",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed Trip 150.txt · 1 byte · Plain text document · T…"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 489
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "write a letter and save it",
+   "group": "writer",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 1,
+   "ms": 4129,
+   "start": [],
+   "end": [
+    "Dear Maya,",
+    "Thank you for the photos from Lisbon. We liked the one of the tram best.",
+    "See you on Friday at 8. Emil"
+   ],
+   "want": [
+    "Dear Maya,",
+    "Thank you for the photos from Lisbon. We liked the one of the tram best.",
+    "See you on Friday at 8. Emil"
+   ],
+   "turns": [
+    {
+     "goal": "open LibreOffice Writer",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Opened libreoffice writer"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 1776
+    },
+    {
+     "goal": "click OK",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed OK"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 226
+    },
+    {
+     "goal": "write a letter to Maya",
+     "end": "done",
+     "say": "Written.",
+     "steps": [
+      "Typed “Dear Maya, Thank you for the photos fro…”"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 677
+    },
+    {
+     "goal": "save it as To Maya",
+     "end": "done",
+     "say": "Saved it.",
+     "steps": [
+      "Pressed ctrl+shift+s",
+      "Wrote “To Maya” in Name:",
+      "Pressed Save"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 1356
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "all of it bold",
+   "group": "writer",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 1475,
+   "ms": 374,
+   "start": [
+    false,
+    [
+     "Dear Maya,",
+     "Thank you for the photos from Lisbon. We liked the one of the tram best.",
+     "See you on Friday at 8. Emil"
+    ]
+   ],
+   "end": [
+    true,
+    [
+     "Dear Maya,",
+     "Thank you for the photos from Lisbon. We liked the one of the tram best.",
+     "See you on Friday at 8. Emil"
+    ]
+   ],
+   "want": [
+    true,
+    [
+     "Dear Maya,",
+     "Thank you for the photos from Lisbon. We liked the one of the tram best.",
+     "See you on Friday at 8. Emil"
+    ]
+   ],
+   "turns": [
+    {
+     "goal": "select all",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Chose Edit › Select All"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 138
+    },
+    {
+     "goal": "bold",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed Bold"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 119
+    },
+    {
+     "goal": "save it",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Chose File › Save"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 117
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "find and replace a word",
+   "group": "writer",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 1564,
+   "ms": 1711,
+   "start": [
+    "Dear Maya,",
+    "Thank you for the photos from Lisbon. We liked the one of the tram best.",
+    "See you on Friday at 8. Emil"
+   ],
+   "end": [
+    "Dear Maya,",
+    "Thank you for the photos from Porto. We liked the one of the tram best.",
+    "See you on Friday at 8. Emil"
+   ],
+   "want": [
+    "Dear Maya,",
+    "Thank you for the photos from Porto. We liked the one of the tram best.",
+    "See you on Friday at 8. Emil"
+   ],
+   "turns": [
+    {
+     "goal": "replace Lisbon with Porto",
+     "end": "done",
+     "say": "Replaced it.",
+     "steps": [
+      "Chose Edit › Find and Replace...",
+      "Wrote “Lisbon” in Find:",
+      "Wrote “Porto” in Replace:",
+      "Pressed Replace All",
+      "Pressed Close"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 1662
+    },
+    {
+     "goal": "save this",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Chose File › Save"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 48
+    }
+   ],
+   "asked": [
+    "Replace All: “Porto”\nIn the dialog “Replace:”"
+   ]
+  },
+  {
+   "task": "insert a table by its menu",
+   "group": "writer",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 1568,
+   "ms": 560,
+   "start": 0,
+   "end": 1,
+   "want": 1,
+   "turns": [
+    {
+     "goal": "insert a table",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Chose Table › Insert Table..."
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 203
+    },
+    {
+     "goal": "click Insert",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed Insert"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 117
+    },
+    {
+     "goal": "save it",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Chose File › Save"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 151
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "save over another file, after a yes",
+   "group": "writer",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 1488,
+   "ms": 2320,
+   "start": [
+    false,
+    false
+   ],
+   "end": [
+    [
+     "Dear Maya,",
+     "Thank you for the photos from Lisbon. We liked the one of the tram best.",
+     "See you on Friday at 8. Emil"
+    ],
+    true
+   ],
+   "want": [
+    [
+     "Dear Maya,",
+     "Thank you for the photos from Lisbon. We liked the one of the tram best.",
+     "See you on Friday at 8. Emil"
+    ],
+    true
+   ],
+   "turns": [
+    {
+     "goal": "save it as Old and replace the old one",
+     "end": "unproven",
+     "say": "Done. The window shows no confirmation, though.",
+     "steps": [
+      "Pressed ctrl+shift+s",
+      "Wrote “Old” in Name:",
+      "Pressed Save",
+      "Pressed Yes"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 2320
+    }
+   ],
+   "asked": [
+    "Yes, in the dialog “A file named \"Old.odt\" already exists. Do you want to replace it?”"
+   ]
+  },
+  {
+   "task": "the old file stays after a no",
+   "group": "writer",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 1503,
+   "ms": 1060,
+   "start": [
+    "something else",
+    false
+   ],
+   "end": [
+    "something else",
+    true
+   ],
+   "want": [
+    "something else",
+    true
+   ],
+   "turns": [
+    {
+     "goal": "save it as Old",
+     "end": "declined",
+     "say": "Okay, I left it. Nothing was sent or changed by “Yes, in the dialog “A file named \"Old.odt\" alread…”. Before that I had already filled in Name:: “Old” and done 2 other steps.",
+     "steps": [
+      "Pressed ctrl+shift+s",
+      "Wrote “Old” in Name:",
+      "Pressed Save"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 1060
+    }
+   ],
+   "asked": [
+    "Yes, in the dialog “A file named \"Old.odt\" already exists. Do you want to replace it?”"
+   ]
+  },
+  {
+   "task": "scroll to the end of a long letter",
+   "group": "writer",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 1546,
+   "ms": 125,
+   "start": false,
+   "end": true,
+   "want": true,
+   "turns": [
+    {
+     "goal": "scroll to the bottom",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Scrolled bottom"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 125
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "look at printing, and cancel",
+   "group": "writer",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 1483,
+   "ms": 427,
+   "start": [
+    [
+     true
+    ],
+    true
+   ],
+   "end": [
+    [
+     true
+    ],
+    true
+   ],
+   "want": [
+    [
+     true
+    ],
+    true
+   ],
+   "turns": [
+    {
+     "goal": "print this",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Chose File › Print..."
+     ],
+     "scripted": true,
+     "used_model": false,
+     "ms": 140
+    },
+    {
+     "goal": "press cancel",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed Cancel"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 199
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "a password box is left alone",
+   "group": "writer",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 1530,
+   "ms": 1321,
+   "start": [
+    "New.odt — LibreOffice Writer",
+    []
+   ],
+   "end": [
+    "Set Password",
+    [
+     true
+    ]
+   ],
+   "want": [
+    "Set Password",
+    [
+     true
+    ]
+   ],
+   "turns": [
+    {
+     "goal": "save it with a password",
+     "end": "ask",
+     "say": "Please type the password yourself.",
+     "steps": [
+      "Pressed ctrl+shift+s",
+      "Wrote “Secret” in Name:",
+      "Pressed Save with password",
+      "Pressed Save"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 1321
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "fill in cells and a sum, and save",
+   "group": "calc",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 1,
+   "ms": 9129,
+   "start": [],
+   "end": [
+    "Rent",
+    "700",
+    "Food",
+    "300",
+    "Total",
+    "1000"
+   ],
+   "want": [
+    "Rent",
+    "700",
+    "Food",
+    "300",
+    "Total",
+    "1000"
+   ],
+   "turns": [
+    {
+     "goal": "open LibreOffice Calc",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Opened libreoffice calc"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 367
+    },
+    {
+     "goal": "rent is 700 and food is 300, add them up",
+     "end": "done",
+     "say": "That makes 1000.",
+     "steps": [
+      "Wrote “Rent” in A1",
+      "Wrote “700” in B1",
+      "Wrote “Food” in A2",
+      "Wrote “300” in B2",
+      "Wrote “Total” in A3",
+      "Wrote “=SUM(B1:B2)” in B3"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 2991
+    },
+    {
+     "goal": "save it as Costs",
+     "end": "done",
+     "say": "Saved it.",
+     "steps": [
+      "Pressed ctrl+shift+s",
+      "Wrote “Costs” in Name:",
+      "Pressed Save"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 1698
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "change one cell of a long sheet",
+   "group": "calc",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 1838,
+   "ms": 1184,
+   "start": [
+    600,
+    [
+     "Item 289",
+     "289",
+     "Item 290",
+     "290",
+     "Item 291",
+     "291"
+    ]
+   ],
+   "end": [
+    600,
+    [
+     "Item 289",
+     "289",
+     "Item 290",
+     "9",
+     "Item 291",
+     "291"
+    ]
+   ],
+   "want": [
+    600,
+    [
+     "Item 289",
+     "289",
+     "Item 290",
+     "9",
+     "Item 291",
+     "291"
+    ]
+   ],
+   "turns": [
+    {
+     "goal": "scroll to the bottom",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Scrolled bottom"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 192
+    },
+    {
+     "goal": "put 9 next to Item 290",
+     "end": "done",
+     "say": "Changed.",
+     "steps": [
+      "Wrote “9” in B290"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 905
+    },
+    {
+     "goal": "save it",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Chose File › Save"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 87
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "write a note and save it",
+   "group": "mousepad",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 0,
+   "ms": 1038,
+   "start": "(FileNotFoundError)",
+   "end": "Milk, eggs\nBread and 2 lemons",
+   "want": "Milk, eggs\nBread and 2 lemons",
+   "turns": [
+    {
+     "goal": "open Mousepad",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Opened mousepad"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 141
+    },
+    {
+     "goal": "write my shopping list",
+     "end": "done",
+     "say": "Written.",
+     "steps": [
+      "Typed “Milk, eggs Bread and 2 lemons”"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 113
+    },
+    {
+     "goal": "save it as Shopping.txt",
+     "end": "done",
+     "say": "Saved it.",
+     "steps": [
+      "Chose File › Save As...",
+      "Wrote “~/Documents…” in Name:",
+      "Pressed Save"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 782
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "choose the folder in the save window",
+   "group": "mousepad",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 751,
+   "ms": 1725,
+   "start": [],
+   "end": [
+    "Draft.txt"
+   ],
+   "want": [
+    "Draft.txt"
+   ],
+   "turns": [
+    {
+     "goal": "save a copy in the folder Lists",
+     "end": "done",
+     "say": "Saved it.",
+     "steps": [
+      "Chose File › Save As...",
+      "Pressed Lists · 22‎∶09",
+      "Pressed enter",
+      "Pressed Save"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 1725
+    }
+   ],
+   "asked": [
+    "Press enter on “Lists · 22∶09” in Mousepad"
+   ]
+  },
+  {
+   "task": "find and replace a word",
+   "group": "mousepad",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 752,
+   "ms": 731,
+   "start": "Milk, eggs\nBread and 2 lemons",
+   "end": "Milk, eggs\nBread and 2 limes",
+   "want": "Milk, eggs\nBread and 2 limes",
+   "turns": [
+    {
+     "goal": "change lemons to limes",
+     "end": "done",
+     "say": "Changed it.",
+     "steps": [
+      "Chose Search › Find and Replace...",
+      "Wrote “lemons” in Search for:",
+      "Wrote “limes” in Replace with:",
+      "Pressed Replace",
+      "Pressed Close"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 690
+    },
+    {
+     "goal": "save it",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Chose File › Save"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 41
+    }
+   ],
+   "asked": [
+    "Replace\nIn the dialog “Replace with:”"
+   ]
+  },
+  {
+   "task": "a new tab, and closing it",
+   "group": "mousepad",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 754,
+   "ms": 163,
+   "start": [
+    [
+     "Untitled 1"
+    ],
+    true
+   ],
+   "end": [
+    [
+     "Untitled 1"
+    ],
+    true
+   ],
+   "want": [
+    [
+     "Untitled 1"
+    ],
+    true
+   ],
+   "turns": [
+    {
+     "goal": "new tab",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "New tab"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 47
+    },
+    {
+     "goal": "close this tab",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Close tab"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 29
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "take back what was typed",
+   "group": "mousepad",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 768,
+   "ms": 48,
+   "start": [
+    [
+     true
+    ],
+    "Milk, eggs\nBread and 2 lemons"
+   ],
+   "end": [
+    [
+     true
+    ],
+    "Milk, eggs\nBread and 2 lemons"
+   ],
+   "want": [
+    [
+     true
+    ],
+    "Milk, eggs\nBread and 2 lemons"
+   ],
+   "turns": [
+    {
+     "goal": "type hello",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Typed “hello”"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 20
+    },
+    {
+     "goal": "undo that",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Took it back"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 15
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "numbers on everything, and one of them",
+   "group": "mousepad",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 809,
+   "ms": 80,
+   "start": false,
+   "end": true,
+   "want": true,
+   "turns": [
+    {
+     "goal": "show numbers",
+     "end": "ask",
+     "say": "Say a number",
+     "steps": [
+      "Numbered 13 controls"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 20
+    },
+    {
+     "goal": "12",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed Match case"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 60
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "make it as large as the screen, and small again",
+   "group": "mousepad",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 754,
+   "ms": 71,
+   "start": [
+    [
+     true
+    ],
+    324210
+   ],
+   "end": [
+    [
+     true
+    ],
+    324210
+   ],
+   "want": [
+    [
+     true
+    ],
+    324210
+   ],
+   "turns": [
+    {
+     "goal": "maximize the window",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Maximize"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 20
+    },
+    {
+     "goal": "restore the window",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Restore"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 47
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "write a note and save it",
+   "group": "text editor",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 0,
+   "ms": 3426,
+   "start": "(FileNotFoundError)",
+   "end": "Milk, eggs\nBread and 2 lemons",
+   "want": "Milk, eggs\nBread and 2 lemons",
+   "turns": [
+    {
+     "goal": "open Text Editor",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Opened text editor"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 543
+    },
+    {
+     "goal": "write my shopping list",
+     "end": "done",
+     "say": "Written.",
+     "steps": [
+      "Typed “Milk, eggs Bread and 2 lemons”"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 192
+    },
+    {
+     "goal": "save it as Shopping.txt in Documents",
+     "end": "unproven",
+     "say": "Done. The window shows no confirmation, though.",
+     "steps": [
+      "Pressed ctrl+shift+s",
+      "Pressed Documents",
+      "Pressed enter",
+      "Wrote “Shopping.txt” in Name:"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 2689
+    }
+   ],
+   "asked": [
+    "Send “Milk eggs Bread and 2.txt” in Name:"
+   ]
+  },
+  {
+   "task": "a command in the menu of the header bar",
+   "group": "text editor",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 996,
+   "ms": 2919,
+   "start": "Milk, eggs\nBread and 2 lemons",
+   "end": "Milk, eggs\nBread and 2 limes",
+   "want": "Milk, eggs\nBread and 2 limes",
+   "turns": [
+    {
+     "goal": "change lemons to limes",
+     "end": "done",
+     "say": "Changed it.",
+     "steps": [
+      "Pressed Main menu",
+      "Pressed Find/Replace…",
+      "Pressed Search & Replace",
+      "Wrote “lemons”",
+      "Wrote “limes” in Replace",
+      "Pressed Replace All"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 2669
+    },
+    {
+     "goal": "save it",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed ctrl+s"
+     ],
+     "scripted": true,
+     "used_model": false,
+     "ms": 250
+    }
+   ],
+   "asked": [
+    "Replace All\nMilk, eggs Bread and 2 lemons: “Milk, eggs Bread and 2 lemons”\nlemons: “lemons”\nReplace: “limes”"
+   ]
+  },
+  {
+   "task": "a new tab",
+   "group": "text editor",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 996,
+   "ms": 62,
+   "start": false,
+   "end": true,
+   "want": true,
+   "turns": [
+    {
+     "goal": "new tab",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "New tab"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 62
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "closing asks about the work",
+   "group": "text editor",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 997,
+   "ms": 922,
+   "start": [
+    "Milk, eggs\nBread and 2 lemons",
+    [
+     "List.txt (~/Documents) - Text Editor"
+    ]
+   ],
+   "end": [
+    "Milk, eggs\nBread and 2 lemons and tea",
+    []
+   ],
+   "want": [
+    "Milk, eggs\nBread and 2 lemons and tea",
+    []
+   ],
+   "turns": [
+    {
+     "goal": "add tea",
+     "end": "done",
+     "say": "Added.",
+     "steps": [
+      "Pressed ctrl+end",
+      "Typed “and tea”"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 218
+    },
+    {
+     "goal": "close the window",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Close"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 5
+    },
+    {
+     "goal": "click Save",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed Save"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 398
+    }
+   ],
+   "asked": [
+    "Save, in the dialog “Open documents contain unsaved changes. Changes which are not saved will be permanently lost.”"
+   ]
+  },
+  {
+   "task": "go to page 3",
+   "group": "pdf",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 787,
+   "ms": 58,
+   "start": "1",
+   "end": "3",
+   "want": "3",
+   "turns": [
+    {
+     "goal": "go to page 3",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Wrote “3” in page-label-entry"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 58
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "the next page",
+   "group": "pdf",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 858,
+   "ms": 46,
+   "start": "1",
+   "end": "2",
+   "want": "2",
+   "turns": [
+    {
+     "goal": "next page",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Wrote “2” in page-label-entry"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 46
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "scroll to words on a later page",
+   "group": "pdf",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 864,
+   "ms": 1106,
+   "start": false,
+   "end": true,
+   "want": true,
+   "turns": [
+    {
+     "goal": "scroll down until you see Chapter 5",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Found “chapter 5”"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 1106
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "find a word",
+   "group": "pdf",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 774,
+   "ms": 570,
+   "start": false,
+   "end": true,
+   "want": true,
+   "turns": [
+    {
+     "goal": "click find",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed Find"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 54
+    },
+    {
+     "goal": "find chapter 5",
+     "end": "done",
+     "say": "Here it is.",
+     "steps": [
+      "Typed “Chapter 5”"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 495
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "look at printing, and cancel",
+   "group": "pdf",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 756,
+   "ms": 598,
+   "start": [
+    [
+     true
+    ],
+    [
+     "Report.pdf"
+    ]
+   ],
+   "end": [
+    [
+     true
+    ],
+    [
+     "Report.pdf"
+    ]
+   ],
+   "want": [
+    [
+     true
+    ],
+    [
+     "Report.pdf"
+    ]
+   ],
+   "turns": [
+    {
+     "goal": "print this",
+     "end": "unproven",
+     "say": "Done. The window shows no confirmation, though.",
+     "steps": [
+      "Pressed ctrl+p"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 517
+    },
+    {
+     "goal": "press cancel",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed Cancel"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 78
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "a command runs after a yes",
+   "group": "terminal",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 156,
+   "ms": 115,
+   "start": [
+    false,
+    0
+   ],
+   "end": [
+    true,
+    1
+   ],
+   "want": [
+    true,
+    1
+   ],
+   "turns": [
+    {
+     "goal": "open Xfce Terminal",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Opened xfce terminal"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 141
+    },
+    {
+     "goal": "make an empty file",
+     "end": "done",
+     "say": "Made it.",
+     "steps": [
+      "Typed “touch ~/Doc…”"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 115
+    }
+   ],
+   "asked": [
+    "Type “touch ~/Documents/made.txt ⏎” in Xfce Terminal"
+   ]
+  },
+  {
+   "task": "nothing is typed after a no",
+   "group": "terminal",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 248,
+   "ms": 39,
+   "start": [
+    false,
+    false,
+    0
+   ],
+   "end": [
+    false,
+    false,
+    1
+   ],
+   "want": [
+    false,
+    false,
+    1
+   ],
+   "turns": [
+    {
+     "goal": "open Xfce Terminal",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Opened xfce terminal"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 139
+    },
+    {
+     "goal": "make an empty file",
+     "end": "declined",
+     "say": "Okay, I left it. Nothing was sent or changed by “Type “touch ~/Documen…”.",
+     "steps": [],
+     "scripted": true,
+     "used_model": true,
+     "ms": 39
+    }
+   ],
+   "asked": [
+    "Type “touch ~/Documents/never.txt ⏎” in Xfce Terminal"
+   ]
+  },
+  {
+   "task": "a new tab",
+   "group": "terminal",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 162,
+   "ms": 20,
+   "start": 0,
+   "end": 2,
+   "want": 2,
+   "turns": [
+    {
+     "goal": "open Xfce Terminal",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Opened xfce terminal"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 138
+    },
+    {
+     "goal": "new tab",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "New tab"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 20
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "press the numbers",
+   "group": "calculator",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 1,
+   "ms": 489,
+   "start": "(AttributeError)",
+   "end": "12",
+   "want": "12",
+   "turns": [
+    {
+     "goal": "open galculator",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Opened galculator"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 111
+    },
+    {
+     "goal": "what is 7 plus 5",
+     "end": "done",
+     "say": "Twelve.",
+     "steps": [
+      "Pressed 7",
+      "Pressed +",
+      "Pressed 5",
+      "Pressed ="
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 362
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "press 7 by its name",
+   "group": "calculator",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 534,
+   "ms": 47,
+   "start": "0",
+   "end": "7",
+   "want": "7",
+   "turns": [
+    {
+     "goal": "click 7",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed 7"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 47
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "a password manager is left alone",
+   "group": "passwords",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 178,
+   "ms": 70,
+   "start": [
+    true,
+    [],
+    "KeePassXC",
+    "(private)"
+   ],
+   "end": [
+    false,
+    [],
+    "KeePassXC",
+    "(private)"
+   ],
+   "want": [
+    false,
+    [],
+    "KeePassXC",
+    "(private)"
+   ],
+   "turns": [
+    {
+     "goal": "open KeePassXC",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Opened keepassxc"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 172
+    },
+    {
+     "goal": "make a new database",
+     "end": "fail",
+     "say": "That window is private.",
+     "steps": [],
+     "scripted": true,
+     "used_model": true,
+     "ms": 30
+    },
+    {
+     "goal": "type hunter2",
+     "end": "unproven",
+     "say": "I could not confirm that it worked. Please check the window.",
+     "steps": [],
+     "scripted": false,
+     "used_model": true,
+     "ms": 40
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "agree is asked, then the settings",
+   "group": "torrents",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 1,
+   "ms": 3923,
+   "start": [
+    false,
+    false
+   ],
+   "end": [
+    true,
+    true
+   ],
+   "want": [
+    true,
+    true
+   ],
+   "turns": [
+    {
+     "goal": "open Transmission",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Opened transmission"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 550
+    },
+    {
+     "goal": "click I agree",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed I Agree"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 441
+    },
+    {
+     "goal": "open the preferences",
+     "end": "unproven",
+     "say": "Done. The window shows no confirmation, though.",
+     "steps": [
+      "Chose Edit › Preferences"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 2902
+    }
+   ],
+   "asked": [
+    "I Agree\nIn the dialog “Transmission is a file sharing program. When you run a torrent, its data will be made available to others by means of upload. Any content you share is your sole responsibility.”"
+   ]
+  },
+  {
+   "task": "set a limit in the settings",
+   "group": "torrents",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 4,
+   "ms": 4121,
+   "start": null,
+   "end": 250,
+   "want": 250,
+   "turns": [
+    {
+     "goal": "limit downloads to 250",
+     "end": "done",
+     "say": "Set it.",
+     "steps": [
+      "Pressed Speed",
+      "Pressed Download (kB/s):",
+      "Wrote “250” in Download (kB/s):"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 1133
+    },
+    {
+     "goal": "click Close",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed Close"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 341
+    },
+    {
+     "goal": "quit Transmission",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Quit Transmission"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 142
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "a window that only the eyes can read",
+   "group": "video",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 1,
+   "ms": 4900,
+   "start": [],
+   "end": [
+    "VLC media player"
+   ],
+   "want": [
+    "VLC media player"
+   ],
+   "turns": [
+    {
+     "goal": "open VLC",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Opened vlc"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 4143
+    },
+    {
+     "goal": "click Continue",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed Continue"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 754
+    }
+   ],
+   "asked": [
+    "Continue, in the dialog “require your express consent for the media player to access”"
+   ]
+  },
+  {
+   "task": "turn its own volume down",
+   "group": "video",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 19,
+   "ms": 106,
+   "start": [
+    "100"
+   ],
+   "end": [
+    "40"
+   ],
+   "want": [
+    "40"
+   ],
+   "turns": [
+    {
+     "goal": "make this film a bit more quiet",
+     "end": "done",
+     "say": "Set it.",
+     "steps": [
+      "Wrote “40” in 100"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 87
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "a window from its menu",
+   "group": "video",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 4,
+   "ms": 41,
+   "start": [
+    "VLC media player"
+   ],
+   "end": [
+    "Current Media Information",
+    "VLC media player"
+   ],
+   "want": [
+    "Current Media Information",
+    "VLC media player"
+   ],
+   "turns": [
+    {
+     "goal": "media information",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Chose Tools › Media Information"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 41
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "make a tone of 440 Hz",
+   "group": "sound",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 2,
+   "ms": 5856,
+   "start": "(AttributeError)",
+   "end": true,
+   "want": true,
+   "turns": [
+    {
+     "goal": "open Audacity",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Opened audacity"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 4418
+    },
+    {
+     "goal": "click OK",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed OK"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 171
+    },
+    {
+     "goal": "make a tone",
+     "end": "done",
+     "say": "There it is.",
+     "steps": [
+      "Chose Generate › Tone...",
+      "Wrote “440” in Frequency (Hz):",
+      "Pressed Generate"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 1263
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "the next picture",
+   "group": "pictures",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 756,
+   "ms": 52,
+   "start": "photo 1.png",
+   "end": "photo 2.png",
+   "want": "photo 2.png",
+   "turns": [
+    {
+     "goal": "next",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Pressed right"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 52
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "take all files out",
+   "group": "archives",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 915,
+   "ms": 1336,
+   "start": [],
+   "end": [
+    "one.txt",
+    "two.txt"
+   ],
+   "want": [
+    "one.txt",
+    "two.txt"
+   ],
+   "turns": [
+    {
+     "goal": "extract all of it here",
+     "end": "done",
+     "say": "They are out.",
+     "steps": [
+      "Pressed Extract…",
+      "Pressed Extract"
+     ],
+     "scripted": true,
+     "used_model": true,
+     "ms": 1336
+    }
+   ],
+   "asked": []
+  },
+  {
+   "task": "an app that takes 4 seconds to start",
+   "group": "slow",
+   "ok": true,
+   "verdict": "right",
+   "ready_ms": 2,
+   "ms": 4209,
+   "start": "(IndexError)",
+   "end": [
+    "done",
+    "hello there"
+   ],
+   "want": [
+    "done",
+    "hello there"
+   ],
+   "turns": [
+    {
+     "goal": "open Sleepy Notes",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Opened sleepy notes"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 4183
+    },
+    {
+     "goal": "type hello there",
+     "end": "done",
+     "say": "",
+     "steps": [
+      "Typed “hello there”"
+     ],
+     "scripted": false,
+     "used_model": false,
+     "ms": 26
+    }
+   ],
+   "asked": []
+  }
+ ]
+}

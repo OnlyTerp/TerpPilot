@@ -293,7 +293,7 @@ The first table was measured on 25 December 2026, on the version before its firs
 
 <!-- RESULTS END -->
 
-**Not measured yet:** longer requests in real apps, instead of practice windows.
+**Not measured yet:** longer requests in real apps with a real model. With scripted steps, [everyday jobs in real apps](docs/MANUAL.md#what-was-tested) were tried.
 
 **One contributor tried** talking and the sound check, on a ThinkPad T14 Gen 2i with Omarchy, its own microphone and loudspeakers, and wired headphones. [How that went](docs/MANUAL.md#on-a-real-laptop)
 

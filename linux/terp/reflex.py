@@ -16,6 +16,7 @@ from urllib.parse import quote_plus, urlsplit
 
 from . import when, words
 from .core import Row, Step
+from .gate import in_files
 from .when import JOINED, SPANS, lasting, number
 from .words import best_row, clean, rows_named
 
@@ -429,6 +430,9 @@ def film(said: str) -> dict | None:
 # ---- naming a thing ----
 
 _AIM = re.compile(r"(?:(click|press|tap|hit|push)(?: on)?|(?:go|take me|bring me|get me|get)(?: back)?(?: over)? (?:to|on)|(?:go)|open(?: up)?|show(?: me)?|switch(?: back| over)? to|check|pull up|bring up|launch|start|start up|run|select|choose) (?:(?:the|my|that|this|a) )?(.+)")
+_PAGE = re.compile(r"(?:(?:go|jump|turn|skip|scroll) to |show(?: me)? |open )?(?:the )?page(?: number)? (\w+(?: \w+)?)|(?:(?:go|jump|turn|skip) to )?(?:the )?(next|previous) page")
+_PICTURE = re.compile(r"(?:(?:go to|show(?: me)?|open) )?(?:the )?(next|previous)(?: (?:picture|photo|image|one))?")
+_SHOWN_PICTURE = re.compile(r"(?i)\.(?:jpe?g|png|gif|webp|bmp|tiff?|heic|avif|svg)\b")
 _POINT = re.compile(r"(?:circle|highlight|mark|point (?:at|to)|underline|show me where|where(?:'s| is)|find me)(?: (?:the|my|that|this))? (.+?)(?: is)?")
 _CLOSE = re.compile(r"(?:quit|exit|close)(?: out of)? (?:the |my |this |that )?(.+?)(?: (?:app|window|program))?")
 _KIND_WORD = re.compile(r" (?:button|link|icon|page|section|option|menu|feed|timeline|screen|tab|field|box|checkbox|channel|chat|conversation|entry)$")
@@ -997,7 +1001,12 @@ class _Look:
         """A menu command said by its name: "new folder", "show sidebar". Only the exact words, and only when there is one of them."""
         if len(want) < 3 or len(want.split()) > 5:
             return None
-        hits = [p for p in self.menu() if len(p) > 1 and clean(p[-1]) == want]
+        bare = lambda t: re.sub(r"\b(?:a|an|the|my|this|new) (?=\w)", "", t)          # "insert a table" is Insert Table
+        all_ = [(p, clean(p[-1])) for p in self.menu() if len(p) > 1]
+        hits = [p for p, t in all_ if t == want] or [p for p, t in all_ if " " in bare(want) and bare(want) in (bare(t), bare(clean(f"{p[0]} {p[-1]}")))]         # and "insert a page break" is Insert > Page Break
+        if len(hits) > 1:                           # "save" is File > Save, not Format > Image > Save
+            top = min(map(len, hits))
+            hits = [p for p in hits if len(p) == top]
         return dict(do="menu", path=hits[0]) if len(hits) == 1 else None
 
     def has(self, name: str) -> bool:
@@ -1007,8 +1016,9 @@ class _Look:
         return bool(self.desktop is not None and name and self.desktop.is_running(name))
 
 
-def _click(r: Row) -> list[dict]:
-    return [dict(do="click", id=r.id)]
+def _click(r: Row, opens: bool = False) -> list[dict]:
+    """`opens`: said with "open". In a list of files a press only chooses a line, and opening it takes more."""
+    return [dict(do="click", id=r.id, **(dict(open=True) if opens and r.kind == "row" and not r.web else {}))]
 
 
 def _tab(want: str, rows: list[Row]) -> Row | None:
@@ -1238,6 +1248,10 @@ def shortcut_mention(phrase: str, choices: int, routines) -> bool:
             or bool(choices and pick(phrase, choices) is not None))
 
 
+_UPWARD = re.compile(r"(?:go |move )?up (?:one|a) (?:folder|level|directory)|(?:(?:go|take me) (?:up )?to |open )?the (?:parent|enclosing) (?:folder|directory)|(?:go )?one (?:folder|level) up|go up")          # "go up" scrolls everywhere else
+_REDO = re.compile(r"redo (?:it|that|this)")
+
+
 def _find(text: str, at: _Look, full: bool = False) -> list[dict] | None:
     said = plain(text)
     w = said.split()
@@ -1252,6 +1266,10 @@ def _find(text: str, at: _Look, full: bool = False) -> list[dict] | None:
         return [dict(do="unwatch")]
     if ctx.get("sought") and _ONWARD.fullmatch(said):
         return [dict(do="onward")]
+    if _UPWARD.fullmatch(said) and at.screen is not None and in_files(at.screen):
+        return [dict(do="key", keys="alt+up")]
+    if _REDO.fullmatch(said) and at.screen is not None and (step := at.in_menu("redo")):
+        return [step]
     if _ALOUD.fullmatch(said):
         try:
             return [dict(do="aloud")] if at.screen is not None and at.screen.selection() else None
@@ -1328,6 +1346,12 @@ def _find(text: str, at: _Look, full: bool = False) -> list[dict] | None:
         return None
     if _PACE.fullmatch(said):
         return [dict(do="pace", faster=not said.startswith("slow") and "slower" not in said)] if ctx.get("rolling") else None
+    if at.screen is not None and not at.browser:
+        if (m := _PAGE.fullmatch(said)) and (m[2] or number(m[1])) and (box := next((r for r in at.rows() if r.kind == "field" and r.enabled and not r.web and "page" in clean(r.label or r.hint).split() and r.value.strip().isdigit()), None)):
+            to = max(1, number(m[1]) if m[1] else int(box.value) + (1 if m[2] == "next" else -1))
+            return [dict(do="set", id=box.id, value=str(to))]           # the box with the number of the page, as a reader of documents has it
+        if (m := _PICTURE.fullmatch(said)) and _SHOWN_PICTURE.search(at.screen.title or "") and not best_row(m[1], at.rows()):
+            return [dict(do="key", keys="right" if m[1] == "next" else "left")]
     if step := _fixed(said):
         act = step.get("act") or step.get("keys")
         if act in ("next tab", "previous tab") and not at.browser:
@@ -1377,8 +1401,10 @@ def _find(text: str, at: _Look, full: bool = False) -> list[dict] | None:
                 if _SHELLS.search(f"{at.screen.app} {at.screen.bundle}"):
                     return [dict(do="key", keys=keys.replace("ctrl", "ctrl+shift"))] if keys_name in ("copy", "paste") else None
                 return [dict(do="key", keys=keys)]
-        if (m := re.fullmatch(r"save(?: (?:it|this|that|the file|this file|the document|this document|my work))", said)):
-            return [m] if (m := at.in_menu("save")) else None
+        if (m := re.fullmatch(r"(save|print)(?: (?:it|this|that|(?:the|this|my) (?:file|document|letter|page|sheet|note|text)|my work))", said)):
+            if step := at.in_menu(m[1]):
+                return [step]
+            return [dict(do="key", keys="ctrl+s")] if m[1] == "save" and not at.menu() and not at.browser and any(r.kind == "area" for r in at.rows()) and not _SHELLS.search(f"{at.screen.app} {at.screen.bundle}") else None         # an editor without menus
     if m := _POINT.fullmatch(said):
         rows = at.rows()
         r = best_row(m[1], rows, any=True) or best_row(_KIND_WORD.sub("", m[1]), rows, any=True)
@@ -1413,6 +1439,8 @@ def _find(text: str, at: _Look, full: bool = False) -> list[dict] | None:
         target = _target_name(name, text)
         if not at.has(target) and name not in HOMES and not rows_named(name, at.rows()) and (hit := _window(target, desktop)):
             return [dict(do="window", window=hit)]
+    if (m := re.fullmatch(r"double click(?: on)? (?:(?:the|my|that|this) )?(.+)", said)) and (r := best_row(m[1], [r for r in at.rows() if r.kind == "row" and not r.web])):
+        return _click(r, True)
     m = _AIM.fullmatch(said)
     if not m:                                       # just "notifications", or "no, the home button", or a menu command by its name
         alone = _KIND_WORD.sub("", re.sub(r"^(?:the|my) ", "", said))
@@ -1422,7 +1450,11 @@ def _find(text: str, at: _Look, full: bool = False) -> list[dict] | None:
             return _click(r)
         if said == "play":
             return [_pc("play")]
-        return [x] if (x := at.in_menu(said)) else None
+        if x := at.in_menu(said):
+            return [x]
+        # "Make it bold", "center this": the button of that name, with what is selected. Not in a page, where "like this" can mean one of many.
+        m = re.fullmatch(r"(?:make|set) (?:it|this|that|the (?:text|selection)) (\w+)|(cent(?:er|re)|justify|indent) (?:it|this|that|the (?:text|selection))", said) if at.screen is not None and not at.browser else None
+        return _click(r) if m and (r := best_row(m[1] or m[2], [r for r in at.rows() if r.kind in ("button", "checkbox") and not r.web and r.hint != "seen"])) else None
     press, want = bool(m[1]), m[2]
     bare = _KIND_WORD.sub("", want)
     if want in _ITSELF or want.split()[-1] in _UNFINISHED - {"new", "like"} and len(want.split()) > 1:
@@ -1458,15 +1490,19 @@ def _find(text: str, at: _Look, full: bool = False) -> list[dict] | None:
         if r := button(want):
             return _click(r)
         return [_pc(want)] if not button(other) and not rows_named(want, rows) else None         # it plays already, and the key would stop it
-    going = not press
+    going, opens = not press, re.match(r"(?:open|launch)\b", said) is not None
     hits = [rows_named(x, rows, going=going) for x in dict.fromkeys((want, bare))]
     if r := next((x[0] for x in hits if len(x) == 1), None):
-        return _click(r)
+        return _click(r, opens)
     if press and not any(hits) and at.screen is not None and not _SHELLS.search(f"{at.screen.app} {at.screen.bundle}"):
         # In a window that is only read in its picture, a menu or a flat button has no box around it. All of the words have to be the same.
         seen = [r for r in rows if r.kind == "text" and r.hint == "seen" and clean(r.label) in (want, bare)]
         if len(seen) == 1:
             return _click(seen[0])
+    if opens and not any(hits) and getattr(at.screen, "silent", None):          # the icons of a file manager that tells nothing about them
+        seen = [r for r in rows if r.hint == "seen" and clean(r.label) in (want, bare)]
+        if len(seen) == 1:
+            return [dict(do="click", id=seen[0].id, open=True)]
     if press and (keys := _keys(said)) and not hits[0]:
         return keys if at.there else None
     several = next((x for x in hits if len(x) > 1), [])
@@ -1596,6 +1632,19 @@ def launch_question(text: str) -> bool:
     return False
 
 
+_NODS = frozenset(("ok", "okay"))
+
+
+def in_dialog(text: str, screen) -> list[Step] | None:
+    """"Cancel", or "OK": the button with exactly this name, in the dialog that is open. None if there is no dialog, or not one such button."""
+    if screen is None or getattr(screen, "dialog", None) is None or screen.partial:
+        return None
+    want = clean(text)
+    want = "ok" if want in _NODS else want
+    hits = [r for r in screen.rows if r.kind == "button" and r.enabled and not r.web and ("ok" if clean(r.label) in _NODS else clean(r.label)) == want]
+    return [Step(s) for s in _click(hits[0])] if want and len(hits) == 1 else None
+
+
 def match(text: str, screen=None, desktop=None, context: dict | None = None) -> list[Step] | None:
     """What to do for these words, all of it, or None when a model has to."""
     ctx = dict(context or {})
@@ -1619,6 +1668,8 @@ def match(text: str, screen=None, desktop=None, context: dict | None = None) -> 
         return [got]
     if words.is_stop(text) or words.is_goodbye(text):
         return None                                 # whoever listens knows these before asking here
+    if ctx.get("nods") and clean(text) in _NODS:
+        return in_dialog(text, screen)
     if (last := ctx.get("last")) and (fixed := corrected(text, last)):
         at = _Look(screen, desktop, ctx)
         got = _find(fixed[0], at)

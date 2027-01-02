@@ -200,11 +200,15 @@ class X11:
         for name in ("_NET_CLIENT_LIST_STACKING", "_NET_CLIENT_LIST"):
             if isinstance(v := self._get(self._root, name), list):
                 return list(dict.fromkeys(v))
-        found = []                                  # a window manager from before EWMH
+        from Xlib import error
+        found = []                                  # a window manager from before EWMH, or Xfwm4 while no window is open
         for w in self._root.query_tree().children:
-            for c in [w, *w.query_tree().children]:
-                if self._get(c, "WM_STATE"):
-                    found.append(c.id)
+            try:
+                for c in [w, *w.query_tree().children]:
+                    if self._get(c, "WM_STATE"):
+                        found.append(c.id)
+            except error.XError:
+                continue                            # it closed just now, and that is no reason to know nothing about the others
         return found
 
     def _pid(self, w: Any) -> int:
@@ -300,6 +304,7 @@ class X11:
                     continue
                 app, bundle, pid = self._about(w)
                 info = WindowInfo(0, app, self._title(w), wid == active, bundle, pid, wid, self._frame(w), self._hidden(w, states))
+                info.surface = self._inside(w)      # what the program itself draws, below the title bar of the window manager. GTK 4 counts from there
                 on = self._first(w, "_NET_WM_DESKTOP")
                 found.append((0 if info.current else 3 if info.minimized else 1 if None in (on, here) or on in (here, NOT) else 2, info))
             except error.XError:

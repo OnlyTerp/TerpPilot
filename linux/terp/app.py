@@ -982,7 +982,11 @@ class Assistant:
                 self.waiting.append(Next(self._corrected(t), shown=t, first=LEAD.sub("", t), from_voice=not typed))
             return self._reply(v == "yes", onset=onset)
         if words.is_stop(t):
-            return self._stop()
+            name = words.cancels(t) if self._nothing_on() else ""
+            self._stop()
+            if name:                                                            # there is nothing to stop, so it can only mean the dialog in front
+                self._request(Next(t, direct=True, began=at or time.time(), from_voice=not typed, work=lambda p: p.answer_dialog(name)))
+            return
         if (not typed and self.parts.pilot and self.parts.pilot.answering_chess_side(t)
                 and (self._talks() or 0 < at <= self.quiet_since)):
             return  # part of our own question, not a choice
@@ -1057,6 +1061,13 @@ class Assistant:
             self.yours = True
             return
         self._request(n)
+
+    def _nothing_on(self) -> bool:
+        """Is there nothing of Terp's that "cancel" could mean? No job, question, watch, voice or half sentence."""
+        p = self.parts.pilot
+        return bool(p) and not (self.job or self.busy or self.trial or self.waiting or self.amend or self.begun or self._opening or self.dictating or self.chess_report or self.numbered or self.locked or self.closing or self._talks()
+                                or self._sound_check is not None or getattr(getattr(self, "second", None), "busy", False) or p.rolling or getattr(p, "_open_question", False) or getattr(p, "_choice", None)
+                                or any(getattr(w, "repeat", False) for w in self.watches))
 
     def _echo(self, t: str, at: float = 0.0) -> bool:
         """Terp may hear itself read the question out. A yes that stands in the question counts only once it is quiet."""

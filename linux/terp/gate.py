@@ -262,6 +262,11 @@ def _is(kind: re.Pattern, s: Screen) -> bool:
     return bool(kind.fullmatch(ident) or kind.fullmatch(str(s.app or "").lower().strip().replace(" ", "-")))
 
 
+def in_files(s: Screen) -> bool:
+    """Is this a file manager?"""
+    return _is(_FILES, s)
+
+
 # The box where an editor takes commands and names of tasks. It calls itself a search, but what is typed there runs.
 _LAUNCHER = re.compile(r"\bcommands?\b|\bby name\b|everywhere|\bactions?\b|\btasks?\b|\bto run\b|\bappend\b|\bbefehl|\bcommandes?\b|\bcomandos?\b|\bcomand[oi]\b", I)
 _NOTEBOOK = re.compile(r"\bjupyter|\bcolab\b|\bkaggle\b|\bipynb\b|\bdatabricks\b|\bobservable\b", I)
@@ -656,6 +661,13 @@ _PASTES = re.compile(r"\b(?:paste|insert|run|execute|einfügen|ausführen|coller
 _TO = re.compile(r"(?:to|recipients?|an|à|para|a|do|aan|till|til)\b", I)
 _SENDS = re.compile(r"\b(send|submit|post|publish|share|reply|tweet|toot|repost|senden|absenden|abschicken|veröffentlichen|teilen|antworten|envoyer|publier|partager|répondre|soumettre|enviar|publicar|compartir|responder|compartilhar|partilhar|postar|invia|pubblica|condividi|rispondi)\b", I)
 _PROGRAM = re.compile(r"\.(?:sh|bash|run|bin|appimage|desktop|deb|rpm|flatpak(?:ref|repo)?|snap|exe|msi|bat|jar|py|pl|rb|js|out|apk|elf|command)\W*$", I)
+
+
+def _runs(name: str) -> bool:
+    """Is this the name of a program? A line of a list says more than the name: "setup.sh · 2 kB"."""
+    return any(_PROGRAM.search(p) for p in re.split(r" · |[;,] ", name))
+
+
 # What is typed after one of these is a password or a code. It stands in front of the cursor in a terminal.
 _WANTS = re.compile(r"(?<![\w\\/.-])(?:pass(?:word|wort|phrase|code)|kennwort|contraseña|mot de passe|senha|palavra-passe|wachtwoord|hasło|пароль|pin|otp|(?:verification|one-time|authentication|2fa|security) code)\b[^\n]{0,80}[:?>]\s*$|(?:パスワード|密码|密碼)[^\n]{0,40}[:?>：]\s*$", I)
 _CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
@@ -923,7 +935,7 @@ def risk(step: Step, s: Screen, typed: tuple[str, str] | None = None, spoken: st
             r = replace(r, kind="button")       # plain words that are pressed are a button somebody drew
         if what is None and not shown(r.name) and typed and typed[1] and r.kind == "button" and not searches(typed[0]):
             what = "Press a button that has no name"
-        if what is None and _is(_FILES, s) and r.kind in ("row", "text", "image", "button") and not r.web and _PROGRAM.search(shown(r.name)):
+        if what is None and (_is(_FILES, s) or step.get("open")) and r.kind in ("row", "text", "image", "button") and not r.web and (_PROGRAM.search(shown(r.name)) or _runs(r.name)):
             return f"Open “{_name(r.name, 120)}”, which can run as a program"
         if what is None and (_is(_SETTINGS, s) or _is(_STORE, s) or _is(_DISKS, s)):
             if r.kind == "button" and _protects(s) and not _HARMLESS.fullmatch(shown(r.name)):
@@ -998,7 +1010,7 @@ def _key(keys: str, s: Screen, at: Row | None, typed: tuple[str, str] | None, sp
             return f"Delete for good, past the trash, in {app}: {what or 'what is selected'}"
         if c.erases and c.key == "delete":
             return f"Put in the trash in {app}: {what or 'what is selected'}"
-        if c.key == "enter" and _PROGRAM.search(what):
+        if c.key == "enter" and _runs(what):
             return f"Open “{_name(what, 120)}”, which can run as a program"
     presses, bare = c.key in ("enter", "space"), c.mods <= {"shift", "alt", "altgr"} or c.key == "space"            # a page takes shift and enter for a press, too, and space whatever is held with it
     about = next((w for w in s.dialog or [] if _says_grave(w)), None)

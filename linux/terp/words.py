@@ -90,6 +90,16 @@ def is_stop(text: str) -> bool:
     return bool(mandarin_stop(text) or _STOP.fullmatch(clean(text))) or _foreign_stop(text)
 
 
+# Of the words for stop, those that also stand on a button.
+_CANCEL = re.compile(r"(?:please )?(cancel|abbrechen|cancelar|cancela|annulla|annule|取消)(?: please)?")
+
+
+def cancels(text: str) -> str:
+    """The name of the button, if these words are nothing but that."""
+    m = _CANCEL.fullmatch(clean(text)) if "?" not in text else None
+    return m[1] if m else ""
+
+
 _ENOUGH = re.compile(r"(?:(?:ok|okay|alright|all right|yeah|yep|terp ?pilot|terp|right|perfect|nice|cool|and|just|you can|please) )*(?:stop (?:the )?scroll(?:ing)?|stop there|(?:right )?there|that's (?:good|enough|fine|it|perfect)|"
                      r"enough|hold it|hold up|pause|pause it|pause (?:the )?scroll(?:ing)?|wait|good|quit scrolling|don't scroll)(?: (?:please|now|there|terp ?pilot|terp|for now|thanks|thank you))*")
 
@@ -562,8 +572,8 @@ def bare_label(label: str) -> str:
 
 @functools.lru_cache(4096)
 def lead(label: str) -> str:
-    """The name itself, where a control says more than that: "Robin (direct message), Offline"."""
-    for p in re.split(r"\s*[(,]\s*", label):
+    """The name itself, where a control says more than that: "Robin (direct message), Offline", or a line of a table: "Budget.txt · 2 kB"."""
+    for p in re.split(r"\s*[(,]\s*| · ", label):
         w = words(p)
         if set(w) - NOISE and not _COUNT.fullmatch(" ".join(w)):
             return " ".join(w)
@@ -597,6 +607,8 @@ def rows_named(name: str, rows: list[Row], going: bool = False, any: bool = Fals
     hits = [x for x in able if x[1][1] in wanted or x[1][0] == want] or [x for x in able if x[1][2] == want]
     if not hits and len(want) > 4:
         hits = [x for x in able if want[0] == x[1][1][:1] and nearly(want, x[1][1]) or want[0] == x[1][2][:1] and nearly(want, x[1][2])]
+    if not hits:                                    # "open budget" is Budget.txt, if there is no other
+        hits = [x for x in able if x[0].kind == "row" and (m := re.fullmatch(r"(.+)\.\w{1,5}", x[0].label.split(" · ")[0])) and clean(m[1]) == want]
     hits = [r for r, n in hits if n[0] == want] or [r for r, _ in hits]
     if going:
         hits = [r for r in hits if r.kind == "link"] or hits
