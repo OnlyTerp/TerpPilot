@@ -27,7 +27,10 @@ def tame(name, file=False):
         return SAID[name.strip()]
     if re.fullmatch(r"<local\d+>", name):         # Java was built without the names
         return "a value"
-    name = re.sub(r"[^\w .@/\\:+\-\[\]$#<>()*,&=?!']", "", last(name) if file else name)
+    raw = last(name) if file else name
+    if re.search(r"(?i)https?://|[|;&]\s*(?:iex|cmd|curl|powershell|(?:ba|z)?sh)\b|\bsystem:", raw):
+        return "something that I leave out"
+    name = re.sub(r"[^\w .@/\\:+\-\[\]$#<>()*,&=?!']", "", raw)
     if not name.strip():
         return "an empty text"
     if len(name.split()) > 6 or " " in name and ORDERS.search(name):
@@ -64,7 +67,7 @@ def place(spot, long=True):
     if not spot.file or spot.file.startswith("node:"):          # the inside of Node tells nobody anything
         return ""
     at = re.sub(r"[^\w .@+\-\[\]$()]", "", last(spot.file))
-    at = at if len(at) <= 60 and not ORDERS.search(at) else "a file with a strange name"
+    at = at if len(at) <= 60 and not (" " in at and ORDERS.search(at)) else "a file with a strange name"
     name = "" if "<anonymous>" in spot.name else re.split(r"[.:/]+", re.sub(r"<[^>]*>|\[as .*|\{.*|\(.*", "", re.sub(r"\(\*?(\w+)\)\.", r"\1.", spot.name)).strip(". :"))[-1]
     named = f", in {name}" if long and re.fullmatch(r"[\w$]{1,40}", name) and name not in ("Object", "module", "eval") else ""
     return at + (f", line {spot.line}" if spot.line else "") + named

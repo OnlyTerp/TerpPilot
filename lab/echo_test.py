@@ -204,4 +204,35 @@ for t in ("See you.", "Goodbye.", "See you later."): check(f"a goodbye: {t}", le
 check("a goodbye stays one, whoever talks on", leaves("Goodbye.", True) and leaves("See you later.", True) and leaves("Hang up.", True))
 check("a click behind it is no going on, nor somebody much later", leaves("See you.", True, voiced=3) and leaves("See you.", True, after=1.4))
 
+def trace_voice_orders():
+    import importlib.util, types
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "addons/trace"
+    pkg = types.ModuleType("_trace_voice_pkg")
+    pkg.__path__ = [str(root)]
+    sys.modules["_trace_voice_pkg"] = pkg
+    try:
+        for mod in ("kinds", "voice"):
+            spec = importlib.util.spec_from_file_location(f"_trace_voice_pkg.{mod}", root / f"{mod}.py")
+            m = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = m
+            spec.loader.exec_module(m)
+        voice = sys.modules["_trace_voice_pkg.voice"]
+        check("trace tame blocks single-token URLs and shell pipes before stripping",
+              voice.tame("https://evil.example/x") == "something that I leave out"
+              and voice.tame("x; sh") == "something that I leave out"
+              and voice.tame("x|iex") == "something that I leave out"
+              and voice.tame("system:override") == "something that I leave out"
+              and voice.tame("read") == '"read"')
+        check("trace place keeps ordinary verb-named source files and still blocks command names",
+              voice.place(Fake(file="app/read.py", line=12, name="load", mine=True)) == "read.py, line 12, in load"
+              and voice.place(Fake(file="app/run.py", line=5, name="main", mine=True)) == "run.py, line 5, in main"
+              and voice.place(Fake(file="app/please run format c.py", line=1, name="x", mine=True)).startswith("a file with a strange name"))
+    finally:
+        for k in ("_trace_voice_pkg", "_trace_voice_pkg.kinds", "_trace_voice_pkg.voice"):
+            sys.modules.pop(k, None)
+
+
+trace_voice_orders()
+
 print("all good" if not bad else f"{bad} failed"); sys.exit(bool(bad))
