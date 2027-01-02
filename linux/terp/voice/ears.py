@@ -769,7 +769,7 @@ class Ears:
                 if len(phrase) * WINDOW > LONGEST:              # cut where it is quietest
                     n = len(phrase)
                     i = min(range(n - 94, n - 6), key=lambda k: float(sum(np.abs(w).mean() for w in phrase[k:k + 3]))) + 1
-                    head, phrase, mine, asked = phrase[:i], phrase[i:], turn, 0
+                    head, phrase, mine, asked, text, read_at = phrase[:i], phrase[i:], turn, 0, None, -1
                     jobs.put((np.concatenate(head), lambda words_, mine=mine: self._put((time.monotonic(), ("read", mine, -1, words_)))), "keep")
                 if held:
                     continue
