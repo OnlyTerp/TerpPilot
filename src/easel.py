@@ -791,14 +791,22 @@ class Easel:
         items, u = self.things, self.u
         if not items:
             return
-        up = {}
+        up = {id(s): None for s in items}
+
+        def climbs(p, q):
+            while p is not None:
+                if p is q:
+                    return True
+                p = up.get(id(p))
+            return False
         for s in items:
             p = self.named(s.get("under")) if s.get("under") is not None else None
-            up[id(s)] = p if p is not s else None
+            if p is not None and not climbs(p, s):
+                up[id(s)] = p
         rest = []
         for a in self.arrows:
             p, q = (self.named(a.get(k)) for k in ("from", "to"))
-            if p and q and up[id(q)] is None and p is not q and items.index(p) < items.index(q):
+            if p and q and up[id(q)] is None and not climbs(p, q) and items.index(p) < items.index(q):
                 up[id(q)] = p
             elif not (p and q and up[id(q)] is p):
                 rest.append(a)
