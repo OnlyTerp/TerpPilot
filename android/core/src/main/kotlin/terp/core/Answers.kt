@@ -46,7 +46,7 @@ internal object Answers {
         joined.joinToString("|", transform = Regex::escape) +
             """|(?<![\p{L}\p{M}\p{N}])(?:""" + spaced.joinToString("|", transform = Regex::escape) + """)(?![\p{L}\p{M}\p{N}])"""
     })
-    private val level = Regex("$ARTICLE(?:${name.pattern})(?:[ :：をは]*)(?:(?:$TO) )?(\\p{Nd}{1,3}) ?[%٪％]?")
+    private val level = Regex("$ARTICLE(?:${name.pattern})(?:[ :：をは]*)(?:(?:$TO) )?(\\p{Nd}{1,3}) ?[%٪％]?[.!。！।]?")
     private val bareName = Regex("$ARTICLE(?:${name.pattern})[.!。！।]*")
 
     /** Only the name of the phone's volume, as an answer to "Which volume do you mean?" */
