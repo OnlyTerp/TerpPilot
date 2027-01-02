@@ -84,5 +84,31 @@ class ForgetRetry(unittest.TestCase):
         self.assertEqual(self.pending.read_bytes(), b"partial")
 
 
+class PracticeInternetBool(unittest.TestCase):
+    def test_bool_json_not_treated_as_http_status(self):
+        kit_dir = str(Path(__file__).resolve().parents[1] / "kit")
+        if kit_dir not in sys.path:
+            sys.path.append(kit_dir)
+        import practice
+        import sites
+
+        host = practice.Host()
+        rules = {"api.example.com": {}}
+        host.web["https://api.example.com/ok"] = True
+        host.web["https://api.example.com/no"] = False
+        host.web["https://api.example.com/missing"] = 404
+
+        self.assertEqual(host.internet(rules, "api.example.com", "/ok", "GET", None, ""), (200, "", b"true"))
+        self.assertEqual(host.internet(rules, "api.example.com", "/no", "GET", None, ""), (200, "", b"false"))
+        self.assertEqual(host.internet(rules, "api.example.com", "/missing", "GET", None, ""), (404, "", b""))
+
+        ans = sites.fetch(rules, "https://api.example.com/ok", None, None, "GET", lambda *a: False, host.pretend)
+        self.assertEqual(ans.status, 200)
+        self.assertIs(ans.json(), True)
+        ans_false = sites.fetch(rules, "https://api.example.com/no", None, None, "GET", lambda *a: False, host.pretend)
+        self.assertEqual(ans_false.status, 200)
+        self.assertIs(ans_false.json(), False)
+
+
 if __name__ == "__main__":
     unittest.main()
