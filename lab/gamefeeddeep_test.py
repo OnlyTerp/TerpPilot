@@ -233,6 +233,69 @@ def waits():
     every("numbers as he says them", [("4 500", 4500), ("12 000", 12000), ("1 234 567", 1234567), ("4k", 4000), ("4 k", 4000), ("4 5k", 4500), ("10 5 k", 10500), ("800", 800), ("0", 0), ("five hundred", 500), ("a thousand", 1000), ("four thousand five hundred", 4500), ("twenty five hundred", 2500), ("sixteen thousand", 16000), ("a hundred thousand", 100000), ("many thousand", None)], lambda x, n: G.amount(x) == n or G.amount(x))
 
 
+def formfill_begin_race():
+    import threading, time, formfill
+    from types import SimpleNamespace as Bag
+
+    notes, filled, said = [], [], []
+    in_focus, release, done = threading.Event(), threading.Event(), threading.Event()
+    row = dict(id=1, role="Edit", label="Name", value="", at=(0, 0, 100, 24))
+
+    class FakePage:
+        at = dict(window_id=7, pid=0)
+        title = "Signup"
+        url = "https://example.test/signup"
+        doc = None
+        def tap(self): pass
+        def read(self): pass
+        def stir(self): pass
+        def value_of(self, r): return r.get("value", "")
+        @property
+        def body(self): return [row]
+        @property
+        def rows(self): return {1: row}
+
+    def fake_act(step, window):
+        row["value"] = step["value"]
+        filled.append(step["value"])
+        done.set()
+
+    ears = Bag(whole=False, longest=100, apart=lambda: False, peak=1.0, talking=False)
+    voice = Bag(saying=False, hush=lambda: None, go_on=lambda: None, say=lambda t: said.append(t))
+    tp = Bag(risk=lambda *a: False, act=fake_act, touch=lambda *a: None, halted=False, spoken="")
+    sess = Bag(state="live", alone=True, voice=voice, ears=ears, terppilot=tp, pending=False, stilled=0.0, his=0.0, moved=0.0, no_ears=lambda: "", set_mode=lambda *a: None, stop=lambda: None)
+    host = Bag(s=sess, terppilot=tp, push=lambda **k: None, log=lambda kind, **k: notes.append(k.get("text", "")))
+    fields = formfill.Fields(host)
+    walk = fields.walk
+    form = formfill.Form(FakePage())
+    orig_focus = form.focus
+
+    def slow_focus(f):
+        in_focus.set()
+        release.wait(2)
+        return orig_focus(f)
+
+    form.focus = slow_focus
+    orig_rest = walk.rest
+    walk.rest = lambda text, phrases, wait=0.0: (text, None)
+    orig_client = formfill.page.client
+    formfill.page.client = lambda: None
+    t = threading.Thread(target=walk.begin, args=(form,), daemon=True)
+    try:
+        t.start()
+        in_focus.wait(2)
+        walk.listen("Ada", 0.0, typed=True)
+        time.sleep(0.15)
+        release.set()
+        t.join(2)
+        done.wait(1.5)
+    finally:
+        walk.stop()
+        walk.rest = orig_rest
+        formfill.page.client = orig_client
+    check("begin waits for initial go before starting worker", filled == ["Ada"] and not any("AttributeError" in n for n in notes) and not any("That did not work" in x for x in said), (filled, notes, said))
+
+
 if __name__ == "__main__":
-    for part in (broken, door, whose, sentences, later, waits): print(f"-- {part.__name__}"); part()
+    for part in (broken, door, whose, sentences, later, waits, formfill_begin_race): print(f"-- {part.__name__}"); part()
     TEMP.cleanup(); print(f"{len(bad)} failed" if bad else "all good"); sys.exit(bool(bad))
