@@ -129,5 +129,21 @@ def searchers():
     finally: app.pc.player, app.meter.book = player, saved
 
 
-for part in (voices, hearing, ways_back, thinkers, searchers): part()
+def sheets():
+    import office
+    calls = []
+    class FakeSheetApp:
+        def names(self): return ["Sheet1", "Budget", "Notes "]
+        def bring(self, name, new):
+            calls.append((name, new))
+            return False
+    o = office.Office(Fake())
+    got = o.cells_sheet(FakeSheetApp(), "  budget  ", {})
+    check("cells_sheet strips whitespace before matching an existing sheet", got == "Showing Budget." and calls == [("Budget", False)], (got, calls))
+    calls.clear()
+    got2 = o.cells_sheet(FakeSheetApp(), "Notes ", {})
+    check("cells_sheet still prefers an exact sheet name with whitespace", got2 == "Showing Notes ." and calls == [("Notes ", False)], (got2, calls))
+
+
+for part in (voices, hearing, ways_back, thinkers, searchers, sheets): part()
 print(f"{len(bad)} failed" if bad else "All good."); sys.stdout.flush(); os._exit(bool(bad))
