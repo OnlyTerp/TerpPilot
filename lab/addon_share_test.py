@@ -250,5 +250,23 @@ shutil.copytree(code / "kit" / "template", top / "kit" / "examples" / "dice"); [
 kit = lambda *a: (lambda x: (x.returncode, x.stdout + x.stderr))(subprocess.run([sys.executable, str(top / "kit" / "kit.py"), *a], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=top))
 r, w = kit("check", "all"); check("check all takes the example and not a stranger's add-on of the same name", "PASS dice" in w and not RAN.exists(), w); check("  and a folder that is called like an option does not pass", r == 1 and "FAIL --help" in w and "--help did not pass" in w, w)
 r, w = kit("new", "nul"); check("no new add-on gets a name that belongs to Windows", r == 1 and "keeps the name nul" in w and "nul" not in os.listdir(top / "data" / "addons"), w)
+def wake_look_pushes_on_change():
+    """Wake.look must push wait with updated on=False when wake is disabled while paused (want stays '')."""
+    import queue
+    from unittest.mock import patch
+    import wake
+    pushed = []
+    w = wake.Wake.__new__(wake.Wake)
+    w.s = Fake(ears=Fake(model=object()), speakers=Fake(required=True, on=False, failed=None, monitor_since=None), push=lambda **m: pushed.append(m))
+    w.sound, w.phrase, w.told, w.mode, w.judge = queue.Queue(), "", None, "", None
+    with patch.object(wake.native, "locked", return_value=False):
+        w.use(True, "Hey Terp")        # monitor not ready -> want == "", pushes on=True
+        pushed.clear()
+        w.use(False, "Hey Terp")       # disabled while paused -> must push on=False so bar clears quietly
+        check("disabling wake while paused still pushes wait with on=False", pushed == [dict(t="wait", phrase="", on=False)], pushed)
+        pushed.clear()
+        w.look()                       # unchanged -> no duplicate push
+        check("repeated look with unchanged state pushes nothing", pushed == [], pushed)
+wake_look_pushes_on_change()
 server.shutdown(); os.chdir(ROOT); shutil.rmtree(HOME, True)
 print(f"{good}/{good + bad}", flush=True); sys.exit(bad > 0)
