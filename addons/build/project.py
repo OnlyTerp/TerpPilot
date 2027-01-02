@@ -504,8 +504,8 @@ class Looked:
             elif STEERS.match(row):
                 steers.append(row)
             elif not re.match(r"(?:ifn?eq|ifn?def|else|endif)\b", row):       # a recipe goes on behind these
-                m = re.match(r"([^:=]+?)\s*::?(?!=)(.*)", row)
-                at = (m[1].split() if tool == "make" else m[1].lstrip("@").split()[:1], m[2], [row]) if m else None
+                m = re.match(r"([^:=]+?)\s*::?(?!=)(.*)" if tool == "make" else r"@?([A-Za-z_][\w-]*)(?:(?!:=)(?:\"[^\"]*\"|'[^']*'|[^:\n]))*:(?!=)(.*)", row)
+                at = (m[1].split() if tool == "make" else [m[1]], m[2], [row]) if m else None
                 at and blocks.append(at)
         fits = lambda t, want: t == want or tool == "make" and ("%" in t and "$" not in t and fnmatch.fnmatchcase(want, re.sub(r"([\[?*])", r"[\1]", t).replace("%", "*")))
         out, todo, seen, notes = [], [goal], {goal}, []
