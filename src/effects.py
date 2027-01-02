@@ -934,11 +934,13 @@ def physical(what, card):
     action = re.split(r': "|(?<=\w) "', what.replace('Press "', "Press ", 1))[0]
     if MENDS.match(what) or what.startswith("Use your skill "):          # these end with a name that he gave: a skill called "pay it", a routine called "restart"
         action = ""
+    label = action.removeprefix("Press ").split('": ')[0].strip('"')
     return (card.get("does") in PHYSICAL
             or action.endswith((": " + SENSITIVE_WHY["wallet"], ": " + SENSITIVE_WHY["swap"]))   # "Continue" in the dialog
             or effect(action) in ("buy", "out", "security")
-            or deed(re.sub(r"^Press ", "", action).strip('"')) == "pay"
-            or settles(action.removeprefix("Press ").strip('"')) == "pay" or binds(action.removeprefix("Press ").strip('"')) == "signs" and bool(MOVES.search(action))          # "Request withdrawal" says to the other rules that something is sent
+            or effect(label) in ("buy", "out", "security")
+            or deed(label) == "pay"
+            or settles(label) == "pay" or binds(label) == "signs" and bool(MOVES.search(action))          # "Request withdrawal" says to the other rules that something is sent
             or bool(POWER.search(action) or SWITCH.search(action)))
 
 
