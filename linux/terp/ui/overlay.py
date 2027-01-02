@@ -106,6 +106,10 @@ class Overlay:
         self.panes, self.key = [], ""
 
     def close(self) -> None:
+        if self.running:
+            look.GLib.source_remove(self.running)
+            self.running = 0
+        self.rings, self.touched, self.pointer, self.badges, self.carried, self.last = [], None, None, [], None, None
         self._close()
 
     def _place(self, r):
