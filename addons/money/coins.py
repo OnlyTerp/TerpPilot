@@ -124,7 +124,7 @@ def number(text):
 def amount(text):
     """(how much, the word or sign for the currency, or ""): "$40", "40 USD", "forty dollars", "40"."""
     text = " ".join(str(text).casefold().split())
-    m = re.fullmatch(rf"(?P<sign>{SIGN}|[a-z]{{3}} (?=[0-9]))? ?(?P<n>.+?)(?: ?(?P<after>{SIGN})| ?(?P<word>{KNOWN}))?", text) if len(text) < 100 else None
+    m = re.fullmatch(rf"(?P<sign>{SIGN}|[a-z]{{3}} (?=[0-9]))? ?(?P<n>.+?)(?: ?(?P<after>{SIGN})|(?: |(?<=[0-9]))(?P<word>{KNOWN}))?", text) if len(text) < 100 else None
     if not m or sum(map(bool, (m["sign"], m["after"], m["word"]))) > 1:
         return None
     n = number(m["n"])
