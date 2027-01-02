@@ -765,14 +765,16 @@ class Runs:
             run = next((x for x in self.unfinished() if course.identity(x) == key), None)
             if run is None:
                 raise Trouble("that job is finished, forgotten or expired")
-            self.select(run)
-            self.selected_job = key
-        run, how, at = self.state["course"], step.get("how"), step.get("step")
+        else:
+            run = self.state["course"]
+        how, at = step.get("how"), step.get("step")
         s, sure = course.look(run), self.certain(step)
         if not s:
             raise Trouble("there is no run of a routine to go on with")
         if how == "where":
-            return course.tell(run, self.on_way())
+            return course.tell(run, run is self.state["course"] and self.on_way())
+        if key and run is not self.state["course"] and (self.running or self.leading):
+            raise Trouble("another job is still running; stop it first")
         if not sure:
             try:
                 todo = course.plan(run, how, at) if how not in ("pause", "forget") else []
@@ -788,12 +790,15 @@ class Runs:
                     raise trouble(e)
             out = [x for i, (x, how_) in enumerate(zip(s["steps"], s["state"])) if how_ in course.OPEN and i not in todo] if how not in ("over", "pause", "forget") else []
             will = "; ".join(will) + (". " * bool(will) + "Left out: " + "; ".join(out) if out else "")
-            if not self.host.approve(what, will or course.tell(run, self.on_way())):
+            if not self.host.approve(what, will or course.tell(run, run is self.state["course"] and self.on_way())):
                 raise Declined("he said no")
-            if self.state["course"] is not run:
+            if not any(x is run for x in self.unfinished()) if key else self.state["course"] is not run:
                 raise Trouble("another routine ran meanwhile, so I left it")
             if json.dumps(self.state["routines"]) != was:
                 raise Trouble("a routine was changed meanwhile, so I left it")
+        if key:
+            self.select(run)
+            self.selected_job = key
         if how == "forget":
             self.forget_run(run)
             return "I forgot that run"
