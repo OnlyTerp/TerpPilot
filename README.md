@@ -17,7 +17,7 @@
 <a href="docs/PROBLEMS.md">Problems and answers</a>
 </p>
 
-TerpPilot is an open source voice assistant for Windows that uses your PC with you. Say what you want: it answers, presses the real buttons in the apps and tabs you have open, draws on your screen, and passes work on to your other AI agents. It does this in the background, so your mouse stays yours. A few programs take a click only from the real mouse: there it borrows yours for a moment and puts it back.
+TerpPilot is an open source voice assistant for Windows that uses your PC with you. Say what you want: it **answers out loud by default** (say `"Quiet mode."` anytime to mute), presses the real buttons in the apps and tabs you have open, draws on your screen, and passes work on to your other AI agents. It works **in the background on Windows**, so your mouse stays yours. A few programs take a click only from the real mouse: there it borrows yours for a moment and puts it back.
 
 **On a Mac?** [Download the Mac disk image](https://github.com/OnlyTerp/TerpPilot/releases/tag/mac-v0.2.1) for Apple silicon and macOS 26 or later. [Mac setup and permissions](mac/README.md#install) explains the first launch. Xcode is only needed to build from source.
 
@@ -39,15 +39,16 @@ TerpPilot is an open source voice assistant for Windows that uses your PC with y
 
 ## Set it up
 
-You need no account to start.
+You need no account to start, and TerpPilot needs no administrator rights itself. Pick either option below (see [official downloads and checksum verification](docs/DOWNLOAD.md)):
 
-1. Press the Windows key, type **powershell** and press Enter.
-2. Paste this line and press Enter.
+- **Option A - Official Windows ZIP (no PowerShell required):** download `TerpPilot-<version>.zip` from the [latest release](https://github.com/OnlyTerp/TerpPilot/releases/latest), extract it into a folder in your user profile, and double-click `install.cmd`.
+- **Option B - PowerShell one-liner:** press the Windows key, type **powershell**, press Enter, and paste:
 
-   ```powershell
-   irm https://raw.githubusercontent.com/OnlyTerp/TerpPilot/main/get.ps1 | iex
-   ```
-3. Say yes to the programs it needs, then click **Start without an account**, or the plan, key or model you want to use.
+  ```powershell
+  irm https://raw.githubusercontent.com/OnlyTerp/TerpPilot/main/get.ps1 | iex
+  ```
+
+Say yes to the programs it needs, then click **Start without an account**, or the plan, key or model you want to use.
 
 After some minutes a small bar comes up at the bottom of your screen. Click **Type** on it and press Enter: Notepad opens. With a microphone, press **Ctrl+Alt+L** and say "open Notepad". Opening apps and pages, timers, the volume and many more short commands work like that. For everything longer, connect something that thinks along whenever you want to.
 
