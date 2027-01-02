@@ -673,7 +673,7 @@ class _Look:
                 return args[i + 1:]
             if not a.startswith("-") or a == "-":
                 break
-            if not a.startswith("--") and len(a) == 2 and a[1] in takes:
+            if not a.startswith("--") and len(a) >= 2 and a[-1] in takes and not any(c in takes for c in a[1:-1]):
                 i += 1
             i += 1
         return args[i:]
