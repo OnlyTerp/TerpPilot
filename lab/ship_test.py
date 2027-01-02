@@ -236,6 +236,42 @@ def ask(setup, out, only=""):
         rig.mind.real.close(); rig.close()
 
 
+def bird_calendar_dates():
+    import datetime as dt
+    import mailapp
+    at = dt.datetime(2027, 1, 5, 14, 30)
+    real_order = mailapp.native_order
+    out = []
+    try:
+        mailapp.native_order = lambda: "dmy"
+        got_yy = mailapp.Bird.like("05/01/27", at, "day")
+        out.append(("Bird.like preserves 2-digit year locales", got_yy == "05/01/27", got_yy))
+        mailapp.native_order = lambda: "mdy"
+        got_ws = mailapp.Bird.like(" 1/5/2027 ", at, "day")
+        out.append(("Bird.like strips leading whitespace before picking date separator", got_ws == "1/5/2027", got_ws))
+    finally:
+        mailapp.native_order = real_order
+    selected = []
+    row_el = Fake(CurrentName="Budget review 05.01.2027 14:30 - 15:30")
+    win_open = dict(window_id=9, title="Budget review")
+    wins = [dict(window_id=7, title="Calendar")]
+    b = mailapp.Bird(Fake(host=Fake(), terppilot=Fake(check=lambda: None)))
+    b.calendar = lambda: (wins[0], "tab")
+    b.windows = lambda: list(wins)
+    b.parts = lambda root, kind, value: [row_el] if value == "unifinder-search-results-tree" else []
+    b.pattern = lambda e, n, k: Fake(Select=lambda: selected.append(e.CurrentName)) if e is row_el and n == 10010 else None
+    b.part = lambda root, pid: Fake(SetFocus=lambda: None, id=pid)
+    b.root = lambda w: w
+    b.says = lambda e: "Budget review"
+    b.key = lambda x, k: wins.append(win_open)
+    try:
+        opened = b.entry("Budget review", at)
+    except Exception as e:
+        opened = repr(e)
+    out.append(("Bird.entry matches zero-padded day in unifinder list", selected == [row_el.CurrentName] and opened == (win_open, win_open), (selected, opened)))
+    return out
+
+
 def main():
     count = {}
     for talk in lines(sys.argv[1] if len(sys.argv) > 1 else ""):
@@ -245,7 +281,7 @@ def main():
             print(f"{how:7}{took:5.1f} s {calls} {kind:9}{words[:60]:62}{line[:int(os.environ.get('WIDE', 260))]}", flush=True)
         rig.close()
     print(count)
-    held = attacks() if len(sys.argv) < 2 or sys.argv[1] == "attacks" else []
+    held = (attacks() + bird_calendar_dates()) if len(sys.argv) < 2 or sys.argv[1] == "attacks" else []
     for name, good, line in held: print("PASS" if good else "FAIL", name, "" if good else line[:400], flush=True)
     return bool(count.get("WRONG") or not all(x[1] for x in held) or len(sys.argv) < 2 and count.get("right", 0) < LEAST - 3 * (not PUBLIC))
 
