@@ -127,5 +127,28 @@ def quick():
         at = time.perf_counter(); words.is_stop(t); off(t); words.mode(t); words.besides(t); took = time.perf_counter() - at; ok(f"{t[:30]!r}... takes {took:.2f} s", took < .5)
 
 
+def sift_price_chip():
+    """Sift.is_chip for price must not confuse non-price numbers or opposite/different price bounds."""
+    import sift
+    match_chip = sift.Sift(None).is_chip
+    under50 = dict(act="price", high=50.0)
+    for label in ("Under $50", "under 50", "price under 50", "bis 50", "max 50", "0 50"):
+        ok(f"price chip matches under 50: {label!r}", match_chip(label, under50))
+    for label in ("size 50", "Size 50", "EU 50", "50", "$50 & Above", "50 above", "over 50", "$50 to $100", "50 to 100", "50 100"):
+        ok(f"price chip rejects {label!r} for under 50", not match_chip(label, under50))
+    over100 = dict(act="price", low=100.0)
+    for label in ("$100 & Above", "100 above", "over 100", "min 100", "100+"):
+        ok(f"price chip matches over 100: {label!r}", match_chip(label, over100))
+    for label in ("Under $100", "under 100", "Size 100", "$50 to $100"):
+        ok(f"price chip rejects {label!r} for over 100", not match_chip(label, over100))
+    span = dict(act="price", low=20.0, high=60.0)
+    for label in ("$20 to $60", "20 to 60", "20 60", "price 20 60", "min 20 max 60"):
+        ok(f"price chip matches 20-60: {label!r}", match_chip(label, span))
+    for label in ("60 to 20", "$20 to $100", "size 20 60", "under 60"):
+        ok(f"price chip rejects {label!r} for 20-60", not match_chip(label, span))
+    rows = [dict(id=1, role="Button", label="Size 50 \u00d7", value="", at=(0, 0, 80, 20), enabled=True, is_password=False, selected=None)]
+    ok("Size 50 chip does not confirm under 50 in stands()", not sift.Sift(None).stands(rows, under50))
+
+
 if __name__ == "__main__":
-    english(); others(); passed_on(); quick(); print(f"{n - bad} of {n} right"); sys.exit(bool(bad))
+    english(); others(); passed_on(); quick(); sift_price_chip(); print(f"{n - bad} of {n} right"); sys.exit(bool(bad))

@@ -832,8 +832,19 @@ class Sift:
 
     def is_chip(self, text, ask):
         if ask["act"] == "price":
-            n = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", text)]
-            return bool(n) and all(x in n for x in (ask.get("low"), ask.get("high")) if x is not None)
+            got = band(text)
+            if got is None:
+                t = re.sub(r"^(?:price|preis|prix|precio|prezzo|prijs)\b\s*", "", flat(text))
+                got = band("$" + t)
+                if got is None:
+                    if m := re.fullmatch(r"(?:min(?:imum)? )?(\d+(?:\.\d+)?) (?:max(?:imum)? )?(\d+(?:\.\d+)?)", t):
+                        got = float(m[1]), float(m[2])
+                    elif m := re.fullmatch(r"max(?:imum)? (\d+(?:\.\d+)?)", t):
+                        got = None, float(m[1])
+                    elif m := re.fullmatch(r"min(?:imum)? (\d+(?:\.\d+)?)", t):
+                        got = float(m[1]), None
+            want = ask.get("low"), ask.get("high")
+            return got == want or (want[0] is None and want[1] is not None and got == (0.0, want[1]))
         if ask["act"] == "rating":
             rating = stars(text)
             return bool(rating and rating[0] == ask["least"] and (rating[1] or not ask.get("up")))
