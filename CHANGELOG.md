@@ -96,6 +96,9 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- **"Press the second one" on a web page.** After it read out the buttons, a risky one was answered with a question for its title. Now it asks about that button by its name.
+- **Numbers on the screen.** They could come back after "stop" when the screen changed at that very moment.
+- **Export sets.** A virus scanner that looked into the new folder could stop a finished set at the last step.
 - A form that empties itself after Save and never says that it saved still gets every row of your list. You hear that they were sent off without a sign from the form, not that they are done.
 - Press Talk after a long call. TerpPilot looks back only at the end of the conversation, without making you wait while it reads the whole call. Your saved history stays as it was.
 - A missing Git branch gets Git's own explanation and nearby names, not a warning about paying. A branch called `fix-checkout` isn't a purchase.
