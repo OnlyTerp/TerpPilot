@@ -81,10 +81,14 @@ def shortcuts(goal, pieces):
 NEW = {"before", "callnotes", "call", "chat", "engine", "jobs", "listed", "loop", "roblox"}
 
 
+def _linked(goal):
+    return bool(LINK.search(goal) or tongue.code != "en" and tongue.known(tongue.code).join.search(tongue.plain(goal)))
+
+
 def outstanding(goal, steps):
     """A receipt for a native step does not cover a later order. Take only
     his words, never a command quoted in a message or a title."""
-    if not LINK.search(goal):
+    if not _linked(goal):
         return ""
     pieces = tongue.parts(goal)
     if len(pieces) == 1 and not (reflex.LITERAL.search(goal) or reflex.WHOLE.match(goal) or reflex.ambiguous(goal) or reflex.TAKEN.search(goal)):
@@ -94,14 +98,14 @@ def outstanding(goal, steps):
     for piece in pieces[n:]:
         piece = piece.strip()
         if (ORDER.match(piece) or words.has_order(piece)) and not any(
-                piece.casefold() in str(steps[-1].get(k) or "").casefold() for k in ("text", "subject", "title", "words")):
+                piece.casefold() in str(s.get(k) or "").casefold() for s in steps for k in ("text", "subject", "title", "words")):
             return piece
     return ""
 
 
 def besides(goal):
     """How many orders he gave besides the one in his words that went wrong."""
-    if not LINK.search(goal):
+    if not _linked(goal):
         return 0
     pieces = tongue.parts(goal)
     if len(pieces) == 1 and not (reflex.LITERAL.search(goal) or reflex.WHOLE.match(goal)):

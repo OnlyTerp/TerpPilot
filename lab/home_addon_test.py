@@ -17,4 +17,15 @@ kit = (ROOT / "kit/kit.py").read_text("utf-8"); ordinary = re.search(r'ORDINARY 
 near = "turn off the music|turn it off|turn on night light|turn off the night light|turn on the light theme|switch to the light theme|turn off the screen|turn off bluetooth|turn off the lights on the page|close the window|lock the pc|turn off the light mode|turn on captions|turn off the office lights at ten|turn off the office lights in the video".split("|")
 took = [x for x in ordinary + near if a.quick(reflex.plain(x), None)]; check(f"{len(ordinary + near)} sentences of others stay theirs", len(ordinary) > 50 and not took, took)
 for said, act in (("Turn off the office lights", "off"), ("please turn the bed lamp on", "on")): check(said, (a.quick(reflex.plain(said), None) or {}).get("act") == act, a.quick(reflex.plain(said), None))
+import onejob, tongue
+_lang = tongue.code
+try:
+    tongue.code = "de"
+    _de = "schließ den Tab und mach den Ton aus"
+    check("onejob.outstanding handles non-English conjunction", onejob.outstanding(_de, [{"do": "mail"}]) == "mute", onejob.outstanding(_de, [{"do": "mail"}]))
+    check("onejob.besides counts non-English second order", onejob.besides(_de) == 1, onejob.besides(_de))
+finally:
+    tongue.code = _lang
+_quoted = onejob.outstanding("Send Ana a message saying run tests and commit", [{"do": "chat", "text": "run tests and commit"}, {"do": "wait"}])
+check("onejob.outstanding ignores quoted command even after wait step", _quoted == "", _quoted)
 sys.exit(bool(bad))
