@@ -238,5 +238,35 @@ def board():
     check("bigger, smaller and to the back on a German keyboard", sent[:3] == [(0xBB, 13), (0xBD, 12), (0xDB, 26)], sent); check("any other key is where it is", sent[3] == (0x30, 11), sent)
 
 
-shortcuts(); anywhere(); chosen(); delayed(); pages(); board()
+def review_vault_head():
+    root = str(Path(ROOT).parent)
+    added = root not in sys.path
+    if added: sys.path.append(root)
+    try:
+        from addons.review import patch as rpatch, risks as rrisks
+        diff = (
+            b"diff --git a/secrets.json b/secrets.json\n"
+            b"--- a/secrets.json\n"
+            b"+++ b/secrets.json\n"
+            b'@@ -10,1 +10,1 @@ "stripe": "live_987654321"\n'
+            b'-"old": "val1"\n'
+            b'+"new": "val2"\n'
+            b"diff --git a/secrets.yaml b/secrets.yaml\n"
+            b"--- a/secrets.yaml\n"
+            b"+++ b/secrets.yaml\n"
+            b"@@ -10,1 +10,1 @@ master: topsecret_val\n"
+            b"-a: 1\n"
+            b"+a: 2\n"
+        )
+        files = rpatch.parse(diff)
+        rrisks.hide(files)
+        heads = {f.path: f.hunks[0].head for f in files}
+        check("review hide masks vault hunk headers in json and yaml",
+              "live_987654321" not in heads["secrets.json"] and "topsecret_val" not in heads["secrets.yaml"]
+              and heads["secrets.json"] == rrisks.HID and rrisks.HID in heads["secrets.yaml"], heads)
+    finally:
+        if added and root in sys.path: sys.path.remove(root)
+
+
+shortcuts(); anywhere(); chosen(); delayed(); pages(); board(); review_vault_head()
 print(f"{good}/{good + bad}"); sys.exit(bad > 0)
