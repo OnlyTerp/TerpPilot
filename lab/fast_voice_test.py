@@ -29,6 +29,24 @@ class FastVoice(unittest.TestCase):
         for speed in (.5, 1.0, 1.25, 1.4):
             self.assertEqual(self.said(speed), "The report is saved.")
 
+    def test_termflow_rejects_short_config_flag_c(self):
+        import json, tempfile, termflow
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            cases = (
+                ("test", "npm test", "jest -c evil.js"),
+                ("test", "npm test", "vitest run -c evil.js"),
+                ("test", "npm test", "pytest -c evil.ini"),
+                ("lint", "npm run lint", "eslint -c evil.js ."),
+                ("build", "npm run build", "vite build -c evil.js"),
+                ("dev", "npm run dev", "vite -c evil.js"),
+            )
+            for script_name, cmd, body in cases:
+                (folder / "package.json").write_text(json.dumps({"scripts": {script_name: body}}), encoding="utf-8")
+                self.assertIsNone(termflow.plan(cmd, folder), body)
+            (folder / "package.json").write_text(json.dumps({"scripts": {"test": "jest --ci"}}), encoding="utf-8")
+            self.assertEqual(termflow.plan("npm test", folder).kind, "project")
+
 
 if __name__ == "__main__":
     unittest.main()

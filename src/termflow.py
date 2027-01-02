@@ -147,7 +147,7 @@ KNOWN = dict(test=('vitest', 'vitest run', 'jest', 'mocha', 'ava', 'node --test'
              dev=('vite', 'vite dev', 'next', 'next dev', 'next start', 'nuxt dev', 'webpack serve', 'parcel'))
 KNOWN = {kind: sorted(some, key=len, reverse=True) for kind, some in KNOWN.items()}
 # What may stand behind it: files and folders in the project, and switches that only say how much, how fast or what is shown. -u, -w, --fix and --outDir write, so they ask
-BEHIND = re.compile(r'(?:\./\.\.\.|(?!\.\.)[\w.][\w./-]*|--(?:run|coverage|ci|silent|verbose|quiet|bail|passWithNoTests|noEmit|strict|watch|open|turbo|release|workspace|all|cache|headed|port[= ]\d{2,5}|max-warnings[= ]\d+|reporter[= ]\w+|ext[= ][\w.,]+|project[= ][\w./-]+|mode[= ](?:test|development))|-(?:q|v|x|b|c|p [\w./-]+|p \d{2,5}))')
+BEHIND = re.compile(r'(?:\./\.\.\.|(?!\.\.)[\w.][\w./-]*|--(?:run|coverage|ci|silent|verbose|quiet|bail|passWithNoTests|noEmit|strict|watch|open|turbo|release|workspace|all|cache|headed|port[= ]\d{2,5}|max-warnings[= ]\d+|reporter[= ]\w+|ext[= ][\w.,]+|project[= ][\w./-]+|mode[= ](?:test|development))|-(?:q|v|x|b|p [\w./-]+|p \d{2,5}))')
 
 
 # Separators, underscores and camel case in a name must not hide a consequential task.
