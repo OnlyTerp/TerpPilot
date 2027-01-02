@@ -537,6 +537,22 @@ class Held(unittest.TestCase):
                 self.assertEqual(up, [9] * fills, r)
 
 
+    def test_abroad_two_quoted_phrases_are_not_one_quote(self):
+        import abroad
+        for code, raw in (
+            ("de", 'speicher es als "A" oder "B"'),
+            ("de", 'benenn die Routine Podcast in "A" oder "B" um'),
+            ("de", 'warte bis da \u201cA\u201d oder \u201cB\u201d steht'),
+            ("fr", 'attends que \u00e7a dise \u00abA\u00bb ou \u00abB\u00bb'),
+            ("de", 'speicher es als \u201cA\u201d wenn \u201cB\u201d'),
+        ):
+            with self.subTest(code=code, raw=raw):
+                self.assertIsNone(abroad.english(raw, code))
+        self.assertEqual(abroad.english('attends que \u00e7a dise "c\'est pr\u00eat"', "fr"), 'wait until it says "c\'est pr\u00eat"')
+        self.assertEqual(abroad.english('attends que \u00e7a dise \u00ab Pr\u00eat \u00bb', "fr"), 'wait until it says "Pr\u00eat"')
+        self.assertEqual(abroad.english('speicher es als "Mein Podcast"', "de"), "save it as Mein Podcast")
+
+
 def tongue_said(text, code):
     was, tongue.code = tongue.code, code
     try:
