@@ -198,6 +198,23 @@ def words_alone():
     across_screens(d, screens, sent)
 
 
+def page_asks_in_between():
+    """The page that draws them says it is there again just while the numbers change or go. What he sees in the end is the last word."""
+    one, two = ({0: dict(size=12, marks=[[n, 1, 1]], lines=[])} for n in (1, 2))
+    for when in ("before it goes out", "after it was looked up"):
+        for name, then in (("gone", {}), ("others", two)):
+            glass, asks = [], [True]
+            d = digits.Digits(types.SimpleNamespace(said="", screens=lambda: [dict(id=0, x=0, y=0, w=99, h=99, xy=(0, 0), scale=1)], shell=lambda *a, **k: None, push=lambda **m: push(**m)))
+            change = lambda: d.push({i: m["marks"] for i, m in then.items()}, [], [dict(id=0, x=0, y=0, xy=(0, 0))])
+            def push(**m):
+                if asks and asks.pop():
+                    change() if when.startswith("after") else d.clicked(dict(t="draw ready", screen=0))         # the other one comes in between, and goes out first
+                glass.append([x[0] for x in m["marks"]])
+            d.sent = dict(one); d.clicked(dict(t="draw ready", screen=0)) if when.startswith("after") else change()
+            check(f"the page asks while they change, {when}: {name}", glass[-1] == [x[0] for m in then.values() for x in m["marks"]], glass)
+    d.sent, was = dict(one), len(glass); d.clicked(dict(t="draw empty", screen=0)); check("that nothing is left is no question", len(glass) == was, glass)
+
+
 def across_screens(d, screens, sent):
     # One button on either side and one centred exactly on the join.
     targets = {123: (7, 200, 37, 230), 456: (-37, 200, -7, 230), 789: (-15, 300, 15, 330)}
@@ -513,5 +530,5 @@ def windows_too(only):
 
 
 if __name__ == "__main__":
-    windows_too(set(sys.argv[2:])) if sys.argv[1:2] == ["window"] else (words_alone(), by_hand(), which_ones())
+    windows_too(set(sys.argv[2:])) if sys.argv[1:2] == ["window"] else (words_alone(), page_asks_in_between(), by_hand(), which_ones())
     print("all good" if not bad else f"{len(bad)} failed: {bad}"); os._exit(bool(bad))
