@@ -78,6 +78,7 @@ LATER = "I keep the message and hand it over when it opens, so do not send it ag
 MOVED = "the chat that it was written for is not there any more, or in another project. Say which one, and it goes there"
 FRESH = 600             # an answer this old may be asked for again without looking into the chat; a kept message older than this needs a new yes
 OWED = 2 * 3600         # an agent that only said it is on it is waited for this long
+EXHAUSTIVE = 5000       # enough to read past busy T3 Code and Codex histories without hiding duplicates
 FILLER = set("the a an my in on at to of for from with and one ones bot bots agent agents session sessions chat chats thread threads conversation "
              "conversations app desktop called named about project that this s guy window latest newest last recent".split())
 SMALL = set("about after again all also and any are ask back because been but can could did does doing for from get give had has have hey him his how "
@@ -1113,7 +1114,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 pending.pop(n)
         links = pull or all_pulls
         rest = [n for n in free if n != "t3" or not links]
-        got = self.hub.list(limit=500 if exhaustive else 80, wait=wait, only=rest, **({"pending": pending} if pending is not None else {})) if rest else []
+        got = self.hub.list(limit=EXHAUSTIVE if exhaustive else 80, wait=wait, only=rest, **({"pending": pending} if pending is not None else {})) if rest else []
         if links and "t3" in free:
             # The normal panel omits old threads and newly linked requests
             # without a snapshot. Read T3 last so no other app delays dispatch.

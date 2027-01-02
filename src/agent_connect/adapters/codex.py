@@ -248,8 +248,8 @@ class CodexAdapter(Adapter):
         # disk (33 GB here): 24 s for a list that takes 60 ms.
         # The panel needs one page. Watches and larger target lookups
         # can follow up to five pages, sharing one deadline.
-        pages = 5 if limit > 100 else 1
-        end = time.monotonic() + (3 if pages > 1 else 20)
+        pages = 1 if limit <= 100 else min(50, max(5, (limit + 99) // 100))
+        end = time.monotonic() + (4.5 if pages > 1 else 20)
         rows, ids, cursors = [], set(), set()
         params = {"sortKey": "updated_at", "sortDirection": "desc", "useStateDbOnly": True}
         for _ in range(pages):
