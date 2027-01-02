@@ -678,7 +678,8 @@ def date(hwnd, value):
                 was = now()
                 if was[part] == goal[part]:
                     break
-                press(hwnd, UP)
+                step = UP if goal[part] > was[part] else DOWN
+                press(hwnd, step)
                 new = now()
                 field = next((p for p in PARTS if new.get(p) != was.get(p)), None)
                 if field == part:
@@ -686,7 +687,7 @@ def date(hwnd, value):
                         press(hwnd, UP if goal[part] > new[part] else DOWN)
                     break
                 if field:
-                    press(hwnd, DOWN)
+                    press(hwnd, DOWN if step == UP else UP)
                 elif turn == len(PARTS):                # nothing moves at all: it wants to be clicked first
                     r = rect(hwnd)
                     tap(hwnd, r[0] + .4 * (r[2] - r[0]), (r[1] + r[3]) / 2)
