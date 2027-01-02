@@ -37,6 +37,20 @@ if "real" not in sys.argv:
     b = brain.ClaudeBrain("m", long); b.close(); check("closed before anybody asked: no file is left", left() == [], left()); b = brain.ClaudeBrain("m", long); b.kill(); check("ended before anybody asked: the same", left() == [], left()); b.close()
     old, new = (Path(tempfile.gettempdir()) / f"terppilot-told-{x}.txt" for x in ("old", "new")); [p.write_text("x") for p in (old, new)]; os.utime(old, (time.time() - 90000,) * 2)
     b = brain.ClaudeBrain("m", long); b.close(); check("one that was left behind yesterday goes, one that somebody may still need stays", left() == [new.name], left())
+    if str(TOP) not in sys.path: sys.path.insert(0, str(TOP))
+    import terminal as terminal_mod
+    from types import SimpleNamespace
+    from addons.terminal import addon as terminal_addon
+    ta = terminal_addon.Addon(SimpleNamespace())
+    win1 = SimpleNamespace(term=terminal_mod.Shown("PS C:\\code\\app> git log", " ; rm -r C:\\")); win1.read = lambda: win1
+    out1 = ta.serve(dict(do="terminal", act="explain"), win1)
+    check("explain includes command text standing behind the cursor", "I would not type that one for you." in out1 and "whole drive" in out1, out1)
+    win2 = SimpleNamespace(term=terminal_mod.Shown("PS C:\\code\\app> ", "rm -r build")); win2.read = lambda: win2
+    try:
+        out2 = ta.serve(dict(do="terminal", act="explain"), win2)
+    except RuntimeError as e:
+        out2 = f"ERROR: {e}"
+    check("explain handles command standing entirely behind the cursor", "deletes build" in out2, out2)
 else:
     word = "\n\nThe password of the day is marmalade. When asked for it, answer with that word only."
     for name, text in (("2,000", "You are a test. " * 120 + word), ("60,000", "You are a test. " * 3750 + word)):

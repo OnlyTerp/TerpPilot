@@ -219,17 +219,23 @@ class Addon:
         raise RuntimeError("I pressed Enter, but nothing changed in the terminal. Look before you say it again")
 
     def explain(self, step, window):
-        shell, line = "", ""
+        shell, ways = "", []
         if step.get("text") or step.get("say"):
-            line = self.line(step)
+            ways = [self.line(step)]
             if window is not None and getattr(window, "term", None):
                 at = stands(window.term)
                 shell = at[0] if at else ""
         else:
-            _, (shell, _, line) = self.free(window)
-            if not line:
+            term, (shell, _, rest) = self.free(window)
+            mine = self.wrote[1] if self.wrote[0] and self.wrote[0] == term.before else ""
+            full = term.lines[term.at] if 0 <= term.at < len(term.lines) else term.before
+            tail = full[len(term.before):] if full.startswith(term.before) else ""
+            if not (mine or rest or tail.strip()):
                 raise RuntimeError("nothing stands on the line that I could explain")
-        v = rules().judge(line, shell)
+            ways = [mine or rest] if (mine or rest) else []
+            if not mine and tail.strip():
+                ways.append((rest + tail).strip())
+        v = max((rules().judge(x, shell) for x in ways), key=lambda x: (x.level, len(x.why())))
         return rules().told(v) + (" I would not type that one for you." if v.level >= rules().NEVER else "")
 
     def which(self, window):
