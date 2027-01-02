@@ -253,4 +253,17 @@ print("ok   " if ok else "WRONG", "no stale callback even in the same chunk")
 for headers in (False, True):
     ok = switch(headers); bad += not ok
     print("ok   " if ok else "WRONG", "a dropped reply never stalls or writes into the next request", "after headers" if headers else "before headers")
+import datetime as _dt, teamchat as _teamchat
+_when_cases = (
+    ("14:00", _dt.datetime(2027, 1, 1, 1, 0), _dt.datetime(2027, 1, 1, 14, 0)),
+    ("14:00", _dt.datetime(2027, 1, 1, 15, 0), _dt.datetime(2027, 1, 2, 14, 0)),
+    ("noon", _dt.datetime(2027, 1, 1, 13, 0), _dt.datetime(2027, 1, 2, 12, 0)),
+    ("midnight", _dt.datetime(2027, 1, 1, 1, 0), _dt.datetime(2027, 1, 2, 0, 0)),
+    ("three pm", _dt.datetime(2027, 1, 1, 1, 0), _dt.datetime(2027, 1, 1, 15, 0)),
+    ("3:15", _dt.datetime(2027, 1, 1, 14, 0), _dt.datetime(2027, 1, 1, 15, 15)),
+    ("one", _dt.datetime(2027, 1, 1, 11, 0), _dt.datetime(2027, 1, 1, 13, 0)),
+)
+_when_bad = [(t, n, _teamchat.Teamchat.when(t, n), want) for t, n, want in _when_cases if _teamchat.Teamchat.when(t, n) != want]
+ok = not _when_bad; bad += not ok
+print("ok   " if ok else "WRONG", "teamchat.when preserves unambiguous 24h/noon/midnight/word-pm times", _when_bad if _when_bad else "")
 print("all good" if not bad else "not good"); sys.exit(bool(bad))
