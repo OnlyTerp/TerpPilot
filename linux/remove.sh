@@ -99,16 +99,17 @@ if [[ -f $file && ! -L $file ]] &&
 fi
 
 kept=() lines=()
-[[ ! -f $notes ]] || mapfile -t lines <"$notes"          # all at once: the questions below read what the user types
+[[ ! -f $notes || -L $notes ]] || mapfile -t lines <"$notes"          # all at once: the questions below read what the user types
 for line in ${lines[@]+"${lines[@]}"}; do
-    [[ -n $line ]] || continue
     read -ra w <<<"$line"
+    ((${#w[@]})) || continue
     case ${w[0]} in
         extension)
-            to=$data/gnome-shell/extensions/${w[1]}
-            if [[ ${w[1]} =~ ^[A-Za-z0-9._-]+@?[A-Za-z0-9._-]*$ && -f $to/metadata.json ]] && ask "Delete the GNOME extension ${w[1]}?"; then
-                timeout 10 gnome-extensions disable "${w[1]}" 2>/dev/null; forget "${w[1]}"; discard -rf "$to"; note 'done. GNOME forgets it at the next sign-in'
-            elif [[ -e $to ]]; then kept+=("$line"); fi ;;
+            ext=${w[1]:-}
+            to=$data/gnome-shell/extensions/$ext
+            if [[ -n $ext && $ext != . && $ext != .. && $ext =~ ^[A-Za-z0-9._-]+@?[A-Za-z0-9._-]*$ && -d $to && ! -L $to && -f $to/metadata.json && ! -L $to/metadata.json ]] && ask "Delete the GNOME extension $ext?"; then
+                timeout 10 gnome-extensions disable "$ext" 2>/dev/null; forget "$ext"; discard -rf -- "$to"; note 'done. GNOME forgets it at the next sign-in'
+            elif [[ -n $ext && -e $to ]]; then kept+=("$line"); fi ;;
         gsettings)
             if ((yes)); then note 'Accessibility stays switched on, because a screen reader may need it. To switch it off: gsettings set org.gnome.desktop.interface toolkit-accessibility false'; kept+=("$line")
             elif clear_yes 'Switch accessibility off again, as it was before? Say no if anybody uses a screen reader here'; then timeout 5 gsettings set org.gnome.desktop.interface toolkit-accessibility false; note 'done'
@@ -125,7 +126,7 @@ for line in ${lines[@]+"${lines[@]}"}; do
         *) kept+=("$line") ;;
     esac
 done
-if [[ -f $notes ]]; then if ((${#kept[@]})); then printf '%s\n' "${kept[@]}" >"$notes" || exit 1; else discard -f "$notes"; fi; fi
+if [[ -f $notes && ! -L $notes ]]; then if ((${#kept[@]})); then printf '%s\n' "${kept[@]}" >"$notes" || exit 1; else discard -f "$notes"; fi; fi
 
 # What is yours
 yours=(); for d in "$mine" "$config/terppilot" "$cache/terppilot"; do [[ ! -d $d || -L $d ]] || yours+=("$d"); done
