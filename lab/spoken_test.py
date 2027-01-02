@@ -106,4 +106,30 @@ pairs = {"Right": "Right", "Right typed, not right said": "Lost by talking: righ
          "Words wrong, of 100": "Words wrong, of 100", "Yes or no understood": "His yes or no understood", "It knows that you are finished, after your last word (middle value)": "It knows that he is finished, after his last word (middle value)"}
 wrong = [(a, told.get(a), rows.get(b)) for a, b in pairs.items() if told.get(a) != rows.get(b) or not told.get(a)]
 check("the table in docs/MODELS.md is what the record says", not wrong, wrong)
+
+import office
+from pc import Trouble as OfficeTrouble
+
+
+class BoolSheet:
+    def title(self): return "Sheet1"
+    def used(self): return (0, 0, 2, 1)
+    def marked(self): return None
+    def region(self, r, c): return (0, 0, 2, 1)
+    def values(self, box):
+        grid = [["Task", "Paid"], ["Rent", True], ["Water", False]]
+        return [grid[r][box[1]:box[3] + 1] for r in range(box[0], box[2] + 1)]
+    def formulas(self, box):
+        grid = [["Task", "Paid"], ["Rent", True], ["Water", False]]
+        return [grid[r][box[1]:box[3] + 1] for r in range(box[0], box[2] + 1)]
+
+
+o = office.Office(Fake())
+for kind in ("sum", "average", "max", "min"):
+    try:
+        o.cells_total(BoolSheet(), "Paid", {"as": kind})
+        got = "allowed"
+    except OfficeTrouble as e:
+        got = str(e)
+    check(f"cells_total rejects boolean-only column for {kind}", "no numbers" in got, got)
 print(f"{good}/{good + bad}"); sys.exit(bool(bad))
