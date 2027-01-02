@@ -558,6 +558,7 @@ class Wake:
             self.guess = None
         self.ahead = self.ahead and not on      # once for each pause
         if len(self.kept) >= LONG:
+            self.onset = self.since_first() if self.onset is None else self.onset
             self.said = [self.read()]
             self.kept, self.guess, self.ahead, self.loud = [], None, False, 0
         elif not self.ahead and self.quiet >= EARLY and self.loud > 3:

@@ -335,8 +335,49 @@ def address():
     finally: phones.socket = socket; psutil.net_if_addrs, psutil.net_if_stats, phones.category = real
 
 
+def wake_hold_long_onset():
+    """Long push-to-talk (> LONG) must preserve initial onset so speaker gating covers the first chunk."""
+    import numpy as np
+    from types import SimpleNamespace as Fake
+    import wake
+    checked_spans, written = [], []
+    def theirs(a, b):
+        checked_spans.append((a, b))
+        return a <= 80.0 <= b          # PC speakers played during the first 28s chunk
+    w = wake.Wake.__new__(wake.Wake)
+    w.fresh()
+    w.mode, w.hung_up, w.at, w.request = "held", 0.0, 100.0, threading.local()
+    w.talks = lambda frame: 0.9
+    w.heard = lambda: "Hey OMP, check the build"
+    w.s = Fake(
+        speakers=Fake(required=True, on=True, failed=None, monitor_since=1.0, theirs=theirs),
+        played=lambda *a: False,
+        log=lambda *a, **k: None,
+        pending=None,
+        state="idle",
+        address_open=None,
+        address_sent=None,
+        host=Fake(addons={}),
+        ears=Fake(model=object(), keep=lambda *a: None),
+        names=Fake(),
+        written=lambda t: written.append(t),
+        speak=lambda *a: None,
+        adds_behind=lambda *a: False,
+        recalls=Fake(offer=None, take=lambda *a: False, opening=lambda: ""),
+    )
+    frame = np.full(wake.FRAME, 0.05, np.float32)
+    w.kept = [frame] * (wake.LONG - 1)
+    w.holds(frame)                     # flushes first LONG chunk at t=100.0 (started at t=72.0)
+    w.at = 101.0
+    w.holds(frame)                     # starts second chunk at t=101.0
+    text = w.read()
+    got = w.hand(text)
+    check("long push-to-talk keeps first-chunk onset in began", w.began < 75.0, (w.onset, w.began))
+    check("long push-to-talk blocks speaker playback from first chunk", got is False and checked_spans and checked_spans[0][0] < 75.0, (got, checked_spans))
+
+
 where = phones.where
-try: address(); p, d = off(); door(p, d); x = pairing(p, d); y = work(p, d, x); more(p, d, x); crowd(p, x); gone(p, d, x, y); late(p, d)
+try: address(); p, d = off(); door(p, d); x = pairing(p, d); y = work(p, d, x); more(p, d, x); crowd(p, x); gone(p, d, x, y); late(p, d); wake_hold_long_onset()
 except Exception as e: import traceback; traceback.print_exc(); check("the test itself went through", False, e)
 check("it took less than 40 seconds", time.time() - began < 40, time.time() - began)
 print(f"{good}/{good + bad} in {time.time() - began:.1f} s", flush=True)
