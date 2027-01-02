@@ -98,4 +98,23 @@ for way in ("up", "down"):
     r.start(page(1), way)
     workers[-1]()
     check(f"{way}: it says so once when the page really ends", ends == ["that is the end of the page"])
+import importlib.util
+from pathlib import Path
+_cspec = importlib.util.spec_from_file_location("_clips_clipboard", Path(ROOT).parent / "kit" / "examples" / "clips" / "clipboard.py")
+_clip = importlib.util.module_from_spec(_cspec)
+_cspec.loader.exec_module(_clip)
+_orig_u, _orig_data = _clip.u, _clip.data
+try:
+    _may_bytes, _text_raw = [b""], "secret-pass".encode("utf-16-le") + b"\0\0"
+    _clip.u = Fake(OpenClipboard=lambda w: 1, CloseClipboard=lambda: 1, IsClipboardFormatAvailable=lambda fmt: fmt == _clip.MAY)
+    _clip.data = lambda kind: _may_bytes[0] if kind == _clip.MAY else _text_raw
+    check("clips clipboard: empty CanIncludeInClipboardHistory fails closed", _clip.read() is None)
+    _may_bytes[0] = b"\x00"
+    check("clips clipboard: 1-byte zero CanIncludeInClipboardHistory fails closed", _clip.read() is None)
+    _may_bytes[0] = b"\x00\x00\x00\x00"
+    check("clips clipboard: 4-byte zero CanIncludeInClipboardHistory fails closed", _clip.read() is None)
+    _may_bytes[0], _text_raw = b"\x01\x00\x00\x00", "public-text".encode("utf-16-le") + b"\0\0"
+    check("clips clipboard: nonzero CanIncludeInClipboardHistory reads text", _clip.read() == "public-text")
+finally:
+    _clip.u, _clip.data = _orig_u, _orig_data
 sys.exit(bool(bad))

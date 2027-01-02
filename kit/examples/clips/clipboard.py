@@ -38,7 +38,7 @@ def read():
     """The text on it. "" when there is none, None when it is private."""
     held()
     try:
-        if any(map(u.IsClipboardFormatAvailable, SHY)) or u.IsClipboardFormatAvailable(MAY) and data(MAY)[:4] == bytes(4):
+        if any(map(u.IsClipboardFormatAvailable, SHY)) or u.IsClipboardFormatAvailable(MAY) and not any(data(MAY)[:4]):
             return None
         return data(TEXT).decode("utf-16-le", "replace").split("\0")[0]
     finally:
