@@ -912,7 +912,7 @@ class Pilot(
             var privateText = Services.Reply("")
             val screenshot = step.act == "phone" && step.string("act") == "screenshot"
             val gesture = step.act in gestures
-            var w = look(metadataOnly = step.act == "open" && !usedModel)
+            var w = look(metadataOnly = !usedModel && (step.act == "open" || step.act == "settings" || step.act == "phone" && step.string("act").orEmpty() in localPhoneNoScreen))
             if (step.act == "open") Words.vaultLine(step.need("app"), runInterruptible { phone.apps() })?.let { throw Blocked(it) }
             if (step.act in setOf("dial", "message") && w.screen == null)
                 throw Trouble(Line(Line.Key.CANNOT_CHECK_SCREEN))
@@ -1883,5 +1883,14 @@ class Pilot(
         /** Their reply is what was read back. */
         val checked = adjustable + setOf("play", "pause")
         val phoneActions = checked + setOf("next", "previous", "screenshot", "lock", "battery")
+        /** Local device controls that do not inspect the screen or require volume-field disambiguation. */
+        private val localPhoneNoScreen = setOf(
+            "battery", "play", "pause", "next", "previous",
+            "louder", "quieter", "mute", "unmute",
+            "vibrate", "ring", "silent",
+            "brighter", "darker", "brightness",
+            "do not disturb on", "do not disturb off",
+            "flashlight on", "flashlight off", "lock",
+        )
     }
 }
