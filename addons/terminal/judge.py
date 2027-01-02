@@ -566,7 +566,7 @@ class Judge:
             if flag(x):
                 bare = x.lstrip("-").split(":")[0]
                 rec = rec or x.startswith("--") and len(bare) > 0 and ("recursive".startswith(bare)) or not x.startswith("--") and bare != "" and ("recurse".startswith(bare) or len(bare) < 6 and "r" in bare and set(bare) <= set("rfivdp")) or "/s" in x and x[0] == "/"
-        if shell != "bash" and "-whatif" in low:
+        if shell == "powershell" and "-whatif" in low:
             return self.add(CHANGES, "only shows what it would delete")
         to, skip, rest = [], False, False
         for w, x in zip(args, low):
@@ -575,7 +575,7 @@ class Judge:
             elif x == "--":
                 rest = True
             elif flag(x) and not rest:
-                skip = x in ("-erroraction", "-ea", "-exclude", "-filter", "-warningaction", "-errorvariable", "-n", "-s") and shell != "bash"
+                skip = x in ("-erroraction", "-ea", "-exclude", "-filter", "-warningaction", "-errorvariable") and shell == "powershell" or x in ("-n", "-s") and name == "shred"
                 if m := re.match(r"-(?:p|pa|path|literalpath|lp):(.+)", x):
                     to.append(word(m[1], w.moving))
             else:
