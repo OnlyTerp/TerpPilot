@@ -485,6 +485,8 @@ class Digits:
         if not s or window.at["window_id"] != s.hwnd or frame(s.hwnd) != s.frame and s.grid:
             self.hide(True)
             raise Trouble(STALE)
+        if ("n" in step or act not in ("in", "press", "mark", "drop", "back")) if s.grid else (step.get("n") is None or act not in ("press", "fill", "drag")):
+            raise Trouble(STALE)
         try:
             return self.on_grid(s, act, str(step.get("way") or ""), window, step.get("how")) if s.grid else self.on_number(s, int(step["n"]), step, window)
         except PermissionError as e:
