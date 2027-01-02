@@ -5686,9 +5686,11 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             required = Counter(w for w in spelled(subject) if w not in FILLER)
 
         def mine(c):
+            if self.veiled(c):
+                return False
             if required is not None:
                 return (APPS.get(c["app"]) == destination and (not hosted or c.get("by") == "hermes")
-                        and required <= Counter(spelled(c["title"])) and not self.veiled(c))
+                        and required <= Counter(spelled(c["title"])))
             if apps:
                 # A chat that is named must match too, even if only one answer from that app has come in.
                 return c["app"] in apps and Counter(title) <= Counter(spelled(c["title"]))
