@@ -252,4 +252,4 @@ def hide(files):
                     h.prints[x.sign, x.n] = hashlib.sha1(x.text.strip().encode("utf-8", "replace")).hexdigest()
                     was.setdefault((x.sign, text.strip()), []).append(h.prints[x.sign, x.n])
             h.veiled = sum(x not in was["-", text] for (sign, text), those in was.items() if sign == "+" and ("-", text) in was for x in those)
-            h.lines, h.head = lines, mask(h.head, ends)
+            h.lines, h.head = lines, (HID if whole else mask(h.head[:1500], ends, vault)) if h.head else ""
