@@ -798,7 +798,7 @@ def gist(text):
         if NOT_NOW.fullmatch(" ".join(words.clean(first))) and not words.has_order(first):
             break
         broken = bool(core) and core[-1] in UNFINISHED and bool(VERBS.match(" ".join(core))) and not HUNT.match(" ".join(core))
-        chatter = (not words.has_order(first) and not shaped(first) and not ALSO_ASKS.match(" ".join(core)) and "?" not in first and not (core and core[-1] in DANGLING | UNFINISHED - {"this", "that", "new", "like"})
+        chatter = (not words.has_order(first) and not shaped(first) and not ALSO_ASKS.match(" ".join(core)) and "?" not in first and not words.may_ask(first) and not (core and core[-1] in DANGLING | UNFINISHED - {"this", "that", "new", "like"})
                    or bool(re.match(r"oh my\b", " ".join(words.clean(first)))) and len(core) < 3)
         anew = plain(said[1]) if len(core) == 2 and core[0] in ("open", "close", "play", "search") and not {"again", "another", "too", "also", "well"} & set(words.clean(said[1])) else ""
         again = bool(core) and core[0] in words.clean(said[1]) and not re.match(r"(?:and )?(?:then|also|after that)\b", " ".join(words.clean(said[1])))        # "turn it up. Then turn it up some more" is twice, and "mute" is not in "unmute"

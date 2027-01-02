@@ -1085,6 +1085,35 @@ def wants_it_done(said):
     return any(ORDER.match(x) or BIDS.match(x) or x.startswith("go ") for x in [said] + [said[m.end():] for m in JOINS.finditer(said)])
 
 
+# "Can you", "I need you to": whatever comes behind it is wanted, except where it only asks whether he is understood
+BIDDING = re.compile(r"(?:^| )(?:(?:can|could|will|would) you|i(?:'d| would)? (?:need|want|like) you to|make sure|be sure to) (?!(?:just |even |please )*(?:hear|see|believe|imagine|feel|know|understand|guess|remember|say)\b)\w")
+# "Water the plants", "reopen the tab": the word in front of "the" is what he wants done, unless it is one of these, has the end of another form, or it goes on like "the music is"
+NO_DEED = SMALL | FILLER | set("he she they who where when why how which these those all any half both each every not and but if so as than because cause since while though although unless until till once twice was were been did has have had shall should may might must "
+                               "got get off by without into onto over under down out across after before against along among around behind below beside between beyond during except inside outside near through toward towards per plus only even also still maybe perhaps quite such rather almost "
+                               "already again always never sometimes anyway meanwhile yesterday today tonight tomorrow ah wow dude god damn dang darn fuck screw beat boy guys hello hi bye welcome good great nice cool funny crazy weird glad sorry love hate need want hope wish think know mean "
+                               "guess bet see hear feel believe doubt prefer miss forget ignore scratch excuse trust bless forgive pardon enough more less most many much everybody everyone somebody someone nobody people made went saw came gave took told said heard knew felt lost found left broke "
+                               "bought brought thought forgot ate spent kept met sent sold wrote ran sat won became began drank drove fell held paid stood understood".split())
+DOES_THE = re.compile(r"(?!\w*[aeiouy]\w*(?:ing|[^e]ed)\b|\w+[^p]ly\b|\w*[^su']s\b|\w*')([a-z]{2,}) (?:the|an?|my|our|his|her|their|this|that|these|those|all|every|each|another|me|him|them|it|us|both|everything|everyone)\b"
+                      r"(?! (?:(?!that\b|which\b|who\b)\w+ ){0,2}(?:is|are|was|were|has|had|isn't|wasn't|keeps?|goes|sounds|looks|feels|seems)\b)")
+# Begins like an order and is only said: "give me a second", "check this out"
+IDLE = re.compile(r"(?:(?:give|take) (?:me |it |yourself )?(?:(?:a|one|your|just) )*(?:sec|second|minute|moment|break|time|easy|care(?! of)|rest)|let me (?:see|think|guess|check|look|grab|get|go|take|finish)|let (?:us|him|her|them)|say (?:no more|what|cheese)|go (?:on|figure|ahead|for it|team|away|home|back to)|leave (?:it|me|that) (?:alone|be)|keep (?:it up|going)|"
+                  r"check (?:it|this|that) out|tell me about it|look (?:at (?:that|this|you|the time)$|who)|watch out|call it (?:a )?\w+|play nice|count me|call me|move it|stop it|knock it off|cut it out|put it (?:this|that) way|read the room|makes? sense|\w+ (?:is|are|was|were|has|had|isn't|wasn't))\b.*")
+
+
+def may_ask(text):
+    """Could this be a request that has_order() does not know? For whoever wants to leave it out as mere talk: "write Sam that I am late", "reopen the tab". One that is none costs a question to the planner."""
+    import reflex
+    import split
+    for clause in CLAUSE.split(text.replace("\u2019", "'")):
+        clause = clause[:300]                   # what he wants stands at its beginning, and he may dictate for minutes
+        if BIDDING.search(" ".join(clean(clause))):
+            return True
+        said = reflex.plain(clause)
+        if said and not IDLE.fullmatch(said) and (wants_it_done(said) or (m := DOES_THE.match(said)) and m[1] not in NO_DEED or any(split.VERBS.match(x) and not split.NOUNS.match(x) and split.whole(x) for x in (said, re.sub("^re(?=open|play|send|write|type|check|run|start)", "", said)))):
+            return True
+    return tongue.may_ask(text)
+
+
 def complains(said):
     """One clause: is it a complaint of his own? "Find the mistake", "tell me if this is wrong" and "do you think it's wrong" are not."""
     m = COMPLAINT.search(said)

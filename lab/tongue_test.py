@@ -255,6 +255,14 @@ for c, some in dict(de=["Öffne Discord und sag Anna, dass ich heute nicht komme
                     fr=["Ouvre Hacker News et lis le premier titre", "Ouvre YouTube. Descends un peu."], pt=["Abre o Discord e lê o primeiro email", "Fecha o Word. Abre o YouTube."], it=["Apri Discord e leggi la prima email", "Chiudi Word. Apri YouTube."]).items():
     tongue.use(c)
     for said in some: got = tongue.parts(said); ok(f"{c}: {said!r} gives {got}", len(got) == 2 and got[0] != said and got[0].split()[0] in ("open", "close"))
+# An order that none of our words fit, and then one that we know: the brain gets both. Only talk in front is left out
+for c, some, talk in (("de", "Gieß die Blumen. Öffne YouTube.|Kannst du Sam schreiben, dass ich komme. Mach YouTube auf.", "Mir ist kalt. Öffne YouTube.|Das Wetter ist schön. Öffne YouTube."), ("es", "Riega las plantas. Abre YouTube.", "Tengo frío. Abre YouTube.|Odio la lluvia. Abre YouTube."),
+                      ("fr", "Arrose les plantes. Ouvre YouTube.", "J'ai froid. Ouvre YouTube."), ("pt", "Rega as plantas. Abre o YouTube.", "Tenho frio. Abre o YouTube."), ("it", "Annaffia le piante. Apri YouTube.", "Ho freddo. Apri YouTube."),
+                      ("nl", "Geef de planten water. Open YouTube.", "Ik heb het koud. Open YouTube."), ("tr", "Sam'e geç kalacağımı yaz. YouTube'u aç.", "Üşüyorum. YouTube'u aç.")):
+    if c not in GROUP: continue
+    tongue.use(c)
+    for said in some.split("|"): ok(f"{c}: {said!r} gives {tongue.parts(said)}", tongue.parts(said) == [said])
+    for said in talk.split("|"): ok(f"{c}: {said!r} gives {tongue.parts(said)}", tongue.parts(said) == reflex.sentences(said)[1:])
 # and a word of thanks holds nothing up
 for c, some in dict(de=["Mach lauter. Danke.", "Schließ Word. Bitte."], es=["Pausa. Gracias.", "Cierra Word. Por favor."], fr=["Ferme Word. S'il te plaît.", "Ferme Word. Merci."], pt=["Fecha o Word. Obrigado."], it=["Chiudi Word. Grazie."]).items():
     tongue.use(c)

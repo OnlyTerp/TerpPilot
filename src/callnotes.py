@@ -1261,7 +1261,7 @@ def said_plainly(text, harmless=False):
     out, rows = [whole], [x.strip() for x in CLAUSES.split(text) if x and x.strip()]
     if len(rows) > 1:
         some, lost = [LEAD.sub("", bare(x)) for x in rows], lambda x: LOST.fullmatch(x)
-        around = [bool(AROUND.fullmatch(x) or UNSENT.fullmatch(x) or lost(y)) for x, y in zip(rows, some)]
+        around = [bool(AROUND.fullmatch(x) and not words.BIDDING.search(bare(x)) or UNSENT.fullmatch(x) or lost(y)) for x, y in zip(rows, some)]
         keeps = [bool(UNSENT.fullmatch(x) or lost(y) or not (TAKEN if harmless else BACKS).search(x)) for x, y in zip(rows, some)]
         out += [x for n, x in enumerate(some) if all(around[:n] + around[n + 1:]) and all(keeps[n + 1:])]
         if any(map(lost, some)) and all(a or JUST.fullmatch(x) for a, x in zip(around, some)):

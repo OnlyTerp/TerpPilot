@@ -1070,6 +1070,21 @@ def has_order(text):
     return code != "en" and (en(text) != text or any(has("orders", p) for p in ENDS.split(tidy(text))))
 
 
+def may_ask(text):
+    """Could one of these sentences be a request, though it does not begin like one we know? The verb stands at its end ("Sam'e geç kalacağımı yaz", "kannst du Sam schreiben"), or it is one that nobody wrote down, in front of "the": "Gieß die Blumen"."""
+    if code == "en":
+        return False
+    w = known(code)
+    for p in re.split(r"[,;:.!?\u2026]+", tidy(text)):
+        first, _, rest = (said := w.peel(plain(p))[0]).partition(" ")
+        if not rest or w.tells.match(said):
+            continue
+        no_verb = first.endswith("o") or w.more.search(first) or any(rule.match(first + " ") for rule in (w.the, w.asking, w.no))         # "odio la lluvia", "vedo il gatto": that is he himself
+        if w.orders.fullmatch(rest.split()[-1]) or w.the.match(rest + " ") and not no_verb:
+            return True
+    return False
+
+
 def edits(text):
     """Do these words begin like an order about marked text? A language without such a list has none."""
     if code == "en" or not ALL[code].get("edits"):
