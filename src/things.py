@@ -104,9 +104,12 @@ class Thing:
         n = len(self.path)
         mt = sum(q[0] for q in self.path) / n
         spread = sum((q[0] - mt) ** 2 for q in self.path)
-        if spread > 0 and now - self.path[0][0] >= 0.025:
-            self.vx = sum((q[0] - mt) * q[1] for q in self.path) / spread
-            self.vy = sum((q[0] - mt) * q[2] for q in self.path) / spread
+        min_span = 0.055 if (n < 3 or self.back >= 2) else 0.025
+        if spread > 0 and now - self.path[0][0] >= min_span:
+            nvx = sum((q[0] - mt) * q[1] for q in self.path) / spread
+            nvy = sum((q[0] - mt) * q[2] for q in self.path) / spread
+            if math.hypot(nvx, nvy) <= 1800.0:
+                self.vx, self.vy = nvx, nvy
 
     def is_whole(self) -> bool:
         """One thing, not several that touch."""
@@ -151,6 +154,44 @@ class Follower:
         here: dict[int, Thing] = {}
         taken: set[int] = set()
         for _, tid, i in sorted(pairs):
+            if tid in taken or i in here:
+                continue
+            taken.add(tid)
+            t, (x, y, w, h, area, mx, my) = self.live[tid], boxes[i]
+            t.x, t.y, t.w, t.h, t.area, t.seen = x, y, w, h, area, now
+            t.walk(now, mx, my)
+            t.frames += 1
+            t.moved = t.moved or max(abs(x - t.x0), abs(y - t.y0)) >= MOVED_PX
+            here[i] = t
+        # Pass 2 (unmatched tracks/boxes only): extend reach for fast moving targets gated by area/shape/direction
+        pairs2 = []
+        for tid, t in self.live.items():
+            if tid in taken:
+                continue
+            dt = now - t.seen
+            if dt <= 0.0 or dt > 0.25:
+                continue
+            base_r = max(14.0, 0.8 * max(t.w, t.h))
+            ext_r = base_r + min(22.0, 280.0 * min(dt, 0.08))
+            spd = math.hypot(t.vx, t.vy)
+            for i, b in enumerate(boxes):
+                if i in here:
+                    continue
+                bw, bh, barea = b[2], b[3], b[4]
+                if t.area > 0 and not (0.5 * t.area <= barea <= 2.0 * t.area):
+                    continue
+                if max(bw / max(1.0, t.w), t.w / max(1.0, bw), bh / max(1.0, t.h), t.h / max(1.0, bh)) > 1.5:
+                    continue
+                dx_raw, dy_raw = b[0] - t.x, b[1] - t.y
+                d_pred = math.hypot(b[0] - t.x - t.vx * dt, b[1] - t.y - t.vy * dt)
+                if d_pred > ext_r:
+                    continue
+                if spd >= 30.0:
+                    d_raw = math.hypot(dx_raw, dy_raw)
+                    if d_raw > 1e-3 and (dx_raw * t.vx + dy_raw * t.vy) / (d_raw * spd) < 0.7:
+                        continue
+                pairs2.append((d_pred, tid, i))
+        for _, tid, i in sorted(pairs2):
             if tid in taken or i in here:
                 continue
             taken.add(tid)

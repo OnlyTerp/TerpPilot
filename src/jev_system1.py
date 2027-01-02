@@ -22,6 +22,7 @@ import base64
 import io
 import json
 import os
+import re
 import threading
 import time
 import uuid
@@ -122,7 +123,7 @@ def _encode_image_asset(
     frac_h = float(content_h) / float(sent_h)
 
     buf = io.BytesIO()
-    send_im.save(buf, format="JPEG", quality=int(quality), progressive=False)
+    send_im.save(buf, format="JPEG", quality=max(92, int(quality)), subsampling=0, progressive=False)
     ref = f"img_{uuid.uuid4().hex[:12]}"
     asset = {
         "type": "image",
@@ -152,12 +153,54 @@ class JevSystemOne:
         self.shared_stats = shared_stats
         self.default_timeout_s = float(timeout_s)
         self._lock = threading.Lock()
+        self._eye_cond = threading.Condition(self._lock)
+        self._tls = threading.local()
         self._session = requests.Session() if requests is not None else None
         self.calls: int = 0
         self.total_input_tokens: int = 0
         self.total_cost_usd: float = 0.0
         self.last_latency_ms: float = 0.0
         self._circuit_open_until: float = 0.0
+        self.out_of_credits: bool = False
+        self.eye_blocked_at: float | None = None
+        self._inflight: int = 0
+
+    def _get_session(self) -> Any:
+        if self._session is None:
+            return None
+        sess = getattr(self._tls, "session", None)
+        if sess is None:
+            sess = requests.Session()
+            self._tls.session = sess
+        return sess
+
+    def _mark_blocked(self, *, out_of_credits: bool = False) -> None:
+        with self._eye_cond:
+            if out_of_credits:
+                self.out_of_credits = True
+            self._circuit_open_until = max(self._circuit_open_until, time.monotonic() + 300.0)
+            if self.eye_blocked_at is None:
+                self.eye_blocked_at = round(time.time(), 3)
+            self._eye_cond.notify_all()
+
+    def wait_inflight(self, timeout_s: float = 2.0) -> None:
+        """Wait up to `timeout_s` for open Jev requests to settle (or until a real refusal trips)."""
+        end = time.monotonic() + max(0.0, float(timeout_s))
+        with self._eye_cond:
+            while self._inflight > 0 and (not self.out_of_credits) and time.monotonic() >= self._circuit_open_until:
+                rem = end - time.monotonic()
+                if rem <= 0.0:
+                    break
+                self._eye_cond.wait(timeout=rem)
+
+    def eye_blocked_reason(self) -> str:
+        """Non-empty reason ONLY on a real refusal (402 out-of-credits or open circuit breaker); never on open requests."""
+        with self._eye_cond:
+            if self.out_of_credits:
+                return "jev_402_out_of_credits"
+            if time.monotonic() < self._circuit_open_until:
+                return "jev_circuit_open"
+            return ""
 
     @property
     def available(self) -> bool:
@@ -245,14 +288,21 @@ class JevSystemOne:
         if not questions:
             return {"ok": False, "error": "empty_questions", "answers": {}}
         if self._relay_url and not self._api_key:
-            return self._ask_via_relay(
-                state,
-                questions,
-                images=images,
-                long_context=long_context,
-                timeout_s=timeout_s,
-                max_dim=max_dim,
-            )
+            with self._eye_cond:
+                self._inflight += 1
+            try:
+                return self._ask_via_relay(
+                    state,
+                    questions,
+                    images=images,
+                    long_context=long_context,
+                    timeout_s=timeout_s,
+                    max_dim=max_dim,
+                )
+            finally:
+                with self._eye_cond:
+                    self._inflight = max(0, self._inflight - 1)
+                    self._eye_cond.notify_all()
         if not self._api_key:
             return {"ok": False, "error": "missing_typesafe_api_key", "answers": {}}
 
@@ -304,9 +354,12 @@ class JevSystemOne:
 
         t0 = time.perf_counter()
         t_out = float(timeout_s or self.default_timeout_s)
+        with self._eye_cond:
+            self._inflight += 1
         try:
-            if self._session is not None:
-                resp = self._session.post(self.endpoint, json=payload, headers=headers, timeout=t_out)
+            _sess = self._get_session()
+            if _sess is not None:
+                resp = _sess.post(self.endpoint, json=payload, headers=headers, timeout=t_out)
                 status_code = resp.status_code
                 raw_text = resp.text
             else:
@@ -325,12 +378,16 @@ class JevSystemOne:
                     raw_text = he.read().decode("utf-8", errors="ignore")
         except Exception as exc:
             return {"ok": False, "error": f"jev_transport:{type(exc).__name__}:{exc}", "answers": {}}
+        finally:
+            with self._eye_cond:
+                self._inflight = max(0, self._inflight - 1)
+                self._eye_cond.notify_all()
 
         lat_ms = (time.perf_counter() - t0) * 1000.0
         self.last_latency_ms = lat_ms
 
         if status_code == 402:
-            self._circuit_open_until = time.monotonic() + 300.0
+            self._mark_blocked(out_of_credits=True)
             return {"ok": False, "error": "jev_http_402_out_of_credits", "status": 402, "answers": {}, "latency_ms": round(lat_ms, 1)}
         if status_code != 200:
             return {"ok": False, "error": f"jev_http_{status_code}:{raw_text[:200]}", "status": status_code, "answers": {}, "latency_ms": round(lat_ms, 1)}
@@ -549,7 +606,10 @@ class JevSystemOne:
                 else:
                     im = Image.open(im_obj).convert("RGB")
                 buf = io.BytesIO()
-                im.save(buf, format="JPEG", quality=85)
+                if max(im.size) <= 320:
+                    im.save(buf, format="PNG")
+                else:
+                    im.save(buf, format="JPEG", quality=95, subsampling=0)
                 imgs_b64[str(k)] = base64.b64encode(buf.getvalue()).decode("ascii")
         payload = {
             "state": state,
@@ -562,8 +622,13 @@ class JevSystemOne:
         t0 = time.perf_counter()
         t_out = float(timeout_s or self.default_timeout_s) + 2.0
         try:
-            if self._session is not None:
-                resp = self._session.post(f"{self._relay_url}/jev/ask", json=payload, timeout=t_out)
+            _sess = self._get_session()
+            if _sess is not None:
+                resp = _sess.post(f"{self._relay_url}/jev/ask", json=payload, timeout=t_out)
+                if resp.status_code in (402, 503):
+                    self._mark_blocked(out_of_credits=(resp.status_code == 402))
+                    err_code = "jev_http_402_out_of_credits" if resp.status_code == 402 else "jev_unavailable"
+                    return {"ok": False, "error": err_code, "status": int(resp.status_code), "answers": {}}
                 data = resp.json()
             else:
                 req = urllib.request.Request(
@@ -572,12 +637,25 @@ class JevSystemOne:
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(req, timeout=t_out) as r:
-                    data = json.loads(r.read().decode("utf-8"))
+                try:
+                    with urllib.request.urlopen(req, timeout=t_out) as r:
+                        data = json.loads(r.read().decode("utf-8"))
+                except urllib.error.HTTPError as he:
+                    if he.code in (402, 503):
+                        self._mark_blocked(out_of_credits=(he.code == 402))
+                        err_code = "jev_http_402_out_of_credits" if he.code == 402 else "jev_unavailable"
+                        return {"ok": False, "error": err_code, "status": int(he.code), "answers": {}}
+                    raise
         except Exception as exc:
             return {"ok": False, "error": f"jev_relay:{exc}", "answers": {}}
         lat_ms = (time.perf_counter() - t0) * 1000.0
         self.last_latency_ms = lat_ms
+        if not data.get("ok"):
+            err_s = str(data.get("error") or "")
+            _is_402 = data.get("status") == 402 or bool(re.search(r"\b402\b", err_s)) or "out_of_credits" in err_s
+            _is_503 = data.get("status") == 503 or "jev_circuit_open" in err_s or "jev_unavailable" in err_s
+            if _is_402 or _is_503:
+                self._mark_blocked(out_of_credits=_is_402)
         if data.get("ok"):
             ud = data.get("usage_delta") or {}
             inp_tok = int(ud.get("input_tokens") or 0)

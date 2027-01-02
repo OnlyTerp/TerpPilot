@@ -18,7 +18,7 @@ import numpy as np
 
 GLANCE_DEFAULT = "the one thing the player has to click now, going by the task and the words on the screen"
 
-VALID_INPUT_MODES = ("click", "keys", "both", "drag")
+VALID_INPUT_MODES = ("click", "hold", "keys", "both", "drag")
 
 
 def _clean_task(task_prompt: str) -> str:
@@ -47,7 +47,8 @@ def classify_input_mode(jev: Any, task_prompt: str, *, timeout_s: float = 2.0) -
                 "type": "choice",
                 "instructions": "How does the player primarily interact with the canvas in `task`?",
                 "criteria": {
-                    "click": "clicking discrete items, buttons, or targets on the canvas",
+                    "click": "quick discrete single clicks on items, buttons, or targets",
+                    "hold": "pressing and holding a button/target until a growing size, gauge, or charge enters a target zone before releasing",
                     "keys": "keyboard steering, jumping, flapping, or pressing keys",
                     "both": "both keyboard controls and clicking items on the canvas",
                     "drag": "dragging, drawing, or guiding a pointer continuously along a path",
@@ -96,17 +97,18 @@ def resolve_input_policy(
 
 def thumb(img: np.ndarray) -> np.ndarray:
     """Tiny downsampled snapshot for cheap change detection after an action."""
-    return img[::6, ::6, :3].astype(np.int16)
+    return img[::4, ::4, :3].astype(np.int16)
 
 
 def canvas_changed(prev_thumb: np.ndarray | None, img: np.ndarray, *, thresh: int = 36, min_frac: float = 0.004) -> bool:
-    """True when enough canvas pixels moved/changed since `prev_thumb`."""
+    """True when enough canvas pixels moved/changed since `prev_thumb` (detects small 12-24px moves, ignores 1-digit timer ticks)."""
     if prev_thumb is None:
         return True
     cur = thumb(img)
     if cur.shape != prev_thumb.shape:
         return True
-    return float((np.abs(cur - prev_thumb).max(axis=2) > thresh).mean()) >= min_frac
+    changed = np.abs(cur - prev_thumb).max(axis=2) > thresh
+    return int(changed.sum()) >= 8 or float(changed.mean()) >= min_frac
 
 
 # ---- The Line-Up: Local Salient Object Segmentation + Numbered Tag Overlay ---------------------
@@ -192,6 +194,24 @@ def find_things(img: np.ndarray, most: int = 30) -> list[dict[str, Any]]:
         cx, cy = float(x + w / 2.0) * s, float(y + h / 2.0) * s
         out.append({"x": cx, "y": cy, "cx": cx, "cy": cy, "w": float(w * s), "h": float(h * s), "area": int(a * s * s), "a": int(a)})
     out = sorted(out, key=lambda o: -o["a"])[:most]
+    if len(out) >= 6:
+        try:
+            import rot_match as _rot
+            cards = _rot.find_twin_cards(img, out)
+            if cards:
+                kept = [
+                    o
+                    for o in out
+                    if not any(
+                        abs(o["x"] - c["x"]) <= c["w"] * 0.50
+                        and abs(o["y"] - c["y"]) <= c["h"] * 0.50
+                        and max(o["w"], o["h"]) < max(c["w"], c["h"]) * 0.78
+                        for c in cards
+                    )
+                ]
+                out = sorted(cards + kept, key=lambda o: -o["a"])[:most]
+        except Exception:
+            pass
     out.sort(key=lambda o: (round(o["y"] / max(1.0, H / 12.0)), o["x"]))
     return out
 
@@ -203,8 +223,8 @@ def mark(img: np.ndarray, items: list[dict[str, Any]]) -> np.ndarray:
     for i, o in enumerate(items, 1):
         t = str(i)
         (tw, th), _ = cv2.getTextSize(t, cv2.FONT_HERSHEY_SIMPLEX, 0.62, 2)
-        cx = float(o.get("x", o.get("cx", 0.0)))
-        cy = float(o.get("y", o.get("cy", 0.0)))
+        cx = float(o.get("cx", o.get("x", 0.0)))
+        cy = float(o.get("cy", o.get("y", 0.0)))
         w = float(o.get("w", 24.0))
         h = float(o.get("h", 24.0))
         x = int(np.clip((cx - w / 2.0) * z - tw / 2.0 - 4, 0, canvas.shape[1] - tw - 6))
@@ -404,6 +424,33 @@ def tell(
     clean = _clean_task(task_prompt)
     state = {"context": clean} if clean else {}
     view = _crop_region(img, at) if at is not None else img
+    import hashlib as _hl
+    _tcache = getattr(jev, "_tp_tell_cache", None)
+    if _tcache is None:
+        _tcache = {}
+        try:
+            setattr(jev, "_tp_tell_cache", _tcache)
+        except Exception:
+            _tcache = None
+    _okey = (
+        tuple(sorted((str(k), str(v)) for k, v in options.items()))
+        if isinstance(options, dict)
+        else (tuple(str(o) for o in options) if options is not None else None)
+    )
+    _v3 = np.ascontiguousarray(view[:, :, :3] if view.ndim == 3 else view)
+    _ph = _hl.sha256(memoryview(_v3).cast("B") if _v3.size else b"").digest()
+    _ckey = (clean, str(question), _okey, view.shape, _ph)
+    if _tcache is not None and _ckey in _tcache:
+        _hit = _tcache[_ckey]
+        return {**_hit, "probs": dict(_hit.get("probs") or {})}
+
+    def _store_tell(res: dict[str, Any]) -> dict[str, Any]:
+        if _tcache is not None and res.get("ok"):
+            if len(_tcache) >= 128:
+                _tcache.pop(next(iter(_tcache)), None)
+            _tcache[_ckey] = {**res, "probs": dict(res.get("probs") or {})}
+        return res
+
     images = {"screen": view}
     if options is None:
         r = jev.ask(state, {"q": {"type": "noul", "instructions": str(question)}}, images=images, timeout_s=float(timeout_s))
@@ -411,7 +458,7 @@ def tell(
         if not r.get("ok") or "noul" not in a:
             return {"answer": None, "yes": False, "p": 0.0, "probs": {}, "ok": False}
         p = float(a.get("noul", 0.5))
-        return {"answer": p > 0.5, "yes": p > 0.5, "p": round(p, 4), "probs": {"yes": round(p, 4), "no": round(1.0 - p, 4)}, "ok": True}
+        return _store_tell({"answer": p > 0.5, "yes": p > 0.5, "p": round(p, 4), "probs": {"yes": round(p, 4), "no": round(1.0 - p, 4)}, "ok": True})
 
     if isinstance(options, dict):
         crit = {str(k): str(v) for k, v in options.items()}
@@ -431,7 +478,7 @@ def tell(
     choice = a.get("choice")
     probs = {str(k): round(float(v), 4) for k, v in (a.get("probabilities") or {}).items()}
     p = float(probs.get(str(choice), a.get("confidence", 0.0) or 0.0)) if choice is not None else 0.0
-    return {"answer": None if choice is None else str(choice), "p": round(p, 4), "probs": probs, "ok": True}
+    return _store_tell({"answer": None if choice is None else str(choice), "p": round(p, 4), "probs": probs, "ok": True})
 
 
 # ---- Direct Visual Comparison (`crop_thing`, `local_same`, `same`, `match`) --------------------
@@ -447,8 +494,8 @@ def crop_thing(img: np.ndarray | None, item: Any, *, pad: int | None = None) -> 
         return None
     H, W = img.shape[:2]
     if isinstance(item, dict):
-        cx = float(item.get("x", item.get("cx", W / 2.0)))
-        cy = float(item.get("y", item.get("cy", H / 2.0)))
+        cx = float(item.get("cx", item.get("x", W / 2.0)))
+        cy = float(item.get("cy", item.get("y", H / 2.0)))
         bw = max(8.0, float(item.get("w", 28.0)))
         bh = max(8.0, float(item.get("h", 28.0)))
         p = int(pad) if pad is not None else max(3, min(8, int(round(0.18 * max(bw, bh)))))
@@ -473,7 +520,7 @@ def crop_thing(img: np.ndarray | None, item: Any, *, pad: int | None = None) -> 
 def _item_center(item: Any) -> tuple[float, float] | None:
     if isinstance(item, dict):
         if "x" in item or "cx" in item:
-            return float(item.get("x", item.get("cx", 0.0))), float(item.get("y", item.get("cy", 0.0)))
+            return float(item.get("cx", item.get("x", 0.0))), float(item.get("cy", item.get("y", 0.0)))
     elif isinstance(item, (list, tuple)):
         if len(item) == 4:
             return (float(item[0]) + float(item[2])) * 0.5, (float(item[1]) + float(item[3])) * 0.5
@@ -678,14 +725,19 @@ def same(
     *,
     jev: Any = None,
     exact: bool = True,
+    rotated: bool = False,
     fast: bool = False,
     timeout_s: float = 2.5,
 ) -> float:
-    """Compare two items/crops directly without inventing labels (`>= 0.5` means match; `exact=False` ignores overlay numbers/labels)."""
-    ca = crop_thing(img, a)
-    cb = crop_thing(img, b)
+    """Compare two items/crops directly without inventing labels (`>= 0.5` means match; `exact=False` ignores overlay numbers/labels; `rotated=True` matches SO(2) proper rotations while rejecting mirrors)."""
+    pad_arg = 2 if rotated else None
+    ca = crop_thing(img, a, pad=pad_arg)
+    cb = crop_thing(img, b, pad=pad_arg)
     if ca is None or cb is None:
         return 0.0
+    if rotated:
+        import rot_match as _rot
+        return _rot.local_same_rotated(ca, cb, exact=exact)
     p = local_same(ca, cb, exact=exact)
     if exact and (not fast) and 0.15 <= p <= 0.85:
         jp = _jev_confirm_same(jev, ca, cb, timeout_s=timeout_s)
@@ -702,11 +754,13 @@ def match(
     jev: Any = None,
     min_p: float = 0.5,
     exact: bool = True,
+    rotated: bool = False,
     fast: bool = False,
     timeout_s: float = 2.5,
 ) -> tuple[Any, float]:
     """Find the single candidate in `candidates` that matches `sample` (`(best_item | None, score)`), skipping `sample` itself."""
-    cs = crop_thing(img, sample)
+    pad_arg = 2 if rotated else None
+    cs = crop_thing(img, sample, pad=pad_arg)
     if cs is None or not candidates:
         return None, 0.0
     s_center = _item_center(sample)
@@ -720,15 +774,35 @@ def match(
             cc_pt = _item_center(cand)
             if cc_pt is not None and math.hypot(cc_pt[0] - s_center[0], cc_pt[1] - s_center[1]) < 6.0:
                 continue
-        cc = crop_thing(img, cand)
+        cc = crop_thing(img, cand, pad=pad_arg)
         if cc is None:
             continue
-        p = local_same(cs, cc, exact=exact)
+        if rotated:
+            import rot_match as _rot
+            p = _rot.local_same_rotated(cs, cc, exact=exact)
+        else:
+            p = local_same(cs, cc, exact=exact)
         if p > best_p:
             best_p, best_item, best_crop = p, cand, cc
     if best_item is None:
         return None, 0.0
-    if exact and (not fast) and best_crop is not None and 0.20 <= best_p <= 0.85:
+    if rotated and exact and best_p < 0.35:
+        import rot_match as _rot
+        if _rot.is_monochrome_disjoint(cs, [crop_thing(img, c, pad=pad_arg) for c in candidates if c is not sample]):
+            for cand in candidates:
+                if cand is sample:
+                    continue
+                if s_center is not None:
+                    cc_pt = _item_center(cand)
+                    if cc_pt is not None and math.hypot(cc_pt[0] - s_center[0], cc_pt[1] - s_center[1]) < 6.0:
+                        continue
+                cc = crop_thing(img, cand, pad=pad_arg)
+                if cc is None:
+                    continue
+                p2 = _rot.local_same_rotated(cs, cc, exact=False)
+                if p2 > best_p:
+                    best_p, best_item, best_crop = p2, cand, cc
+    if (not rotated) and exact and (not fast) and best_crop is not None and 0.20 <= best_p <= 0.85:
         jp = _jev_confirm_same(jev, cs, best_crop, timeout_s=timeout_s)
         if jp is not None:
             best_p = round(0.45 * best_p + 0.55 * jp, 4)

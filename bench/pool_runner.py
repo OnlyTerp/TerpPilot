@@ -4,8 +4,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import signal
 import sys
 from pathlib import Path
+
+for _env_k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_env_k, "1")
+try:
+    import cv2 as _cv2
+    _cv2.setNumThreads(1)
+except Exception:
+    pass
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -78,10 +88,18 @@ def main(argv: list[str] | None = None) -> int:
         object_permanence=args.things,
         keep_filming=args.camera,
     )
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         res = agent.run(task_text)
         (out_dir / "agent_result.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
         print(json.dumps(res), flush=True)
+        if isinstance(res, dict) and (res.get("ended_reason") == "infra_error" or bool(res.get("eye_blocked"))):
+            print(
+                f"INFRA_ERROR: ended={res.get('ended_reason')} eye_blocked={res.get('eye_blocked')} at={res.get('eye_blocked_at')} summary={res.get('summary')}",
+                file=sys.stderr,
+                flush=True,
+            )
+            return 2
         return 0
     finally:
         browser.close()

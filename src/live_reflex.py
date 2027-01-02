@@ -360,6 +360,8 @@ class VisionKit:
                         {
                             "cx": round(float(centroids[i, 0]) * ds, 1),
                             "cy": round(float(centroids[i, 1]) * ds, 1),
+                            "x": x0,
+                            "y": y0,
                             "x0": x0,
                             "y0": y0,
                             "x1": x0 + w - 1,
@@ -419,6 +421,8 @@ class VisionKit:
                     {
                         "cx": round((sum_x / count) * ds, 1),
                         "cy": round((sum_y / count) * ds, 1),
+                        "x": x0 * ds,
+                        "y": y0 * ds,
                         "x0": x0 * ds,
                         "y0": y0 * ds,
                         "x1": (x1 + 1) * ds - 1,
@@ -1259,6 +1263,10 @@ class ReflexAPI:
         self._camera = camera
         self._task_prompt = task_prompt
         self._glance_rescue = bool(glance_rescue)
+        self._rescue_start_t = time.monotonic()
+        self._rescue_delay_s = 0.0
+        self._mouse_held = False
+        self._keys_held: set[str] = set()
         self._lineup = _glance.LineupTracker()
         self._follower: _continuity.Tracker | None = None
         self._last_plan_action_t = time.monotonic()
@@ -1303,7 +1311,7 @@ class ReflexAPI:
         self._t0 = time.monotonic()
         self.cv = VisionKit
         self.logs: list[str] = []
-        self.actions_taken = 0
+        self._actions_taken = 0
         self._judge_calls = 0
 
     def _check(self) -> None:
@@ -1311,6 +1319,16 @@ class ReflexAPI:
             raise _ReflexExit("stopped", "external_stop")
         if time.monotonic() >= self._deadline:
             raise _ReflexExit("timeout", "reflex_max_seconds_reached")
+
+    @property
+    def actions_taken(self) -> int:
+        return self._actions_taken
+
+    @actions_taken.setter
+    def actions_taken(self, value: int) -> None:
+        if value > self._actions_taken:
+            self._last_plan_action_t = time.monotonic()
+        self._actions_taken = int(value)
 
     @property
     def elapsed_s(self) -> float:
@@ -1602,6 +1620,9 @@ class ReflexAPI:
             now_r = time.monotonic()
             if (
                 self._glance_rescue
+                and (not self._mouse_held)
+                and (not self._keys_held)
+                and (now_r - self._rescue_start_t) >= self._rescue_delay_s
                 and (now_r - self._last_plan_action_t) >= 1.4
                 and (now_r - self._last_rescue_t) >= 0.35
                 and _glance.canvas_changed(self._rescue_thumb, arr)
@@ -1620,7 +1641,7 @@ class ReflexAPI:
                     px, py = self._map_canvas_pt(hit["x"], hit["y"], meta)
                     self._before_click()
                     self._b.click(px, py)
-                    self.actions_taken += 1
+                    self._actions_taken += 1
         return arr, meta
 
     def things(self, img: np.ndarray | None = None, *, most: int = 30) -> list[dict[str, Any]]:
@@ -1675,12 +1696,12 @@ class ReflexAPI:
         arr = self.frame(canvas_direct=True)[0] if (img is None and not isinstance(thing, np.ndarray)) else img
         return _glance.crop_thing(arr, thing, pad=pad)
 
-    def same(self, a: Any, b: Any, *, img: np.ndarray | None = None, exact: bool = True, fast: bool = False, timeout_s: float = 2.5) -> float:
-        """Compare two pictures/things directly (~2 ms local; `>= 0.5` match; `exact=False` ignores overlay digits/labels)."""
+    def same(self, a: Any, b: Any, *, img: np.ndarray | None = None, exact: bool = True, rotated: bool = False, fast: bool = False, timeout_s: float = 2.5) -> float:
+        """Compare two pictures/things directly (~2 ms local; `>= 0.5` match; `exact=False` ignores overlay digits/labels; `rotated=True` matches SO(2) rotations)."""
         self._check()
         need_frame = img is None and not (isinstance(a, np.ndarray) and isinstance(b, np.ndarray))
         arr = self.frame(canvas_direct=True)[0] if need_frame else img
-        return _glance.same(a, b, arr, jev=self.jev, exact=exact, fast=fast, timeout_s=timeout_s)
+        return _glance.same(a, b, arr, jev=self.jev, exact=exact, rotated=rotated, fast=fast, timeout_s=timeout_s)
 
     def match(
         self,
@@ -1690,14 +1711,15 @@ class ReflexAPI:
         img: np.ndarray | None = None,
         min_p: float = 0.5,
         exact: bool = True,
+        rotated: bool = False,
         fast: bool = False,
         timeout_s: float = 2.5,
     ) -> tuple[Any, float]:
-        """Find the single item in `things` matching `sample` (`(thing | None, score)`), skipping `sample` itself (`exact=False` ignores overlay labels)."""
+        """Find the single item in `things` matching `sample` (`(thing | None, score)`), skipping `sample` itself (`exact=False` ignores overlay labels; `rotated=True` matches SO(2) rotations)."""
         self._check()
         arr = self.frame(canvas_direct=True)[0] if img is None else img
         cands = self._lineup.step(arr) if things is None else things
-        return _glance.match(sample, cands, arr, jev=self.jev, min_p=min_p, exact=exact, fast=fast, timeout_s=timeout_s)
+        return _glance.match(sample, cands, arr, jev=self.jev, min_p=min_p, exact=exact, rotated=rotated, fast=fast, timeout_s=timeout_s)
 
     def follow(self, thing: Any = None, *, img: np.ndarray | None = None, most: int = 30) -> Any:
         """Crossing-aware tracker: `api.follow(target, img=img)` keeps tracking ONE object through shuffles/crossings (coasting with `seen=False` while overlapped); `api.follow(img=img)` returns all tracked items."""
@@ -1793,11 +1815,14 @@ class ReflexAPI:
         """Press and hold at a canvas point; `hover_canvas` then drags along any path, `mouse_up` lets go."""
         self._check()
         px, py = self._map_canvas_pt(cx, cy, meta)
+        self._mouse_held = True
         self.actions_taken += 1
         return self._b.mouse_down(px, py)
 
     def mouse_up(self) -> dict[str, Any]:
         self._check()
+        self._mouse_held = False
+        self._last_plan_action_t = time.monotonic()
         return self._b.mouse_up()
 
     def drag_canvas(self, x1: float, y1: float, x2: float, y2: float, meta: dict[str, Any] | None = None, *, steps: int = 8) -> dict[str, Any]:
@@ -1887,7 +1912,7 @@ class ReflexAPI:
     ) -> dict[str, Any]:
         """Opt-in 10-20 Hz predictive closed-loop numeric DOM controller (ShadowParliament + Smith-Predictor CVaR MPC)."""
         self._check()
-        rem = max(0.2, min(float(max_s), self.remaining_s()))
+        rem = max(0.2, min(float(max_s), float(self.remaining_s)))
         return _watch_metrics.watch_dom_metrics(
             self._b,
             constraints,
@@ -1998,11 +2023,14 @@ class ReflexAPI:
 
     def key_down(self, name: str) -> dict[str, Any]:
         self._check()
+        self._keys_held.add(str(name))
         self.actions_taken += 1
         self.world.dream.press_key(name)
         return self._b.key_down(name)
 
     def key_up(self, name: str) -> dict[str, Any]:
+        self._keys_held.discard(str(name))
+        self._last_plan_action_t = time.monotonic()
         self.world.dream.release_key(name)
         return self._b.key_up(name)
 
@@ -2092,7 +2120,14 @@ class ReflexAPI:
             raise RuntimeError("No model client configured for api.judge")
         if self._judge_calls >= 40:
             raise _ReflexExit("escalate", "judge_call_budget_exceeded")
-        cache_key = f"{question}||{text}" if img is None else ""
+        if img is None:
+            cache_key = f"{question}||{text}"
+        else:
+            _ja = np.asarray(img)
+            _j3 = np.ascontiguousarray(_ja[:, :, :3] if _ja.ndim == 3 else _ja)
+            import hashlib as _hl
+            _jh = _hl.sha256(memoryview(_j3).cast("B") if _j3.size else b"").hexdigest()
+            cache_key = f"{question}||{text}||{_ja.shape}||{_jh}"
         if cache_key and cache_key in self._judge_cache:
             return self._judge_cache[cache_key]
         self._judge_calls += 1
@@ -2203,6 +2238,7 @@ def run_reflex_sandbox(
     camera: _camera.Camera | None = None,
     task_prompt: str = "",
     glance_rescue: bool = False,
+    rescue_delay_s: float = 0.0,
 ) -> dict[str, Any]:
     """Compile and execute an AST-validated reflex script (plus optional validated prelude) with key cleanup.
 
@@ -2230,6 +2266,7 @@ def run_reflex_sandbox(
         task_prompt=task_prompt,
         glance_rescue=glance_rescue,
     )
+    api._rescue_delay_s = float(rescue_delay_s)
     ns: dict[str, Any] = {
         "__builtins__": _make_safe_builtins(api.log),
         "__name__": "__reflex__",
@@ -2589,7 +2626,7 @@ Respond with ONLY a single valid JSON object (no markdown outside the JSON objec
 
 
 _PLAN_IN_WORDS = (
-    "- Also return `\"input_mode\"` as one of `\"click\"`, `\"keys\"`, `\"both\"`, or `\"drag\"` (how the player interacts with the canvas), and `\"wait_first\": true/false` "
+    "- Also return `\"input_mode\"` as one of `\"click\"`, `\"hold\"`, `\"keys\"`, `\"both\"`, or `\"drag\"` (use `\"hold\"` for press-and-hold timing/charging/inflating tasks), and `\"wait_first\": true/false` "
     "(true ONLY if the player must wait passively without clicking while a preview, clue, or shuffle finishes before the first click).\n"
     "- First decide whether this can be planned before anything is visible. Return `prelude_code` as `\"\"` ONLY for multi-screen web/DOM workflows or static wall-navigation mazes/labyrinths "
     "whose fixed corridors must be read before moving. For ANY timed visual task — steering, dodging, catching, aiming, sorting, timing, matching, counting, reading on-screen text/values, "
@@ -2600,7 +2637,7 @@ _PLAN_IN_WORDS = (
     "     * `hit, p = api.which(question, things=None, img=img)` -> `(thing | None, p)`: puts small number tags on every thing and asks which tag matches. **Use `which()` to click/pick a thing** (far more accurate than raw boxes).\n"
     "     * `pairs = api.each(question, things=None, img=img)` -> `[(thing, p), ...]`: asks one yes/no question about every tagged thing at once (~130 ms) for counting, sorting, or good vs bad; remember answers under `thing['id']`.\n"
     "     * `ans = api.tell(question, options=None, at=None, img=img)` -> `{'answer','p','probs','ok'}`: yes/no (`options=None`) or multiple choice on the screen or a crisp zoom `at=(x, y, r)` / thing dict.\n"
-    "     * `api.same(a, b, img=img, exact=True)` (~2 ms, `>=0.5` match across sizes/backgrounds; `exact=False` ignores printed overlay numbers), `api.match(sample, things=None, img=img, exact=True)` -> `(thing | None, p)`, `api.crop(thing, img=img)`: optional picture matching only when fine surface marks or unlabeled icons cannot be told apart by a single name (otherwise prefer `tell`/`which`).\n"
+    "     * `api.same(a, b, img=img, exact=True, rotated=False)` (~2 ms; `exact=False` ignores overlay numbers; `rotated=True` matches arbitrary 2D rotations while rejecting mirror reflections), `api.match(sample, things=None, img=img, exact=True, rotated=False)` -> `(thing | None, p)`, `api.crop(thing, img=img)`: optional picture matching for fine marks, unlabeled icons, or rotated-vs-mirrored patterns (otherwise prefer `tell`/`which`).\n"
     "     * `hit = api.glance(what=None, img=img)` -> `{'x','y','p'}` or None for zones/text that are not a discrete thing; `img, meta = api.wait_change(img, 0.6)` waits up to 0.6 s for the screen to change after clicking.\n"
     "     What experience says on decision tasks: (1) Instructions, targets, numbers and progress are often PAINTED on the canvas — read them with `tell`/`which`, and re-read them because conditions can change. "
     "(2) Silence loses (rounds can be <3 s): act on the best answer rather than stalling for certainty; wait at most 0.6 s for a change after clicking (for moving targets, find and click immediately). "
@@ -2615,6 +2652,7 @@ _PLAN_IN_WORDS = (
     "- `solve` must act from its first frame on with whatever is there and treat the rest as not there yet: NEVER escalate because a kind is still missing. "
     "Assume arrow keys unless the task says otherwise, and check in the first half second that they move the thing you steer. "
     "Do not write a `calibrate` function.\n"
+    "- If an unknown scale/timing must be learned and the first try costs less than the round, take one small careful try and update from the result; if one miss ends it, use what is visible first.\n"
     "- Build `solve` on general primitives (`api.world.step`, `api.shadow`, `api.dream`, `api.dream_surprise`, `api.world.probe_action`, `api.world.servo_to`, "
     "`api.world.detect_grid`, `api.world.distance_transform`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
 )
@@ -2941,13 +2979,37 @@ class LiveAgent:
             effort="low",
             shared_stats=self.client,
         )
-        # Pre-warm Jev 1.16 TLS keep-alive AND live Claude subprocesses in background while clock=0.0s!
+        # Pre-warm Jev 1.16 TLS keep-alive AND live Claude fast/spine subprocesses in background while clock=0.0s!
+        _jev_warm_t: threading.Thread | None = None
         if self.jev.available:
-            threading.Thread(
+            _jev_warm_t = threading.Thread(
                 target=lambda: self.jev.noul("ready", "Is this text non-empty?", timeout_s=4.0),
                 name="tp-jev-warm",
                 daemon=True,
-            ).start()
+            )
+            _jev_warm_t.start()
+        _warm_threads: list[threading.Thread] = []
+        try:
+            _wb = io.BytesIO()
+            Image.new("RGB", (32, 32), (64, 64, 64)).save(_wb, format="JPEG", quality=60)
+            _warm_b64 = base64.b64encode(_wb.getvalue()).decode("ascii")
+
+            def _warm_one(sess: Any, prompt_txt: str) -> None:
+                try:
+                    sess.ask(prompt_txt, image_b64=_warm_b64, timeout=24.0)
+                except Exception:
+                    pass
+
+            for _wn, _ws, _wp in (
+                ("tp-fast-warm", self._claude_fast, "Warmup only. Reply: ok"),
+                ("tp-spine-warm", self._claude_spine, 'Warmup ping before task starts. Reply with {"note":"ready"}.'),
+            ):
+                if _ws is not None:
+                    _wt = threading.Thread(target=_warm_one, args=(_ws, _wp), name=_wn, daemon=True)
+                    _wt.start()
+                    _warm_threads.append(_wt)
+        except Exception:
+            pass
         is_tide = hasattr(self.browser, "fetch_sheet") and hasattr(self.browser, "start_eye")
         prelude_code = ""
         prelude_plan = ""
@@ -3210,6 +3272,11 @@ class LiveAgent:
                 cand = str((pf or {}).get("prelude_code") or "").strip()
                 look_for = _word_sight.clean_names((pf or {}).get("look_for")) if self.word_sight else {}
                 if cand:
+                    try:
+                        import prelude_lint as _plint
+                        cand = _plint.lint(cand)
+                    except Exception:
+                        pass
                     prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(cand, heal_sess=pf_session)
                     if look_for and "solve" in prelude_fns:
                         eye = _things.Things(self.jev, look_for, task_prompt) if self.object_permanence else None
@@ -3267,8 +3334,56 @@ class LiveAgent:
                 self.jev.open_connections(4)
             self._go_back = getattr(self.browser, "go_first", lambda: lambda: None)()
             sb = initial_dom["start_button"]
+            def _eye_block_now() -> str:
+                if not self.word_sight:
+                    return ""
+                fn_eb = getattr(self.jev, "eye_blocked_reason", None)
+                return str(fn_eb() or "") if callable(fn_eb) else ""
+
+            _wj_end = time.monotonic() + 8.0
+            for _wt in _warm_threads:
+                if self.stop_event.is_set():
+                    break
+                _wrem = _wj_end - time.monotonic()
+                if _wrem <= 0.0:
+                    break
+                _wt.join(timeout=_wrem)
+            # Directly before physical Start press: wait at most 2.0s in all for any open Jev request (e.g. slow warm-up),
+            # then block ONLY on a real refusal (402 / open breaker / jev_unavailable), never on a healthy open request!
+            _pre_start_wait_end = time.monotonic() + 2.0
+            if _jev_warm_t is not None and not self.stop_event.is_set():
+                _jev_warm_t.join(timeout=max(0.0, _pre_start_wait_end - time.monotonic()))
+            if self.word_sight and not self.stop_event.is_set():
+                _w_fn = getattr(self.jev, "wait_inflight", None)
+                if callable(_w_fn):
+                    _w_fn(timeout_s=max(0.0, _pre_start_wait_end - time.monotonic()))
+            _eye_err = _eye_block_now()
+            if _eye_err:
+                self._trace("infra_error", {"reason": _eye_err})
+                return "infra_error", _eye_err
             self._trace("auto_start_task", {"uid": sb["uid"], "x": sb["x"], "y": sb["y"]})
-            self.browser.click_el(sb["uid"])
+
+            def _start_current() -> bool:
+                return (not self.stop_event.is_set()) and time.monotonic() < deadline and (not _eye_block_now())
+
+            if not _start_current():
+                _eb = _eye_block_now()
+                if _eb:
+                    self._trace("infra_error", {"reason": _eb})
+                    return "infra_error", _eb
+                return ("stopped", "external_stop") if self.stop_event.is_set() else ("timeout", "preflight_deadline")
+            if isinstance(self.browser, LiveBrowser):
+                _started = self.browser.click_el(sb["uid"], before_press=_start_current)
+            else:
+                _started = self.browser.click_el(sb["uid"])
+            if not _start_current():
+                _eb = _eye_block_now()
+                if _eb:
+                    self._trace("infra_error", {"reason": _eb})
+                    return "infra_error", _eb
+                return ("stopped", "external_stop") if self.stop_event.is_set() else ("timeout", "start_deadline")
+            if isinstance(_started, dict) and _started.get("ok") is False:
+                return "stopped", "start_not_confirmed"
             # Poll tightly (50ms) until the task iframe mounts and renders real UI or non-black canvas pixels
             start_wait_end = time.monotonic() + 15.0
             while time.monotonic() < start_wait_end:
@@ -3283,7 +3398,11 @@ class LiveAgent:
                 if has_cv:
                     try:
                         arr, meta_c = self.browser.sense_frame(canvas_direct=True)
-                        if float(arr.std()) > 8.0:
+                        _rgb = arr[:, :, :3]
+                        _ch_std = max(float(_rgb[:, :, 0].std()), float(_rgb[:, :, 1].std()), float(_rgb[:, :, 2].std()))
+                        _bg = np.median(_rgb[::16, ::16], axis=(0, 1)).astype(np.int16)
+                        _non_bg = int(np.count_nonzero(np.max(np.abs(_rgb.astype(np.int16) - _bg), axis=2) >= 24))
+                        if _ch_std > 5.0 or _non_bg >= 24:
                             first_canvas_frame = (arr, meta_c)
                             break
                     except Exception:
@@ -3384,8 +3503,8 @@ class LiveAgent:
                 glance_rescue=(
                     self.word_sight
                     and pf_input_mode == "click"
-                    and not pf_wait_first
                 ),
+                rescue_delay_s=6.0 if pf_wait_first else 0.0,
             )
             tier0_debug_b64 = r0.pop("debug_image_b64", None)
             self._trace(
@@ -3630,7 +3749,7 @@ class LiveAgent:
                 and self.word_sight
                 and self._cortex is None
                 and pf_input_mode == "click"
-                and not pf_wait_first
+                and ((not pf_wait_first) or (time.monotonic() - t0) >= 6.0)
             ):
                 glance_guard = _glance.GlanceGuard(self.browser, self.jev, task_prompt).start()
             try:
@@ -4032,10 +4151,23 @@ class LiveAgent:
                 if self._claude_canvas is not None:
                     self._claude_canvas.close()
                     self._claude_canvas = None
+                _eye_blk = ""
+                if self.word_sight:
+                    _w_fn = getattr(self.jev, "wait_inflight", None)
+                    if callable(_w_fn):
+                        _w_fn(timeout_s=1.0)
+                    _fn_eb = getattr(self.jev, "eye_blocked_reason", None)
+                    if callable(_fn_eb):
+                        _eye_blk = str(_fn_eb() or "")
+                _eye_blk_at = getattr(self.jev, "eye_blocked_at", None) if _eye_blk else None
+                if _eye_blk and _eye_blk_at is None:
+                    _eye_blk_at = round(time.time(), 3)
                 self.jev.close()
             result = {
                 "ended_reason": ended_reason,
                 "summary": summary,
+                "eye_blocked": _eye_blk or None,
+                "eye_blocked_at": _eye_blk_at,
                 "elapsed_s": round(time.monotonic() - t0, 2),
                 "actions": len(self.browser.actions),
                 "llm_calls": self.client.calls,

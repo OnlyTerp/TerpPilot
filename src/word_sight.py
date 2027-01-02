@@ -31,15 +31,34 @@ START_SCREEN_SHARE = 0.02  # start screens measured 0.004-0.005 of the picture a
 START_SCREEN_S = 1.5
 
 
+def word_key(name: Any) -> str:
+    """How a name is kept: a plan may say "gold line" or "gold-line", and its code asks for exactly those words."""
+    key = re.sub(r"\W+", "_", str(name).strip())[:32]
+    return f"_{key[:31]}" if key[:1].isdigit() else key
+
+
+class Seen(dict):
+    """First sightings by name, found under the name as the plan wrote it."""
+
+    def __getitem__(self, name: Any) -> Any:
+        return super().__getitem__(word_key(name))
+
+    def __contains__(self, name: Any) -> bool:
+        return super().__contains__(word_key(name))
+
+    def get(self, name: Any, default: Any = None) -> Any:
+        return super().get(word_key(name), default)
+
+
 def clean_names(raw: Any) -> dict[str, str]:
     """Keep what a model returned as `look_for` only if it is a small map of short names to descriptions."""
     if not isinstance(raw, dict):
         return {}
     out: dict[str, str] = {}
     for name, desc in raw.items():
-        name, desc = str(name).strip(), " ".join(str(desc).split())[:160]
-        if re.fullmatch(r"[A-Za-z_]\w{0,31}", name) and desc:
-            out[name] = desc
+        name, desc = word_key(name), " ".join(str(desc).split())[:160]
+        if name.strip("_") and desc:
+            out.setdefault(name, desc)
         if len(out) == MAX_NAMES:
             break
     return out
@@ -99,7 +118,7 @@ class WordSight:
         self._homes: list[tuple[str, tuple[int, int, int, int], np.ndarray]] = []  # where things of a name stood at the start
         self.names = clean_names(names)
         self._task = task
-        self.seen: dict[str, dict[str, Any] | None] = {n: None for n in self.names}
+        self.seen: dict[str, dict[str, Any] | None] = Seen({n: None for n in self.names})
         self.looks = 0
         self._t0 = time.monotonic()
         self._last_look = 0.0
@@ -221,6 +240,7 @@ class WordSight:
         What was there at the start comes first: its places and colours were learned in peace. What it takes is not
         given out under a word that came later, even where that has the same colour (a shot and who fires it).
         """
+        name = word_key(name)
         if self._frame is not img:
             self._frame, self._given = img, {}
         if name not in self._given:
@@ -456,6 +476,7 @@ def first_game_picture(
     """
     found = look(frame[0]) if look is not None else []
     until = time.monotonic() + wait_s
+    changes = 0
     while not found and nearly_empty(frame[0]) and time.monotonic() < until:
         time.sleep(0.03)
         try:
@@ -463,12 +484,15 @@ def first_game_picture(
         except Exception:
             continue
         same_size = fresh[0].shape == frame[0].shape
-        if same_size and _share_apart(fresh[0], frame[0][::2, ::2].astype(np.int16)) < 0.005:
+        if same_size and int((np.abs(fresh[0][::2, ::2].astype(np.int16) - frame[0][::2, ::2].astype(np.int16)).max(axis=2) > 24).sum()) < 12:
             continue
         frame = fresh
+        changes += 1
         if look is None:
             break
         found = look(frame[0])
+        if changes >= 2:
+            break
     return frame, found
 
 

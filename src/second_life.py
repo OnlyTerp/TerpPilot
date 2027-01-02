@@ -608,7 +608,7 @@ class SecondLifeExecutor:
             }
 
         # FAIL-CLOSED DOUBLE-FIRE SAFETY GUARD:
-        if live_risk is not None and r1.get("ok"):
+        if live_risk is not None and (r1.get("ok") or r1.get("reason") not in ("cancelled_before_press", "not_found", "disabled", "eval_failed")):
             self.stats["risky_no_retry_guards"] += 1
             self.stats["first_life_ok"] += 1
             return {

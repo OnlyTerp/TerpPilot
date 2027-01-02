@@ -239,9 +239,23 @@ def test_moving_thing_over_foreground_never_leaves_a_ghost_at_start() -> None:
     print("PASS moving_thing_over_foreground_never_leaves_a_ghost_at_start")
 
 
+def test_a_name_of_several_words_is_found_under_those_words() -> None:
+    img = np.full((240, 400, 3), 30, np.uint8)
+    img[60:180, 198:206] = (230, 190, 60)
+    jev = _Eye({"gold_line": (202, 120, 0.95)})
+    sight = ws.WordSight(jev, {"gold line": "the vertical gold line"}, "")
+    sight.begin(img, sight.look(img))
+    for name in ("gold line", "gold-line", "gold_line"):
+        got = sight.spot(img, name, live_reflex.VisionKit.color_blobs)
+        assert len(got) == 1 and abs(got[0]["cx"] - 201.5) < 3, (name, got)
+        assert name in sight.seen and sight.seen[name] and sight.seen.get(name)
+    assert ws.clean_names({"2nd bead": "b"}) == {"_2nd_bead": "b"} and "3rd" not in sight.seen
+    print("PASS a_name_of_several_words_is_found_under_those_words")
+
+
 def test_bad_answers_are_harmless() -> None:
     assert ws.clean_names(["a"]) == {} and ws.clean_names(None) == {}
-    assert ws.clean_names({"ok": "x", "not ok!": "y", "empty": " "}) == {"ok": "x"}
+    assert ws.clean_names({"ok": "x", "empty": " ", " - ": "y"}) == {"ok": "x"}
     assert len(ws.clean_names({f"n{i}": "d" for i in range(30)})) == ws.MAX_NAMES
 
     class _Down:
@@ -263,5 +277,6 @@ if __name__ == "__main__":
     test_a_part_stands_for_the_whole()
     test_a_lamp_that_lights_up_is_the_same_lamp()
     test_moving_thing_over_foreground_never_leaves_a_ghost_at_start()
+    test_a_name_of_several_words_is_found_under_those_words()
     test_bad_answers_are_harmless()
     print("ALL WORD SIGHT TESTS PASSED")

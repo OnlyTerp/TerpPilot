@@ -179,8 +179,8 @@ class Tracker:
         tx: float | None = None
         ty: float | None = None
         if isinstance(target, dict) and ("x" in target or "cx" in target):
-            tx = float(target.get("x", target.get("cx", 0.0)))
-            ty = float(target.get("y", target.get("cy", 0.0)))
+            tx = float(target.get("cx", target.get("x", 0.0)))
+            ty = float(target.get("cy", target.get("y", 0.0)))
         elif isinstance(target, (list, tuple)) and len(target) >= 2:
             tx, ty = float(target[0]), float(target[1])
         if tx is None or ty is None or not items:

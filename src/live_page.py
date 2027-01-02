@@ -287,7 +287,17 @@ def launch_isolated_chrome(
         resource.setrlimit(resource.RLIMIT_NOFILE, (hard, hard))
     args.append(url)
 
-    proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    _popen_kw: dict[str, Any] = {}
+    if sys.platform.startswith("linux"):
+        def _pdeath_kill() -> None:
+            try:
+                import ctypes
+                import signal
+                ctypes.CDLL("libc.so.6").prctl(1, signal.SIGKILL)
+            except Exception:
+                pass
+        _popen_kw["preexec_fn"] = _pdeath_kill
+    proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **_popen_kw)
 
     deadline = time.monotonic() + 20.0
     ready = False
@@ -748,11 +758,15 @@ class LiveBrowser:
                             raise RuntimeError(f"CDP {method} error: {msg['error']}")
                         return msg.get("result", {})
 
+            _sent_ok = False
             try:
                 ws.send(json.dumps(payload))
+                _sent_ok = True
                 return _recv_until(ws, cid, timeout)
             except Exception:
-                # Reconnect once if target navigated / socket hiccupped
+                if _sent_ok and method.startswith("Input."):
+                    raise
+                # Reconnect once if target navigated / socket hiccupped (non-mutating or unsent only)
                 try:
                     if self._ws is not None:
                         self._ws.close()
@@ -1061,11 +1075,12 @@ class LiveBrowser:
                   if (scratch.width !== rw) scratch.width = rw;
                   if (scratch.height !== rh) scratch.height = rh;
                   const sctx = scratch.getContext('2d');
+                  sctx.clearRect(0, 0, rw, rh);
                   sctx.drawImage(best.c, rx, ry, rw, rh, 0, 0, rw, rh);
                   srcCanvas = scratch;
                 }}
                 const usePng = forceLossless === true || (forceLossless === null && (rw * rh) <= 180000);
-                const dataUrl = usePng ? srcCanvas.toDataURL('image/png') : srcCanvas.toDataURL('image/jpeg', 0.78);
+                const dataUrl = usePng ? srcCanvas.toDataURL('image/png') : srcCanvas.toDataURL('image/jpeg', 0.92);
                 const sxFull = best.w / Math.max(1, best.c.width);
                 const syFull = best.h / Math.max(1, best.c.height);
                 return {{
@@ -1086,8 +1101,17 @@ class LiveBrowser:
                 res = self.eval_js(js, timeout=4.0)
                 if isinstance(res, dict) and isinstance(res.get("dataUrl"), str) and "," in res["dataUrl"]:
                     raw = base64.b64decode(res["dataUrl"].split(",", 1)[1])
-                    img = Image.open(io.BytesIO(raw)).convert("RGB")
-                    arr = np.asarray(img, dtype=np.uint8)
+                    arr = None
+                    try:
+                        import cv2 as _cv2_dec
+                        _bgr = _cv2_dec.imdecode(np.frombuffer(raw, dtype=np.uint8), _cv2_dec.IMREAD_COLOR)
+                        if _bgr is not None:
+                            arr = np.ascontiguousarray(_bgr[:, :, ::-1], dtype=np.uint8)
+                    except Exception:
+                        arr = None
+                    if arr is None:
+                        img = Image.open(io.BytesIO(raw)).convert("RGB")
+                        arr = np.asarray(img, dtype=np.uint8)
                     if roi is None:
                         self._saw_canvas_direct = True
                         self._last_canvas_shape = (int(arr.shape[0]), int(arr.shape[1]))
@@ -1168,10 +1192,12 @@ class LiveBrowser:
     def _record(self, kind: str, detail: dict[str, Any], ok: bool = True) -> None:
         self.actions.append(ActionRecord(kind=kind, detail=detail, at_s=round(time.monotonic() - self.started_at, 3), ok=ok))
 
-    def click(self, x: float, y: float, *, button: str = "left", count: int = 1) -> dict[str, Any]:
+    def click(self, x: float, y: float, *, button: str = "left", count: int = 1, before_press: Callable[[], bool] | None = None) -> dict[str, Any]:
         ix, iy = float(x), float(y)
         self.cdp("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": ix, "y": iy})
         for click_i in range(1, max(1, int(count)) + 1):
+            if before_press is not None and not before_press():
+                return {"ok": False, "reason": "cancelled_before_press"}
             self.cdp(
                 "Input.dispatchMouseEvent",
                 {"type": "mousePressed", "x": ix, "y": iy, "button": button, "clickCount": click_i},
@@ -1259,7 +1285,7 @@ class LiveBrowser:
         self._record("scroll", {"x": x, "y": y, "dx": dx, "dy": dy})
         return {"ok": True}
 
-    def click_el(self, uid: str) -> dict[str, Any]:
+    def click_el(self, uid: str, *, before_press: Callable[[], bool] | None = None) -> dict[str, Any]:
         """Re-resolve live bounding box of element `uid` (accounting for CSS-scaled iframes), check safety gate, and click its center."""
         js = f"""
         (() => {{
@@ -1349,7 +1375,14 @@ class LiveBrowser:
             time.sleep(0.04)
             self.mouse_move(info["x"], info["y"])
             time.sleep(0.03)
-        self.click(info["x"], info["y"])
+        if before_press is None:
+            self.click(info["x"], info["y"])
+        else:
+            if not before_press():
+                return {"ok": False, "reason": "cancelled_before_press"}
+            _sent = self.click(info["x"], info["y"], before_press=before_press)
+            if not _sent.get("ok"):
+                return _sent
         time.sleep(0.015)
         return {"ok": True, "uid": uid, "label": info.get("label", ""), "x": info["x"], "y": info["y"]}
 
@@ -1419,7 +1452,7 @@ class LiveBrowser:
         # If target is a clickable inline-editable cell/button (not a native INPUT/TEXTAREA/contenteditable),
         # delegate seamlessly to edit_inline_cell() so click-to-edit spreadsheet/ticket cells commit cleanly!
         if res.get("tag") not in ("INPUT", "TEXTAREA") and not res.get("ce"):
-            return self.edit_inline_cell(uid, text, commit_key="Enter" if submit else "Enter")
+            return self.edit_inline_cell(uid, text, commit_key="Enter" if submit else "")
         # Click + re-focus + select-all via real CDP input so React/Vue/Svelte controlled inputs always fire native events
         self.click(res["x"], res["y"])
         _find_uid_helper = (
