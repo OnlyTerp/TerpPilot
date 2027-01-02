@@ -231,11 +231,10 @@ def prices(text, spots=()):
         # "$38-45k a year", "$38,000 - 45,000": the sign stands there only once
         if m["s"] and p["kind"] == "now" and (up := UPTO.match(back)):
             top = round(amount(up["n"]) * times(up["k"]), 2)
-            if up["k"] and not m["k"] and value < 1000:
-                p["value"] = value = value * times(up["k"])
-            if top > value:
+            low = round(value * times(up["k"]), 2) if up["k"] and not m["k"] and value < 1000 else value
+            if top > low:
                 taken = m.end() + up.end()
-                p.update(upto=top, span=(m.start(), taken), per=next((name for name, rule in AFTER if rule.match(text[taken:taken + 40])), ""))
+                p.update(value=low, upto=top, span=(m.start(), taken), per=next((name for name, rule in AFTER if rule.match(text[taken:taken + 40])), ""))
         if p["kind"] == "unit":
             p["text"] = m[0] + (re.sub(r"\s+", " ", unit[0]) if unit else "")
         p["whole"] = bool(WHOLE[0].match(back) or WHOLE[1].search(near))

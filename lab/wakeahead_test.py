@@ -125,4 +125,7 @@ SOFTS = 28
 for short, whole in (("check the bill. No wait, Asco.", "check the build. No wait, ask OMP instead."), ("draft a letter with no jokes", "draft a letter with no jokes and no emojis."), ("tell them no", "tell them no, and say why.")):
     check(f"a no in a request is no answer: {whole}", request(short, whole, (VOICE, 60), (TAIL, SOFTS), (QUIET, 60))[0], ["Hey Hermes, " + whole])
 check("a stop behind the name still waits for nothing", request("stop.", "stop.", (VOICE, 30), (TAIL, 12), (QUIET, 60))[0], ["Hey Hermes, stop."])
+import results as _results
+check("price before non-range suffix like 4K keeps its value", [(p["value"], p["upto"]) for p in _results.prices("$299 - 4K")], [(299.0, None)])
+check("valid scaled range still scales both ends", [(p["value"], p["upto"]) for p in _results.prices("$38-45k a year")], [(38000.0, 45000.0)])
 print("good" if not bad else "not good"); sys.exit(bool(bad))
