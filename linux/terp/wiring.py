@@ -184,7 +184,7 @@ def brain_settings(s: Any) -> dict[str, dict]:
 
 
 BRAIN = re.compile(r"brain|thinker|(?:claude|chatgpt|server|anthropic)_\w+")          # settings that make another brain
-VOICE = re.compile(r"voice\w*|ears\w*|speed|mic|speaker|language|barge")
+VOICE = re.compile(r"speaks|voice\w*|ears\w*|speed|mic|speaker|language|barge")
 
 
 class Parts:
