@@ -325,5 +325,17 @@ class Standalone(unittest.TestCase):
         self.launch.assert_not_called()
 
 
+class TeamchatStatusTarget(unittest.TestCase):
+    def test_status_keeps_explicit_other_app_target(self):
+        import teamchat
+        chat = teamchat.Teamchat(Mock())
+        got = chat.sure("set my status in discord to busy", "slack")
+        self.assertEqual(got, {"act": "status", "set": "busy", "in": "discord"})
+        got_teams = chat.sure("set my status on teams to do not disturb until 3 pm", "slack")
+        self.assertEqual(got_teams, {"act": "status", "set": "do not disturb", "in": "teams", "until": "3 pm"})
+        got_slack = chat.sure("set my status in slack to lunch till one", "discord")
+        self.assertEqual(got_slack, {"act": "status", "text": "Lunch", "in": "slack", "until": "one"})
+
+
 if __name__ == "__main__":
     unittest.main()

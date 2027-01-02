@@ -76,7 +76,7 @@ REACTS = [re.compile(SO + x + r"(?: please)?") for x in (
     rf"(?:a )?{ONE.format('e4')} (?:on|to|for) {AIM.format('a4')}", rf"(?P<like>like) {AIM.format('a5')}")]
 STATUS = [(re.compile(SO + x), act) for x, act in (
     (r"(?:clear|remove|delete|reset|take down) my status", "clear"),
-    (r"(?:set|change|put|update) (?:my status|me)(?: (?:in|on) (?:slack|discord|teams))? (?:to|on|as) (?P<text>.+?)(?: (?:until|till) (?P<until>[\w: ]+?))?", "set"))]
+    (rf"(?:set|change|put|update) (?:my status|me)(?: (?:in|on) {APP})? (?:to|on|as) (?P<text>.+?)(?: (?:until|till) (?P<until>[\w: ]+?))?", "set"))]
 # His own order for a small thing. Without one of these words he is asked first
 MEANT = dict(react=r"\breact|thumb|\blike\b|emoji|heart|eyes|tada|party|laugh|check|raised|fire|clap|\+1|[\U0001F000-\U0001FAFF\u2600-\u27BF]", mute=r"\b(?:un)?mut|silen|quiet|notif|shut .* up", unread=r"\bunread|\bnot read",
              status=r"\bstatus|\bset me\b|\bput me\b|\bi'?m (?:away|back|busy|at lunch|out)|do not disturb|\bdnd\b|\bmark me\b|\bavailable\b|\baway\b|\binvisible\b|\bbusy\b")
@@ -327,8 +327,9 @@ class Teamchat:
                 if act == "clear":
                     return dict(act="status", clear=True)
                 said = re.sub(r"^(?:a |an |on )", "", m["text"])
-                more = {"until": m["until"]} if m["until"] else {}
-                return dict(act="status", **({"set": said} if said in PRESENCE[front] and (front != "slack") else {"text": said[:1].upper() + said[1:]}), **more)
+                target = m["app"].split()[-1] if m["app"] else front
+                more = {**({"in": target} if m["app"] else {}), **({"until": m["until"]} if m["until"] else {})}
+                return dict(act="status", **({"set": said} if said in PRESENCE[target] and (target != "slack") else {"text": said[:1].upper() + said[1:]}), **more)
         return None
 
     def whole(self, goal, window):
