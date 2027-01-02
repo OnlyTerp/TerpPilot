@@ -292,10 +292,15 @@ class Runs:
             before = self.all_runs()
             keep = [x for x in before if course.fresh(x) or not began and x is self.state["course"] and (self.leading or self.running)]
             if len(keep) != len(before):
+                prev = self.state["course"]
                 self.state["course"] = keep[0] if keep else {}
                 self.waiting = keep[1:]
                 live = {course.identity(x) for x in keep}
                 self.run_windows = {k: v for k, v in self.run_windows.items() if k in live}
+                if self.selected_job and self.selected_job not in live:
+                    self.selected_job = ""
+                if self.state["course"] is not prev:
+                    self.paused_window, self.step_windows = self.run_windows.get(course.identity(self.state["course"]), (None, None)) if self.state["course"] else (None, None)
                 self.jot()
 
     def about(self, raw):
