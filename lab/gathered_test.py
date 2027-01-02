@@ -3,9 +3,25 @@
     python lab/gathered_test.py
 """
 from here import ROOT
-import re, sys
+import re, sys, tempfile
 from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")
+sys.path.insert(0, ROOT)
+import pointfix
+with tempfile.TemporaryDirectory() as _tmp:
+    _root = Path(_tmp)
+    (_root / "Pass.jsx").write_text(
+        'export default function Pass() {\n'
+        '  return <div>\n'
+        '    <button className="primary">Cancel</button>\n'
+        '    <button onClick={() => save()} className="primary">Join now</button>\n'
+        '  </div>\n'
+        '}\n',
+        encoding="utf-8",
+    )
+    _item = dict(tag="button", classes=["primary"], text="Join now", id="", component="Pass", file="")
+    _got = pointfix.source(_root, _item)
+    assert _got == ("Pass.jsx", 4), f"expected ('Pass.jsx', 4), got {_got!r}"
 from playwright.sync_api import sync_playwright
 CODE = re.search(r"^const gathered=.*$", (Path(ROOT) / "ui/capsule.html").read_text("utf-8"), re.M)[0]
 # made-up connections: what they say, and when
