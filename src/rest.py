@@ -529,7 +529,7 @@ class Filler(bulk.Bulk):
         if self.web and self.swift:
             self.swiftly(here, item["cells"])
         self.plan.open, self.last = False, item["cells"]
-        why = super().enter(item, [(r, None) for r in rows], then)
+        why = super().enter(item, [(dict(r, label=h["label"]) if r["role"] == "RadioButton" else r, None) for r, h in zip(rows, here)], then)
         self.plan.chose = [{x} if x else old for x, old in zip(item["cells"], self.plan.chose)]
         return why
 

@@ -346,6 +346,36 @@ time.sleep(1)
 check("a stop sends nothing", not c.apps["claude"].sent and not c.s.pending)
 c.over()
 
+def rest_radio_button():
+    import rest
+    from types import SimpleNamespace as S
+    state, saved = dict(order="", radio=""), []
+    def controls():
+        return {1: dict(role="Edit", label="Order", value=state["order"], frame=dict(x=10, y=10, w=80, h=20), automation_id="ord", enabled=True),
+                2: dict(role="RadioButton", label="High", selected=state["radio"] == "High", frame=dict(x=10, y=40, w=50, h=20), automation_id="r1", enabled=True),
+                3: dict(role="RadioButton", label="Low", selected=state["radio"] == "Low", frame=dict(x=70, y=40, w=50, h=20), automation_id="r2", enabled=True),
+                4: dict(role="Button", label="Save", frame=dict(x=10, y=80, w=50, h=20), automation_id="ok", enabled=True)}
+    win = S(at=dict(window_id=9), snapshot="s1", labels=[], rows=controls())
+    win.read = lambda: (setattr(win, "rows", controls()) or win)
+    def call(op, element_token="", value="", **kw):
+        idx = int(element_token.split(":")[1])
+        if op == "set_value" and idx == 1: state["order"] = value
+        elif op == "click" and idx == 2: state["radio"] = "High"
+        elif op == "click" and idx == 3: state["radio"] = "Low"
+        elif op == "click" and idx == 4: saved.append((state["order"], state["radio"])); state.update(order="", radio="")
+        return dict(ok=True, text="")
+    L = S(check=lambda: None, risk=lambda *a, **k: "", began=time.perf_counter(), waited=0, first=0, report="", touch=lambda *a, **k: None)
+    host = S(terppilot=L, hands=S(call=call), approve=lambda *a, **k: True, push=lambda **k: None, log=lambda *a, **k: None, keep=lambda *a, **k: None)
+    order_d = dict(do="set", role="Edit", name="Order", auto="ord", near=[], side=[], nth=0, of=1)
+    radio_d = dict(do="click", role="RadioButton", name="High", auto="r1", near=[], side=[], nth=0, of=1)
+    save_d = dict(do="click", role="Button", name="Save", auto="ok", near=[], side=[], nth=0, of=1)
+    plan = S(fields=[S(d=order_d, name="Order", way=True), S(d=radio_d, name="the choice", way=True)], first=[], then=[save_d],
+             items=[(0, ["A2", "Low"]), (1, ["A3", "High"])], open=False, stays=False, out=0, notes=[], head="Order, Choice:",
+             chose=[set(), {"High"}], own=[None, None], beyond="")
+    rest.Filler(host, win, plan).fill({})
+    check("radio button row with different choice than demo row is saved", saved == [("A2", "Low"), ("A3", "High")], (saved, L.report))
+rest_radio_button()
+
 ramble.clear()
 shutil.rmtree(HOME.parent, ignore_errors=True)
 print("all is well" if not bad else f"{bad} wrong")
