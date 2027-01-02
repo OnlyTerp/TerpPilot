@@ -57,4 +57,29 @@ with tempfile.TemporaryDirectory() as tmp:
     past = day(p)
     with open(p, "wb") as f: f.seek(50_000_000 - 10); f.write(notes(A))
     last = day(p); check("it looks through the first 50 MB and no further", past[0] is None and past[1] < 50_100_000 and last[0] == A, (past, last))
+
+import figures, lazy
+lazy.warm()
+before_todo = len(lazy.todo)
+for _ in range(10):
+    figures.figures("twenty five-year plans")
+after_todo = len(lazy.todo)
+check("repeated runtime re.compile in figures does not leak into lazy.todo", after_todo - before_todo <= 1, (before_todo, after_todo))
+pat = lazy.re.compile(r"\d+")
+try:
+    got = (
+        lazy.re.search(pat, "a12b").group(0),
+        lazy.re.match(pat, "12b").group(0),
+        lazy.re.fullmatch(pat, "12").group(0),
+        lazy.re.sub(pat, "X", "a12b"),
+        lazy.re.subn(pat, "X", "a12b"),
+        lazy.re.findall(pat, "a1b23"),
+        [m.group(0) for m in lazy.re.finditer(pat, "a1b23")],
+        lazy.re.split(pat, "a1b2c"),
+        lazy.re.compile(pat).search("a9b").group(0),
+    )
+    ok = got == ("12", "12", "12", "aXb", ("aXb", 1), ["1", "23"], ["1", "23"], ["a", "b", "c"], "9")
+except Exception as e:
+    ok, got = False, repr(e)
+check("lazy.re module functions and re.compile accept a lazy.Pattern", ok, got)
 print(f"{sum(good)} of {len(good)}"); sys.exit(sum(good) != len(good))

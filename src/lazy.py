@@ -7,6 +7,7 @@ import re as real
 from types import SimpleNamespace
 
 todo = []
+_cache = {}
 
 
 class Pattern:
@@ -27,6 +28,33 @@ class Pattern:
         return value
 
 
+def _compile(pattern, flags=0):
+    if isinstance(pattern, Pattern):
+        if flags:
+            raise ValueError("cannot process flags argument with a compiled pattern")
+        return pattern
+    if isinstance(pattern, real.Pattern):
+        return real.compile(pattern, flags)
+    key = (type(pattern), pattern, flags)
+    made = _cache.get(key)
+    if made is None:
+        if len(_cache) >= 512:
+            _cache.clear()
+        made = _cache[key] = Pattern(pattern, flags)
+    return made
+
+
+def _wrap(fn):
+    def call(pattern, *args, **kwargs):
+        return fn(pattern.make() if isinstance(pattern, Pattern) else pattern, *args, **kwargs)
+    return call
+
+
+def _purge():
+    _cache.clear()
+    real.purge()
+
+
 def warm():
     while todo:
         try:
@@ -36,4 +64,7 @@ def warm():
 
 
 re = SimpleNamespace(**{k: v for k, v in vars(real).items() if not k.startswith("__")})
-re.compile = Pattern
+re.compile = _compile
+re.purge = _purge
+for _name in ("search", "match", "fullmatch", "split", "findall", "finditer", "sub", "subn"):
+    setattr(re, _name, _wrap(getattr(real, _name)))
