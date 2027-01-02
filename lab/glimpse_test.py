@@ -70,4 +70,38 @@ gone[0] = None
 blink = iter([1]); page.tabs = lambda hwnd: [dict(id=1, selected=True, el=el), dict(id=2, selected=False, el=el)] if gone[0] is None or next(blink, 0) != 1 else []
 try: b.close_tab(); check("tabs that cannot be read for a moment are not a tab that closed", False)
 except Stop as e: check("tabs that cannot be read for a moment are not a tab that closed", "still open" in str(e))
+
+# hub topic(): kind="issue" resolving to a pull request must fetch full PR fields
+from pathlib import Path
+import json as _json
+sys.path.append(str(Path(ROOT).parent / "kit"))
+from practice import load as _load_addon
+_hub, _host = _load_addon(Path(ROOT).parent / "addons" / "hub" / "addon.py")
+_hub.real.pace, _hub.real.gh.wide = 0, False
+_R, _SHA = "acme/rocket", "a" * 40
+_issue_pr = dict(number=42, title="Faster start", state="OPEN", author=dict(login="bob"), body="Body", comments=[], url=f"https://github.com/{_R}/pull/42")
+_full_pr = dict(_issue_pr, isDraft=False, baseRefName="main", headRefName="fast", headRefOid=_SHA, additions=5, deletions=1, changedFiles=2, mergeable="MERGEABLE", mergeStateStatus="CLEAN", reviewDecision="", reviews=[], statusCheckRollup=[])
+_repo_info = dict(nameWithOwner=_R, visibility="PUBLIC", defaultBranchRef=dict(name="main"), isFork=False, parent=None, viewerDefaultMergeMethod="SQUASH", mergeCommitAllowed=True, squashMergeAllowed=True, rebaseMergeAllowed=False, deleteBranchOnMerge=False)
+def _fake_gh(*args, send=None, writes=False, part=False):
+    line = " ".join(args)
+    if "issue view 42" in line: return _json.dumps(_issue_pr)
+    if "pr view 42" in line: return _json.dumps(_full_pr)
+    if "repo view" in line: return _json.dumps(_repo_info)
+    if "--method GET user" in line: return _json.dumps(dict(login="me"))
+    if "pr comment 42" in line: return f"https://github.com/{_R}/pull/42#issuecomment-99\n"
+    if "issues/comments/99" in line: return _json.dumps(dict(body="Looks good"))
+    raise AssertionError("unexpected gh call: " + line)
+_hub.real.gh.run = _fake_gh
+try:
+    _shown = _hub.serve(dict(do="hub", act="show", repo=_R, kind="issue", n=42), None)
+    check("hub show with kind=issue on a PR loads full PR fields", "Pull request 42" in _shown and "2 files" in _shown, _shown)
+except Exception as _e:
+    check("hub show with kind=issue on a PR loads full PR fields", False, f"{type(_e).__name__}: {_e}")
+_host.yes, _host.said = True, "Looks good"
+try:
+    _commented = _hub.serve(dict(do="hub", act="comment", repo=_R, kind="issue", n=42, text="Looks good"), None)
+    check("hub comment with kind=issue on a PR does not crash after posting", "Your comment is on pull request 42." == _commented, _commented)
+except Exception as _e:
+    check("hub comment with kind=issue on a PR does not crash after posting", False, f"{type(_e).__name__}: {_e}")
+_hub.close()
 print(f"{n - bad}/{n}"); sys.exit(bool(bad))
