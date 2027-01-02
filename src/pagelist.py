@@ -781,8 +781,10 @@ def best(g, by):
         said = [x for x in some if x[0] is not None]
     if len(said) < 2 or len(said) < .9 * len(some):
         raise Unsure("not all of them say that")
-    if by in ("price", "dear", "pay") and len({item(t).money for _, t in said}) > 1:
-        raise Unsure("the prices here are not all of one kind")
+    if by in ("price", "dear", "pay"):
+        money = lambda t: (m[0] if (m := re.search(r"[$\u20ac\u00a3]", in_column(t, r"price", g.heads))) else "") if cell(t, r"price", g.heads) is not None else item(t).money
+        if len({money(t) for _, t in said}) > 1:
+            raise Unsure("the prices here are not all of one kind")
     first = min(x for x, _ in said)
     hits = [t for x, t in said if x == first]
     if len(hits) > 1 and by not in ("new", "old", "rating"):

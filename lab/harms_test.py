@@ -126,4 +126,22 @@ check("so does a calendar", f.wrong and took < 2, (f.wrong, took)); server.shutd
 
 (OUT / "orders.csv").write_bytes(b"name,town\rAda,Oslo\rKim,Rome\r"); b = bulk.Bulk.__new__(bulk.Bulk); b.host = Fake(private=lambda: None)
 check("a table whose lines end in the old way is read", saw(b.table, str(OUT / "orders.csv")) == [["name", "town"], ["Ada", "Oslo"], ["Kim", "Rome"]], saw(b.table, str(OUT / "orders.csv")))
+
+import pagelist
+_heads = {10: ("Token", 90), 100: ("Price", 180), 200: ("Age", 260), 270: ("Volume", 360)}
+def _row(label, to):
+    return {"id": label, "role": "Hyperlink", "label": label, "value": to, "at": (10, 100, 360, 120)}
+_mixed = pagelist.Group([
+    pagelist.Thing(r1 := _row("BONK $0.57 1d $802K", "https://x.com/bonk"), 0, "BONK", "https://x.com/bonk", [r1]),
+    pagelist.Thing(r2 := _row("PEPE \u20ac0.12 1d \u20ac500K", "https://x.com/pepe"), 1, "PEPE", "https://x.com/pepe", [r2]),
+], heads=_heads)
+_got = saw(pagelist.best, _mixed, "price")
+check("pagelist.best refuses mixed currencies in a Price column even when volume also has currency signs", isinstance(_got, str) and "one kind" in _got, _got)
+_same = pagelist.Group([
+    pagelist.Thing(r3 := _row("BONK $0.57 1d 802K", "https://x.com/bonk"), 0, "BONK", "https://x.com/bonk", [r3]),
+    pagelist.Thing(r4 := _row("PEPE $0.12 1d $500K", "https://x.com/pepe"), 1, "PEPE", "https://x.com/pepe", [r4]),
+], heads=_heads)
+_hit = saw(pagelist.best, _same, "price")
+check("pagelist.best compares same-currency Price column rows even when only one row has a currency sign in Volume", getattr(_hit, "title", None) == "PEPE", _hit)
+
 print("all good" if not failed else f"{len(failed)} wrong: {'; '.join(failed)}"); sys.exit(bool(failed))
