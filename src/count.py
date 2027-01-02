@@ -1004,6 +1004,7 @@ class Count:
             end = got[1] if got else i + 1
             t[i] in ",.;" or parts.append((" ".join(t[i:end]), got and got[0], (str(got[0]).replace(".", "") if got else stem(t[i])) in own))          # "six zero" can come in as 6.0
             i = end
+        before = len(parts)
         for a, b in reversed(list(zip(parts, parts[1:]))):
             if a[1] is not None and b[1] is not None and a[2] != b[2] and max(a[1], b[1]) > 9:         # "one six" is a number spelled out
                 parts.remove(a if a[2] else b)
@@ -1014,7 +1015,7 @@ class Count:
         sure = lambda name: bool(name) and self.rows.find(name)[1] and len(self.rows.find(name)[0]) == 1
         if skip and parts[skip][1] is None and (parts[0][1] is not None or not sure(named(parts)) and sure(named(parts[skip:]))):
             parts = parts[skip:]
-        return " ".join(x[0] for x in parts) if len(parts) < len([x for x in t if x not in ",.;"]) else text
+        return " ".join(x[0] for x in parts) if len(parts) < before else text
 
     @staticmethod
     def spelled(text):
