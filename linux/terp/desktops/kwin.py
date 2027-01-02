@@ -667,8 +667,10 @@ def crop(data: bytes, area: Rect, whole: Rect) -> bytes:
         load.close()
         pic = load.get_pixbuf()
         k = pic.get_width() / whole.w
-        x, y = max(0, round(area.x * k)), max(0, round(area.y * k))
-        w, h = min(round(area.w * k), pic.get_width() - x), min(round(area.h * k), pic.get_height() - y)
+        left, top = round((area.x - whole.x) * k), round((area.y - whole.y) * k)
+        right, bottom = round((area.x + area.w - whole.x) * k), round((area.y + area.h - whole.y) * k)
+        x, y = max(0, left), max(0, top)
+        w, h = min(pic.get_width(), right) - x, min(pic.get_height(), bottom) - y
         if w < 1 or h < 1:
             raise Trouble("there is nothing to take a picture of")
         return bytes(pic.new_subpixbuf(x, y, w, h).save_to_bufferv("png", ["compression"], ["1"])[1])
