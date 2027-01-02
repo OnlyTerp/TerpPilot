@@ -47,13 +47,39 @@ def env(exe: str = "") -> dict[str, str]:
     return program.around(lambda k: k.upper() in KEYS, None, exe)
 
 
+def _toml_key(name: str) -> str:
+    return name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
 def servers() -> list[str]:
     """Tool servers the user set up in Codex, so that each can be switched off for this process only. Only their names are read."""
     try:
         text = (Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "config.toml").read_text("utf-8")
     except (OSError, ValueError):
         return []
-    return list(dict.fromkeys(re.findall(r"""^\s*\[\s*mcp_servers\s*\.\s*("[^"\]]+"|'[^'\]]+'|[A-Za-z0-9_-]+)""", text, re.M)))
+    try:
+        import tomllib
+        data = tomllib.loads(text)
+    except (ImportError, ValueError):
+        data = None
+    if isinstance(data, dict):
+        found = data.get("mcp_servers")
+        return [_toml_key(k) for k in found] if isinstance(found, dict) else []
+    key = r"""(?:"(?:\\.|[^"\\])+"|'[^']+'|[A-Za-z0-9_-]+)"""
+    out, section = [], ""
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        if s.startswith("["):
+            section = "mcp" if re.match(r"^\[\s*mcp_servers\s*\]\s*(?:#.*)?$", s) else "other"
+            if m := re.match(rf"^\[\s*mcp_servers\s*\.\s*({key})", s):
+                out.append(m[1])
+        elif section == "" and (m := re.match(rf"^mcp_servers\s*\.\s*({key})\s*[.=]", s)):
+            out.append(m[1])
+        elif section == "mcp" and (m := re.match(rf"^({key})\s*[.=]", s)):
+            out.append(m[1])
+    return list(dict.fromkeys(out))
 
 
 def down(why: str, model: str = "", kind: str = "") -> core.Down:
