@@ -196,7 +196,9 @@ class Addon:
                 there = self.folders(now, folder)
                 under = tuple(d + "/" for s, d in there if s > max(.75, there[0][0] - .03))
                 if not under:
-                    raise RuntimeError(f"there is no folder that sounds like {show(folder)}")
+                    if step.get("in"):
+                        raise RuntimeError(f"there is no folder that sounds like {show(folder)}")
+                    continue
             lies = lambda rel: under is None or rel.startswith(under)
             if want != {"file"}:
                 has = lambda n: under is None or any(lies(rel) for rel, _, _ in now.places[n])
